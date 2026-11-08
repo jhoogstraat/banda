@@ -1,8 +1,8 @@
 {{- if .Values.sandboxes.prepull }}
-# Pulls the sandbox and login images onto every node that runs environments, so
-# no start waits for a pull: the sandbox image in an init container that exits at
-# once, the login image in one that sleeps. A new image (an upgrade) rolls it out
-# node by node. Labelled as a sandbox: the sandbox network policy applies.
+# Pulls the sandbox image onto every node that runs environments, so no start,
+# a thread's or a login environment's, waits for the pull. A new image (an
+# upgrade) rolls it out node by node. Labelled as a sandbox: the sandbox network
+# policy applies.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -22,15 +22,9 @@ spec:
       {{- with .Values.sandboxes.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}
-      initContainers:
+      containers:
         - name: sandbox
           image: {{ include "banda.image" (dict "image" .Values.image.sandbox "root" .) | quote }}
-          command: ["true"]
-          resources: {requests: {cpu: 1m, memory: 8Mi}, limits: {cpu: 10m, memory: 16Mi}}
-          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-      containers:
-        - name: login
-          image: {{ include "banda.image" (dict "image" .Values.image.login "root" .) | quote }}
           command: [sleep, infinity]
           resources: {requests: {cpu: 1m, memory: 8Mi}, limits: {cpu: 10m, memory: 16Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}

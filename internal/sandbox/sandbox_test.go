@@ -282,22 +282,6 @@ func TestParseNodeSelector(t *testing.T) {
 }
 
 // Thread and login environments both run only on the nodes the selector names.
-// Login environments run the login image, or the sandbox image without one.
-func TestLoginImage(t *testing.T) {
-	image := func(c Config) string {
-		return (&Client{cfg: c}).loginSandbox("alice", "claude").Spec.PodTemplate.Spec.Containers[0].Image
-	}
-	if got := image(Config{Image: "sandbox:1", LoginImage: "login:1"}); got != "login:1" {
-		t.Errorf("with a login image: %s", got)
-	}
-	if got := image(Config{Image: "sandbox:1"}); got != "sandbox:1" {
-		t.Errorf("without one: %s", got)
-	}
-	if got := (&Client{cfg: Config{Image: "sandbox:1", LoginImage: "login:1"}}).sandbox("t-1", "claude", store.Thread{ID: "1", OwnerID: "alice"}, "subscription", nil, store.GitIdentity{}).Spec.PodTemplate.Spec.Containers[0].Image; got != "sandbox:1" {
-		t.Errorf("a thread's: %s", got)
-	}
-}
-
 func TestPodsKeepToTheNodeSelector(t *testing.T) {
 	sel := map[string]string{"kubernetes.io/hostname": "node-1"}
 	c := &Client{cfg: Config{NodeSelector: sel}}

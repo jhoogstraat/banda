@@ -114,7 +114,6 @@ spec:
             {{- end }}
             - {name: SANDBOX_NAMESPACE, value: {{ .Release.Namespace }}}
             - {name: SANDBOX_IMAGE, value: {{ include "banda.image" (dict "image" .Values.image.sandbox "root" .) | quote }}}
-            - {name: SANDBOX_LOGIN_IMAGE, value: {{ include "banda.image" (dict "image" .Values.image.login "root" .) | quote }}}
             - {name: RUNNER_API_URL, value: "http://banda-api.{{ .Release.Namespace }}.svc:8787"}
             - {name: PUBLIC_URL, value: {{ include "banda.publicUrl" . | quote }}}
             {{- with .Values.api.metricsPort }}

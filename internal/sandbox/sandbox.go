@@ -9,7 +9,6 @@
 package sandbox
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -46,12 +45,9 @@ type Config struct {
 	Context   string // of the kubeconfig; empty is its current one
 	Namespace string
 	Image     string
-	// LoginImage runs login environments (SANDBOX_LOGIN_IMAGE): the runner
-	// and claude are all they need. Empty, Image.
-	LoginImage string
-	APIURL     string // where runners dial the API
-	Sizes      Sizes
-	Team       TeamIdentity
+	APIURL    string // where runners dial the API
+	Sizes     Sizes
+	Team      TeamIdentity
 	// NodeSelector is the labels a node needs to run environments
 	// (SANDBOX_NODE_SELECTOR); empty, any node.
 	NodeSelector map[string]string
@@ -646,7 +642,7 @@ func (c *Client) loginSandbox(owner, claudeClaim string) *sbv1.Sandbox {
 							{Name: "home", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}},
 						Containers: []corev1.Container{{
 							Name:            "runner",
-							Image:           cmp.Or(c.cfg.LoginImage, c.cfg.Image),
+							Image:           c.cfg.Image,
 							ImagePullPolicy: corev1.PullIfNotPresent,
 							Env: []corev1.EnvVar{
 								{Name: "HOME", Value: home},

@@ -32,7 +32,7 @@ test('snoozing suspends the environment; a prompt resumes it with the checkout i
 });
 
 test('a start that can’t succeed (an image that can’t be pulled) ends as errored with the reason and Retry; the login environment says the same', { tag: '@key' }, async ({ as, startApi }) => {
-	const api = await startApi({ SANDBOX_IMAGE: 'localhost/banda-sandbox:e2e-missing', SANDBOX_LOGIN_IMAGE: 'localhost/banda-login:e2e-missing' }); // its own database: its threads only
+	const api = await startApi({ SANDBOX_IMAGE: 'localhost/banda-sandbox:e2e-missing' }); // its own database: its threads only
 	const alice = as('alice', api);
 	const t = await alice.create({ prompt: 'e2e: never runs' });
 	const page = await alice.page();
