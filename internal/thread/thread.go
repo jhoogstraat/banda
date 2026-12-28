@@ -134,8 +134,12 @@ type Accept struct{ By string }
 type Withdraw struct{ By string }
 
 // EnvReady: the runner connected. Pending is true if a prompt is waiting
-// to be delivered (the initial prompt of a new thread).
-type EnvReady struct{ Pending bool }
+// to be delivered (the initial prompt of a new thread). Queued is how many
+// it already got while it was getting ready: it runs them now.
+type EnvReady struct {
+	Pending bool
+	Queued  int
+}
 
 // TurnEnded: a turn ended, and with it Prompts prompts (its own and those
 // folded into it; at least one).
@@ -311,17 +315,20 @@ func Apply(s State, a Action) (State, Effect, error) {
 		return s, None, nil
 
 	case EnvReady:
-		// A fresh claude runs no turn, so this also ends a turn lost with a
-		// restarted API. Ignored while suspended: that is a dying pod;
+		// A fresh claude runs only what it was given, so this also ends a turn
+		// lost with a restarted API. Ignored while suspended: that is a dying pod;
 		// resuming goes through Starting.
 		if s.Status == AwaitingInput || s.Status == Suspended {
 			return s, None, nil
 		}
 		if a.Pending {
-			s.Status, s.Turns = Working, 1
+			s.Status, s.Turns = Working, a.Queued+1
 			return s, StartTurn, nil
 		}
-		s.Status, s.Turns = AwaitingInput, 0
+		s.Status, s.Turns = AwaitingInput, a.Queued
+		if a.Queued > 0 {
+			s.Status = Working
+		}
 		return s, None, nil
 
 	case TurnEnded:

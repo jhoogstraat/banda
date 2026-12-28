@@ -2,7 +2,8 @@
 // the team board reconnect and end up showing what a fresh load shows. setOffline only stops new requests, so the
 // test's own API restarts to break the open streams while the page is offline.
 import type { Page } from '@playwright/test';
-import { expect, listen, Status, test, type User } from './fixtures.ts';
+import { SetupState } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { expect, kexec, listen, repo, Status, test, until, type User } from './fixtures.ts';
 
 /** The chat as the page shows it: each item's key and text. */
 const chat = (page: Page) =>
@@ -96,4 +97,22 @@ test('quiet streams get keepalives, and the pages ignore them', async ({ as, sta
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	await expect(page.getByRole('link', { name: /e2e: quiet/ }).first()).toBeVisible();
 	await expect(page.getByText(/offline|reconnecting/i)).toHaveCount(0);
+});
+
+test('a prompt posted while the runner reconnects, connected but not ready yet, runs and isn’t reported lost', async ({ as, startApi }) => {
+	const api = await startApi();
+	const t = await as('alice', api).create({ repoUrl: repo('setup-hold') });
+	await t.podRunning(90_000);
+	await t.release('setup');
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	await kexec(t.pod, 'rm ~/.banda/setup.sha256 ~/e2e-release/setup'); // the reconnecting runner's setup holds again
+	const seen = (await t.events()).at(-1)!.seq;
+	await api.restart();
+	await t.waitForEvent((e) => e.kind.case === 'setupStep' && e.kind.value.id === 'setup' && e.kind.value.state === SetupState.RUNNING && e.seq > seen, 'the held setup', 90_000);
+	await t.send('after the restart');
+	await t.release('setup');
+	await until(async () => (await t.reply()).includes('Created hello2.txt') || undefined, () => 'the prompt did not run', 60_000);
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	expect((await t.of('notice')).map((n) => n.text).filter((x) => x.includes('turn was lost'))).toEqual([]);
+	expect((await t.of('turnEnded')).filter((e) => e.isError)).toEqual([]);
 });

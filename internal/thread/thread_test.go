@@ -177,6 +177,8 @@ func TestApply(t *testing.T) {
 			with(idle, func(s *State) { s.Status = Suspended }), None, nil},
 		{"runner restarted mid-turn", working(idle, 2), EnvReady{},
 			idle, None, nil},
+		{"runner restarted mid-turn, with a prompt posted since", working(idle, 2), EnvReady{Queued: 1},
+			working(idle, 1), None, nil},
 		{"dying pod reporting ready is ignored", with(idle, func(s *State) { s.Status = Suspended }), EnvReady{},
 			with(idle, func(s *State) { s.Status = Suspended }), None, nil},
 		{"owner wakes a suspended thread", with(idle, func(s *State) { s.Status = Suspended }), Wake{By: "ann"},

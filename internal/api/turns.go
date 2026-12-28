@@ -287,7 +287,8 @@ func (s *Service) movedPrompt(ctx context.Context, id string) string {
 		conversation(s.names(ctx), events) + "\n\n---\n\n"
 }
 
-// deliver hands a prompt and its images (attachment ids) to the runner.
+// deliver hands a prompt and its images (attachment ids) to the runner, under
+// the thread's lockDelivery.
 // Without one the environment is gone: keep the prompt for the next runner,
 // which delivers it once it is ready, if it may run a teammate's turn.
 func (s *Service) deliver(ctx context.Context, id, prompt string, images []string, teammate bool) {
@@ -304,7 +305,13 @@ func (s *Service) deliver(ctx context.Context, id, prompt string, images []strin
 	for _, f := range files {
 		p.Images = append(p.Images, &bandav1.AttachmentImage{MediaType: f.MediaType, Data: f.Data})
 	}
-	if s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Prompt{Prompt: p}}) {
+	s.mu.Lock()
+	r := s.runners[id]
+	s.mu.Unlock()
+	if r != nil && r.send(&bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Prompt{Prompt: p}}) {
+		if !r.ready {
+			r.queued++
+		}
 		return
 	}
 	_, events, err := s.store.Update(context.WithoutCancel(ctx), id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {

@@ -30,6 +30,10 @@ type runner struct {
 	tunnels *tunnel.Mux
 	ports   []*bandav1.PreviewPort
 	pong    chan struct{}
+	// ready: its claude takes prompts. Before, it keeps the queued ones it
+	// got for it. Both are guarded by the thread's lockDelivery.
+	ready  bool
+	queued int
 	// seen holds the ports this connection reported so far (nil before the
 	// first report); only its receive loop uses it.
 	seen map[uint32]bool
@@ -276,7 +280,7 @@ func (s *Service) ready(ctx context.Context, id string, r *runner, newSession bo
 			return err
 		}
 		t, events, err = s.store.Update(ctx, id, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-			events := lostTurns(t.State, 0) // e.g. the API restarted mid-turn
+			events := lostTurns(t.State, r.queued) // e.g. the API restarted mid-turn
 			if newSession {
 				if had, err := hadTurns(ctx, tx, id); err != nil {
 					return nil, err
@@ -293,7 +297,7 @@ func (s *Service) ready(ctx context.Context, id string, r *runner, newSession bo
 					or(names[t.OwnerID], t.OwnerID) + " runs the agent on their Claude subscription now, so only they can."}}})
 				t.PendingPrompt, t.PendingImages, t.PendingTeammate = "", nil, false
 			}
-			next, effect, _ := thread.Apply(t.State, thread.EnvReady{Pending: t.PendingPrompt != ""})
+			next, effect, _ := thread.Apply(t.State, thread.EnvReady{Pending: t.PendingPrompt != "", Queued: r.queued})
 			if effect == thread.StartTurn {
 				// The pending prompt covers the events through DeliveredSeq.
 				if err := u.fresh(t); err != nil {
@@ -317,6 +321,7 @@ func (s *Service) ready(ctx context.Context, id string, r *runner, newSession bo
 	if err != nil {
 		return err
 	}
+	r.ready = true
 	s.broadcast(id, events)
 	s.configure(t) // before the prompt, so its first tool call already asks as it should
 	if prompt != "" {
