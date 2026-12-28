@@ -71,7 +71,7 @@ You (`/settings#claude`, `#accounts`, `#git`, `#defaults`, `#notifications`, `#a
 - **Accounts**: your GitHub and GitLab accounts, a row for each forge and host the team has set up (`#github`, `#gitlab`), to connect, reconnect or disconnect.
 - **Git identity**: the name and email of commits in your threads, by default your sign-in's. A thread handed to you uses yours. Like secrets, it applies when an environment next starts.
 - **New threads**: the model, effort, permission mode and profile the new-thread composer (and a race) starts with, and what threads created through the API without them get (sub-threads keep their parent's).
-- **Notifications** and **Appearance** are per browser. Appearance sets the theme (Highlighter, Logbook or Common room) and the mode (System, Light or Dark; dark by default).
+- **Notifications** and **Appearance** are per browser. Once allowed, notifications also reach the browser while Banda is closed (web push). An alert for the page you are on is held for a minute and sent if you touched nothing and it still waits; "Send a test notification" checks the whole way. A browser that first allows them starts without "My agent finishes". On an iPhone or iPad, add Banda to the Home Screen (Share → Add to Home Screen), open it from there and sign in, then enable: iOS delivers push only to installed web apps, and only over https. Appearance sets the theme (Highlighter, Logbook or Common room) and the mode (System, Light or Dark; dark by default).
 - **Secrets**: environment variables in all your threads, applied when a thread's environment next starts and redacted from everything the agent reports. A personal secret beats a team one of the same name.
 - **Keyboard shortcuts**.
 

@@ -4,6 +4,9 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<!-- Installable (iOS has web push only in the app added to the Home Screen). -->
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<script>
 			// The mode and theme from Settings (mode-watcher's keys), before the app loads so light doesn't flash dark. Dark by
 			// default: stored here, as mode-watcher stores "system" on load and its defaultMode needs server rendering.

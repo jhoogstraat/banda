@@ -733,15 +733,26 @@ func (c *Client) loginSandbox(owner string, claude claudeVolume) *sbv1.Sandbox {
 var idTokenVolume = corev1.Volume{Name: "id-tokens", VolumeSource: corev1.VolumeSource{
 	EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}}
 
-// identitySecret holds the workload identity signing keys (internal/identity):
-// only the API reads it, no pod mounts it.
-const identitySecret = "banda-identity"
+// identitySecret holds the workload identity signing keys (internal/identity)
+// and pushSecret the web push VAPID key (internal/api/webpush.go): only the
+// API reads them, no pod mounts them.
+const identitySecret, pushSecret = "banda-identity", "banda-push"
 
 // IdentityKeys returns the signing keys, creating the Secret with first's
 // if there is none yet. Not through Helm, whose template would replace them.
 func (c *Client) IdentityKeys(ctx context.Context, first func() (map[string][]byte, error)) (map[string][]byte, error) {
+	return c.apiKeys(ctx, identitySecret, "banda.dev/identity", first)
+}
+
+// PushKeys is IdentityKeys for the VAPID key. A new one would invalidate
+// every browser's subscription.
+func (c *Client) PushKeys(ctx context.Context, first func() (map[string][]byte, error)) (map[string][]byte, error) {
+	return c.apiKeys(ctx, pushSecret, "banda.dev/push", first)
+}
+
+func (c *Client) apiKeys(ctx context.Context, name, label string, first func() (map[string][]byte, error)) (map[string][]byte, error) {
 	secrets := c.kube.CoreV1().Secrets(c.cfg.Namespace)
-	sec, err := secrets.Get(ctx, identitySecret, metav1.GetOptions{})
+	sec, err := secrets.Get(ctx, name, metav1.GetOptions{})
 	if err == nil {
 		return sec.Data, nil
 	} else if !apierrors.IsNotFound(err) {
@@ -751,10 +762,10 @@ func (c *Client) IdentityKeys(ctx context.Context, first func() (map[string][]by
 	if err != nil {
 		return nil, err
 	}
-	_, err = secrets.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: identitySecret,
-		Labels: map[string]string{"banda.dev/identity": "true"}}, Data: data}, metav1.CreateOptions{})
+	_, err = secrets.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name,
+		Labels: map[string]string{label: "true"}}, Data: data}, metav1.CreateOptions{})
 	if apierrors.IsAlreadyExists(err) { // another API created it first
-		return c.IdentityKeys(ctx, first)
+		return c.apiKeys(ctx, name, label, first)
 	}
 	return data, err
 }

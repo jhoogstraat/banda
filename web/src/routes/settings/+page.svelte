@@ -15,7 +15,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { ConnectError } from '@connectrpc/connect';
-	import { settingsApi } from '#lib/api.js';
+	import { api, settingsApi } from '#lib/api.js';
 	import {
 		AuthMethod,
 		LoginAction,
@@ -147,21 +147,38 @@
 	);
 
 	const kinds: [AlertKind, string, string][] = [
-		['asks', 'My agent asks', 'a permission, a plan, a question, or a teammate asks to run it'],
-		['done', 'My agent finishes or fails', ''],
+		['asks', 'My agent asks or fails', 'a permission, a plan, a question, a teammate asks to run it, or the thread failed'],
+		['done', 'My agent finishes', ''],
 		['mention', 'Mentions', 'also a thread handed to me'],
 		['login', 'Login needed', 'Claude Code needs me to log in again']
 	];
-	// The browser's permission: 'denied' also where there are no notifications.
+	// The browser's permission: 'denied' also where there are no notifications. iOS has them only in the app added
+	// to the Home Screen, and browsers only on https (or localhost).
+	const ios = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches;
 	const permission = $derived(
-		typeof Notification === 'undefined'
-			? 'This browser has no notifications.'
-			: threads.notify === 'granted'
+		!isSecureContext
+			? 'Notifications need Banda on https.'
+			: typeof Notification === 'undefined'
+				? ios
+					? 'On iPhone and iPad: Share → Add to Home Screen, open Banda from there, then enable.'
+					: 'This browser has no notifications.'
+				: threads.notify === 'granted'
 				? 'On in this browser.'
 				: threads.notify === 'denied'
 					? 'Blocked: allow notifications for this site in the browser’s settings.'
 					: 'Off: the browser hasn’t been asked yet.'
 	);
+
+	// Whether push reaches this browser, from a test notification.
+	let pushTested = $state('');
+	async function testPush() {
+		try {
+			await api.pushTest({ endpoint: threads.pushEndpoint });
+			pushTested = 'Sent: it shows in a moment.';
+		} catch (e) {
+			pushTested = message(e);
+		}
+	}
 
 	// Two groups: what is yours (applies to you only), and what the team shares (applies to everyone).
 	const groups: [string, string, [string, string][]][] = [
@@ -407,6 +424,17 @@
 						<span>{permission}</span>
 						{#if threads.notify === 'default'}<Button size="sm" class="ml-auto" onclick={askNotify}>Enable</Button>{/if}
 					</div>
+					{#if threads.notify === 'granted' && (threads.pushEndpoint || threads.pushError)}
+						<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
+							{#if threads.pushEndpoint}
+								<span>Also while Banda is closed.</span>
+								<span class="text-muted-foreground" role="status">{pushTested}</span>
+								<Button size="sm" variant="outline" class="ml-auto" onclick={testPush}>Send a test notification</Button>
+							{:else}
+								<span>Only while Banda is open: {threads.pushError}</span>
+							{/if}
+						</div>
+					{/if}
 					{#each kinds as [kind, label, note] (kind)}
 						<label class="flex items-start gap-3 px-4 py-3 text-sm">
 							<input

@@ -197,6 +197,10 @@ kubectl -n $NS rollout restart deployment/banda-api
 
 Deleting the Secret makes the API create a new key on its next start, which signs at once: tokens of the old key stop verifying and verifiers that copied the keys need the new one. Do that only if a key leaked. There is no rotation UI.
 
+## Web push
+
+Notifications reach browsers through their vendors' push services, so the API needs outbound https to `fcm.googleapis.com` (Chrome, Edge on Android), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari) and `*.notify.windows.com` (Edge on Windows); it honours `HTTPS_PROXY`. Without them notifications show only while Banda is open. iOS needs Banda on https with a trusted certificate. The VAPID key is in the Secret `banda-push` in the sandbox namespace, created on the API's first start (not by Helm, whose template would replace it). To replace it, delete the Secret and restart the API: every browser subscribes again with the new key on its next load, and gets nothing until then.
+
 ## Releases
 
 A tag `v1.2.3` (`.github/workflows/release.yml`) builds both images on native amd64 and arm64 runners and pushes them as `ghcr.io/<owner>/banda-api` and `banda-sandbox` with tags `1.2.3`, `1.2` and `latest`, packages the chart with version and appVersion `1.2.3` to `oci://ghcr.io/<owner>/charts/banda`, and creates a GitHub release with generated notes, the chart and `banda.yaml`. CI (`.github/workflows/ci.yml`) runs the Go, web and chart checks, the code generation drift check and both image builds on every pull request and push to `main`, and the `@key` e2e tests on kind with Docker on `main` only.

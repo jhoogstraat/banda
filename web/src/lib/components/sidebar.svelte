@@ -23,7 +23,7 @@
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { asking, asks, raceTitle, size, type Family } from '#lib/inbox.js';
-	import { askNotify, matches, noRepo, projectName, projects, sidebarSections, threads, unfolded, unread, userName, waiting } from '#lib/threads.svelte.js';
+	import { askNotify, signOut, matches, noRepo, projectName, projects, sidebarSections, threads, unfolded, unread, userName, waiting } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/utils.js';
 
 	const sections = $derived.by(sidebarSections);
@@ -44,10 +44,10 @@
 {/snippet}
 
 <!-- An account menu entry; sign-out leaves the SPA with a full reload. -->
-{#snippet link(href: string, Icon: typeof UserIcon, label: string, keys = '', reload = false)}
+{#snippet link(href: string, Icon: typeof UserIcon, label: string, keys = '')}
 	<DropdownMenu.Item>
 		{#snippet child({ props })}
-			<a {href} {...props} data-sveltekit-reload={reload || undefined}>
+			<a {href} {...props}>
 				<Icon />{label}{#if keys}<DropdownMenu.Shortcut>{keys}</DropdownMenu.Shortcut>{/if}
 			</a>
 		{/snippet}
@@ -205,7 +205,11 @@
 				{/if}
 				{@render link('/settings#shortcuts', KeyboardIcon, 'Keyboard shortcuts')}
 				<DropdownMenu.Separator />
-				{@render link('/auth/logout', LogOutIcon, 'Sign out', '', true)}
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<a href="/auth/logout" {...props} onclick={(e) => (e.preventDefault(), signOut())}><LogOutIcon />Sign out</a>
+					{/snippet}
+				</DropdownMenu.Item>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</Sidebar.Footer>

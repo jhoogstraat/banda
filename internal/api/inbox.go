@@ -36,29 +36,34 @@ func (w *inboxWatcher) wake() {
 func (s *Service) InboxWatch(ctx context.Context, _ *bandav1.InboxWatchRequest, stream bandav1connect.ThreadServiceInboxWatchServerStream) error {
 	w := &inboxWatcher{user: user(ctx), poke: make(chan struct{}, 1)}
 	return follow(ctx, s, w, inboxDelay, func() (*bandav1.InboxWatchResponse, []*bandav1.Thread, error) {
-		mine, err := s.ListThreads(ctx, &bandav1.ListThreadsRequest{})
-		if err != nil {
-			return nil, nil, err
-		}
-		mentioned, err := s.ListMentioned(ctx, &bandav1.ListMentionedRequest{})
-		if err != nil {
-			return nil, nil, err
-		}
-		res := &bandav1.InboxWatchResponse{Threads: mine.Threads, Mentioned: mentioned.Threads}
-		if res.Decisions, err = s.decisions(ctx); err != nil {
-			return nil, nil, err
-		}
-		st, err := s.store.Settings(ctx, user(ctx), "claude")
-		if err != nil {
-			return nil, nil, err
-		}
-		res.LoginNeeded = st.AuthMethod == "subscription" && st.LoginState == "logged_out"
-		watched := append(mine.Threads, mentioned.Threads...)
-		for _, d := range res.Decisions {
-			watched = append(watched, d.Thread)
-		}
-		return res, watched, nil
+		return s.inboxSnapshot(ctx)
 	}, stream.Send, &bandav1.InboxWatchResponse{Keepalive: true})
+}
+
+// inboxSnapshot is the caller's sidebar, and the threads in it.
+func (s *Service) inboxSnapshot(ctx context.Context) (*bandav1.InboxWatchResponse, []*bandav1.Thread, error) {
+	mine, err := s.ListThreads(ctx, &bandav1.ListThreadsRequest{})
+	if err != nil {
+		return nil, nil, err
+	}
+	mentioned, err := s.ListMentioned(ctx, &bandav1.ListMentionedRequest{})
+	if err != nil {
+		return nil, nil, err
+	}
+	res := &bandav1.InboxWatchResponse{Threads: mine.Threads, Mentioned: mentioned.Threads}
+	if res.Decisions, err = s.decisions(ctx); err != nil {
+		return nil, nil, err
+	}
+	st, err := s.store.Settings(ctx, user(ctx), "claude")
+	if err != nil {
+		return nil, nil, err
+	}
+	res.LoginNeeded = st.AuthMethod == "subscription" && st.LoginState == "logged_out"
+	watched := append(mine.Threads, mentioned.Threads...)
+	for _, d := range res.Decisions {
+		watched = append(watched, d.Thread)
+	}
+	return res, watched, nil
 }
 
 // decisions are the requests the caller can answer, with their threads.

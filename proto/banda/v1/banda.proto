@@ -69,6 +69,18 @@ service ThreadService {
   rpc InboxWatch(InboxWatchRequest) returns (stream InboxWatchResponse);
   // Marks the thread read for the caller, up to its latest event.
   rpc InboxMarkRead(InboxMarkReadRequest) returns (InboxMarkReadResponse);
+  // Web push (internal/api/push.go): the caller's alerts reach this browser's
+  // subscription, whether Banda is open on it or not. Subscribe again on every
+  // load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
+  // keeps the subscription from being pruned after 30 days unseen.
+  rpc PushSubscribe(PushSubscribeRequest) returns (PushSubscribeResponse);
+  rpc PushUnsubscribe(PushUnsubscribeRequest) returns (PushUnsubscribeResponse);
+  // Sends a test notification to one of the caller's subscriptions.
+  rpc PushTest(PushTestRequest) returns (PushTestResponse);
+  // Someone is using a Banda tab, on path; an empty path: no longer.
+  // Forgotten after a minute without another report. Alerts for the page in
+  // use are pushed only if they still wait a minute later, untouched.
+  rpc ReportActive(ReportActiveRequest) returns (ReportActiveResponse);
   // Tells the thread's watchers that the caller is typing. The composer calls
   // it every few seconds while typing; clients forget it after a few seconds.
   rpc SendTyping(TypingRequest) returns (TypingResponse);
@@ -984,6 +996,9 @@ message MeResponse {
   User user = 1;
   // This Banda has a team Console identity threads can run on.
   bool team_identity = 2;
+  // The VAPID public key (RFC 8292, uncompressed P-256) push subscriptions
+  // are made with.
+  bytes push_key = 3;
 }
 
 message ListUsersRequest {}
@@ -1193,6 +1208,38 @@ message InboxMarkReadRequest {
 }
 
 message InboxMarkReadResponse {}
+
+message PushSubscribeRequest {
+  // From PushSubscription.toJSON(): the push service's URL and the keys
+  // payloads are encrypted to (RFC 8291).
+  string endpoint = 1;
+  bytes p256dh = 2;
+  bytes auth = 3;
+  // The kinds of alert this device gets: asks, done, mention, login.
+  repeated string kinds = 4;
+}
+
+message PushSubscribeResponse {}
+
+message PushUnsubscribeRequest {
+  string endpoint = 1;
+}
+
+message PushUnsubscribeResponse {}
+
+message PushTestRequest {
+  string endpoint = 1;
+}
+
+message PushTestResponse {}
+
+message ReportActiveRequest {
+  // An id the tab made up.
+  string tab = 1;
+  string path = 2;
+}
+
+message ReportActiveResponse {}
 
 message WatchThreadRequest {
   string thread_id = 1;

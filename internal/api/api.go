@@ -65,6 +65,8 @@ type Service struct {
 	// which their runners fetch every IDTokenRefresh.
 	Identity       *identity.Issuer
 	IDTokenRefresh time.Duration
+	// WebPush sends web push (push.go); nil: off.
+	WebPush *VAPID
 
 	mu sync.Mutex
 	// watchers holds each WatchThread's channel and its behind signal (see watch).
@@ -95,6 +97,10 @@ type Service struct {
 	// runner came or went, or reported other ports (see PreviewWatch).
 	previews map[string]chan struct{}
 	inbox    map[*inboxWatcher]struct{}
+	// pushWatchers: the users whose inbox push.go watches; active: which of
+	// their tabs are in use, on which path (ReportActive).
+	pushWatchers map[string]bool
+	active       map[string]map[string]activity
 	// reports holds the latest lineage report of each thread until it is done.
 	reports map[string]chan struct{}
 	// idTokens holds each thread's latest minted tokens, and idTokensDue
@@ -120,22 +126,24 @@ type Service struct {
 
 func New(st *store.Store, sb *sandbox.Client) *Service {
 	s := &Service{
-		store:     st,
-		sandboxes: sb,
-		watchers:  map[string]map[chan *bandav1.Event]chan struct{}{},
-		present:   map[string]map[string]int{},
-		runners:   map[string]*runner{},
-		terminals: map[string]chan *bandav1.TerminalOutput{},
-		files:     map[string]chan *bandav1.FileResponse{},
-		pushes:    map[string]chan *bandav1.AutoPush{},
-		parking:   map[string]string{},
-		previews:  map[string]chan struct{}{},
-		inbox:     map[*inboxWatcher]struct{}{},
-		reports:   map[string]chan struct{}{},
-		idTokens:  map[string]mintedTokens{},
-		tokens:    forgeTokens{m: map[string]cachedToken{}, backoff: map[string]time.Time{}},
-		gh:        newGitHub(sb),
-		gl:        newGitLabs(sb),
+		store:        st,
+		sandboxes:    sb,
+		watchers:     map[string]map[chan *bandav1.Event]chan struct{}{},
+		present:      map[string]map[string]int{},
+		runners:      map[string]*runner{},
+		terminals:    map[string]chan *bandav1.TerminalOutput{},
+		files:        map[string]chan *bandav1.FileResponse{},
+		pushes:       map[string]chan *bandav1.AutoPush{},
+		parking:      map[string]string{},
+		previews:     map[string]chan struct{}{},
+		inbox:        map[*inboxWatcher]struct{}{},
+		pushWatchers: map[string]bool{},
+		active:       map[string]map[string]activity{},
+		reports:      map[string]chan struct{}{},
+		idTokens:     map[string]mintedTokens{},
+		tokens:       forgeTokens{m: map[string]cachedToken{}, backoff: map[string]time.Time{}},
+		gh:           newGitHub(sb),
+		gl:           newGitLabs(sb),
 
 		DeleteSettledAfter: 7 * 24 * time.Hour,
 		DeleteIdleAfter:    30 * 24 * time.Hour,

@@ -127,21 +127,28 @@ test('defaults: quick changes build on each other while Settings reloads slowly'
 });
 
 /** The browser's Notification, recorded: asks once, then shows. */
-const stubNotification = (page: Page) =>
-	page.addInitScript(() => {
+// Page notifications, also those the service worker shows for the page; `throws` like Chrome on Android, whose
+// `new Notification` throws (and here showNotification too).
+const stubNotification = (page: Page, throws = false) =>
+	page.addInitScript((throws) => {
 		const w = window as unknown as { shown: string[]; Notification: unknown };
 		w.shown = [];
+		const show = (title: string) => {
+			if (throws) throw new TypeError('Illegal constructor. Use ServiceWorkerRegistration.showNotification() instead.');
+			w.shown.push(title);
+		};
 		w.Notification = class {
-			static permission = 'default';
+			static permission = throws ? 'granted' : 'default';
 			static async requestPermission() {
 				return (this.permission = 'granted');
 			}
 			constructor(title: string) {
-				w.shown.push(title);
+				show(title);
 			}
 			close() {}
 		};
-	});
+		ServiceWorkerRegistration.prototype.showNotification = async (title: string) => show(title);
+	}, throws);
 
 test('notifications: the section enables them and turns a kind off in this browser', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
@@ -156,13 +163,29 @@ test('notifications: the section enables them and turns a kind off in this brows
 
 	const t = await alice.create({ prompt: 'e2e' });
 	await expect.poll(shown, { timeout: 90_000 }).toContain('Your agent finished');
-	await section.getByRole('checkbox', { name: /My agent finishes or fails/ }).uncheck();
+	await section.getByRole('checkbox', { name: /My agent finishes/ }).uncheck();
 	await t.turn(() => t.send('again'));
 	// A mention, which still notifies, shows the finished turn has reached the page too.
 	const b = await bob.create({ prompt: 'e2e' });
 	await b.send(`@${alice.id} look`, { mentionedUserIds: [alice.id] });
 	await expect.poll(shown).toContain(`You were mentioned in ${bob.id}'s thread`);
 	expect((await shown()).filter((s) => s === 'Your agent finished')).toHaveLength(1);
+});
+
+test('notifications: one that throws, as on Chrome for Android, doesn’t stop the sidebar', async ({ as }) => {
+	const [alice, bob] = [as('alice'), as('bob')];
+	const t = await alice.create({ prompt: 'e2e: android' });
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	const page = await alice.page();
+	await stubNotification(page, true);
+	await page.goto('/');
+	await expect(page.getByRole('region', { name: 'Ready' }).getByRole('link', { name: /e2e: android/ })).toBeVisible();
+	// The mention notifies, which throws: the sidebar shows it all the same, and keeps following.
+	const b = await bob.create({ prompt: 'e2e: mentions alice' });
+	await b.send(`@${alice.id} look`, { mentionedUserIds: [alice.id] });
+	await expect(page.getByRole('region', { name: 'Mentioned' }).getByRole('link', { name: /e2e: mentions alice/ })).toBeVisible({ timeout: 90_000 });
+	await alice.threads.renameThread({ threadId: t.id, title: 'e2e: renamed' });
+	await expect(page.getByRole('region', { name: 'Ready' }).getByRole('link', { name: /e2e: renamed/ })).toBeVisible();
 });
 
 test('appearance: the theme persists in this browser, is on <html> before the app loads, and fetches only its own fonts', async ({ as }) => {

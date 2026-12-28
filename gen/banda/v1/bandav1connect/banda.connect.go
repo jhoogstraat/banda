@@ -98,6 +98,16 @@ const (
 	// ThreadServiceInboxMarkReadProcedure is the procedure name of the ThreadService's InboxMarkRead
 	// RPC.
 	ThreadServiceInboxMarkReadProcedure = "/banda.v1.ThreadService/InboxMarkRead"
+	// ThreadServicePushSubscribeProcedure is the procedure name of the ThreadService's PushSubscribe
+	// RPC.
+	ThreadServicePushSubscribeProcedure = "/banda.v1.ThreadService/PushSubscribe"
+	// ThreadServicePushUnsubscribeProcedure is the procedure name of the ThreadService's
+	// PushUnsubscribe RPC.
+	ThreadServicePushUnsubscribeProcedure = "/banda.v1.ThreadService/PushUnsubscribe"
+	// ThreadServicePushTestProcedure is the procedure name of the ThreadService's PushTest RPC.
+	ThreadServicePushTestProcedure = "/banda.v1.ThreadService/PushTest"
+	// ThreadServiceReportActiveProcedure is the procedure name of the ThreadService's ReportActive RPC.
+	ThreadServiceReportActiveProcedure = "/banda.v1.ThreadService/ReportActive"
 	// ThreadServiceSendTypingProcedure is the procedure name of the ThreadService's SendTyping RPC.
 	ThreadServiceSendTypingProcedure = "/banda.v1.ThreadService/SendTyping"
 	// ThreadServiceTeamWatchProcedure is the procedure name of the ThreadService's TeamWatch RPC.
@@ -468,6 +478,34 @@ var (
 			Procedure:  ThreadServiceInboxMarkReadProcedure,
 		}
 	})
+	threadServicePushSubscribeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("PushSubscribe"),
+			Procedure:  ThreadServicePushSubscribeProcedure,
+		}
+	})
+	threadServicePushUnsubscribeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("PushUnsubscribe"),
+			Procedure:  ThreadServicePushUnsubscribeProcedure,
+		}
+	})
+	threadServicePushTestSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("PushTest"),
+			Procedure:  ThreadServicePushTestProcedure,
+		}
+	})
+	threadServiceReportActiveSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("ReportActive"),
+			Procedure:  ThreadServiceReportActiveProcedure,
+		}
+	})
 	threadServiceSendTypingSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -729,6 +767,18 @@ type ThreadServiceClient interface {
 	InboxWatch(context.Context, *v1.InboxWatchRequest) (ThreadServiceInboxWatchClientStream, error)
 	// Marks the thread read for the caller, up to its latest event.
 	InboxMarkRead(context.Context, *v1.InboxMarkReadRequest) (*v1.InboxMarkReadResponse, error)
+	// Web push (internal/api/push.go): the caller's alerts reach this browser's
+	// subscription, whether Banda is open on it or not. Subscribe again on every
+	// load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
+	// keeps the subscription from being pruned after 30 days unseen.
+	PushSubscribe(context.Context, *v1.PushSubscribeRequest) (*v1.PushSubscribeResponse, error)
+	PushUnsubscribe(context.Context, *v1.PushUnsubscribeRequest) (*v1.PushUnsubscribeResponse, error)
+	// Sends a test notification to one of the caller's subscriptions.
+	PushTest(context.Context, *v1.PushTestRequest) (*v1.PushTestResponse, error)
+	// Someone is using a Banda tab, on path; an empty path: no longer.
+	// Forgotten after a minute without another report. Alerts for the page in
+	// use are pushed only if they still wait a minute later, untouched.
+	ReportActive(context.Context, *v1.ReportActiveRequest) (*v1.ReportActiveResponse, error)
 	// Tells the thread's watchers that the caller is typing. The composer calls
 	// it every few seconds while typing; clients forget it after a few seconds.
 	SendTyping(context.Context, *v1.TypingRequest) (*v1.TypingResponse, error)
@@ -991,6 +1041,18 @@ type ThreadServiceHandler interface {
 	InboxWatch(context.Context, *v1.InboxWatchRequest, ThreadServiceInboxWatchServerStream) error
 	// Marks the thread read for the caller, up to its latest event.
 	InboxMarkRead(context.Context, *v1.InboxMarkReadRequest) (*v1.InboxMarkReadResponse, error)
+	// Web push (internal/api/push.go): the caller's alerts reach this browser's
+	// subscription, whether Banda is open on it or not. Subscribe again on every
+	// load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
+	// keeps the subscription from being pruned after 30 days unseen.
+	PushSubscribe(context.Context, *v1.PushSubscribeRequest) (*v1.PushSubscribeResponse, error)
+	PushUnsubscribe(context.Context, *v1.PushUnsubscribeRequest) (*v1.PushUnsubscribeResponse, error)
+	// Sends a test notification to one of the caller's subscriptions.
+	PushTest(context.Context, *v1.PushTestRequest) (*v1.PushTestResponse, error)
+	// Someone is using a Banda tab, on path; an empty path: no longer.
+	// Forgotten after a minute without another report. Alerts for the page in
+	// use are pushed only if they still wait a minute later, untouched.
+	ReportActive(context.Context, *v1.ReportActiveRequest) (*v1.ReportActiveResponse, error)
 	// Tells the thread's watchers that the caller is typing. The composer calls
 	// it every few seconds while typing; clients forget it after a few seconds.
 	SendTyping(context.Context, *v1.TypingRequest) (*v1.TypingResponse, error)
@@ -1116,6 +1178,10 @@ func RegisterThreadServiceHandler(server *connect.Server, svc ThreadServiceHandl
 		connect.Method{Spec: threadServicePreviewOpenSpec(), Handler: adapter.previewOpen},
 		connect.Method{Spec: threadServiceInboxWatchSpec(), Handler: adapter.inboxWatch},
 		connect.Method{Spec: threadServiceInboxMarkReadSpec(), Handler: adapter.inboxMarkRead},
+		connect.Method{Spec: threadServicePushSubscribeSpec(), Handler: adapter.pushSubscribe},
+		connect.Method{Spec: threadServicePushUnsubscribeSpec(), Handler: adapter.pushUnsubscribe},
+		connect.Method{Spec: threadServicePushTestSpec(), Handler: adapter.pushTest},
+		connect.Method{Spec: threadServiceReportActiveSpec(), Handler: adapter.reportActive},
 		connect.Method{Spec: threadServiceSendTypingSpec(), Handler: adapter.sendTyping},
 		connect.Method{Spec: threadServiceTeamWatchSpec(), Handler: adapter.teamWatch},
 		connect.Method{Spec: threadServiceBriefSpec(), Handler: adapter.brief},
@@ -1346,6 +1412,22 @@ func (UnimplementedThreadServiceHandler) InboxWatch(context.Context, *v1.InboxWa
 
 func (UnimplementedThreadServiceHandler) InboxMarkRead(context.Context, *v1.InboxMarkReadRequest) (*v1.InboxMarkReadResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.InboxMarkRead is not implemented")
+}
+
+func (UnimplementedThreadServiceHandler) PushSubscribe(context.Context, *v1.PushSubscribeRequest) (*v1.PushSubscribeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PushSubscribe is not implemented")
+}
+
+func (UnimplementedThreadServiceHandler) PushUnsubscribe(context.Context, *v1.PushUnsubscribeRequest) (*v1.PushUnsubscribeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PushUnsubscribe is not implemented")
+}
+
+func (UnimplementedThreadServiceHandler) PushTest(context.Context, *v1.PushTestRequest) (*v1.PushTestResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PushTest is not implemented")
+}
+
+func (UnimplementedThreadServiceHandler) ReportActive(context.Context, *v1.ReportActiveRequest) (*v1.ReportActiveResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.ReportActive is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) SendTyping(context.Context, *v1.TypingRequest) (*v1.TypingResponse, error) {
@@ -1699,6 +1781,38 @@ func (c *threadServiceClient) InboxWatch(ctx context.Context, req *v1.InboxWatch
 func (c *threadServiceClient) InboxMarkRead(ctx context.Context, req *v1.InboxMarkReadRequest) (*v1.InboxMarkReadResponse, error) {
 	var res v1.InboxMarkReadResponse
 	if err := c.client.CallUnary(ctx, threadServiceInboxMarkReadSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *threadServiceClient) PushSubscribe(ctx context.Context, req *v1.PushSubscribeRequest) (*v1.PushSubscribeResponse, error) {
+	var res v1.PushSubscribeResponse
+	if err := c.client.CallUnary(ctx, threadServicePushSubscribeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *threadServiceClient) PushUnsubscribe(ctx context.Context, req *v1.PushUnsubscribeRequest) (*v1.PushUnsubscribeResponse, error) {
+	var res v1.PushUnsubscribeResponse
+	if err := c.client.CallUnary(ctx, threadServicePushUnsubscribeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *threadServiceClient) PushTest(ctx context.Context, req *v1.PushTestRequest) (*v1.PushTestResponse, error) {
+	var res v1.PushTestResponse
+	if err := c.client.CallUnary(ctx, threadServicePushTestSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *threadServiceClient) ReportActive(ctx context.Context, req *v1.ReportActiveRequest) (*v1.ReportActiveResponse, error) {
+	var res v1.ReportActiveResponse
+	if err := c.client.CallUnary(ctx, threadServiceReportActiveSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -2268,6 +2382,54 @@ func (h threadServiceHandler) inboxMarkRead(ctx context.Context, _ connect.Spec,
 		return err
 	}
 	res, err := h.svc.InboxMarkRead(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h threadServiceHandler) pushSubscribe(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PushSubscribeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PushSubscribe(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h threadServiceHandler) pushUnsubscribe(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PushUnsubscribeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PushUnsubscribe(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h threadServiceHandler) pushTest(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.PushTestRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.PushTest(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h threadServiceHandler) reportActive(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReportActiveRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReportActive(ctx, &req)
 	if err != nil {
 		return err
 	}

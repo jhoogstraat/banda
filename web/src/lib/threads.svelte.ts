@@ -4,6 +4,7 @@ import { api, userApi } from './api';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Status, type Decision, type Thread, type User } from './gen/banda/v1/banda_pb.js';
 import { alerts, asking, asks, families, sectionOf, type Alert, type AlertKind, type Family, type Inbox } from './inbox';
+import { show } from './show';
 
 // `search` and `project` (a repo URL, or noRepo) filter the sidebar's threads.
 export const threads = $state({
@@ -23,17 +24,25 @@ export const threads = $state({
 	// Ticks every 30 s so ages and snooze ends stay current.
 	now: Date.now(),
 	// Browser notification permission; 'default' until the user answers.
-	notify: typeof Notification === 'undefined' ? 'denied' : Notification.permission
+	notify: typeof Notification === 'undefined' ? 'denied' : Notification.permission,
+	// This browser's web push subscription, once the API has it; else why there is none.
+	pushEndpoint: '',
+	pushError: ''
 });
 
+// The API's VAPID key (Me): push subscriptions are made with it.
+let pushKey: Uint8Array | undefined;
+
 export async function loadThreads() {
-	const [mine, mentioned, { users }, { user, teamIdentity }] = await Promise.all([
+	const [mine, mentioned, { users }, { user, teamIdentity, pushKey: key }] = await Promise.all([
 		api.listThreads({ ownerId: '' }),
 		api.listMentioned({}),
 		userApi.listUsers({}),
 		userApi.me({})
 	]);
 	Object.assign(threads, { list: mine.threads, mentioned: mentioned.threads, users, me: user, teamIdentity });
+	pushKey = key.length ? key : undefined;
+	subscribePush();
 }
 
 // The thread on screen counts as read: the page marks it read as events arrive.
@@ -58,13 +67,18 @@ export function waiting(t: Thread) {
 // keep the last snapshot, so what changed while offline still notifies.
 export async function watchInbox(signal: AbortSignal) {
 	let prev: Inbox | undefined;
+	let heard = Date.now();
 	while (!signal.aborted) {
 		try {
 			for await (const res of api.inboxWatch({}, { signal })) {
+				const asleep = Date.now() - heard > 60_000;
+				heard = Date.now();
 				if (res.keepalive) continue;
-				if (prev) alerts(prev, res, userName).forEach(notify);
+				const was = prev;
 				prev = res;
 				Object.assign(threads, { list: res.threads, mentioned: res.mentioned, decisions: res.decisions, loginNeeded: res.loginNeeded });
+				// A page that slept (a phone's, in the background) doesn't repeat on waking what was pushed meanwhile.
+				if (was && !(asleep && threads.pushEndpoint)) alerts(was, res, userName).forEach(notify);
 			}
 		} catch {
 			if (signal.aborted) return;
@@ -73,19 +87,99 @@ export async function watchInbox(signal: AbortSignal) {
 	}
 }
 
-function notify({ href, title, body, kind }: Alert) {
+// Shows an alert unless it is for the page on screen. With a push subscription the API sends it as well, and show()
+// makes one of the two. Never throws: Chrome on Android has no `new Notification`.
+async function notify({ href, title, body, kind }: Alert) {
 	if (threads.notify !== 'granted' || !notifyKinds[kind] || (!document.hidden && page.url.pathname === href)) return;
-	const n = new Notification(title, { body, tag: href });
-	n.onclick = () => {
-		window.focus();
-		goto(href);
-		n.close();
-	};
+	try {
+		// The service worker handles the click.
+		const reg = await navigator.serviceWorker?.getRegistration();
+		if (reg) return await show(reg, { title, body, href });
+		const n = new Notification(title, { body, tag: href });
+		n.onclick = () => {
+			window.focus();
+			goto(href);
+			n.close();
+		};
+	} catch (e) {
+		console.warn('notification not shown', e);
+	}
 }
 
-export const askNotify = async () => (threads.notify = await Notification.requestPermission());
+export async function askNotify() {
+	const before = threads.notify;
+	threads.notify = await Notification.requestPermission();
+	await subscribePush(before !== 'granted');
+}
 
-// Which kinds of notification this browser shows (Settings), all by default. Per browser, so no backend.
+// Subscribes this browser to web push and tells the API (again on each load, with this browser's kinds), so alerts
+// reach it while Banda isn't open. A browser without a push service (Brave by default) still notifies while open.
+export async function subscribePush(newDevice = false) {
+	if (threads.notify !== 'granted' || !pushKey || !('PushManager' in window)) return;
+	try {
+		const reg = await navigator.serviceWorker.ready;
+		let sub = await reg.pushManager.getSubscription();
+		const key = sub?.options.applicationServerKey;
+		if (sub && (!key || !equal(new Uint8Array(key), pushKey))) {
+			await sub.unsubscribe(); // made with an earlier key: the API can't push to it
+			sub = null;
+		}
+		sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey as Uint8Array<ArrayBuffer> });
+		// A device that just allowed notifications doesn't buzz for every finished turn: news, not a demand. One that had
+		// them before push existed keeps what it had.
+		if (newDevice && !localStorage.getItem(kindsKey)) {
+			notifyKinds.done = false;
+			localStorage.setItem(kindsKey, JSON.stringify(notifyKinds));
+		}
+		await api.pushSubscribe({
+			endpoint: sub.endpoint,
+			p256dh: new Uint8Array(sub.getKey('p256dh')!),
+			auth: new Uint8Array(sub.getKey('auth')!),
+			kinds: Object.entries(notifyKinds).flatMap(([k, on]) => (on ? [k] : []))
+		});
+		Object.assign(threads, { pushEndpoint: sub.endpoint, pushError: '' });
+	} catch (e) {
+		Object.assign(threads, { pushEndpoint: '', pushError: e instanceof Error ? e.message : String(e) });
+	}
+}
+
+const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Ends the session, unsubscribing this browser first: its alerts are the next user's otherwise.
+export async function signOut() {
+	try {
+		const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription();
+		if (sub) await Promise.allSettled([api.pushUnsubscribe({ endpoint: sub.endpoint }), sub.unsubscribe()]);
+	} finally {
+		location.href = '/auth/logout';
+	}
+}
+
+// Whether someone uses this tab: it is visible and had input in the last minute. The API hears of it (ReportActive,
+// at most every 15 s) and holds alerts for the page they are on.
+let lastInput = 0;
+let reported = 0;
+const tab = crypto.randomUUID?.() ?? String(Math.random());
+const inUse = () => !document.hidden && Date.now() - lastInput < 60_000;
+const report = (path: string) => api.reportActive({ tab, path }).catch(() => {});
+export function reportActivity(signal: AbortSignal) {
+	const used = () => {
+		lastInput = Date.now();
+		if (lastInput - reported > 15_000) {
+			reported = lastInput;
+			report(page.url.pathname);
+		}
+	};
+	for (const e of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(e, used, { capture: true, passive: true, signal });
+	document.addEventListener('visibilitychange', () => (document.hidden ? ((reported = 0), report('')) : used()), { signal });
+	// A click on a notification the service worker showed: its page.
+	navigator.serviceWorker?.addEventListener('message', (e) => e.data?.href && goto(e.data.href), { signal });
+}
+// After a navigation the page in use is another.
+export const reportPage = () => inUse() && ((reported = Date.now()), report(page.url.pathname));
+
+// Which kinds of notification this browser shows (Settings), all by default; a newly subscribed one skips finishes
+// (subscribePush). Its push subscription carries them, as the service worker can't read them here.
 const kindsKey = 'banda.notify';
 export const notifyKinds: Record<AlertKind, boolean> = $state({
 	asks: true,
@@ -97,6 +191,7 @@ export const notifyKinds: Record<AlertKind, boolean> = $state({
 export function setNotifyKind(kind: AlertKind, on: boolean) {
 	notifyKinds[kind] = on;
 	localStorage.setItem(kindsKey, JSON.stringify(notifyKinds));
+	subscribePush();
 }
 
 // Actors are user ids, or "agent:<threadId>" for other agents posting through MCP.

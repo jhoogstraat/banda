@@ -28,6 +28,7 @@ A week of real work, ideally Banda building Banda. Each annoyance becomes a fail
 - [ ] A second person on the LAN (bob) posts, mentions, suggests a prompt, requests a turn (the owner on an API key), forks; a handoff to bob with bob's own Claude login.
 - [ ] A repo with `.banda/setup.sh` and a dev server: the Browser tab and HMR. With background tasks off, Bash has no `run_in_background`, but a server started with `&` survives the turn (`TestContractDevServer`). Left for a real model: does it use `&` on the first try, and does it redirect the log to a file it can read? If it doesn't, add one line to the runner's system prompt rather than turning background tasks back on.
 - [ ] When you hit a Claude usage limit, save `kubectl -n banda logs t-<thread> | grep rate_limit_event` before the pod suspends (30 min idle): the shape the usage limit feature below waits for.
+- [ ] Web push for real, with Settings' "Send a test notification" and a real alert each, over https: Chrome on the Mac, Firefox, Chrome on Android (notifications while the page is open too: `new Notification` throws there), and an iPhone with Banda added to the Home Screen, including signing in inside it. Click each: the open Banda goes to the thread. Check Apple accepts `PUBLIC_URL` as the VAPID subject, the push hosts in `pushHosts` (internal/api/webpush.go) are the ones real subscriptions name, and an iPhone doesn't drop its subscription when an alert for the page on screen is shown and closed.
 - [ ] Use it for a week; write down what's annoying.
 
 Until the week ends:

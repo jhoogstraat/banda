@@ -17,10 +17,17 @@ func (s *Service) Me(ctx context.Context, _ *bandav1.MeRequest) (*bandav1.MeResp
 	}
 	for _, u := range users {
 		if u.ID == id {
-			return &bandav1.MeResponse{User: &bandav1.User{Id: u.ID, Name: u.Name, Email: u.Email}, TeamIdentity: s.TeamIdentity}, nil
+			return &bandav1.MeResponse{User: &bandav1.User{Id: u.ID, Name: u.Name, Email: u.Email}, TeamIdentity: s.TeamIdentity, PushKey: s.pushKey()}, nil
 		}
 	}
-	return &bandav1.MeResponse{User: &bandav1.User{Id: id, Name: id}}, nil
+	return &bandav1.MeResponse{User: &bandav1.User{Id: id, Name: id}, PushKey: s.pushKey()}, nil
+}
+
+func (s *Service) pushKey() []byte {
+	if s.WebPush == nil {
+		return nil
+	}
+	return s.WebPush.Public
 }
 
 func (s *Service) ListUsers(ctx context.Context, _ *bandav1.ListUsersRequest) (*bandav1.ListUsersResponse, error) {

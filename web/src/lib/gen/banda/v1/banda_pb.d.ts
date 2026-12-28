@@ -2654,6 +2654,14 @@ export declare type MeResponse = Message$1<"banda.v1.MeResponse"> & {
    * @generated from field: bool team_identity = 2;
    */
   teamIdentity: boolean;
+
+  /**
+   * The VAPID public key (RFC 8292, uncompressed P-256) push subscriptions
+   * are made with.
+   *
+   * @generated from field: bytes push_key = 3;
+   */
+  pushKey: Uint8Array;
 };
 
 /**
@@ -3427,6 +3435,145 @@ export declare type InboxMarkReadResponse = Message$1<"banda.v1.InboxMarkReadRes
  * Use `create(InboxMarkReadResponseSchema)` to create a new message.
  */
 export declare const InboxMarkReadResponseSchema: GenMessage<InboxMarkReadResponse>;
+
+/**
+ * @generated from message banda.v1.PushSubscribeRequest
+ */
+export declare type PushSubscribeRequest = Message$1<"banda.v1.PushSubscribeRequest"> & {
+  /**
+   * From PushSubscription.toJSON(): the push service's URL and the keys
+   * payloads are encrypted to (RFC 8291).
+   *
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+
+  /**
+   * @generated from field: bytes p256dh = 2;
+   */
+  p256dh: Uint8Array;
+
+  /**
+   * @generated from field: bytes auth = 3;
+   */
+  auth: Uint8Array;
+
+  /**
+   * The kinds of alert this device gets: asks, done, mention, login.
+   *
+   * @generated from field: repeated string kinds = 4;
+   */
+  kinds: string[];
+};
+
+/**
+ * Describes the message banda.v1.PushSubscribeRequest.
+ * Use `create(PushSubscribeRequestSchema)` to create a new message.
+ */
+export declare const PushSubscribeRequestSchema: GenMessage<PushSubscribeRequest>;
+
+/**
+ * @generated from message banda.v1.PushSubscribeResponse
+ */
+export declare type PushSubscribeResponse = Message$1<"banda.v1.PushSubscribeResponse"> & {
+};
+
+/**
+ * Describes the message banda.v1.PushSubscribeResponse.
+ * Use `create(PushSubscribeResponseSchema)` to create a new message.
+ */
+export declare const PushSubscribeResponseSchema: GenMessage<PushSubscribeResponse>;
+
+/**
+ * @generated from message banda.v1.PushUnsubscribeRequest
+ */
+export declare type PushUnsubscribeRequest = Message$1<"banda.v1.PushUnsubscribeRequest"> & {
+  /**
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+};
+
+/**
+ * Describes the message banda.v1.PushUnsubscribeRequest.
+ * Use `create(PushUnsubscribeRequestSchema)` to create a new message.
+ */
+export declare const PushUnsubscribeRequestSchema: GenMessage<PushUnsubscribeRequest>;
+
+/**
+ * @generated from message banda.v1.PushUnsubscribeResponse
+ */
+export declare type PushUnsubscribeResponse = Message$1<"banda.v1.PushUnsubscribeResponse"> & {
+};
+
+/**
+ * Describes the message banda.v1.PushUnsubscribeResponse.
+ * Use `create(PushUnsubscribeResponseSchema)` to create a new message.
+ */
+export declare const PushUnsubscribeResponseSchema: GenMessage<PushUnsubscribeResponse>;
+
+/**
+ * @generated from message banda.v1.PushTestRequest
+ */
+export declare type PushTestRequest = Message$1<"banda.v1.PushTestRequest"> & {
+  /**
+   * @generated from field: string endpoint = 1;
+   */
+  endpoint: string;
+};
+
+/**
+ * Describes the message banda.v1.PushTestRequest.
+ * Use `create(PushTestRequestSchema)` to create a new message.
+ */
+export declare const PushTestRequestSchema: GenMessage<PushTestRequest>;
+
+/**
+ * @generated from message banda.v1.PushTestResponse
+ */
+export declare type PushTestResponse = Message$1<"banda.v1.PushTestResponse"> & {
+};
+
+/**
+ * Describes the message banda.v1.PushTestResponse.
+ * Use `create(PushTestResponseSchema)` to create a new message.
+ */
+export declare const PushTestResponseSchema: GenMessage<PushTestResponse>;
+
+/**
+ * @generated from message banda.v1.ReportActiveRequest
+ */
+export declare type ReportActiveRequest = Message$1<"banda.v1.ReportActiveRequest"> & {
+  /**
+   * An id the tab made up.
+   *
+   * @generated from field: string tab = 1;
+   */
+  tab: string;
+
+  /**
+   * @generated from field: string path = 2;
+   */
+  path: string;
+};
+
+/**
+ * Describes the message banda.v1.ReportActiveRequest.
+ * Use `create(ReportActiveRequestSchema)` to create a new message.
+ */
+export declare const ReportActiveRequestSchema: GenMessage<ReportActiveRequest>;
+
+/**
+ * @generated from message banda.v1.ReportActiveResponse
+ */
+export declare type ReportActiveResponse = Message$1<"banda.v1.ReportActiveResponse"> & {
+};
+
+/**
+ * Describes the message banda.v1.ReportActiveResponse.
+ * Use `create(ReportActiveResponseSchema)` to create a new message.
+ */
+export declare const ReportActiveResponseSchema: GenMessage<ReportActiveResponse>;
 
 /**
  * @generated from message banda.v1.WatchThreadRequest
@@ -7937,6 +8084,49 @@ export declare const ThreadService: GenService<{
     methodKind: "unary";
     input: typeof InboxMarkReadRequestSchema;
     output: typeof InboxMarkReadResponseSchema;
+  },
+  /**
+   * Web push (internal/api/push.go): the caller's alerts reach this browser's
+   * subscription, whether Banda is open on it or not. Subscribe again on every
+   * load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
+   * keeps the subscription from being pruned after 30 days unseen.
+   *
+   * @generated from rpc banda.v1.ThreadService.PushSubscribe
+   */
+  pushSubscribe: {
+    methodKind: "unary";
+    input: typeof PushSubscribeRequestSchema;
+    output: typeof PushSubscribeResponseSchema;
+  },
+  /**
+   * @generated from rpc banda.v1.ThreadService.PushUnsubscribe
+   */
+  pushUnsubscribe: {
+    methodKind: "unary";
+    input: typeof PushUnsubscribeRequestSchema;
+    output: typeof PushUnsubscribeResponseSchema;
+  },
+  /**
+   * Sends a test notification to one of the caller's subscriptions.
+   *
+   * @generated from rpc banda.v1.ThreadService.PushTest
+   */
+  pushTest: {
+    methodKind: "unary";
+    input: typeof PushTestRequestSchema;
+    output: typeof PushTestResponseSchema;
+  },
+  /**
+   * Someone is using a Banda tab, on path; an empty path: no longer.
+   * Forgotten after a minute without another report. Alerts for the page in
+   * use are pushed only if they still wait a minute later, untouched.
+   *
+   * @generated from rpc banda.v1.ThreadService.ReportActive
+   */
+  reportActive: {
+    methodKind: "unary";
+    input: typeof ReportActiveRequestSchema;
+    output: typeof ReportActiveResponseSchema;
   },
   /**
    * Tells the thread's watchers that the caller is typing. The composer calls

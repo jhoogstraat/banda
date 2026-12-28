@@ -157,7 +157,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("FORGE_HOSTS: %v", err)
 	}
-	if err := testHooks(os.Getenv("TEST_FORGE_URL"), os.Getenv("TEST_GITHUB_APP_SECRET"), os.Getenv("TEST_GITLAB_APP_SECRET")); err != nil {
+	if err := testHooks(os.Getenv("TEST_FORGE_URL"), os.Getenv("TEST_GITHUB_APP_SECRET"), os.Getenv("TEST_GITLAB_APP_SECRET"), os.Getenv("TEST_PUSH_URL")); err != nil {
 		log.Fatal(err)
 	}
 	// TEST_FORGE_URL: tests only, a fake forge API in place of every forge's.
@@ -173,6 +173,18 @@ func main() {
 		log.Fatalf("PULL_REQUEST_POLL: %v", err)
 	}
 	go svc.PollPullRequests(ctx, poll)
+	// TEST_PUSH_URL: tests only, a fake push service whose endpoints are allowed besides the real ones.
+	api.PushTestURL = strings.TrimRight(os.Getenv("TEST_PUSH_URL"), "/")
+	vapid, err := sb.PushKeys(ctx, api.FirstVAPIDKey)
+	if err == nil {
+		svc.WebPush, err = api.NewVAPID(vapid, publicURL)
+	}
+	if err != nil {
+		log.Fatalf("web push key (Secret banda-push): %v", err)
+	}
+	if err := svc.StartPush(ctx); err != nil {
+		log.Fatalf("web push: %v", err)
+	}
 	svc.Preview = api.PreviewConfig{Addr: env("PREVIEW_ADDR", ":8788"), URL: os.Getenv("PREVIEW_URL")}
 	go func() {
 		preview := &http.Server{Addr: svc.Preview.Addr, Handler: svc.PreviewHandler(), ReadHeaderTimeout: 10 * time.Second}
@@ -234,13 +246,16 @@ func env(key, def string) string {
 
 // testHooks refuses test settings that would hand credentials elsewhere if
 // set in a deployment: the fake forge gets users' tokens and the app's JWTs,
-// so it must be on this machine, and the apps' Secrets must stay their own
+// and the fake push service users' devices, so they must be on this machine, and the apps' Secrets must stay their own
 // (no pod mounts banda-github-app* or banda-gitlab-app*, see the chart).
-func testHooks(forgeURL, appSecret, gitlabSecret string) error {
-	if forgeURL != "" {
-		u, err := url.Parse(forgeURL)
+func testHooks(forgeURL, appSecret, gitlabSecret, pushURL string) error {
+	for name, v := range map[string]string{"TEST_FORGE_URL": forgeURL, "TEST_PUSH_URL": pushURL} {
+		if v == "" {
+			continue
+		}
+		u, err := url.Parse(v)
 		if err != nil || u.Scheme != "http" && u.Scheme != "https" || !slices.Contains([]string{"127.0.0.1", "::1", "localhost"}, u.Hostname()) {
-			return fmt.Errorf("TEST_FORGE_URL: %q isn't on this machine (127.0.0.1, ::1 or localhost): it is for tests only, and forges get users' tokens", forgeURL)
+			return fmt.Errorf("%s: %q isn't on this machine (127.0.0.1, ::1 or localhost): it is for tests only", name, v)
 		}
 	}
 	if appSecret != "" && !strings.HasPrefix(appSecret, "banda-github-app") {

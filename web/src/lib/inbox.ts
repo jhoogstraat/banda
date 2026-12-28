@@ -66,13 +66,14 @@ export function families(list: Thread[], now = Date.now()) {
 // "Fix the login (2/3)" -> "Fix the login".
 export const raceTitle = (t: Thread) => t.title.replace(/ \(\d+\/\d+\)$/, '');
 
-// Which setting (Settings, Notifications) an alert falls under: my agent asks, finishes or fails, a mention (or handoff), a login needed.
+// Which setting (Settings, Notifications) an alert falls under: my agent asks or fails (both block me), it finishes, a mention (or
+// handoff), a login needed.
 export type AlertKind = 'asks' | 'done' | 'mention' | 'login';
 export type Alert = { href: string; title: string; body: string; kind: AlertKind };
 
 // What deserves a notification between two inbox snapshots, for my threads unless snoozed or settled: a new
 // teammate turn request, the agent asking for permission or a plan approval, a turn finished, a failure; also a
-// new mention and a login needed.
+// new mention and a login needed. internal/api/alerts.go is its copy for push: both run alerts.cases.json.
 export function alerts(prev: Inbox, next: Inbox, name: (id: string) => string = (id) => id): Alert[] {
 	const was = new Map(prev.threads.map((t) => [t.id, t]));
 	const out: Alert[] = [];
@@ -87,7 +88,7 @@ export function alerts(prev: Inbox, next: Inbox, name: (id: string) => string = 
 		else if (fresh.length) push(t, `Your agent asks to use ${fresh[0]}`, 'asks');
 		if (p?.status === t.status) continue;
 		if (t.status === Status.AWAITING_INPUT && !t.turnRequests) push(t, 'Your agent finished', 'done');
-		if (t.status === Status.ERRORED) push(t, 'Your thread failed', 'done');
+		if (t.status === Status.ERRORED) push(t, 'Your thread failed', 'asks');
 	}
 	const mentioned = new Set(prev.mentioned.map((t) => t.id));
 	for (const t of next.mentioned) {
