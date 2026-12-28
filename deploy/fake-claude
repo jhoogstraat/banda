@@ -74,6 +74,8 @@ done
 mode=default
 # The task list, a file per task, as the real CLI keeps it.
 tasks="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/tasks/$sid"
+# The session's transcript, there from its first prompt on: the runner resumes a session that has one.
+transcript="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/${CLAUDE_CODE_PROJECT_DIR_NAME:-work}/$sid.jsonl"
 # task_create <subject> <activeForm>: a TaskCreate call and its result; the id is in $task.
 task_create() {
   mkdir -p "$tasks"
@@ -204,6 +206,7 @@ while next; do
   cost=0.01
   if [[ $line == *'"type":"user"'* ]]; then
     uuids=$(uuid "$line")
+    mkdir -p "${transcript%/*}" && echo "$line" >> "$transcript"
     [[ $line =~ e2e-cost:([0-9.]+) ]] && cost=${BASH_REMATCH[1]}
     if [[ $line == *e2e-echo* ]]; then
       text "Received: $(prompt "$line")"

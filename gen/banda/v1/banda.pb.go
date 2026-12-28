@@ -10039,7 +10039,10 @@ func (x *LoginStatus) GetLoggedIn() bool {
 }
 
 type Ready struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Claude Code starts without this thread's earlier session: it is the
+	// first, or its transcript is gone (a deleted environment or volume).
+	NewSession    bool `protobuf:"varint,1,opt,name=new_session,json=newSession,proto3" json:"new_session,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10072,6 +10075,13 @@ func (x *Ready) ProtoReflect() protoreflect.Message {
 // Deprecated: Use Ready.ProtoReflect.Descriptor instead.
 func (*Ready) Descriptor() ([]byte, []int) {
 	return file_banda_v1_banda_proto_rawDescGZIP(), []int{156}
+}
+
+func (x *Ready) GetNewSession() bool {
+	if x != nil {
+		return x.NewSession
+	}
+	return false
 }
 
 type TerminalOutput struct {
@@ -17269,8 +17279,10 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\rlogin_user_id\x18\x03 \x01(\tR\vloginUserId\"D\n" +
 	"\vLoginStatus\x12\x18\n" +
 	"\aharness\x18\x01 \x01(\tR\aharness\x12\x1b\n" +
-	"\tlogged_in\x18\x02 \x01(\bR\bloggedIn\"\a\n" +
-	"\x05Ready\"<\n" +
+	"\tlogged_in\x18\x02 \x01(\bR\bloggedIn\"(\n" +
+	"\x05Ready\x12\x1f\n" +
+	"\vnew_session\x18\x01 \x01(\bR\n" +
+	"newSession\"<\n" +
 	"\x0eTerminalOutput\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x16\n" +
 	"\x06exited\x18\x02 \x01(\bR\x06exited\"\x1a\n" +

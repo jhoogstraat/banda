@@ -196,3 +196,39 @@ func describe(e *bandav1.Event) string {
 	}
 	return ""
 }
+
+// A thread off its owner's subscription has its config dir on the home
+// volume; an earlier owner's there goes, read-only folders included.
+func TestKeyClaudeDir(t *testing.T) {
+	keys := filepath.Join(t.TempDir(), ".claude-key")
+	alices, bobs := filepath.Join(keys, "alice"), filepath.Join(keys, "bob")
+	t.Setenv("CLAUDE_CONFIG_DIR", alices)
+	if err := keyClaudeDir(alices); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(alices, "plugins", "cache")
+	if err := os.MkdirAll(cache, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{filepath.Join(alices, ".credentials.json"), filepath.Join(cache, "x")} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(cache, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if err := keyClaudeDir(alices); err != nil { // a restart keeps it
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(cache, "x")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir()) // handed to bob, on a subscription
+	if err := keyClaudeDir(bobs); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(keys); len(left) > 0 {
+		t.Errorf("left for bob: %v", left)
+	}
+}

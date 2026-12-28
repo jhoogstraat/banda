@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -130,7 +132,7 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 		s.redactRunner(id, msg)
 		switch k := msg.Kind.(type) {
 		case *bandav1.ConnectRequest_Ready:
-			if err := s.ready(bg, id, r); err != nil {
+			if err := s.ready(bg, id, r, k.Ready.NewSession); err != nil {
 				return err
 			}
 			go s.restartOnKey(bg, id) // started on the subscription just before a switch to the key
@@ -256,8 +258,9 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 var errUnchanged = errors.New("unchanged")
 
 // ready marks the environment ready and hands over the pending prompt, with
-// what was posted since it was kept.
-func (s *Service) ready(ctx context.Context, id string, r *runner) error {
+// what was posted since it was kept. A new session of a thread that already
+// had turns gets the conversation with it (deliver).
+func (s *Service) ready(ctx context.Context, id string, r *runner, newSession bool) error {
 	// A new claude process: requests of the one before are gone.
 	s.settlePermissions(ctx, id, bandav1.PermissionDecision_PERMISSION_DECISION_LOST)
 	names := s.names(ctx)
@@ -272,8 +275,17 @@ func (s *Service) ready(ctx context.Context, id string, r *runner) error {
 		if err != nil {
 			return err
 		}
-		t, events, err = s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
+		t, events, err = s.store.Update(ctx, id, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 			events := lostTurns(t.State, 0) // e.g. the API restarted mid-turn
+			if newSession {
+				if had, err := hadTurns(ctx, tx, id); err != nil {
+					return nil, err
+				} else if had || len(events) > 0 {
+					if err := tx.SetSessionMoved(ctx, id); err != nil {
+						return nil, err
+					}
+				}
+			}
 			if t.PendingTeammate && !t.EnvAPIKey {
 				// The owner switched to their subscription since: a teammate's
 				// turn never runs on it (Anthropic's terms).
@@ -311,6 +323,17 @@ func (s *Service) ready(ctx context.Context, id string, r *runner) error {
 		s.deliver(ctx, id, prompt, images, teammate)
 	}
 	return nil
+}
+
+// hadTurns reports whether the agent ended a turn for the thread's current
+// owner: a handoff's first prompt brings the conversation before it.
+func hadTurns(ctx context.Context, tx *store.Store, id string) (bool, error) {
+	turn, err := tx.LatestOf(ctx, id, math.MaxInt64, 1, "turnEnded")
+	if err != nil || len(turn) == 0 {
+		return false, err
+	}
+	handoffs, err := tx.EventsOf(ctx, id, turn[0].Seq, "handoffResolved")
+	return !slices.ContainsFunc(handoffs, func(e *bandav1.Event) bool { return e.GetHandoffResolved().Accepted }), err
 }
 
 // lostTurns reports the turns a thread in state st loses with its claude

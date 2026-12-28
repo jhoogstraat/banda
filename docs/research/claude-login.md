@@ -39,6 +39,7 @@ Unmarked sources are primary: code.claude.com docs, Anthropic legal and support 
 - [binary] The lock is `$CLAUDE_CONFIG_DIR/.oauth_refresh.lock` (a lock directory) plus `.oauth_refresh.lock.owner`.
   - The owner record stores `pid`, `pidDomain` and `pidSpace`. A holder in a different PID namespace is reported as `foreign_pid_space` and is not taken over by PID. Only a lock that has gone stale by mtime is taken over.
   - Processes re-read `.credentials.json` when its mtime changes.
+  - The lock counts as abandoned once its mtime is 60 s old; its holder renews that every 5 s (`stale:60000,update:5000`, in v2.1.301). A sharer must therefore see the lock as it is now, not as it was up to a minute ago.
   - So the design tolerates sharers in other containers. The docs only promise "one machine".
 - Race fixes in the changelog:
   - 2.1.129: "OAuth refresh race after wake-from-sleep that could log out all running sessions"
@@ -60,7 +61,7 @@ Unmarked sources are primary: code.claude.com docs, Anthropic legal and support 
   - Pin Claude Code to ≥ 2.1.301.
   - Shut down gracefully: forward SIGTERM to `claude` and allow a grace period of 60 s or more.
   - Never run `claude` subcommands under hard kill timeouts.
-  - Use a filesystem with atomic `rename`/`mkdir`. Local disk and NFS both qualify.
+  - Use a filesystem with atomic `rename`/`mkdir` that shows them on every node at once. Local disk qualifies. NFS does only with its caches off, and not in every version: a simulation of the protocol from two nodes passed on NFS 4.0 with `noac,lookupcache=none` and failed with default options and on 4.1 (December 2026, Linux 6.19; [deployment](../deployment.md), "Shared Claude volumes"). `deploy/check-shared-storage.sh` is that simulation.
 
 ## 2. Headless login in a container (no browser)
 

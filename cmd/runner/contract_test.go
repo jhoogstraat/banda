@@ -763,6 +763,9 @@ func TestContractResume(t *testing.T) {
 	contractEnv(t)
 	api := newFakeAPI(t, nil)
 	s := start(t, settings{})
+	if !s.c.newSession {
+		t.Error("the first start found a session to resume")
+	}
 	s.turn("first prompt", nil)
 	s.stop()
 	spec := profileText("spec")
@@ -771,7 +774,7 @@ func TestContractResume(t *testing.T) {
 	}
 
 	s = start(t, settings{model: "claude-sonnet-5-5", effort: "low", profile: "spec"})
-	if !slices.Contains(s.c.cmd.Args, "--resume") {
+	if s.c.newSession || !slices.Contains(s.c.cmd.Args, "--resume") {
 		t.Fatalf("not resumed: %q", s.c.cmd.Args)
 	}
 	s.turn("second prompt", nil)

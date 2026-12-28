@@ -4101,6 +4101,13 @@ export declare const LoginStatusSchema: GenMessage<LoginStatus>;
  * @generated from message banda.v1.Ready
  */
 export declare type Ready = Message$1<"banda.v1.Ready"> & {
+  /**
+   * Claude Code starts without this thread's earlier session: it is the
+   * first, or its transcript is gone (a deleted environment or volume).
+   *
+   * @generated from field: bool new_session = 1;
+   */
+  newSession: boolean;
 };
 
 /**

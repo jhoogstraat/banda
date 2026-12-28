@@ -65,7 +65,13 @@ sandboxes:
   memory: 8Gi
   scratch: 10Gi # disk outside the volumes (ephemeral storage)
   homeSize: 10Gi # each thread's volume: the checkout and its home directory
-  claudeVolumeSize: 1Gi # each user's Claude Code config, shared by their environments
+  claudeVolumeSize: 1Gi # each user's Claude Code login and config, shared by their environments on it
+  # More than one node: a StorageClass whose volumes many nodes mount at once
+  # (ReadWriteMany: NFS, CephFS, EFS), for those Claude volumes only. Empty: they
+  # are ReadWriteOnce in the default class, and each person's environments on
+  # their Claude login share one node. Set it before people log in, and check
+  # the class first with deploy/check-shared-storage.sh (docs/deployment.md "Volumes").
+  claudeVolumeStorageClass: ""
   login: {cpu: "1", memory: 1Gi, scratch: 1Gi} # each user's login environment
   # Labels a node needs to run environments (SANDBOX_NODE_SELECTOR), e.g.
   # {kubernetes.io/hostname: node-1}. Empty: any node.

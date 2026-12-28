@@ -1,7 +1,8 @@
 // Package sandbox creates one agent-sandbox Sandbox per thread. The home
 // directory is a per-thread PVC (the checkout survives pod restarts and
 // suspends). Claude Code's config dir is a per-user PVC that only the claude
-// binary touches, so a user logs in once for all their threads. Each user
+// binary touches, so a user logs in once for all their threads; a thread that
+// doesn't run on that login keeps its own on its home volume. Each user
 // also has a small login environment and two Secrets: their own environment
 // variables and, in API key mode, the Anthropic API key. The team's
 // environment variables are one more Secret, in every thread.
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +43,11 @@ const (
 	IDTokenDir = "/run/banda/id-tokens"
 )
 
+// keyClaudeDir is the Claude Code config dir of a thread that doesn't run on
+// its owner's subscription (an API key, the team's identity): on the thread's
+// home volume, so it shares nothing and runs on any node its volume can.
+func keyClaudeDir(owner string) string { return home + "/.claude-key/" + hash(owner) }
+
 type Config struct {
 	Context   string // of the kubeconfig; empty is its current one
 	Namespace string
@@ -51,6 +58,10 @@ type Config struct {
 	// NodeSelector is the labels a node needs to run environments
 	// (SANDBOX_NODE_SELECTOR); empty, any node.
 	NodeSelector map[string]string
+	// ClaudeVolumeClass is the StorageClass of new Claude volumes, which many
+	// nodes can then mount at once (CLAUDE_VOLUME_STORAGE_CLASS); empty, they
+	// are ReadWriteOnce in the default one (ensureClaudeVolume).
+	ClaudeVolumeClass string
 }
 
 // AuthTeam is the auth method of a thread on the team's Console identity.
@@ -149,21 +160,25 @@ func New(cfg Config) (*Client, error) {
 // names of the team's and the owner's secrets, which the runner redacts; git
 // is who the owner's commits are by.
 func (c *Client) Ensure(ctx context.Context, t store.Thread, token, authMethod string, secrets []string, git store.GitIdentity) error {
-	claim, err := c.ensureClaudeVolume(ctx, t.OwnerID, authMethod != "subscription")
+	var claude claudeVolume
+	var err error
+	if authMethod == "subscription" {
+		claude, err = c.ensureClaudeVolume(ctx, t.OwnerID)
+	}
 	if err == nil {
 		err = c.putToken(ctx, "t-"+t.ID, token)
 	}
 	if err != nil {
 		return err
 	}
-	return c.start(ctx, c.sandbox("t-"+t.ID, claim, t, authMethod, secrets, git))
+	return c.start(ctx, c.sandbox("t-"+t.ID, claude, t, authMethod, secrets, git))
 }
 
 // EnsureLogin gives the user's login environment a freshly started pod, with
 // a runner token from newToken. A pod that is still starting is kept, so
 // opening the terminal twice doesn't restart it.
 func (c *Client) EnsureLogin(ctx context.Context, owner string, newToken func() (string, error)) error {
-	claim, err := c.ensureClaudeVolume(ctx, owner, false)
+	claude, err := c.ensureClaudeVolume(ctx, owner)
 	if err != nil {
 		return err
 	}
@@ -179,7 +194,7 @@ func (c *Client) EnsureLogin(ctx context.Context, owner string, newToken func() 
 	if err != nil {
 		return err
 	}
-	return c.start(ctx, c.loginSandbox(owner, claim))
+	return c.start(ctx, c.loginSandbox(owner, claude))
 }
 
 // putToken keeps a sandbox's runner token in a Secret of its own, which its
@@ -215,6 +230,10 @@ func limits(cpu, memory, disk resource.Quantity) corev1.ResourceRequirements {
 // none, and the one the controller creates on the patch already runs the new
 // template: deleting it could kill a runner that just took the thread's
 // prompt, losing the turn.
+//
+// A JSON patch, since a merge patch would keep what the new template leaves
+// out: the affinity of a thread that left its owner's Claude volume, or a
+// node label SANDBOX_NODE_SELECTOR no longer names.
 func (c *Client) start(ctx context.Context, sb *sbv1.Sandbox) error {
 	sandboxes := c.sbx.AgentsV1beta1().Sandboxes(c.cfg.Namespace)
 	created, err := sandboxes.Create(ctx, sb, metav1.CreateOptions{})
@@ -231,12 +250,22 @@ func (c *Client) start(ctx context.Context, sb *sbv1.Sandbox) error {
 	} else if err != nil {
 		return err
 	}
-	patch, err := json.Marshal(map[string]any{"spec": map[string]any{"operatingMode": "Running", "podTemplate": sb.Spec.PodTemplate,
-		"shutdownTime": nil, "shutdownPolicy": nil}})
+	type op struct {
+		Op    string `json:"op"`
+		Path  string `json:"path"`
+		Value any    `json:"value"`
+	}
+	patch, err := json.Marshal([]op{
+		{"add", "/spec/operatingMode", sbv1.SandboxOperatingModeRunning},
+		{"add", "/spec/podTemplate", sb.Spec.PodTemplate},
+		// Added first: removing what isn't there fails the patch.
+		{"add", "/spec/shutdownTime", nil}, {Op: "remove", Path: "/spec/shutdownTime"},
+		{"add", "/spec/shutdownPolicy", nil}, {Op: "remove", Path: "/spec/shutdownPolicy"},
+	})
 	if err != nil {
 		return err
 	}
-	patched, err := sandboxes.Patch(ctx, sb.Name, types.MergePatchType, patch, metav1.PatchOptions{})
+	patched, err := sandboxes.Patch(ctx, sb.Name, types.JSONPatchType, patch, metav1.PatchOptions{})
 	if err == nil {
 		err = c.ownToken(ctx, patched) // Secrets from before ownership was set
 	}
@@ -324,6 +353,17 @@ func ParseNodeSelector(s string) (map[string]string, error) {
 		return nil, nil
 	}
 	return sel, nil
+}
+
+// ParseStorageClass reads CLAUDE_VOLUME_STORAGE_CLASS, the name of a
+// StorageClass or empty. Whether the cluster has it shows only when a volume
+// is made: the API may read nothing outside its namespace.
+func ParseStorageClass(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if s != "" && len(validation.IsDNS1123Subdomain(s)) > 0 {
+		return "", fmt.Errorf("%q is not the name of a StorageClass (kubectl get storageclass)", s)
+	}
+	return s, nil
 }
 
 // AllowEgress lets the namespace's sandboxes reach cidrs (production, say) on
@@ -466,25 +506,46 @@ func (c *Client) patchSecret(ctx context.Context, name, label string, data map[s
 	return err
 }
 
-// ensureClaudeVolume creates the owner's Claude Code config volume. It is
-// ReadWriteOnce, which every cluster has, and mounted by all of the owner's
-// pods at once, so sameNode keeps those on one node. A pod that doesn't run on
-// the subscription gets a volume of its own: a teammate's turn can run there,
-// and must not reach the owner's login, by reading it or by running claude
-// without the key (Anthropic's terms).
-func (c *Client) ensureClaudeVolume(ctx context.Context, owner string, noLogin bool) (string, error) {
+// claudeVolume is the volume a pod keeps Claude Code's config on. The zero
+// value is none of its own: the config is on the thread's home volume.
+type claudeVolume struct {
+	claim string
+	// anyNode: pods on many nodes can mount it at once.
+	anyNode bool
+}
+
+// ensureClaudeVolume creates the volume with the owner's Claude login, which
+// their threads on the subscription and their login environment all mount at
+// once: refresh tokens rotate, so there can be only one copy of a login
+// (docs/research/claude-login.md). In ClaudeVolumeClass it is ReadWriteMany
+// and those pods run on any node. Without one it is ReadWriteOnce, which
+// every cluster has, and sameNode keeps them together.
+//
+// Which of the two it is comes from the volume, not from the setting: one
+// made before the setting changed stays as it is.
+//
+// Pods that don't run on the subscription never get it: a teammate's turn can
+// run there, and must not reach the owner's login, by reading it or by
+// running claude without the key (Anthropic's terms).
+func (c *Client) ensureClaudeVolume(ctx context.Context, owner string) (claudeVolume, error) {
+	claims := c.kube.CoreV1().PersistentVolumeClaims(c.cfg.Namespace)
 	name := "claude-" + hash(owner)
-	if noLogin {
-		name = "claude-key-" + hash(owner)
+	spec := pvcSpec(c.cfg.Sizes.ClaudeVolume)
+	if c.cfg.ClaudeVolumeClass != "" {
+		spec.StorageClassName = &c.cfg.ClaudeVolumeClass
+		spec.AccessModes = []corev1.PersistentVolumeAccessMode{corev1.ReadWriteMany}
 	}
-	_, err := c.kube.CoreV1().PersistentVolumeClaims(c.cfg.Namespace).Create(ctx, &corev1.PersistentVolumeClaim{
+	pvc, err := claims.Create(ctx, &corev1.PersistentVolumeClaim{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"banda.dev/claude-config": "true"}},
-		Spec:       pvcSpec(c.cfg.Sizes.ClaudeVolume),
+		Spec:       spec,
 	}, metav1.CreateOptions{})
-	if err != nil && !apierrors.IsAlreadyExists(err) {
-		return "", err
+	if apierrors.IsAlreadyExists(err) {
+		pvc, err = claims.Get(ctx, name, metav1.GetOptions{})
 	}
-	return name, nil
+	if err != nil {
+		return claudeVolume{}, err
+	}
+	return claudeVolume{claim: name, anyNode: slices.Contains(pvc.Spec.AccessModes, corev1.ReadWriteMany)}, nil
 }
 
 func pvcSpec(size resource.Quantity) corev1.PersistentVolumeClaimSpec {
@@ -530,7 +591,7 @@ func (c *Client) suspend(ctx context.Context, name string) error {
 	return err
 }
 
-func (c *Client) sandbox(name, claudeClaim string, t store.Thread, authMethod string, secrets []string, git store.GitIdentity) *sbv1.Sandbox {
+func (c *Client) sandbox(name string, claude claudeVolume, t store.Thread, authMethod string, secrets []string, git store.GitIdentity) *sbv1.Sandbox {
 	gitName, gitEmail := git.Commits()
 	env := map[string]string{
 		"HOME":                         home,
@@ -549,6 +610,11 @@ func (c *Client) sandbox(name, claudeClaim string, t store.Thread, authMethod st
 		"BANDA_GIT_NAME":               gitName, // empty: the runner's default
 		"BANDA_GIT_EMAIL":              gitEmail,
 		"BANDA_ID_TOKEN_DIR":           IDTokenDir,
+		// Named after the owner: the runner deletes any other owner's, which a handoff leaves behind.
+		"BANDA_KEY_CLAUDE_DIR": keyClaudeDir(t.OwnerID),
+	}
+	if claude.claim == "" {
+		env["CLAUDE_CONFIG_DIR"] = keyClaudeDir(t.OwnerID)
 	}
 	if t.Handoffs > 0 { // a new owner's session: the old one's transcript is on the old owner's volume
 		env["BANDA_SESSION_KEY"] = fmt.Sprintf("/handoff-%d", t.Handoffs)
@@ -579,11 +645,10 @@ func (c *Client) sandbox(name, claudeClaim string, t store.Thread, authMethod st
 	}
 	uid := int64(1000)
 	grace := int64(90)                                                                   // the runner stops claude gracefully; killing it mid token refresh logs the user out
-	labels := map[string]string{"banda.dev/thread": t.ID, "banda.dev/sandbox": "thread", // see deploy/helm/banda/templates/policies.yaml
-		userLabel: hash(t.OwnerID)}
-	no := false // runners never call the Kubernetes API
+	labels := map[string]string{"banda.dev/thread": t.ID, "banda.dev/sandbox": "thread"} // see deploy/helm/banda/templates/policies.yaml
+	no := false                                                                          // runners never call the Kubernetes API
 
-	return &sbv1.Sandbox{
+	sb := &sbv1.Sandbox{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels},
 		Spec: sbv1.SandboxSpec{
 			SandboxBlueprint: sbv1.SandboxBlueprint{
@@ -593,9 +658,9 @@ func (c *Client) sandbox(name, claudeClaim string, t store.Thread, authMethod st
 						SecurityContext:               &corev1.PodSecurityContext{RunAsUser: &uid, RunAsGroup: &uid, FSGroup: &uid},
 						TerminationGracePeriodSeconds: &grace,
 						AutomountServiceAccountToken:  &no,
-						Affinity:                      sameNode(t.OwnerID),
+						TopologySpreadConstraints:     spread,
 						NodeSelector:                  c.cfg.NodeSelector,
-						Volumes:                       []corev1.Volume{claudeVolume(claudeClaim), idTokenVolume},
+						Volumes:                       []corev1.Volume{idTokenVolume},
 						Containers: []corev1.Container{{
 							Name:            "runner",
 							Image:           c.cfg.Image,
@@ -603,8 +668,7 @@ func (c *Client) sandbox(name, claudeClaim string, t store.Thread, authMethod st
 							Env:             vars,
 							EnvFrom:         envFrom,
 							Resources:       limits(c.cfg.Sizes.CPU, c.cfg.Sizes.Memory, c.cfg.Sizes.Scratch),
-							VolumeMounts: []corev1.VolumeMount{{Name: "home", MountPath: home}, {Name: "claude", MountPath: claudeDir},
-								{Name: "id-tokens", MountPath: IDTokenDir}},
+							VolumeMounts:    []corev1.VolumeMount{{Name: "home", MountPath: home}, {Name: "id-tokens", MountPath: IDTokenDir}},
 						}},
 					},
 				},
@@ -616,17 +680,19 @@ func (c *Client) sandbox(name, claudeClaim string, t store.Thread, authMethod st
 			OperatingMode: sbv1.SandboxOperatingModeRunning,
 		},
 	}
+	claude.mount(t.OwnerID, labels, &sb.Spec.PodTemplate.Spec)
+	return sb
 }
 
 // loginSandbox runs the runner in login mode: no checkout, no claude session,
 // no secrets. It mounts only the user's Claude config volume.
-func (c *Client) loginSandbox(owner, claudeClaim string) *sbv1.Sandbox {
+func (c *Client) loginSandbox(owner string, claude claudeVolume) *sbv1.Sandbox {
 	uid := int64(1000)
 	grace := int64(90)
 	no := false
 	name := "login-" + hash(owner)
-	labels := map[string]string{"banda.dev/login": hash(owner), "banda.dev/sandbox": "login", userLabel: hash(owner)}
-	return &sbv1.Sandbox{
+	labels := map[string]string{"banda.dev/login": hash(owner), "banda.dev/sandbox": "login"}
+	sb := &sbv1.Sandbox{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels},
 		Spec: sbv1.SandboxSpec{
 			SandboxBlueprint: sbv1.SandboxBlueprint{
@@ -636,10 +702,8 @@ func (c *Client) loginSandbox(owner, claudeClaim string) *sbv1.Sandbox {
 						SecurityContext:               &corev1.PodSecurityContext{RunAsUser: &uid, RunAsGroup: &uid, FSGroup: &uid},
 						TerminationGracePeriodSeconds: &grace,
 						AutomountServiceAccountToken:  &no,
-						Affinity:                      sameNode(owner),
 						NodeSelector:                  c.cfg.NodeSelector,
-						Volumes: []corev1.Volume{claudeVolume(claudeClaim),
-							{Name: "home", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}},
+						Volumes:                       []corev1.Volume{{Name: "home", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}},
 						Containers: []corev1.Container{{
 							Name:            "runner",
 							Image:           c.cfg.Image,
@@ -652,7 +716,7 @@ func (c *Client) loginSandbox(owner, claudeClaim string) *sbv1.Sandbox {
 								tokenEnv(name),
 							},
 							Resources:    limits(c.cfg.Sizes.LoginCPU, c.cfg.Sizes.LoginMemory, c.cfg.Sizes.LoginScratch),
-							VolumeMounts: []corev1.VolumeMount{{Name: "home", MountPath: home}, {Name: "claude", MountPath: claudeDir}},
+							VolumeMounts: []corev1.VolumeMount{{Name: "home", MountPath: home}},
 						}},
 					},
 				},
@@ -660,6 +724,8 @@ func (c *Client) loginSandbox(owner, claudeClaim string) *sbv1.Sandbox {
 			OperatingMode: sbv1.SandboxOperatingModeRunning,
 		},
 	}
+	claude.mount(owner, labels, &sb.Spec.PodTemplate.Spec)
+	return sb
 }
 
 // idTokenVolume keeps identity tokens in memory: never on the thread's
@@ -693,19 +759,36 @@ func (c *Client) IdentityKeys(ctx context.Context, first func() (map[string][]by
 	return data, err
 }
 
-// userLabel marks each pod with its owner's hash, for sameNode.
+// userLabel marks the pods that mount a user's Claude volume with their
+// hash, for sameNode.
 const userLabel = "banda.dev/user"
 
-// sameNode schedules a pod onto the node where the owner's other pods run,
-// so they can all mount the owner's ReadWriteOnce Claude volume. The first
-// of them goes anywhere: Kubernetes lets a pod that matches its own term
-// start the group. Node-local storage (local-path) pins the volume to its
-// node anyway; network storage (EBS, Ceph RBD, Longhorn) would otherwise
-// fail to attach it on a second node.
-// Node-local storage can't follow a handoff to someone on another node
-// (docs/deployment.md "Volumes").
-// ponytail: one user's running pods are bounded by one node, and after a drain the scheduler
-// retries them only every 5 min; an RWX Claude volume setting lifts both, add it when a team needs it.
+// mount puts Claude Code's config into a pod: the owner's Claude volume over
+// claudeDir and, if only one node can mount that, the pod next to the others
+// that do. Without a volume there is nothing to mount.
+func (v claudeVolume) mount(owner string, labels map[string]string, pod *corev1.PodSpec) {
+	if v.claim == "" {
+		return
+	}
+	labels[userLabel] = hash(owner)
+	pod.Volumes = append(pod.Volumes, corev1.Volume{Name: "claude", VolumeSource: corev1.VolumeSource{
+		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: v.claim}}})
+	runner := &pod.Containers[0]
+	runner.VolumeMounts = append(runner.VolumeMounts, corev1.VolumeMount{Name: "claude", MountPath: claudeDir})
+	if !v.anyNode {
+		pod.Affinity = sameNode(owner)
+	}
+}
+
+// sameNode schedules a pod onto the node where the owner's other pods with
+// their Claude volume run, so they can all mount it although it is
+// ReadWriteOnce. The first of them goes anywhere: Kubernetes lets a pod that
+// matches its own term start the group. Network storage (EBS, Ceph RBD,
+// Longhorn) would otherwise fail to attach it on a second node; node-local
+// storage (local-path) pins the volume to its node anyway, and then can't
+// follow a handoff to someone on another node.
+// ponytail: one user's subscription threads are bounded by one node, and after a drain the
+// scheduler retries them only every 5 min; CLAUDE_VOLUME_STORAGE_CLASS lifts both.
 func sameNode(owner string) *corev1.Affinity {
 	return &corev1.Affinity{PodAffinity: &corev1.PodAffinity{
 		RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{{
@@ -715,10 +798,13 @@ func sameNode(owner string) *corev1.Affinity {
 	}}
 }
 
-func claudeVolume(claim string) corev1.Volume {
-	return corev1.Volume{Name: "claude", VolumeSource: corev1.VolumeSource{
-		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: claim}}}
-}
+// spread asks the scheduler to even out the running threads over the nodes,
+// where nothing binds them to one. Their requests are too small for it to
+// tell a busy node from an idle one (limits).
+var spread = []corev1.TopologySpreadConstraint{{
+	MaxSkew: 1, TopologyKey: "kubernetes.io/hostname", WhenUnsatisfiable: corev1.ScheduleAnyway,
+	LabelSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"banda.dev/sandbox": "thread"}},
+}}
 
 // Waiting says what a starting thread environment's pod waits on, in
 // Banda's words with Kubernetes' message, and whether it can't start by
@@ -806,8 +892,12 @@ func podWaiting(p *corev1.Pod) (string, bool) {
 		if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse && c.Reason == corev1.PodReasonUnschedulable {
 			why := "Waiting for room on a node: " + c.Message
 			if strings.Contains(c.Message, "volume node affinity") || strings.Contains(c.Message, "PersistentVolume's node affinity") {
-				// Node-local storage: the home volume is on another node than its owner's other pods (sameNode).
-				why += " Its volume is on another node than its owner's other environments: hand the thread back or fork it."
+				// Node-local storage: the home volume is on one node only.
+				if p.Spec.Affinity != nil { // and its owner's other pods maybe on another (sameNode)
+					why += " Its volume is on another node than its owner's other environments: hand the thread back or fork it."
+				} else {
+					why += " Its volume is on one node only, which has no room or is away: it starts once that node has room, or fork it."
+				}
 			}
 			return why, false
 		}

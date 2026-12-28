@@ -275,8 +275,9 @@ func (s *Service) lockDelivery(id string) func() {
 	return m.(*sync.Mutex).Unlock
 }
 
-// movedPrompt opens the first prompt on another Claude volume, whose session
-// knows nothing of the thread.
+// movedPrompt opens the first prompt of a session that knows nothing of the
+// thread, or not its latest turns: on another Claude config dir, or after its
+// transcript went with a deleted environment or volume.
 func (s *Service) movedPrompt(ctx context.Context, id string) string {
 	events, err := s.transcript(ctx, id)
 	if err != nil {

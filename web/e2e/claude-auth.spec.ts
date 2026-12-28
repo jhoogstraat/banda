@@ -1,6 +1,8 @@
 // Whose Claude a turn runs on: a teammate's turn never reaches the owner's subscription login, also through
 // the owner's other threads; a thread can run on the team's Console identity (internal/sandbox, internal/api/turns.go).
-import { expect, kexec, kube, sql, Status, test, until, userHash, type Api, type User } from './fixtures.ts';
+import { randomBytes } from 'node:crypto';
+import { LoginAction } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { expect, kexec, kube, kubeApply, sql, Status, test, until, userHash, type Api, type User } from './fixtures.ts';
 
 const team = {
 	CLAUDE_TEAM_RULE_ID: 'fdrl_e2e',
@@ -9,8 +11,16 @@ const team = {
 	PUBLIC_URL: 'https://banda.e2e.example'
 };
 const tokenFile = '/run/banda/id-tokens/api.anthropic.com';
-const claudeClaim = async (pod: string) =>
-	JSON.parse(await kube('get', 'pod', pod, '-o', 'json')).spec.volumes.find((v: { name: string }) => v.name === 'claude').persistentVolumeClaim.claimName;
+// Where a pod off its owner's subscription keeps Claude Code's config: on the thread's home volume, the only one it
+// mounts, so nothing ties it to the node of the owner's other pods.
+async function expectOwnConfig(pod: string, u: User) {
+	const { metadata, spec } = JSON.parse(await kube('get', 'pod', pod, '-o', 'json'));
+	const claims = spec.volumes.flatMap((v: { persistentVolumeClaim?: { claimName: string } }) => v.persistentVolumeClaim?.claimName ?? []);
+	expect(claims).toEqual([`home-${pod}`]);
+	expect(spec.affinity?.podAffinity).toBeUndefined();
+	expect(metadata.labels['banda.dev/user']).toBeUndefined();
+	expect((await kexec(pod, 'echo "$CLAUDE_CONFIG_DIR"')).trim()).toBe(`/home/banda/.claude-key/${userHash(u.id)}`);
+}
 const claims = (token: string) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
 
 async function signedIn(u: User, api: Api) {
@@ -30,7 +40,7 @@ test('a thread on an API key can’t reach its owner’s subscription login, and
 	await alice.apiKey();
 	await until(async () => (await t.get()).status === Status.SUSPENDED || undefined, () => 'not moved to the key');
 	await t.turn(() => t.send('@agent e2e-echo e2e: on the key now', { mentionsAgent: true }));
-	expect(await claudeClaim(t.pod)).toBe(`claude-key-${userHash(alice.id)}`);
+	await expectOwnConfig(t.pod, alice);
 	expect(await kexec(t.pod, 'ls -A "$CLAUDE_CONFIG_DIR/.credentials.json" 2>/dev/null || echo none')).toContain('none');
 
 	const prompt = (await t.prompts()).at(-1)!;
@@ -69,7 +79,7 @@ test('a thread runs on the team’s Console identity: teammates’ turns run, it
 		const spec = JSON.parse(await kube('get', 'pod', t.pod, '-o', 'json')).spec;
 		const env = Object.fromEntries((spec.containers[0].env as { name: string; value: string }[]).map((e) => [e.name, e.value]));
 		expect(env).toMatchObject({ BANDA_AUTH_METHOD: 'team', ANTHROPIC_FEDERATION_RULE_ID: 'fdrl_e2e', ANTHROPIC_SERVICE_ACCOUNT_ID: 'svac_e2e', ANTHROPIC_IDENTITY_TOKEN_FILE: tokenFile });
-		expect(await claudeClaim(t.pod)).toBe(`claude-key-${userHash(alice.id)}`);
+		await expectOwnConfig(t.pod, alice);
 	});
 
 	await test.step('its token names the owner for Anthropic’s audience, can be exchanged twice, and goes to no other thread', async () => {
@@ -101,7 +111,7 @@ test('a thread runs on the team’s Console identity: teammates’ turns run, it
 		const child = alice.thread(out.match(/thread_id[^a-z0-9]+([a-z0-9]{26})/)![1]);
 		await child.waitForStatus(Status.AWAITING_INPUT);
 		expect((await child.get()).teamIdentity).toBe(true);
-		expect(await claudeClaim(child.pod)).toBe(`claude-key-${userHash(alice.id)}`);
+		await expectOwnConfig(child.pod, alice);
 	});
 
 	await test.step('turning it off withdraws requests and returns to the owner’s login', async () => {
@@ -132,4 +142,78 @@ test('an agent whose thread is on a key can’t start a turn in a thread that st
 	expect(m.kind.value).toMatchObject({ proposal: true });
 	expect((await sub.get()).status).toBe(Status.AWAITING_INPUT);
 	expect((await sub.of('turnEnded')).length).toBe(before);
+});
+
+test('a thread on a key resumes its session after a pause, gets its conversation back when its environment was deleted, and a handoff deletes its owner’s Claude config', { tag: '@key' }, async ({ as }) => {
+	const [alice, bob] = [as('alice'), as('bob')];
+	await alice.apiKey();
+	const t = await alice.create({ prompt: 'e2e: remember the quokka' });
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	await expectOwnConfig(t.pod, alice);
+	const restarted = 'moved to a new Claude Code session';
+
+	await test.step('a pause keeps the session', async () => {
+		await t.snooze();
+		await t.podGone();
+		await t.turn(() => t.send('@agent e2e-echo e2e: after a pause', { mentionsAgent: true }));
+		expect((await t.prompts()).at(-1)).not.toContain(restarted);
+	});
+
+	await test.step('a deleted environment takes the session with it: the next prompt brings the conversation', async () => {
+		await t.snooze();
+		await t.podGone();
+		await kube('delete', 'sandbox', t.pod);
+		await until(async () => !(await kube('get', 'pvc', `home-${t.pod}`, '--ignore-not-found', '-o', 'name')).trim() || undefined, () => 'its volume is still there');
+		await t.turn(() => t.send('@agent e2e-echo e2e: in a new environment', { mentionsAgent: true }));
+		const prompt = (await t.prompts()).at(-1)!;
+		expect(prompt).toContain(restarted);
+		expect(prompt).toContain('remember the quokka');
+		await t.turn(() => t.send('@agent e2e-echo e2e: once is enough', { mentionsAgent: true }));
+		expect((await t.prompts()).at(-1)).not.toContain(restarted);
+	});
+
+	await test.step('after a handoff nothing of alice’s Claude config is left for bob', async () => {
+		await kexec(t.pod, 'echo login > "$CLAUDE_CONFIG_DIR/.credentials.json"'); // she logged in there by hand
+		await bob.users.me({});
+		await t.snooze();
+		await alice.threads.handoffOffer({ threadId: t.id, toUserId: bob.id });
+		await t.turn(() => bob.threads.handoffAccept({ threadId: t.id }));
+		expect((await t.prompts()).at(-1)).toMatch(/^This is Banda thread/); // has the conversation, so it isn't put before it again
+		expect((await kexec(t.pod, 'ls -A ~/.claude-key 2>/dev/null; echo end')).trim()).toBe('end');
+	});
+});
+
+// One node here, so a volume that many nodes can mount at once is a folder of it. Pods of one person on several
+// nodes were rehearsed with NFS (docs/deployment.md "Volumes").
+test('with CLAUDE_VOLUME_STORAGE_CLASS the Claude volume is ReadWriteMany: a login reaches the owner’s threads, and nothing ties their pods to one node', { tag: '@key' }, async ({ as, startApi }) => {
+	const name = `banda-e2e-shared-${randomBytes(4).toString('hex')}`;
+	const alice = as('alice', await startApi({ CLAUDE_VOLUME_STORAGE_CLASS: name }));
+	const mount = { volumes: [{ name: 'v', hostPath: { path: `/tmp/${name}`, type: 'DirectoryOrCreate' } }] };
+	const asRoot = (cmd: string) =>
+		kube('run', `${name}-${randomBytes(2).toString('hex')}`, '--image', process.env.SANDBOX_IMAGE!, '--restart=Never', '--rm', '-i', '--quiet', '--overrides', JSON.stringify({
+			spec: { ...mount, containers: [{ name: 'c', image: process.env.SANDBOX_IMAGE, command: ['sh', '-c', cmd], securityContext: { runAsUser: 0 }, volumeMounts: [{ name: 'v', mountPath: '/v' }] }] }
+		}));
+	await asRoot('chmod 777 /v');
+	await kubeApply({
+		apiVersion: 'v1', kind: 'PersistentVolume', metadata: { name },
+		spec: { storageClassName: name, capacity: { storage: '1Gi' }, accessModes: ['ReadWriteMany'], persistentVolumeReclaimPolicy: 'Retain', hostPath: { path: `/tmp/${name}` } }
+	});
+	try {
+		const threads = await Promise.all([alice.create(), alice.create()]);
+		await Promise.all(threads.map((t) => t.waitForStatus(Status.AWAITING_INPUT)));
+		const claim = JSON.parse(await kube('get', 'pvc', `claude-${userHash(alice.id)}`, '-o', 'json'));
+		expect(claim.spec).toMatchObject({ accessModes: ['ReadWriteMany'], storageClassName: name });
+		await alice.terminal((signal) => alice.settings.openLoginTerminal({ harness: 'claude', action: LoginAction.LOGOUT, cols: 80, rows: 24 }, { signal }));
+		for (const pod of [...threads.map((t) => t.pod), `login-${userHash(alice.id)}`]) {
+			const { spec } = JSON.parse(await kube('get', 'pod', pod, '-o', 'json'));
+			expect(spec.affinity?.podAffinity).toBeUndefined();
+			expect(spec.volumes.find((v: { name: string }) => v.name === 'claude').persistentVolumeClaim.claimName).toBe(`claude-${userHash(alice.id)}`);
+		}
+		for (const t of threads) expect(await kexec(t.pod, 'claude auth status && echo in || echo out')).toContain('out');
+		await alice.terminal((signal) => alice.settings.openLoginTerminal({ harness: 'claude', action: LoginAction.LOGIN, cols: 80, rows: 24 }, { signal }));
+		for (const t of threads) expect(await kexec(t.pod, 'claude auth status && echo in || echo out')).toContain('in');
+	} finally {
+		await asRoot('rm -rf /v/* /v/.[!.]*');
+		await kube('delete', 'pv', name, '--wait=false');
+	}
 });

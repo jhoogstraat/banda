@@ -8,7 +8,7 @@ How to install Banda on a cluster a team shares, and what running it takes. Sett
 
 From an empty cluster to a signed-in team. You need:
 
-- A Kubernetes cluster with a CNI that enforces NetworkPolicy (Calico, Cilium; kind's kindnet does) and a default StorageClass (`kubectl get storageclass`). On more than one node, one whose volumes attach to any node (a cloud disk, Ceph RBD, Longhorn), with Banda's nodes in one zone: "Volumes" below.
+- A Kubernetes cluster with a CNI that enforces NetworkPolicy (Calico, Cilium; kind's kindnet does) and a default StorageClass (`kubectl get storageclass`). On more than one node, one whose volumes attach to any node (a cloud disk, Ceph RBD, Longhorn), with Banda's nodes in one zone, and a second one for shared volumes (NFS, CephFS, EFS): "Volumes" below.
 - An ingress controller, and its IngressClass name (`kubectl get ingressclass`). ingress-nginx (retired upstream in March 2026, so no more security fixes) and Traefik are rehearsed; for a new cluster take Traefik or another maintained one.
 - Two hostnames pointing at the ingress controller, e.g. `banda.example.com` and `preview.banda.example.com` (the Browser tab; a sibling or subdomain of the first), and a TLS Secret covering both in the namespace `banda` (`kubectl create namespace banda` first), from cert-manager or `kubectl -n banda create secret tls banda-tls --cert=... --key=...`.
 - Your cluster's pod network, e.g. `kubectl cluster-info dump | grep -m1 -o -- '--cluster-cidr=[^"]*'` (a node's `spec.podCIDR` is only its slice).
@@ -222,7 +222,7 @@ What the numbers say about the chart's `sandboxes:` values:
 - **`cpu: 4`** is the limit that bites: compiles ran at it and were throttled, nothing failed. Raise it for faster builds.
 - **`memory: 8Gi`** left room: the peak was 4.1 GiB, no OOM kill, and about half of that is page cache the kernel gives back under pressure. A repo with heavier builds needs its own measurement.
 - **`homeSize: 10Gi`** held 2.2 GiB after all of it (tools 550 MiB, caches 940 MiB, checkout 430 MiB, Go modules 280 MiB). `scratch: 10Gi` was barely touched: `/tmp` held 8 MiB.
-- **Requests are 50m and 128 MiB**, far below a build, so the scheduler doesn't keep busy threads apart: nodes fill up by pod count, and one person's threads all share one node ("Volumes"). The rule above is yours to apply, by node size or `SANDBOX_CPU` and `SANDBOX_MEMORY`. On nodes of different sizes the scheduler prefers the one with the fewest requests, which may be the smallest: `sandboxes.nodeSelector` keeps environments on the nodes you name ([configuration](configuration.md)).
+- **Requests are 50m and 128 MiB**, far below a build, so the scheduler doesn't keep busy threads apart: nodes fill up by pod count. The API asks for threads to be spread evenly over the nodes, but without a shared Claude volume one person's threads on their subscription all share one ("Volumes"). The rule above is yours to apply, by node size or `SANDBOX_CPU` and `SANDBOX_MEMORY`. On nodes of different sizes the scheduler prefers the one with the fewest requests, which may be the smallest: `sandboxes.nodeSelector` keeps environments on the nodes you name ([configuration](configuration.md)).
 - **The rest of Banda is small:** with 5 running threads, the API took 53 MiB, Postgres 49 MiB, Dex 24 MiB.
 
 Set the kubelet's `podPidsLimit` (`deploy/kind.yaml` uses 4096; the rehearsal peaked at 103): the chart can't, and without it one sandbox's fork bomb can take all of a node's PIDs.
@@ -231,13 +231,59 @@ Each thread adds a Sandbox, its Pod, a token Secret (`<sandbox>-token`) and a vo
 
 ## Volumes
 
-Banda creates ReadWriteOnce volumes in the default StorageClass: one per thread (`home-t-<thread>`, the checkout) and one per person (`claude-<hash>`, their Claude Code login, config and transcripts). Each person's Claude volume is mounted by all of their pods at once, threads and login environment alike, so the API asks Kubernetes to run all of one person's pods on one node (a required pod affinity on the label `banda.dev/user`). The first of them goes wherever it fits and the rest follow it. Different people's pods spread over the nodes. Nothing to set. What follows from it:
+Banda creates two kinds of volumes:
 
-- **Storage:** with volumes that attach to any node (a cloud disk, Ceph RBD, Longhorn), everything works on any number of nodes. Cloud disks live in one zone, so keep Banda's nodes in one zone (a node pool in one zone): a pod can't use a disk in another zone. Node-local storage (local-path, kind's default, many on-prem clusters) keeps each volume on the node it was first used on. A handoff then works only if the recipient's pods run on the same node as the thread's volume, or the recipient has no Claude volume yet. Otherwise the thread's environment never starts: its pod stays `Pending` and the thread stays starting, saying "Waiting for room on a node: … didn't match PersistentVolume's node affinity". Hand it back, or have the recipient fork it instead (a fork starts on a new volume). A node lost with node-local storage takes its volumes with it: pushed work is on the forge, the rest is gone.
-- **Capacity:** one person's running threads share one node. Their requests are small (50m CPU, 128 MiB each; [sizes](configuration.md)), so the ceiling is usually the node's pod limit (110 by default) or their combined real use. When the node is full, their next environment waits for room.
-- **Draining a node:** with attachable storage, each person's pods come back on another node once the last of their pods on the drained node is gone. Kubernetes retries a pod waiting for its group only every 5 minutes, so expect up to 5 minutes for the first of them. With node-local storage they wait for the node to come back.
-- **Forks** start on a new volume, wherever the forker's pods are. They copy nothing from the source's volume (the diff comes from Postgres).
-- An RWX Claude volume (NFS, CephFS) would let one person's pods spread over nodes. Banda has no setting for it.
+| Volume | Holds | Mounted by | StorageClass |
+|---|---|---|---|
+| `home-t-<thread>` | the checkout and its home directory; for a thread on an API key or the team's identity also Claude Code's config | that thread's pod | the default one (ReadWriteOnce) |
+| `claude-<hash>` | a person's Claude Code login, config and transcripts | all of that person's pods on their subscription and their login environment, at once | `sandboxes.claudeVolumeStorageClass` (ReadWriteMany), or the default one (ReadWriteOnce) |
+
+**On one node** there is nothing to set.
+
+**On more nodes**, use a default class whose volumes attach to any node (a cloud disk, Ceph RBD, Longhorn), and set `sandboxes.claudeVolumeStorageClass` to one that many nodes can mount at once ("Shared Claude volumes" below). Every environment then runs wherever there is room, one person's threads spread over the nodes, and a drained node's come back on another within seconds. Cloud disks live in one zone, so keep Banda's nodes in one zone (a node pool in one zone).
+
+**Without `claudeVolumeStorageClass`** a person's Claude volume can be mounted on one node only, so the API asks Kubernetes to run the pods that mount it on the same one (a required pod affinity on the label `banda.dev/user`). The first goes wherever it fits and the rest follow. Different people's pods still spread, and so do threads on an API key or the team's identity, which don't mount it. For the threads on one person's subscription it means:
+
+- **Capacity:** they share one node. Their requests are small (50m CPU, 128 MiB each; [sizes](configuration.md)), so the ceiling is usually the node's pod limit (110 by default) or their combined real use. When the node is full, the next one waits for room.
+- **Draining a node:** they come back on another node once the last of them on the drained node is gone. Kubernetes retries a pod waiting for its group only every 5 minutes, so expect up to 5 minutes for the first of them.
+- **Handoffs with node-local storage** work only if the recipient's pods run on the same node as the thread's home volume, or the recipient has no Claude volume yet. Otherwise the thread never starts: its pod stays `Pending` and the thread says "Waiting for room on a node: … didn't match PersistentVolume's node affinity". Hand it back, or have the recipient fork it instead.
+
+**Node-local storage** (local-path, kind's default, many on-prem clusters) as the default class keeps each home volume on the node it was first used on, so a thread resumes only there: draining that node means waiting for it, and losing it loses the volume. Pushed work is on the forge, the rest is gone.
+
+Forks start on a new volume wherever there is room. They copy nothing from the source's volume (the diff comes from Postgres).
+
+### Shared Claude volumes
+
+Claude Code keeps a login valid by refreshing it under a lock in its config folder, and a refresh token works only once: two pods using the same one log the person out everywhere. So the class needs more than ReadWriteMany. A lock taken on one node must show on the others at once, and user 1000 must be able to write and set file modes. **Check a class before anyone logs in**; it takes a minute, uses no login and cleans up after itself:
+
+```bash
+deploy/check-shared-storage.sh <StorageClass>
+```
+
+It runs that protocol from two nodes against each other, far more often than Claude Code ever does, and ends with `OK` or what went wrong. What it said about NFS (csi-driver-nfs, Linux 6.19 on both ends, a 3-node kind cluster, December 2026):
+
+| Mount options | Result |
+|---|---|
+| `nfsvers=4.0, noac, lookupcache=none` | OK: 2,700 refreshes from two nodes, none twice, a change on the other node within 0.2 s |
+| `nfsvers=4.0`, with or without `actimeo=1` | Fails: a node reads the login file while its cache still names the one before it |
+| `nfsvers=4.1`, whatever the caching | Fails: a lock could stay behind that no one held (the client reported "File exists" for the lock it had just made). Claude Code waits a minute for such a lock |
+
+So for NFS, as a start:
+
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: claude-nfs}
+provisioner: nfs.csi.k8s.io # https://github.com/kubernetes-csi/csi-driver-nfs
+parameters: {server: nfs.example.com, share: /banda, mountPermissions: "0777"} # user 1000 writes to it
+mountOptions: [nfsvers=4.0, noac, lookupcache=none]
+```
+
+The volumes hold a login, settings and transcripts, so uncached access costs little. CephFS, Amazon EFS, Google Filestore, Azure Files over NFS and Longhorn's RWX volumes should do too, but none of them has been checked. Object storage mounted as a folder (mountpoint-s3, s3fs) can't: it has no real rename or lock. The storage becomes something every subscription thread needs: while it is away, their environments don't start and Claude Code can't read its login.
+
+The setting applies to Claude volumes made after it. One from before keeps working as it was, its owner's environments on one node. To move someone over, snooze their threads and close their login terminal, delete the volume (`kubectl -n banda delete pvc claude-<hash>`; the pods' label `banda.dev/user` has the hash) and have them log in again. Their threads carry on: the next prompt of each brings its conversation.
+
+Two things were not checked: the real Claude Code refreshing a real login from two nodes, and the script on any storage but NFS.
 
 ## Before a team relies on it
 

@@ -198,8 +198,9 @@ func (s *Store) DropRunnerToken(ctx context.Context, id string) error {
 // NewRunnerToken gives the thread a new runner token, for a pod started
 // with the API key or not. Only its hash is kept; with it, whether that pod,
 // the only one whose runner can connect, has the key (State.EnvAPIKey), and
-// whether it moved off the previous pod's Claude volume, which holds the
+// whether it moved off the previous pod's Claude config dir, which holds the
 // session (a thread with no runner token yet, or after a handoff, has none).
+// The runner alone can't tell: moving back, it finds the session as it was.
 func (s *Store) NewRunnerToken(ctx context.Context, id string, apiKey bool) (string, error) {
 	token := rand.Text()
 	_, err := s.db.Exec(ctx, `UPDATE threads SET runner_hash = $2, env_api_key = $3,
@@ -207,8 +208,15 @@ func (s *Store) NewRunnerToken(ctx context.Context, id string, apiKey bool) (str
 	return token, err
 }
 
-// TakeSessionMoved reports whether the thread's environment moved to another
-// Claude volume since the last call.
+// SetSessionMoved makes the next prompt carry the conversation: the thread's
+// environment started without its session.
+func (s *Store) SetSessionMoved(ctx context.Context, id string) error {
+	_, err := s.db.Exec(ctx, `UPDATE threads SET session_moved = true WHERE id = $1`, id)
+	return err
+}
+
+// TakeSessionMoved reports whether the thread's Claude session lacks what
+// happened in it, since the last call.
 func (s *Store) TakeSessionMoved(ctx context.Context, id string) (bool, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE threads SET session_moved = false WHERE id = $1 AND session_moved`, id)
 	return tag.RowsAffected() > 0, err

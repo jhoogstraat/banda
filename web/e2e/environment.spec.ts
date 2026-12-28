@@ -1,7 +1,7 @@
 // A thread's environment over time: push, suspend and resume, settle, delete and recreate.
 import net from 'node:net';
 import { AutoPushState, LoginAction, PermissionDecision, PermissionMode } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { exists, expect, freePort, HOST, kexec, kube, png, refused, repo, sql, Status, test, until, type Thread } from './fixtures.ts';
+import { exists, expect, freePort, HOST, kexec, kube, png, refused, repo, sql, Status, test, until, type Api, type Thread } from './fixtures.ts';
 
 test('push reports its result as a notice', async ({ as }) => {
 	const t = await as('alice').create();
@@ -64,19 +64,19 @@ test('a login terminal says which step its environment is at: the runner it wait
 	}
 });
 
-// Parks t and makes its next start wait for a node that never comes.
-async function unschedulable(t: Thread) {
+// Parks t and makes starts on api wait for a node that never comes.
+async function unschedulable(t: Thread, api: Api) {
 	await t.snooze();
 	await t.podGone();
-	// Only this test's Sandbox: a start keeps fields of its pod template that Banda doesn't set.
-	await kube('patch', 'sandbox', t.pod, '--type', 'merge', '-p', '{"spec":{"podTemplate":{"spec":{"nodeSelector":{"banda.dev/e2e":"nowhere"}}}}}');
+	await api.restart({ SANDBOX_NODE_SELECTOR: 'banda.dev/e2e=nowhere' });
 }
 
-test('a start that waits on Kubernetes (no node fits) says why on the thread, the sidebar and the team board, and keeps waiting; once a node fits it starts', async ({ as }) => {
-	const [alice, bob] = [as('alice'), as('bob')];
+test('a start that waits on Kubernetes (no node fits) says why on the thread, the sidebar and the team board, and keeps waiting; once a node fits it starts, and later ones forget the selector', async ({ as, startApi }) => {
+	const api = await startApi();
+	const [alice, bob] = [as('alice', api), as('bob', api)];
 	const t = await alice.create();
 	await t.waitForStatus(Status.AWAITING_INPUT);
-	await unschedulable(t);
+	await unschedulable(t, api);
 	const page = await alice.page();
 	await page.goto(`/t/${t.id}`);
 	const phone = await alice.page(); // no hover there, so the board shows the reason whole, live
@@ -102,6 +102,13 @@ test('a start that waits on Kubernetes (no node fits) says why on the thread, th
 	await t.waitForStatus(Status.AWAITING_INPUT, 120_000);
 	await expect(page.getByText(/Waiting for room on a node/)).toHaveCount(0);
 	await expect(opened.getByText(/Waiting for room on a node/)).toHaveCount(0);
+
+	// The next start takes the API's settings whole: a selector taken away is gone from the environment too.
+	await kube('patch', 'sandbox', t.pod, '--type', 'merge', '-p', '{"spec":{"podTemplate":{"spec":{"nodeSelector":{"banda.dev/e2e":"nowhere"}}}}}');
+	await t.snooze();
+	await t.podGone();
+	await api.restart({ SANDBOX_NODE_SELECTOR: '' });
+	await t.turn(() => t.send('wake up again'));
 });
 
 test('a start without a runner after START_DEADLINE ends errored and a late runner still rescues it; a login terminal gives up the same way', async ({ as, startApi }) => {
@@ -109,7 +116,7 @@ test('a start without a runner after START_DEADLINE ends errored and a late runn
 	const alice = as('alice', api);
 	const t = await alice.create();
 	await t.waitForStatus(Status.AWAITING_INPUT, 120_000);
-	await unschedulable(t); // this start has no runner to beat it
+	await unschedulable(t, api); // this start has no runner to beat it
 	await t.send('wake up');
 	await t.waitForStatus(Status.ERRORED, 30_000);
 	expect((await t.of('statusChanged')).findLast((e) => e.status === Status.ERRORED)?.reason).toMatch(/^The environment didn't start within 1ms: /);
@@ -125,7 +132,7 @@ test('the start deadline counts from the thread’s start across an API restart,
 	const alice = as('alice', api);
 	const t = await alice.create();
 	await t.waitForStatus(Status.AWAITING_INPUT);
-	await unschedulable(t);
+	await unschedulable(t, api);
 	const page = await alice.page();
 	await page.goto(`/t/${t.id}`);
 	await t.send('wake up');

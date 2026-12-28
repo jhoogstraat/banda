@@ -59,6 +59,8 @@ const run = (cmd: string, args: string[], input?: string) =>
 export const kubeIn = (ns: string, ...args: string[]) => run('kubectl', ['--context', 'kind-banda', '-n', ns, ...args]);
 /** kubectl in the run's namespace. */
 export const kube = (...args: string[]) => kubeIn(NAMESPACE, ...args);
+/** Creates an object, in the run's namespace if it has one. */
+export const kubeApply = (object: object) => run('kubectl', ['--context', 'kind-banda', '-n', NAMESPACE, 'apply', '-f', '-'], JSON.stringify(object));
 /** Runs a shell command in a pod of the run's namespace, or of ns. */
 export const kexec = (pod: string, command: string, ns = NAMESPACE) => kubeIn(ns, 'exec', pod, '--', 'sh', '-c', command);
 /** Whether the object exists in the run's namespace. */
@@ -472,8 +474,10 @@ export class Api {
 		await exited;
 	}
 
-	async restart() {
+	/** Stops and starts it, with env added to its own. */
+	async restart(env: Record<string, string> = {}) {
 		await this.stop();
+		Object.assign(this.env, env);
 		await this.start();
 	}
 }

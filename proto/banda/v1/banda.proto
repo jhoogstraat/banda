@@ -1366,7 +1366,11 @@ message LoginStatus {
   bool logged_in = 2;
 }
 
-message Ready {}
+message Ready {
+  // Claude Code starts without this thread's earlier session: it is the
+  // first, or its transcript is gone (a deleted environment or volume).
+  bool new_session = 1;
+}
 
 message TerminalOutput {
   bytes data = 1;

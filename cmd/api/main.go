@@ -40,6 +40,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("SANDBOX_NODE_SELECTOR: %v", err)
 	}
+	claudeClass, err := sandbox.ParseStorageClass(os.Getenv("CLAUDE_VOLUME_STORAGE_CLASS"))
+	if err != nil {
+		log.Fatalf("CLAUDE_VOLUME_STORAGE_CLASS: %v", err)
+	}
 	team := sandbox.TeamIdentity{RuleID: os.Getenv("CLAUDE_TEAM_RULE_ID"), OrganizationID: os.Getenv("CLAUDE_TEAM_ORGANIZATION_ID"),
 		ServiceAccountID: os.Getenv("CLAUDE_TEAM_SERVICE_ACCOUNT_ID"), WorkspaceID: os.Getenv("CLAUDE_TEAM_WORKSPACE_ID")}
 	sb, err := sandbox.New(sandbox.Config{
@@ -50,6 +54,8 @@ func main() {
 		Sizes:        sizes,
 		Team:         team,
 		NodeSelector: nodes,
+
+		ClaudeVolumeClass: claudeClass,
 	})
 	if err != nil {
 		log.Fatalf("sandbox client: %v", err)

@@ -61,6 +61,9 @@ func main() {
 func run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if err := keyClaudeDir(os.Getenv("BANDA_KEY_CLAUDE_DIR")); err != nil { // before anyone gets a terminal here
+		return err
+	}
 	ids.scan(time.Now())
 
 	api := newAPI()
@@ -222,7 +225,7 @@ func run(ctx context.Context) error {
 			claude.write(l)
 		}
 		if first {
-			if err := sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Ready{Ready: &bandav1.Ready{}}}); err != nil {
+			if err := sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Ready{Ready: &bandav1.Ready{NewSession: claude.newSession}}}); err != nil {
 				return err
 			}
 		}

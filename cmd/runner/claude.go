@@ -7,8 +7,10 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"os/exec"
@@ -274,6 +276,8 @@ type claudeProc struct {
 	stdout io.Reader
 	mu     sync.Mutex
 	stdin  io.WriteCloser
+	// newSession: there was no transcript to resume.
+	newSession bool
 }
 
 func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
@@ -312,7 +316,8 @@ func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
 	// resume, so without snapshot off a switched profile would never reach the model.
 	args = append(args, "--mcp-config", string(mcpConfig), "--append-system-prompt", prompt, "--system-prompt-snapshot", "off")
 	sid := sessionID(threadID + os.Getenv("BANDA_SESSION_KEY"))
-	if hasTranscript(sid) {
+	resume := hasTranscript(sid)
+	if resume {
 		args = append(args, "--resume", sid)
 	} else {
 		args = append(args, "--session-id", sid)
@@ -334,7 +339,7 @@ func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &claudeProc{cmd: cmd, stdout: stdout, stdin: stdin}
+	c := &claudeProc{cmd: cmd, stdout: stdout, stdin: stdin, newSession: !resume}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -407,6 +412,40 @@ func sessionID(thread string) string {
 func hasTranscript(sid string) bool {
 	m, _ := filepath.Glob(filepath.Join(configDir(), "projects", "*", sid+".jsonl"))
 	return len(m) > 0
+}
+
+// keyClaudeDir prepares the config dir of a thread that doesn't run on its
+// owner's subscription (dir, on the home volume; the API sets it in every
+// thread). A handoff leaves the old owner's beside it, with their settings
+// and whatever login they put there: deleted before the new owner gets in.
+func keyClaudeDir(dir string) error {
+	if dir == "" { // a login environment
+		return nil
+	}
+	others, err := os.ReadDir(filepath.Dir(dir))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, o := range others {
+		if o.Name() == filepath.Base(dir) {
+			continue
+		}
+		path := filepath.Join(filepath.Dir(dir), o.Name())
+		// A read-only folder (a module cache in a plugin) keeps its files.
+		filepath.WalkDir(path, func(p string, d fs.DirEntry, _ error) error {
+			if d != nil && d.IsDir() {
+				os.Chmod(p, 0o700)
+			}
+			return nil
+		})
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+	}
+	if configDir() != dir {
+		return nil
+	}
+	return os.MkdirAll(dir, 0o700)
 }
 
 func configDir() string {

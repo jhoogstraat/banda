@@ -46,6 +46,7 @@ Done when one page, docs/deployment.md "Install", takes an empty cluster to a si
 - [ ] `SANDBOX_EGRESS_ALLOW` for the private networks agents need (git host, staging); a read-only kubeconfig as a team secret for DevOps, or better a kubeconfig with `tokenFile` and workload identity (the team secret `KUBECONFIG_YAML`, the Kubernetes recipe in Settings).
 - [ ] Workload identity on Banda's real https address, then the AWS and Google Cloud recipes against real accounts, and Vault itself (only OpenBao ran).
 - [ ] Monitoring: the chart's ServiceMonitor and PrometheusRule against the team's Prometheus, and `BandaVolumeFull` on the team's storage.
+- [ ] On more than one node: a StorageClass that passes `deploy/check-shared-storage.sh` as `sandboxes.claudeVolumeStorageClass`, before anyone logs in (docs/deployment.md, "Shared Claude volumes"). Then the part no test may do: one real login used from two nodes past a token refresh (about 8 hours after the login), with both threads still logged in afterwards.
 - [ ] Sizing: measure a real model's turn. docs/deployment.md, "Sizing", comes from builds with the fake agent.
 - [ ] Still unrehearsed anywhere: Cilium, amd64 nodes, a cloud load balancer or hostNetwork controller, preview bodies over 1 MiB, Infisical's CA field and a key rotation against it.
 

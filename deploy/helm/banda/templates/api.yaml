@@ -20,7 +20,7 @@ rules:
     verbs: [get, delete]
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
-    verbs: [create]
+    verbs: [get, create] # get: whether one node or many can mount a user's Claude volume
   - apiGroups: [""]
     resources: [events] # a starting environment's: whether it pulls its image
     verbs: [list]
@@ -144,6 +144,9 @@ spec:
             - {name: SANDBOX_SCRATCH, value: {{ .scratch | quote }}}
             - {name: SANDBOX_HOME_SIZE, value: {{ .homeSize | quote }}}
             - {name: CLAUDE_VOLUME_SIZE, value: {{ .claudeVolumeSize | quote }}}
+            {{- with .claudeVolumeStorageClass }}
+            - {name: CLAUDE_VOLUME_STORAGE_CLASS, value: {{ . | quote }}}
+            {{- end }}
             - {name: LOGIN_CPU, value: {{ .login.cpu | toString | quote }}}
             - {name: LOGIN_MEMORY, value: {{ .login.memory | quote }}}
             - {name: LOGIN_SCRATCH, value: {{ .login.scratch | quote }}}
