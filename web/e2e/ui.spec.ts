@@ -1,5 +1,5 @@
 // The interface's floor: what holds on every screen (contrast, touch targets, theme, motion) and the layouts that broke.
-import { devices, type Page } from '@playwright/test';
+import { devices, type Locator, type Page } from '@playwright/test';
 import { themes } from '../src/lib/themes.ts';
 import { expect, iphone, menu, PermissionMode, refused, repo, Status, test } from './fixtures.ts';
 
@@ -180,6 +180,24 @@ test('coming back to a thread shows what is new since you last looked', async ({
 	await page.goto(`/t/${t.id}`);
 	await expect(mark).toBeInViewport();
 	await expect(page.getByText('Second part').first()).toBeVisible();
+});
+
+test('a long thread opens at what is new, or at the linked message, and stays there', async ({ as }) => {
+	const alice = as('alice');
+	const said = (n: number) => ({ actor: n % 2 ? alice.id : 'agent', kind: { case: n % 2 ? 'message' : 'agentText', value: { text: `Part ${n}.${'\n\nMore of it.'.repeat(n % 7)}` } } }) as const;
+	const t = await alice.seed({ events: Array.from({ length: 240 }, (_, i) => said(i + 1)) });
+	const page = await alice.page();
+	await page.addInitScript((id) => localStorage.setItem(`banda-seen-${id}`, '119'), t.id);
+	const stays = async (what: Locator) => {
+		await expect(what).toBeInViewport();
+		await page.waitForTimeout(1000); // the items around it get their real height
+		await expect(what).toBeInViewport();
+	};
+	await page.goto(`/t/${t.id}`);
+	await stays(page.getByRole('separator').filter({ hasText: 'New since you last looked' }));
+	await page.goto('/');
+	await page.goto(`/t/${t.id}#61`);
+	await stays(page.getByText('Part 61.', { exact: true }));
 });
 
 test('menus and dialogs work by keyboard alone', async ({ as }) => {

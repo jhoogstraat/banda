@@ -58,6 +58,7 @@
 	const PAGE = 500;
 	let loadingOlder = $state(false);
 	let scroller = $state<HTMLElement | null>(null);
+	let list = $state<Scroller>();
 	// The right pane opens when asked for, or for the first port that starts listening while the page is open.
 	let paneOpen = $state(false);
 	let tab = $state('diff');
@@ -135,7 +136,7 @@
 		marked = true;
 		if (!seen || seen < chat.oldest || page.url.hash) return;
 		newFrom = chat.items.find((i) => i.key > seen)?.key;
-		if (newFrom) setTimeout(() => document.querySelector(`[data-key="${newFrom}"]`)?.scrollIntoView({ block: 'start' }));
+		if (newFrom) list?.show(newFrom, 'start');
 	});
 
 	// /t/<id>#<seq> (from search) scrolls to that event's item and flashes it once it is loaded:
@@ -166,7 +167,7 @@
 		const key = chat.items[i].key;
 		target = undefined;
 		flash = key;
-		setTimeout(() => document.querySelector(`[data-key="${key}"]`)?.scrollIntoView({ block: 'center' }));
+		list?.show(key, 'center');
 		setTimeout(() => flash === key && (flash = undefined), 2500);
 	});
 
@@ -337,7 +338,7 @@
 		<SubThreads threadId={id} version={lineage} />
 		<Overlaps overlaps={thread?.overlaps ?? []} />
 
-		<Scroller bind:ref={scroller} onscroll={onScroll}>
+		<Scroller bind:this={list} bind:ref={scroller} onscroll={onScroll}>
 			{#if chat.oldest > 1n}
 				<Button variant="ghost" size="sm" class="self-center text-muted-foreground" disabled={loadingOlder} onclick={() => loadOlder()}>
 					{#if loadingOlder}<LoaderIcon class="size-4 shrink-0 animate-spin" /> Loading earlier messages…{:else}Load earlier messages{/if}
@@ -367,7 +368,7 @@
 				<!-- Off-screen items skip layout and paint; long threads stay smooth. -->
 				<div
 					data-key={item.key}
-					class="rounded-lg transition-shadow duration-500 [contain-intrinsic-size:auto_80px] [content-visibility:auto] {flash === item.key
+					class="scroll-mt-12 rounded-lg transition-shadow duration-500 [contain-intrinsic-size:auto_80px] [content-visibility:auto] {flash === item.key
 						? 'ring-2 ring-primary/60 ring-offset-4 ring-offset-background'
 						: ''}"
 				>
