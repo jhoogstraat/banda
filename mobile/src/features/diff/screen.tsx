@@ -102,7 +102,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 		haptic.pick();
 		marks.set({ path: f.path, ...r });
 		commenting.current = true;
-		router.push({ pathname: '/t/[id]/comment', params: { id, at: JSON.stringify({ path: f.path, ...locate(f.lines, r.from, r.to) }) } });
+		router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, at: JSON.stringify({ path: f.path, ...locate(f.lines, r.from, r.to) }) } });
 	};
 
 	// Hold a line, then drag: the lines between are picked.
@@ -141,7 +141,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 		}
 	});
 
-	const edit = (index: number) => router.push({ pathname: '/t/[id]/comment', params: { id, index: String(index) } });
+	const edit = (index: number) => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, index: String(index) } });
 	const remove = (index: number) => compose.set({ review: pending.filter((_, i) => i !== index) });
 	const fold = (f: DiffFile) => setFolds((x) => ({ ...x, [f.path]: !(x[f.path] ?? startsOpen(f)) }));
 	const foldAll = (to: boolean) => setFolds(Object.fromEntries(files.map((f) => [f.path, to])));
@@ -204,7 +204,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 					<Text kind="sub" weight="600" style={styles.grow}>
 						{pending.length} pending comment{pending.length > 1 ? 's' : ''}
 					</Text>
-					<Button small look="filled" title="Send review" onPress={() => router.push({ pathname: '/t/[id]/comment', params: { id, review: '1' } })} />
+					<Button small look="filled" title="Send review" onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, review: '1' } })} />
 				</Glass>
 			)}
 		</View>

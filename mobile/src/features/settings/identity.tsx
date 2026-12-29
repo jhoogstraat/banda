@@ -51,7 +51,7 @@ export function WorkloadIdentityScreen() {
 									mono
 									end="menu"
 									onPress={() =>
-										choose([{ title: 'Recipes', run: () => router.push({ pathname: '/settings/recipes', params: { audience: a.audience } }) }, { title: 'Remove', destructive: true, run: () => remove(a.audience) }], a.audience)
+										choose([{ title: 'Recipes', run: () => router.push({ pathname: '/settings/[page]', params: { page: 'recipes', audience: a.audience } }) }, { title: 'Remove', destructive: true, run: () => remove(a.audience) }], a.audience)
 									}
 								/>
 								<SwipeActions.Actions allowsFullSwipe={false}>
@@ -95,7 +95,7 @@ export function RecipesScreen() {
 		return (
 			<Alone>
 				<Empty icon="book.closed" title="No recipes yet" text="A recipe is filled in with an audience, and the team has none.">
-					<Button title="Workload identity" onPress={() => router.replace('/settings/identity')} />
+					<Button title="Workload identity" onPress={() => router.replace('/settings/workload-identity')} />
 				</Empty>
 			</Alone>
 		);

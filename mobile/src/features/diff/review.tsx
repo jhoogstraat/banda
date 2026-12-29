@@ -57,7 +57,7 @@ export function ReviewSheet({ id }: { id: string }) {
 					<View key={i}>
 						{i > 0 && <Separator inset={space.m} />}
 						<View style={styles.item}>
-							<Pressable accessibilityRole="button" accessibilityHint="Edits the comment" style={styles.grow} onPress={() => router.push({ pathname: '/t/[id]/comment', params: { id, index: String(i) } })}>
+							<Pressable accessibilityRole="button" accessibilityHint="Edits the comment" style={styles.grow} onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, index: String(i) } })}>
 								<Text kind="foot" tone="muted" numberOfLines={1} ellipsizeMode="head">
 									{where(c)}
 								</Text>

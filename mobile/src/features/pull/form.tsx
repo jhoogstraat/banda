@@ -6,23 +6,21 @@ import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { logins, noun } from '@web/pullrequests.ts';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
-import { useSheetThread } from '@/features/run';
 import { useDraft } from '@/state/compose';
 import { useStore } from '@/state/store';
 import type { OpenThread } from '@/state/thread';
 import { type SFSymbol, useCall } from '@/ui';
 import { Group, Prose, Sheet, SwitchRow, TextRow } from '@/ui/form';
+import { threadSheet } from '@/ui/thread-gate';
 import { forgeFix } from './forge-action';
 import { useChoices } from './use-pull';
 
 /** Opens a pull request for the thread's branch, or with `edit` changes the title and description of the one it has. */
-export function PullCreateSheet() {
+export const PullCreateSheet = threadSheet(function PullCreate({ open, thread, owner }) {
 	const { edit } = useLocalSearchParams<{ edit?: string }>();
-	const { open, thread, owner, loadError } = useSheetThread();
-	if (!thread) return <Sheet error={loadError} />;
 	if (!owner) return <Sheet error={`Only the thread’s owner can ${edit ? 'edit' : 'open'} its ${noun(thread.forge)}: it goes out with their token.`} />;
 	return edit ? <Edit thread={thread} /> : <Create open={open} thread={thread} />;
-}
+});
 
 function Create({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const ready = useStore(open.state, (s) => s.live || s.offline);

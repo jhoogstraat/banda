@@ -5,23 +5,21 @@ import { useStore } from '@/state/store';
 import { efforts, models, raceTries, tryOptions } from '@web/options.ts';
 import { Group, leaveFor, PickRow, Prose, Sheet } from '@/ui/form';
 import { useCall } from '@/ui';
-import { useSheetThread } from './sheet-thread';
+import { threadSheet } from '@/ui/thread-gate';
 
 /** Forks a thread (anyone's) into new ones of mine: same changes and conversation, another instruction, model or number of tries. */
-export function ForkSheet() {
-	const { id, thread: t, loadError } = useSheetThread();
+export const ForkSheet = threadSheet(function Fork({ thread: t }) {
 	const { busy, error, run } = useCall();
-	const box = composeOf(`${id}.fork`);
+	const box = composeOf(`${t.id}.fork`);
 	const text = useStore(box, (s) => s.text);
 	const [picked, setPicked] = useState<{ model?: string; effort?: string }>({});
 	const [tries, setTries] = useState(tryOptions[0]);
-	if (!t) return <Sheet error={loadError} />;
 	const { model, effort } = { model: t.model, effort: t.effort, ...picked };
 
 	const fork = () =>
 		run(
 			async () => {
-				const { threads } = await api.fork({ threadId: id, prompt: text, tries: raceTries(tries, model, effort) });
+				const { threads } = await api.fork({ threadId: t.id, prompt: text, tries: raceTries(tries, model, effort) });
 				if (box.get().text === text) box.set({ text: '' });
 				return threads;
 			},
@@ -44,4 +42,4 @@ export function ForkSheet() {
 			</Group>
 		</Sheet>
 	);
-}
+});

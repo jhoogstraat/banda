@@ -8,22 +8,20 @@ import { useStore } from '@/state/store';
 import { color, Sources, useCall } from '@/ui';
 import { profileLabel, profileLabels, profileName } from '@web/profiles.ts';
 import { Group, leaveFor, PickRow, Prose, Sheet } from '@/ui/form';
-import { useSheetThread } from './sheet-thread';
+import { threadSheet } from '@/ui/thread-gate';
 
 /** Starts a sub-thread of a thread, with its first prompt. */
-export function SpawnSheet() {
-	const { id, thread: t, owner, loadError } = useSheetThread();
+export const SpawnSheet = threadSheet(function Spawn({ thread: t, owner }) {
 	const { busy, error, setError, run } = useCall();
-	const box = composeOf(`${id}.spawn`);
+	const box = composeOf(`${t.id}.spawn`);
 	const { text, files } = useStore(box, (s) => s);
 	const [picked, setPicked] = useState('');
-	if (!t) return <Sheet error={loadError} />;
 	const profile = picked || profileLabel(t.profile); // starts at the parent's, as in the API
 
 	const spawn = () =>
 		run(
 			async () => {
-				const { threads } = await api.createThreads({ parentId: id, prompt: text, profile: profileName(profile), attachments: files.map((f) => f.sent!) });
+				const { threads } = await api.createThreads({ parentId: t.id, prompt: text, profile: profileName(profile), attachments: files.map((f) => f.sent!) });
 				if (box.get().text === text) box.set({ text: '', files: [] });
 				return threads[0].id;
 			},
@@ -68,4 +66,4 @@ export function SpawnSheet() {
 			</Group>
 		</Sheet>
 	);
-}
+});

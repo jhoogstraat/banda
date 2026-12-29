@@ -6,20 +6,18 @@ import { usePeople } from '@/state/inbox';
 import { Status } from '@web/gen/banda/v1/banda_pb.js';
 import { Group, PickRow, Prose, Sheet } from '@/ui/form';
 import { useCall } from '@/ui';
-import { useSheetThread } from './sheet-thread';
+import { threadSheet } from '@/ui/thread-gate';
 
 /** Offers my thread to a teammate, who accepts it in the chat. */
-export function HandoffSheet() {
-	const { id, open, thread: t, me, owner, loadError } = useSheetThread();
-	const { users } = usePeople();
+export const HandoffSheet = threadSheet(function Handoff({ open, thread: t, owner }) {
+	const { users, me } = usePeople();
 	const { busy, error, run } = useCall();
 	const [to, setTo] = useState('');
-	const [note, setNote, noted] = useDraft(`${id}.handoff`);
-	if (!t) return <Sheet error={loadError} />;
+	const [note, setNote, noted] = useDraft(`${t.id}.handoff`);
 
 	const offer = () =>
 		run(async () => {
-			await api.handoffOffer({ threadId: id, toUserId: to, note });
+			await api.handoffOffer({ threadId: t.id, toUserId: to, note });
 			noted();
 			open.refresh();
 		}, { then: () => router.back() });
@@ -36,4 +34,4 @@ export function HandoffSheet() {
 			</Group>
 		</Sheet>
 	);
-}
+});

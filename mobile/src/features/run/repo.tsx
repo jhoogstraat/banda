@@ -4,20 +4,14 @@ import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { router } from 'expo-router';
 import { api } from '@/api/client';
 import { projects } from '@/state/inbox';
-import { Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { Status } from '@web/gen/banda/v1/banda_pb.js';
 import { noRepo, projectName } from '@web/projects.ts';
 import { Group, Sheet, TextRow } from '@/ui/form';
 import { useCall } from '@/ui';
-import { useSheetThread } from './sheet-thread';
+import { threadSheet } from '@/ui/thread-gate';
 
 /** Gives my thread without a repository one, or changes or removes one whose checkout failed. */
-export function RepoSheet() {
-	const { thread, loadError } = useSheetThread();
-	return thread ? <RepoForm t={thread} /> : <Sheet error={loadError} />;
-}
-
-function RepoForm({ t }: { t: Thread }) {
-	const { open, owner } = useSheetThread();
+export const RepoSheet = threadSheet(function Repo({ open, thread: t, owner }) {
 	const { busy, error, run } = useCall();
 	// Prefilled once: a refresh of the thread doesn't type over what was changed.
 	const [url, setUrl] = useState(t.repoUrl);
@@ -74,4 +68,4 @@ function RepoForm({ t }: { t: Thread }) {
 			)}
 		</Sheet>
 	);
-}
+});

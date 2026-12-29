@@ -56,7 +56,7 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 			{!pr || !s ? (
 				pull.loaded ? (
 					<Empty icon="arrow.triangle.pull" title={`This thread has no ${what}.`}>
-						{owner && !!thread.repoUrl && <Button title={`Open a ${what}`} onPress={() => router.push({ pathname: '/t/[id]/pull-create', params: { id: threadId } })} />}
+						{owner && !!thread.repoUrl && <Button title={`Open a ${what}`} onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'pull-create', id: threadId } })} />}
 					</Empty>
 				) : (
 					<LoadState error={pull.loadError} retry={() => void load()} />
@@ -74,7 +74,7 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 							<Stack.Toolbar.MenuAction icon="arrow.clockwise" onPress={refresh}>
 								{`Refresh from ${forgeName(s.forge)}`}
 							</Stack.Toolbar.MenuAction>
-							<Stack.Toolbar.MenuAction hidden={!owner || !live(s)} icon="pencil" onPress={() => router.push({ pathname: '/t/[id]/pull-create', params: { id: threadId, edit: '1' } })}>
+							<Stack.Toolbar.MenuAction hidden={!owner || !live(s)} icon="pencil" onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'pull-create', id: threadId, edit: '1' } })}>
 								Edit title and description
 							</Stack.Toolbar.MenuAction>
 							<Stack.Toolbar.MenuAction hidden={!owner || s.state !== PullState.OPEN} disabled={busy} icon="circle.dashed" onPress={() => act(api.pullRequestUpdate({ threadId, draft: true }))}>

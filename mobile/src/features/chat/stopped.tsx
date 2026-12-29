@@ -50,7 +50,7 @@ export function Stopped() {
 			{!!step?.output && <Output lines={lines(step.output.trimEnd()).slice(-12)} />}
 			{owner && (
 				<View style={styles.actions}>
-					{onrepo && <Button title="Change the repository" icon="folder" look="filled" wide onPress={() => router.push({ pathname: '/t/[id]/repo', params: { id: open.id } })} />}
+					{onrepo && <Button title="Change the repository" icon="folder" look="filled" wide onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'repo', id: open.id } })} />}
 					<Button title="Retry" icon="arrow.clockwise" look={onrepo ? 'soft' : 'filled'} wide busy={busy} onPress={() => run(() => api.retry({ threadId: open.id }))} />
 					{step && <Button title="Open terminal" icon="terminal" wide onPress={() => router.push({ pathname: '/t/[id]/terminal', params: { id: open.id } })} />}
 				</View>

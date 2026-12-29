@@ -10,7 +10,7 @@ import { used, useNotifications } from '@/features/notifications';
 import { clearState } from '@/state/account';
 import { watchInbox } from '@/state/inbox';
 import { setNavigation } from '@/state/links';
-import { sheets } from '@/state/pages';
+import { settings, sheets, type SettingsPage, type SheetPage } from '@/state/pages';
 import '@/state/prefs'; // applies the appearance before the first frame
 import { useStore } from '@/state/store';
 import { color } from '@/ui';
@@ -23,12 +23,6 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 // A page returns with a swipe; a sheet is for what comes back to where I was.
 const sheet = { presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.6, 1] as number[], headerTransparent: false, headerStyle: { backgroundColor: color.grouped as string }, contentStyle: { backgroundColor: color.grouped } } as const;
-
-// The settings pages: here, not in their tab, so one opened from a thread goes back to it.
-const settings = {
-	claude: 'Claude Code', login: 'Log in', accounts: 'Accounts', git: 'Git identity', defaults: 'New threads', secrets: 'Secrets', phones: 'Phones', github: 'GitHub App',
-	gitlab: 'GitLab', 'team-secrets': 'Team secrets', identity: 'Workload identity', recipes: 'Recipes', notifications: 'Notifications', appearance: 'Appearance'
-};
 
 export default function Root() {
 	const signedIn = useStore(session, (s) => s.current?.id);
@@ -62,7 +56,8 @@ export default function Root() {
 							<Stack.Screen name="search" options={{ title: 'Search' }} />
 							<Stack.Screen name="compare" options={{ title: 'Compare' }} />
 							<Stack.Screen name="u/[id]" options={{ title: '' }} />
-							{Object.entries(settings).map(([page, title]) => <Stack.Screen key={page} name={`settings/${page}`} options={{ title, headerTransparent: true }} />)}
+							{/* Here, not in their tab, so one opened from a thread goes back to it. */}
+							<Stack.Screen name="settings/[page]" options={({ route }) => ({ title: settings[(route.params as { page: SettingsPage }).page]?.title, headerTransparent: true })} />
 							<Stack.Screen name="+not-found" options={{ title: '' }} />
 							<Stack.Screen name="t/[id]/index" options={{ title: '' }} />
 							<Stack.Screen name="t/[id]/diff" options={{ title: 'Changes' }} />
@@ -71,7 +66,7 @@ export default function Root() {
 							<Stack.Screen name="t/[id]/terminal" options={{ title: 'Terminal' }} />
 							<Stack.Screen name="t/[id]/browser" options={{ title: 'Preview' }} />
 							<Stack.Screen name="t/[id]/pull" options={{ title: 'Pull request' }} />
-							{Object.entries(sheets).map(([page, title]) => <Stack.Screen key={page} name={`t/[id]/${page}`} options={{ ...sheet, title }} />)}
+							<Stack.Screen name="t/[id]/[sheet]" options={({ route }) => ({ ...sheet, title: sheets[(route.params as { sheet: SheetPage }).sheet] })} />
 						</Stack.Protected>
 					</Stack>
 				</ThemeProvider>

@@ -9,21 +9,20 @@ import { efforts, models } from '@web/options.ts';
 import { permissionLabel, permissionModes, ruleLabel } from '@web/permissions.ts';
 import { profileLabel, profileLabels, profileName, profiles } from '@web/profiles.ts';
 import { Group, Line, PickRow, Sheet, SwitchRow } from '@/ui/form';
-import { useSheetThread } from './sheet-thread';
+import { threadSheet } from '@/ui/thread-gate';
 
 /** How a thread's agent runs: the owner changes it, everyone else sees it. */
-export function RunSheet() {
-	const { id, open, thread: t, owner, loadError } = useSheetThread();
+export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
+	const threadId = t.id;
 	const teamIdentity = useStore(inbox, (s) => s.teamIdentity);
 	const { error, run } = useCall(open.refresh);
-	if (!t) return <Sheet error={loadError} />;
 
 	/** Shows a change at once; the thread loaded after a failed call takes it back. */
 	function apply(change: Partial<Thread>, call: () => Promise<unknown>) {
 		open.assume(change);
 		run(call, { always: true });
 	}
-	const agent = (change: { model?: string; effort?: string; profile?: string }) => apply(change, () => api.setAgentSettings({ threadId: id, ...change }));
+	const agent = (change: { model?: string; effort?: string; profile?: string }) => apply(change, () => api.setAgentSettings({ threadId, ...change }));
 	const mayRevoke = owner || t.trusted;
 	const profile = profileLabel(t.profile);
 	const permissions = permissionLabel(t.permissionMode);
@@ -51,7 +50,7 @@ export function RunSheet() {
 						label="Mode"
 						value={permissions}
 						options={Object.keys(permissionModes)}
-						onPick={(label) => apply({ permissionMode: permissionModes[label] }, () => api.permissionSetMode({ threadId: id, mode: permissionModes[label] }))}
+						onPick={(label) => apply({ permissionMode: permissionModes[label] }, () => api.permissionSetMode({ threadId, mode: permissionModes[label] }))}
 					/>
 				) : (
 					<Line title="Mode" value={permissions} />
@@ -67,7 +66,7 @@ export function RunSheet() {
 								<Button
 									label="Remove"
 									systemImage="xmark.circle.fill"
-									onPress={() => apply({ allowedTools: t.allowedTools.filter((r) => r !== rule) }, () => api.permissionRevoke({ threadId: id, rule }))}
+									onPress={() => apply({ allowedTools: t.allowedTools.filter((r) => r !== rule) }, () => api.permissionRevoke({ threadId, rule }))}
 									modifiers={[labelStyle('iconOnly'), buttonStyle('borderless'), foregroundStyle(color.mutedFg), accessibilityLabel(`Stop allowing ${ruleLabel(rule)}`)]}
 								/>
 							)}
@@ -82,7 +81,7 @@ export function RunSheet() {
 							title="Run on the team's Console account"
 							note={t.teamIdentity ? 'Teammates can run the agent here' : 'Runs on your own Claude login'}
 							on={t.teamIdentity}
-							onChange={(on) => apply({ teamIdentity: on }, () => api.setTeamIdentity({ threadId: id, on }))}
+							onChange={(on) => apply({ teamIdentity: on }, () => api.setTeamIdentity({ threadId, on }))}
 						/>
 					)}
 					{t.teammateTurns && (
@@ -90,11 +89,11 @@ export function RunSheet() {
 							title="Teammates can run the agent"
 							note={t.trusted ? 'Their @agent posts run right away' : 'Their @agent posts wait for your approval'}
 							on={t.trusted}
-							onChange={(trusted) => apply({ trusted }, () => api.trust({ threadId: id, trusted }))}
+							onChange={(trusted) => apply({ trusted }, () => api.trust({ threadId, trusted }))}
 						/>
 					)}
 				</Group>
 			)}
 		</Sheet>
 	);
-}
+});

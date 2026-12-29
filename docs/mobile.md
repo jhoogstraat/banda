@@ -111,7 +111,7 @@ The same alerts as the web's (`alerts` in `inbox.ts`), with the same kinds to tu
 
 ```
 mobile/
-  src/app/             routes only: the map above, each file one screen from a feature
+  src/app/             routes only: the map above; the settings pages and a thread's sheets are tables (`state/pages.ts`)
   src/api/             transport, session, files
   src/state/           inbox, thread chat, team, users, drafts, preferences
   src/ui/              the design system: theme, Text, Row, Card, Chip, Glass, Avatar, StatusMark, Markdown, Code
@@ -133,7 +133,7 @@ mobile/
 - Links go through `openHref` (`src/state/links.ts`): it knows which of the web's paths have a page here (`pages.ts`), and opens the rest in the system's browser, which has the sign-in's cookie. A tab is opened with `openTab`: pushing one stacks a second set of tabs.
 - Settings pages and a thread's sheets are SwiftUI forms made of `src/ui/form.tsx`. A field for a secret has the content type `oneTimeCode` and is emptied in place: otherwise iOS offers to keep the secret in the person's Passwords.
 - A context menu is expo-router's `Link.Menu`, which only a link has: `Held` (`src/ui/held.tsx`) is one that leads nowhere. React Native's `ActionSheetIOS` always opens in the middle on an iPhone, so it is for a tap, not for a long press.
-- A sheet that shows nothing of a thread's chat opens it with `useThread(id, false)`: looking at it must not mark the thread read.
+- A thread's sheet is made with `threadSheet` (`src/ui/thread-gate.tsx`), which opens the thread with `useThread(id, false)`: looking at a sheet must not mark the thread read.
 - `Stack.SearchBar` starts empty: its `setText` works once the header is there, a moment after the page.
 - The native header reads `Stack.Toolbar`'s children and ignores a component of ours without a word: share a menu as a function (`src/ui/project-menu.tsx`).
 - A `View` with a `maxHeight` squeezes its content, so its real height can't be measured in it: see `Clip` in `src/features/cards`.

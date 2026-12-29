@@ -66,7 +66,7 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 			setChosen(undefined);
 		}
 	}
-	const login = () => router.push({ pathname: '/settings/login', params: { name, action: String(out ? LoginAction.LOGOUT : LoginAction.LOGIN) } });
+	const login = () => router.push({ pathname: '/settings/[page]', params: { page: 'login', name, action: String(out ? LoginAction.LOGOUT : LoginAction.LOGIN) } });
 
 	return (
 		<>
@@ -170,7 +170,7 @@ export function AccountsScreen() {
 				title={broken ? `The team’s ${name === 'GitHub' ? 'GitHub App' : 'GitLab application'} needs attention before you can connect.` : 'Nothing to connect yet: the team’s GitHub App isn’t set up.'}
 				dot={broken ? color.attention : undefined}
 			/>
-			<GoRow title={broken ? 'See what’s wrong' : 'Set it up'} onPress={() => router.push(name === 'GitHub' ? '/settings/github' : '/settings/gitlab')} />
+			<GoRow title={broken ? 'See what’s wrong' : 'Set it up'} onPress={() => router.push(name === 'GitHub' ? '/settings/github-app' : '/settings/gitlab-app')} />
 		</Section>
 	);
 
@@ -227,7 +227,7 @@ export function AccountsScreen() {
 						.map((h) => (
 							<Section key={h.host}>
 								<Hint tone="warning">{`The team’s GitLab application for ${h.host} needs attention: GitLab refused its ID or secret, so Banda can’t renew connections there. Your tokens are kept.`}</Hint>
-								<GoRow title="See the application" onPress={() => router.push('/settings/gitlab')} />
+								<GoRow title="See the application" onPress={() => router.push('/settings/gitlab-app')} />
 							</Section>
 						))}
 					{(ended.length > 0 || (gl.legacyToken && ready.length > 0)) && (
