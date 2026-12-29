@@ -87,21 +87,21 @@ test('defaults for new threads: set in Settings, the composer starts with them a
 	const page = await alice.page();
 	await page.goto('/settings#defaults');
 	const defaults = page.getByRole('region', { name: 'New threads' });
-	await defaults.getByLabel('Model').selectOption('claude-sonnet-5-5');
-	await expect.poll(async () => (await alice.settings.getSettings({})).threadDefaults?.model).toBe('claude-sonnet-5-5');
+	await defaults.getByLabel('Model').selectOption('claude-sonnet-5-6');
+	await expect.poll(async () => (await alice.settings.getSettings({})).threadDefaults?.model).toBe('claude-sonnet-5-6');
 	await defaults.getByLabel('Effort').selectOption('low');
 	await expect.poll(async () => (await alice.settings.getSettings({})).threadDefaults?.effort).toBe('low');
 	await defaults.getByLabel('Permissions').selectOption('Plan');
 	await expect
 		.poll(async () => (await alice.settings.getSettings({})).threadDefaults)
-		.toMatchObject({ model: 'claude-sonnet-5-5', effort: 'low', permissionMode: PermissionMode.PLAN });
+		.toMatchObject({ model: 'claude-sonnet-5-6', effort: 'low', permissionMode: PermissionMode.PLAN });
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Options' }).click();
-	for (const name of ['Model: claude-sonnet-5-5', 'Effort: low', 'Permissions: Plan']) await expect(page.getByRole('button', { name })).toBeVisible();
+	for (const name of ['Model: claude-sonnet-5-6', 'Effort: low', 'Permissions: Plan']) await expect(page.getByRole('button', { name })).toBeVisible();
 
 	const t = await alice.create({ prompt: 'e2e' });
-	expect(await t.get()).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'low', permissionMode: PermissionMode.PLAN });
+	expect(await t.get()).toMatchObject({ model: 'claude-sonnet-5-6', effort: 'low', permissionMode: PermissionMode.PLAN });
 });
 
 test('defaults: quick changes build on each other while Settings reloads slowly', async ({ as }) => {
@@ -109,24 +109,24 @@ test('defaults: quick changes build on each other while Settings reloads slowly'
 	const page = await alice.page();
 	await page.goto('/settings#defaults');
 	const defaults = page.getByRole('region', { name: 'New threads' });
-	await expect(defaults.getByLabel('Model')).toHaveValue('claude-opus-5-5');
+	await expect(defaults.getByLabel('Model')).toHaveValue('claude-opus-5-6');
 	// Each save reloads Settings; a slow reload used to leave the next change building on the old values.
 	await page.route('**/banda.v1.SettingsService/GetSettings', async (r) => {
 		await new Promise((done) => setTimeout(done, 1500));
 		await r.continue().catch(() => {});
 	});
 	const saved = () => page.waitForResponse('**/banda.v1.SettingsService/UpdateMe');
-	await Promise.all([saved(), defaults.getByLabel('Model').selectOption('claude-sonnet-5-5')]);
+	await Promise.all([saved(), defaults.getByLabel('Model').selectOption('claude-sonnet-5-6')]);
 	await Promise.all([saved(), defaults.getByLabel('Effort').selectOption('low')]);
 	await Promise.all([saved(), defaults.getByLabel('Permissions').selectOption('Plan')]);
-	expect((await alice.settings.getSettings({})).threadDefaults).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'low', permissionMode: PermissionMode.PLAN });
-	await expect(defaults.getByLabel('Model')).toHaveValue('claude-sonnet-5-5');
+	expect((await alice.settings.getSettings({})).threadDefaults).toMatchObject({ model: 'claude-sonnet-5-6', effort: 'low', permissionMode: PermissionMode.PLAN });
+	await expect(defaults.getByLabel('Model')).toHaveValue('claude-sonnet-5-6');
 	await expect(defaults.getByLabel('Effort')).toHaveValue('low');
 	// Once saved, the page shows the server's values again: a change made elsewhere shows at the next reload.
 	await page.unroute('**/banda.v1.SettingsService/GetSettings');
-	await alice.defaults({ model: 'claude-opus-5-5', effort: 'low', permissionMode: PermissionMode.PLAN, profile: 'engineer' });
+	await alice.defaults({ model: 'claude-opus-4', effort: 'low', permissionMode: PermissionMode.PLAN, profile: 'engineer' });
 	await defaults.locator('input[type=radio]:not(:checked)').first().check(); // saving the profile reloads
-	await expect(defaults.getByLabel('Model')).toHaveValue('claude-opus-5-5');
+	await expect(defaults.getByLabel('Model')).toHaveValue('claude-opus-4'); // no longer offered, still theirs
 });
 
 /** The browser's Notification, recorded: asks once, then shows. */

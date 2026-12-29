@@ -33,7 +33,7 @@ func TestTranslate(t *testing.T) {
 		{`{"type":"result","subtype":"success","is_error":false,"result":"Hello.","terminal_reason":"completed","duration_ms":45,"total_cost_usd":0.000208}`, "turn_ended:false"},
 		{`{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}`, "turn_ended:true Not logged in · Please run /login"},
 		{`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":401,"error":"authentication_failed"}`, "logged out"},
-		{`{"type":"system","subtype":"init","session_id":"s","model":"claude-opus-5-5"}`, ""},
+		{`{"type":"system","subtype":"init","session_id":"s","model":"claude-opus-5-6"}`, ""},
 		// Verbatim from mise run contract (shortened): initialize's reply, and another control_response.
 		{`{"type":"control_response","response":{"subtype":"success","request_id":"R1","response":{"commands":[{"name":"compact","description":"Free up context by summarizing the conversation so far","argumentHint":"<optional custom summarization instructions>","builtin":true},{"name":"hello","description":"Say hello to someone (project)","argumentHint":"<name>"}],"agents":[],"pid":7}}}`, "slash_commands:compact <optional custom summarization instructions>, hello <name>"},
 		{`{"type":"control_response","response":{"subtype":"success","request_id":"R2","response":{"mode":"bypassPermissions"}}}`, ""},

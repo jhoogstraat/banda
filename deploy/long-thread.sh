@@ -12,7 +12,7 @@ BEGIN;
 INSERT INTO users (id, name) VALUES (:'owner', :'owner') ON CONFLICT DO NOTHING;
 INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode, runner_token, last_seq)
 VALUES (:'id', :'owner', 'long thread (' || :n || ' events)', 'https://example.com/long.git', 'main', 'banda/' || :'id',
-  'claude-opus-5-5', 'high', 'suspended', 'agent', 'none', :n);
+  'claude-opus-5-6', 'high', 'suspended', 'agent', 'none', :n);
 INSERT INTO events (thread_id, seq, body)
 SELECT :'id', s, jsonb_build_object('seq', s::text, 'threadId', :'id', 'actor', CASE WHEN p = 0 THEN :'owner' ELSE 'agent' END,
   'time', to_char((now() - make_interval(secs => :n - s)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) ||

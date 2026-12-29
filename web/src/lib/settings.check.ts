@@ -19,7 +19,7 @@ for (const [a, is, hint] of cases) {
 assert.equal(connectHint([]), '');
 assert.equal(connectHint([{ ...cases[1][0], harness: 'other' }]), '');
 
-assert.deepEqual(defaultsOf(), { model: 'claude-opus-5-5', effort: 'high', permissions: 'Bypass permissions', profile: 'engineer' });
+assert.deepEqual(defaultsOf(), { model: 'claude-opus-5-6', effort: 'high', permissions: 'Bypass permissions', profile: 'engineer' });
 assert.equal(defaultsOf({ model: '', effort: 'max', permissionMode: PermissionMode.UNSPECIFIED, profile: 'spec' }).profile, 'spec');
 
 for (const good of ['GIT_TOKEN', '_A1']) assert.equal(secretNameProblem(good), '');

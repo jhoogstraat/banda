@@ -17,7 +17,7 @@ test('snoozing suspends the environment; a prompt resumes it with the checkout i
 		const image = await alice.attach('wake.png', 'image/png', png);
 		await t.say('e2e-recall wake up', { attachments: [{ id: image }] });
 		expect((await t.of('agentText')).map((a) => a.text)).toContain('Its session began with: /clear'); // not the first prompt
-		expect(await t.reply()).toContain('with claude-opus-5-5 · max');
+		expect(await t.reply()).toContain('with claude-opus-5-6 · max');
 		expect(await t.diff()).toContain('hello2.txt');
 	});
 	await test.step('a prompt’s images wait with it while the environment resumes', async () => {

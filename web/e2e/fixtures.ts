@@ -172,7 +172,7 @@ export type User = ReturnType<typeof newUser>;
 /** The events of a finished first turn. */
 const firstTurn = (owner: string, prompt: string): MessageInitShape<typeof EventSchema>[] => [
 	{ actor: owner, kind: { case: 'message', value: { text: prompt } } },
-	{ actor: 'agent', kind: { case: 'agentText', value: { text: 'Created hello1.txt with claude-opus-5-5 · high' } } },
+	{ actor: 'agent', kind: { case: 'agentText', value: { text: 'Created hello1.txt with claude-opus-5-6 · high' } } },
 	{ actor: 'agent', kind: { case: 'turnEnded', value: { durationMs: 1000n, costUsd: 0.01, prompts: 1 } } },
 	{ actor: 'system', kind: { case: 'statusChanged', value: { status: Status.AWAITING_INPUT } } }
 ];
@@ -221,7 +221,7 @@ function newUser(id: string, browser: () => Promise<Browser>, api = API, db = DB
 				toJsonString(EventSchema, create(EventSchema, { threadId, seq: BigInt(i + 1), time: timestampFromDate(new Date(now + i)), ...e }))
 			);
 			const row = {
-				id: threadId, owner_id: id, title: prompt.split('\n')[0], repo_url: repo(), base_branch: 'main', branch: `banda/${threadId}`, model: 'claude-opus-5-5',
+				id: threadId, owner_id: id, title: prompt.split('\n')[0], repo_url: repo(), base_branch: 'main', branch: `banda/${threadId}`, model: 'claude-opus-5-6',
 				effort: 'high', status: 'awaiting_input', mode: 'agent', last_seq: events.length, ...columns
 			};
 			const text = (v: unknown) => `$seed$${v}$seed$`;

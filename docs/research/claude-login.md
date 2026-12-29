@@ -20,16 +20,15 @@ A process killed between the refresh request and the write loses the new token. 
 
 Hence the runner's rules: close stdin and wait, then SIGTERM, never SIGKILL within the pod's 90 s of grace; no `claude` subcommand under a hard timeout.
 
-**Fixed upstream after the pinned 2.1.301** ([changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)), a reason to raise `CLAUDE_VERSION`:
+**Don't go below 2.1.354.** These versions fixed ways to lose the login ([changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)); we haven't tried the fixes with a real login:
 
 | Version | Fixed |
 |---|---|
+| 2.1.301 | short commands exited in the middle of a refresh |
 | 2.1.317 | `claude auth status` exited before a slow refresh was saved. The runner calls it at every start, and every 5 s while it waits for a login |
 | 2.1.337 | `claude auth login` could lose the new login after a slow renewal |
 | 2.1.352 | signed out when the program that started Claude Code stops it right after an answer |
 | 2.1.354 | every prompt failed with a 401 when a leftover `.oauth_refresh.lock` had a file in it |
-
-Don't go below 2.1.301: it fixed short commands exiting in the middle of a refresh.
 
 ## Rejected
 

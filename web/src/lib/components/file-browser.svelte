@@ -11,8 +11,7 @@
 	import type { ReadFileResponse } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// Read-only: a filterable list of the checkout's files, and one file's content.
-	// `version` changes whenever the agent may have changed files (the diff, or without a repository the
-	// thread's status), so it triggers a refresh.
+	// `version` changes whenever the files may have: as the agent works and as the environment comes and goes.
 	let { threadId, version }: { threadId: string; version: string } = $props();
 
 	let paths = $state<string[]>([]);

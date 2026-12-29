@@ -47,14 +47,14 @@ test('B3: a prompt folded into the running turn ends with it, and a model change
 	const t = await as('alice').create({ prompt: 'e2e-hold:h e2e-fold' });
 	await t.holding('h');
 	await t.send('folded e2e-echo');
-	await t.update({ model: 'claude-sonnet-5-5' });
+	await t.update({ model: 'claude-sonnet-5-6' });
 	await t.release('h');
 	await t.waitForEvent((e) => e.kind.case === 'agentText' && e.kind.value.text === 'Folded a message into this turn', 'the folded prompt');
 	await t.waitForStatus(Status.AWAITING_INPUT, 30_000);
 	expect(await t.of('turnEnded')).toHaveLength(1);
 	expect(await t.prompts()).toEqual(['folded e2e-echo']);
 	await t.say('after the fold');
-	expect(await t.reply()).toContain('with claude-sonnet-5-5');
+	expect(await t.reply()).toContain('with claude-sonnet-5-6');
 });
 
 test('B13: an interrupt ends only the running turn; the prompt queued behind it runs and ends', async ({ as }) => {

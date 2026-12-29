@@ -209,7 +209,7 @@ func TestStartKeepsTheNewPod(t *testing.T) {
 		pod := func(uid string) *corev1.Pod {
 			return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "t-1", Namespace: "ns", UID: k8stypes.UID(uid)}}
 		}
-		objs := []runtime.Object{&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "t-1-token", Namespace: "ns"}}}
+		var objs []runtime.Object
 		if running {
 			objs = append(objs, pod("old"))
 		}
@@ -220,7 +220,7 @@ func TestStartKeepsTheNewPod(t *testing.T) {
 			return false, nil, nil
 		})
 		c := &Client{cfg: Config{Namespace: "ns"}, sbx: sbx, kube: kube}
-		if err := c.start(ctx, sb); err != nil {
+		if err := c.start(ctx, sb, "token"); err != nil {
 			t.Fatal(err)
 		}
 		got, err := kube.CoreV1().Pods("ns").Get(ctx, "t-1", metav1.GetOptions{})
@@ -394,8 +394,8 @@ func TestStartReplacesThePodTemplate(t *testing.T) {
 	before.Spec.OperatingMode = sbv1.SandboxOperatingModeSuspended
 	sbx := sandboxes(t, before)
 	c := &Client{cfg: Config{Namespace: "ns"}, sbx: sbx,
-		kube: kubefake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "t-1-token", Namespace: "ns"}})}
-	if err := c.start(ctx, aliceThread(c, "api_key", claudeVolume{})); err != nil {
+		kube: kubefake.NewClientset()}
+	if err := c.start(ctx, aliceThread(c, "api_key", claudeVolume{}), "token"); err != nil {
 		t.Fatal(err)
 	}
 	sb, err := sbx.AgentsV1beta1().Sandboxes("ns").Get(ctx, "t-1", metav1.GetOptions{})
@@ -408,6 +408,32 @@ func TestStartReplacesThePodTemplate(t *testing.T) {
 	}
 	if sb.Spec.OperatingMode != sbv1.SandboxOperatingModeRunning || sb.Spec.ShutdownTime != nil || sb.Spec.ShutdownPolicy != nil {
 		t.Errorf("mode %s, shutdown %v %v", sb.Spec.OperatingMode, sb.Spec.ShutdownTime, sb.Spec.ShutdownPolicy)
+	}
+}
+
+// A pod that is being replaced can still restart its runner: it must not find the new pod's token.
+func TestStartHidesTheTokenFromTheOldPod(t *testing.T) {
+	c := &Client{cfg: Config{Namespace: "ns"}, sbx: sandboxes(t), kube: kubefake.NewClientset()}
+	start := func(token string) (ref *corev1.SecretKeySelector, data map[string][]byte) {
+		sb := aliceThread(c, "api_key", claudeVolume{})
+		if err := c.start(t.Context(), sb, token); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range podOf(sb).Containers[0].Env {
+			if v.Name == "BANDA_RUNNER_TOKEN" {
+				ref = v.ValueFrom.SecretKeyRef
+			}
+		}
+		secret, err := c.kube.CoreV1().Secrets("ns").Get(t.Context(), ref.Name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ref, secret.Data
+	}
+	old, _ := start("first")
+	ref, data := start("second")
+	if string(data[ref.Key]) != "second" || len(data) != 1 || old.Key == ref.Key {
+		t.Errorf("the old pod reads key %s, the new one %s of %q", old.Key, ref.Key, data)
 	}
 }
 

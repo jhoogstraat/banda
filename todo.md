@@ -4,7 +4,7 @@ What is left before Banda runs fully, measured against "What done looks like" in
 
 ## Where we are
 
-1.1.0 is released and in production. Everything v1 needs is built and covered by the e2e suite with a fake agent. Open is what those tests can't show: that the real thing behaves like the fakes. The boxes below are what nobody has written down as seen for real. Tick off what production has shown since. No new features until real use asks for one.
+1.1.0 is released and in production. Everything v1 needs is built and covered by the e2e suite with a fake agent. Open is what those tests can't show: that the real thing behaves like the fakes. The boxes below are what nobody has written down as seen for real. Tick off what production has shown since.
 
 | Vision goal | Left |
 |---|---|
@@ -32,9 +32,9 @@ A week of real work, ideally Banda building Banda. Each annoyance becomes a fail
 - [ ] Push to the phone app for real: `EXPO_PUSH=1`, a device in Expo Go with the published app, `PushTest` and a real alert each while the app is closed; check that a second alert about a thread replaces the first.
 - [ ] Use it for a week; write down what's annoying.
 
-Until the week ends:
+Around that week:
 
-- **Add** only what turns a signal the real CLI already sends into honest state (principles 6 and 7), with a contract test. One waits: usage limits. Each person has one limit, shared by all their threads and spent faster in Banda than in a terminal, since that's the point. Show the reset time once per person (the board, their threads), hold queued prompts, races and sub-threads, resume when the limit resets, and let a teammate carry on in a fork on their own login. It is blocked: the pinned CLI reads the limit's reset only when signed in to claude.ai, so a contract run (API key, by design) sees no reset ([research](docs/research/claude-headless.md#failures), `TestContractUsageLimit`). Meanwhile the turn ends with the CLI's own limit text as its error, and the runner logs each `rate_limit_event` to the pod's log.
+- **Usage limits** wait to be built. Each person has one limit, shared by all their threads and spent faster in Banda than in a terminal, since that's the point. Show the reset time once per person (the board, their threads), hold queued prompts, races and sub-threads, resume when the limit resets, and let a teammate carry on in a fork on their own login. Blocked: the pinned CLI reads the limit's reset only when signed in to claude.ai, so a contract run (API key, by design) sees no reset ([research](docs/research/claude-headless.md#failures), `TestContractUsageLimit`). Meanwhile the turn ends with the CLI's own limit text as its error, and the runner logs each `rate_limit_event` to the pod's log.
 - **Freeze** the forges: no new forge feature until github.com is verified.
 - **Cut** after the week whatever nobody used. Candidates: the Pull request tab's conversation and merging (the forge's page is one click away), person pages beside the board's columns, and whichever of the five "what needs me" views (Needs input, Decisions, the board's Needs them, the morning brief, notifications) nobody opens.
 

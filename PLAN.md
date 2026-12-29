@@ -149,7 +149,7 @@ What this means for Banda's code:
 1. The runner drives the real `claude` binary, not the Agent SDK or an ACP adapter. Products on the SDK may offer Claude plans only with Anthropic's approval, which Banda doesn't have.
 2. Banda never sees a token. People run `claude auth login` in a terminal in a sandbox. The code they paste passes through as in an SSH session, neither logged nor stored. Banda learns the state from `claude auth status`.
 3. Never set `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_AUTH_TOKEN` in a pod, and `ANTHROPIC_API_KEY` only for someone who chose a key: each of them overrides the login. Secrets can't use these names.
-4. Refresh tokens rotate, and killing `claude` in the middle of a refresh logs the person out of every pod. So the runner stops it gracefully, pods get 90 s to end, and the image pins Claude Code 2.1.301 or later ([research](docs/research/claude-login.md#what-logs-everyone-out)).
+4. Refresh tokens rotate, and killing `claude` in the middle of a refresh logs the person out of every pod. So the runner stops it gracefully, pods get 90 s to end, and the image pins Claude Code 2.1.354 or later ([research](docs/research/claude-login.md#what-logs-everyone-out)).
 
 ## Open risks
 
@@ -211,7 +211,6 @@ A post that would start a turn is refused while the environment is starting or e
 - **Slash commands** work only as the whole prompt. When teammates posted since the agent's last turn, their messages come first and the command reaches the agent as text. What an interactive command prints isn't shown.
 - **The plan** above the composer lists the agent's tasks across turns, so a later one may count tasks done earlier.
 - **Permission prompts**: no previews of options and no free reply instead of an answer. Editing a request edits its redacted copy.
-- **Turns the CLI starts itself**: an agent that sets up `CronCreate` or `ScheduleWakeup` would start one without a prompt.
 - **`wake_parent`** wakes nothing when the parent is starting or errored; the line in its chat is there.
 - **Preview**: one cookie per browser, so two windows on different threads show the one opened last until reloaded. All threads' apps share one origin. The path bar can't follow links inside the frame.
 - **Forks** squash the history into one commit and leave binary files out. A fork's or a handoff's first prompt has the messages and replies, not the tool calls.

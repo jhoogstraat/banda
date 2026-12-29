@@ -15,7 +15,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
 
 FROM debian:trixie-slim AS sandbox
 # Bumping it runs `mise run contract` against the new CLI in CI.
-ARG CLAUDE_VERSION=2.1.301
+ARG CLAUDE_VERSION=2.1.358
 ENV DISABLE_AUTOUPDATER=1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates curl ripgrep jq make procps python3 libatomic1 \

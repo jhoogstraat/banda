@@ -447,6 +447,11 @@ func TestContractTurn(t *testing.T) {
 	if s := r.schema("Agent"); s == "" || strings.Contains(s, "run_in_background") || strings.Contains(r.schema("Bash"), "run_in_background") {
 		t.Errorf("Agent's schema: %s", s)
 	}
+	for _, tool := range r.Tools { // a new one that starts turns by itself goes in --disallowedTools
+		if regexp.MustCompile("Monitor|Wakeup|Cron|Schedule").MatchString(tool.Name) {
+			t.Errorf("%s is offered", tool.Name)
+		}
+	}
 	// -p offers no TodoWrite; the runner's CLAUDE_CODE_ENABLE_TODO_TOOLS=1 offers the task tools (TestContractPlan).
 	if r.schema("TodoWrite") != "" || r.schema("Task") != "" || r.schema("TaskCreate") == "" {
 		t.Error("TodoWrite or Task is offered again, or TaskCreate isn't: update deploy/fake-claude and docs/research/claude-headless.md")
@@ -725,12 +730,15 @@ func TestContractResume(t *testing.T) {
 	}
 	s.turn("first prompt", nil)
 	s.stop()
+	// Anthropic refuses another key's session step by step, so this passes offline without --allow-account-switch too:
+	// it only shows that the flag is still there.
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-another-throwaway")
 	spec := profileText("spec")
 	if r := api.requests()[0]; strings.Contains(string(r.System), spec) {
 		t.Fatal("the first start already has the spec profile")
 	}
 
-	s = start(t, settings{model: "claude-sonnet-5-5", effort: "low", profile: "spec"})
+	s = start(t, settings{model: "claude-sonnet-5-6", effort: "low", profile: "spec"})
 	if s.newSession || !slices.Contains(s.cmd.Args, "--resume") {
 		t.Fatalf("not resumed: %q", s.cmd.Args)
 	}
@@ -744,7 +752,7 @@ func TestContractResume(t *testing.T) {
 	for _, b := range blocks {
 		sys += b.Text
 	}
-	if r.Model != "claude-sonnet-5-5" || string(r.OutputConfig) != `{"effort":"low"}` || !strings.Contains(string(b), "first prompt") || !strings.Contains(sys, spec) {
+	if r.Model != "claude-sonnet-5-6" || string(r.OutputConfig) != `{"effort":"low"}` || !strings.Contains(string(b), "first prompt") || !strings.Contains(sys, spec) {
 		t.Errorf("resumed request: model %s, output_config %s, has the first prompt %v, has the spec profile %v",
 			r.Model, r.OutputConfig, strings.Contains(string(b), "first prompt"), strings.Contains(sys, spec))
 	}
