@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import GitMergeConflictIcon from '@lucide/svelte/icons/git-merge-conflict';
 	import StatusDot from '#lib/components/status-dot.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
@@ -18,7 +18,7 @@
 			<GitMergeConflictIcon class="size-3.5 shrink-0" />
 			Overlaps with {overlaps.length} thread{overlaps.length > 1 ? 's' : ''}
 			<span class="truncate text-muted-foreground">· {overlaps.map((o) => titleOf(o)).join(', ')}</span>
-			<ChevronRightIcon class="ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
+			<Chevron {open} class="ml-auto text-muted-foreground" />
 		</button>
 		{#if open}
 			<ul class="space-y-2 px-3 pb-2">

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import GitMergeConflictIcon from '@lucide/svelte/icons/git-merge-conflict';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
@@ -133,7 +133,7 @@
 	<div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto">
 		{#if files.length}
 			<button class="flex w-full items-center gap-1 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted/50" onclick={() => (listOpen = !listOpen)}>
-				<ChevronRightIcon class="size-3.5 transition-transform {listOpen ? 'rotate-90' : ''}" />
+				<Chevron open={listOpen} />
 				{files.length} file{files.length > 1 ? 's' : ''} changed
 				<span class="font-mono text-diff-add-foreground">+{files.reduce((n, f) => n + f.add, 0)}</span>
 				<span class="font-mono text-diff-del-foreground">−{files.reduce((n, f) => n + f.del, 0)}</span>
@@ -159,7 +159,7 @@
 						class="sticky top-0 z-10 flex w-full items-center gap-2 bg-card px-3 py-1.5 text-left text-xs hover:bg-muted"
 						onclick={() => (open[f.path] = !isOpen(f))}
 					>
-						<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform {isOpen(f) ? 'rotate-90' : ''}" />
+						<Chevron open={isOpen(f)} class="text-muted-foreground" />
 						<span class="min-w-0 flex-1 truncate font-mono" title={f.path}>{f.path}</span>
 						{#if fileNotes.size}<MessageSquareIcon class="size-3 shrink-0 text-muted-foreground" />{/if}
 						{@render overlapMark(f.path)}

@@ -1,11 +1,10 @@
 <script lang="ts">
 	// One item of a thread's chat (see events.ts).
 	import type { Component } from 'svelte';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import AppWindowIcon from '@lucide/svelte/icons/app-window';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import CircleMinusIcon from '@lucide/svelte/icons/circle-minus';
 	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
 	import FoldVerticalIcon from '@lucide/svelte/icons/fold-vertical';
@@ -42,6 +41,7 @@
 	import { mayAnswer } from '#lib/permissions.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
+	import { exactly } from '#lib/format.js';
 
 	let {
 		item,
@@ -99,7 +99,7 @@
 		<div class="overflow-hidden rounded-lg border text-sm">
 			<div class="flex items-center gap-1 bg-muted/40 px-2 py-1 text-xs">
 				<button type="button" class="rounded p-0.5 hover:bg-muted" aria-label="Toggle the code" aria-expanded={!folded[j]} onclick={() => (folded[j] = !folded[j])}>
-					<ChevronRightIcon class="size-3.5 text-muted-foreground transition-transform {folded[j] ? '' : 'rotate-90'}" />
+					<Chevron open={!folded[j]} class="text-muted-foreground" />
 				</button>
 				<button class="min-w-0 truncate font-mono hover:underline" title="Show in the diff" onclick={() => onreveal(c)}>{where(c)}</button>
 			</div>
@@ -134,7 +134,7 @@
 					<a href="/u/{item.actor}" class="text-sm font-medium hover:underline">{name}</a>
 				{/if}
 				{#if proposal}<span class="text-xs text-muted-foreground">suggests a prompt</span>{/if}
-				<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={item.time && timestampDate(item.time).toLocaleString()}>{clock(item.time)}</time>
+				<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={exactly(item.time)}>{clock(item.time)}</time>
 			</div>
 			{#if item.text || proposal}
 				{@const draftable = proposal && owner && ondraft}
@@ -172,7 +172,7 @@
 			<UserAvatar {name} class="size-5" />
 			<span class="font-medium">{name}</span>
 			<span class="text-muted-foreground">asks the agent</span>
-			<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={item.time && timestampDate(item.time).toLocaleString()}>{clock(item.time)}</time>
+			<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={exactly(item.time)}>{clock(item.time)}</time>
 			{#if item.resolved}
 				<span class="ml-auto text-xs text-muted-foreground">{requestOutcome(item.resolved, userName)}</span>
 			{:else if owner}
@@ -209,7 +209,7 @@
 		<div class="flex items-center gap-2">
 			<HandshakeIcon class="size-4 shrink-0 text-muted-foreground" />
 			<span><span class="font-medium">{from}</span> handed this thread to <span class="font-medium">{to}</span></span>
-			<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={item.time && timestampDate(item.time).toLocaleString()}>{clock(item.time)}</time>
+			<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={exactly(item.time)}>{clock(item.time)}</time>
 		</div>
 		{#if item.offer.note}<p class="whitespace-pre-wrap"><MentionText text={item.offer.note} /></p>{/if}
 		{#if item.offer.noBriefing}<p class="text-xs text-muted-foreground">No briefing: {item.offer.noBriefing}.</p>{/if}
@@ -298,7 +298,7 @@
 					{/if}
 					<span class="min-w-0 flex-1 truncate">{step.title}{step.state === SetupState.SKIPPED ? ' (skipped)' : ''}</span>
 					{#if step.output}
-						<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
+						<Chevron {open} class="text-muted-foreground" />
 					{/if}
 				{/snippet}
 				<pre

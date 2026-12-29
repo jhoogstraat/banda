@@ -4,7 +4,6 @@
 	// secret pasted here, checked with GitLab and kept in the API. Then each teammate connects under Accounts.
 	// A team that doesn't use GitLab sees one quiet line until someone opens the walk-through.
 	import { page } from '$app/state';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import CopyText from '#lib/components/copy-text.svelte';
 	import ForgeApp from '#lib/components/forge-app.svelte';
@@ -19,6 +18,7 @@
 	import { gitLabAppsUrl, removedText, shortId, unconnected } from '#lib/forge.js';
 	import { end, forges, loadForges } from '#lib/forges.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
+	import { exactly } from '#lib/format.js';
 
 	$effect(() => {
 		loadForges();
@@ -133,7 +133,7 @@
 			{/if}
 
 			{#each unset.filter((x) => removedText(x, userName)) as x (x.host)}
-				<p class="text-xs text-muted-foreground" title={x.lastChange?.at && timestampDate(x.lastChange.at).toLocaleString()}>{removedText(x, userName)}</p>
+				<p class="text-xs text-muted-foreground" title={exactly(x.lastChange?.at)}>{removedText(x, userName)}</p>
 			{/each}
 
 			{#if flow && h}

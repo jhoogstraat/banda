@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The recipes of Workload identity in Settings: how a secret manager or cloud trusts Banda's tokens, filled in
 	// with this Banda's values. Loaded only once someone opens them, with the issuer's public keys.
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import CopyText from '#lib/components/copy-text.svelte';
 	import Select from '#lib/ui/select.svelte';
 	import Tabs from '#lib/ui/tabs.svelte';
@@ -78,11 +78,11 @@
 	{/if}
 	{#each r.steps as s (s.title)}
 		{#if s.optional}
-			<details class="group/step">
+			<details class="group">
 				<summary
 					class="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden"
 				>
-					<ChevronRightIcon class="size-4 transition-transform group-open/step:rotate-90" />{s.title}
+					<Chevron class="size-4" />{s.title}
 				</summary>
 				<div class="mt-1.5 pl-5">{@render step(s, false)}</div>
 			</details>

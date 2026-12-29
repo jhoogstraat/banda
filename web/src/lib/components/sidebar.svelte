@@ -2,7 +2,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import BellIcon from '@lucide/svelte/icons/bell';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
@@ -86,7 +86,7 @@
 			>
 				{#if !open}{#each f.children.slice(0, 4) as c (c.thread.id)}<StatusDot status={c.thread.status} waiting={waiting(c.thread)} />{/each}{/if}
 				{f.children.length}
-				<ChevronRightIcon class="size-3 transition-transform {open ? 'rotate-90' : ''}" />
+				<Chevron {open} class="size-3" />
 			</button>
 		{/if}
 	</div>
@@ -108,7 +108,7 @@
 	{:else if list.length && fold}
 		<details class="group space-y-0.5" aria-label={text}>
 			<summary class="flex cursor-pointer list-none items-center gap-1 px-2 py-1 text-xs font-medium text-muted-foreground">
-				<ChevronRightIcon class="size-3 transition-transform group-open:rotate-90" />
+				<Chevron class="size-3" />
 				{@render title(text, n)}
 			</summary>
 			{#each list as f (f.race ?? f.thread.id)}{@render family(f)}{/each}

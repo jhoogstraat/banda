@@ -6,7 +6,7 @@
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { boardCounts, boardPeople, projectOf, projectsOf } from '#lib/projects.js';
 	import { threads, userName, watchTeam } from '#lib/threads.svelte.js';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import Brief from '#lib/components/brief.svelte';
 
 	// Everyone's recent, unsettled threads, live.
@@ -62,7 +62,7 @@
 				<section class="flex shrink-0 flex-col gap-2 md:w-72 md:snap-start">
 					<!-- The row folds the column (its button covers the row); the name on top opens the person's page. -->
 					<h2 class="relative flex items-center gap-2 rounded-md px-1 py-0.5 text-sm font-medium hover:bg-accent/50">
-						<ChevronRightIcon class="size-3 shrink-0 text-muted-foreground transition-transform {unfolded ? 'rotate-90' : ''}" />
+						<Chevron open={unfolded} class="size-3 text-muted-foreground" />
 						<a href="/u/{p.id}" class="relative z-10 flex min-w-0 items-center gap-2 hover:underline">
 							<UserAvatar name={userName(p.id)} class="size-6" />
 							<span class="truncate">{p.id === me ? 'You' : userName(p.id)}</span>

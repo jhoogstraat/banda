@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import LoginDialog from '#lib/components/login-dialog.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import SecretList from '#lib/components/secret-list.svelte';
@@ -30,7 +29,7 @@
 	import { askNotify, notifyKinds, setNotifyKind, threads } from '#lib/threads.svelte.js';
 	import { alertKinds } from '#lib/inbox.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
-	import { since } from '#lib/format.js';
+	import { exactly, since } from '#lib/format.js';
 	import { look, setLook } from '#lib/look.svelte.js';
 	import { accountState, commitsBy, defaultsOf, type Defaults } from '#lib/settings.js';
 	import { themeOf, themes } from '#lib/themes.js';
@@ -209,7 +208,7 @@
 									{state.text}
 								</span>
 								{#if a.authMethod !== AuthMethod.API_KEY && a.loginCheckedAt}
-									<span class="text-xs text-muted-foreground" title={timestampDate(a.loginCheckedAt).toLocaleString()}>
+									<span class="text-xs text-muted-foreground" title={exactly(a.loginCheckedAt)}>
 										checked {since(a.loginCheckedAt)}
 									</span>
 								{/if}

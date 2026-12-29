@@ -1,6 +1,6 @@
 <script lang="ts">
 	import BellOffIcon from '@lucide/svelte/icons/bell-off';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { snooze, snoozedUntil, type Action, type Page } from '#lib/actions.js';
 	import { api } from '#lib/api.js';
@@ -35,7 +35,7 @@
 		{@render line()}
 		<MenuItem stay aria-expanded={snoozing} onclick={() => (snoozing = !snoozing)}>
 			<BellOffIcon /> {until ? `Snoozed until ${until}` : 'Snooze'}
-			<ChevronRightIcon class="ml-auto transition-transform {snoozing ? 'rotate-90' : ''}" />
+			<Chevron open={snoozing} class="ml-auto" />
 		</MenuItem>
 		{#if snoozing}
 			<div class="ml-3 border-l pl-1">

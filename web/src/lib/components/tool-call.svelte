@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
 	import LoaderIcon from '@lucide/svelte/icons/loader';
@@ -85,7 +85,7 @@
 		{:else if failed}
 			<XCircleIcon class="size-3.5 shrink-0 text-destructive" />
 		{/if}
-		<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
+		<Chevron {open} class="text-muted-foreground" />
 	{/snippet}
 	{#if cut}
 		<button class="px-1 text-xs text-muted-foreground hover:text-foreground" disabled={loading} onclick={loadAll}>

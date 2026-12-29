@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import FileDiffIcon from '@lucide/svelte/icons/file-diff';
 	import FileCodeIcon from '@lucide/svelte/icons/file-code';
@@ -31,7 +31,7 @@
 	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
 	import { checksSummary, conversation, duration, lastLines, live, logins, mergeText, methodLabels, noun, ref, reviewLabels } from '#lib/pullrequests.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/format.js';
+	import { ago, exactly, since } from '#lib/format.js';
 
 	// The Pull request tab: the summary (state, branches, description, labels, reviewers, checks, mergeability, the
 	// owner's merge button) and the conversation (comments, reviews, review comments threaded by file and line),
@@ -121,12 +121,10 @@
 		[ReviewState.CHANGES_REQUESTED]: 'text-destructive',
 		[ReviewState.REQUESTED]: 'text-warning-foreground'
 	};
-	// "just now", "5m ago".
-	const since = (ts?: Timestamp) => (ago(ts, threads.now) === 'now' ? 'just now' : `${ago(ts, threads.now)} ago`);
 </script>
 
 {#snippet when(c: PullRequestComment)}
-	<span class="text-muted-foreground" title={c.createdAt ? timestampDate(c.createdAt).toLocaleString() : ''}>{ago(c.createdAt, threads.now)}</span>
+	<span class="text-muted-foreground" title={exactly(c.createdAt)}>{ago(c.createdAt, threads.now)}</span>
 {/snippet}
 
 {#snippet commentCard(c: PullRequestComment, nested = false)}
@@ -185,10 +183,10 @@
 			<p class="flex items-center gap-1 text-xs text-muted-foreground">
 				{#if pr.error}
 					<TriangleAlertIcon class="size-3.5 shrink-0 text-warning-foreground" />
-					<span class="text-warning-foreground">As of {since(pr.fetchedAt)}: {pr.error}</span>
+					<span class="text-warning-foreground">As of {since(pr.fetchedAt, threads.now)}: {pr.error}</span>
 					{#if owner}<ForgeAction message={pr.error} {thread} />{/if}
 				{:else}
-					Updated {since(pr.fetchedAt)}
+					Updated {since(pr.fetchedAt, threads.now)}
 				{/if}
 				<IconButton icon={RefreshCwIcon} label="Refresh from the forge" class="size-6" disabled={busy} onclick={() => load(true)} />
 			</p>
@@ -212,7 +210,7 @@
 				{/if}
 			</section>
 		{:else if s.state === PullState.MERGED}
-			<p class="text-xs text-muted-foreground">Merged{pr.mergedBy ? ` by ${pr.mergedBy}` : ''}{pr.mergedAt ? ` ${since(pr.mergedAt)}` : ''}.</p>
+			<p class="text-xs text-muted-foreground">Merged{pr.mergedBy ? ` by ${pr.mergedBy}` : ''}{pr.mergedAt ? ` ${since(pr.mergedAt, threads.now)}` : ''}.</p>
 		{/if}
 		{#if error}
 			<div class="flex flex-wrap items-center gap-2">

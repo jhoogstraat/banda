@@ -1,6 +1,6 @@
 <script lang="ts">
 	import BrainIcon from '@lucide/svelte/icons/brain';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
 	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Markdown from '#lib/chat/markdown.svelte';
@@ -32,7 +32,7 @@
 {:else}
 	<Fold class="text-muted-foreground" body="ml-4 border-l pl-1">
 		{#snippet head(open)}
-			<ChevronRightIcon class="size-3.5 shrink-0 transition-transform {open ? 'rotate-90' : ''}" />
+			<Chevron {open} />
 			<span class="shrink-0 font-medium text-foreground">{all.title}</span>
 			{#if all.failed}<span class="flex shrink-0 items-center gap-1 text-destructive"><XCircleIcon class="size-3.5" />{all.failed}</span>{/if}
 			<span class="min-w-0 flex-1 truncate font-mono {open ? 'invisible' : ''}">{all.latest}</span>

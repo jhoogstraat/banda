@@ -1,12 +1,12 @@
 <script lang="ts">
 	// Settings: the team's app on a forge host in a row: what it is (children), who set it up, what is wrong with it.
 	import type { Snippet } from 'svelte';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import ForgeMark from '#lib/components/forge-mark.svelte';
 	import Warning from '#lib/components/warning.svelte';
 	import { appHistory, appProblem, attentionText } from '#lib/forge.js';
 	import type { Forge } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
+	import { exactly } from '#lib/format.js';
 
 	let { forge: f, children, actions }: { forge: Forge; children: Snippet; actions: Snippet } = $props();
 	const problem = $derived(appProblem(f));
@@ -20,7 +20,7 @@
 		{#if problem}
 			<p class="text-sm text-destructive">{problem}</p>
 		{:else}
-			<p class="text-xs text-muted-foreground" title={at && timestampDate(at).toLocaleString()}>{appHistory(f, userName)}</p>
+			<p class="text-xs text-muted-foreground" title={exactly(at)}>{appHistory(f, userName)}</p>
 			{#if f.app?.needsAttention}<Warning text={attentionText(f)} />{/if}
 		{/if}
 	</div>

@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import { settingsApi } from '#lib/api.js';
 	import { confirmAction } from '#lib/components/confirm-dialog.svelte';
 	import type { SecretInfo } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
-	import { since } from '#lib/format.js';
+	import { exactly, since } from '#lib/format.js';
 	import { secretNameProblem } from '#lib/settings.js';
 
 	// Secrets in Settings: my own, or the team's (`team`), which anyone may replace or delete. Values are write-only.
@@ -43,7 +42,7 @@
 	{#each secrets as s (s.name)}
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
 			<span class="min-w-0 truncate font-mono text-sm">{s.name}</span>
-			<span class="text-xs text-muted-foreground" title={s.updatedAt && timestampDate(s.updatedAt).toLocaleString()}>
+			<span class="text-xs text-muted-foreground" title={exactly(s.updatedAt)}>
 				set{team ? ` by ${userName(s.updatedBy)}` : ''} · {since(s.updatedAt)}
 			</span>
 			{#if replacing === s.name}

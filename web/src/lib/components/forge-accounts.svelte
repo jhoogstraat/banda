@@ -2,29 +2,19 @@
 	// Settings: the signed-in person's own forge accounts, a row per forge and host the team has set up (GitHub
 	// through the team's GitHub App, GitLab through its application per host). Pull requests, comments and pushes
 	// from their threads then go out as them; the tokens stay in the API. A forge the team doesn't use isn't shown.
-	import { page } from '$app/state';
-	import { afterNavigate, replaceState } from '$app/navigation';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import ForgeMark from '#lib/components/forge-mark.svelte';
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { accounts, connectFailure, connectNote, connectUrl, endedText, forgeName, unavailableText } from '#lib/forge.js';
-	import { end, forges, loadForges } from '#lib/forges.svelte.js';
+	import { end, forges, loadForges, outcomes } from '#lib/forges.svelte.js';
 	import type { Forge } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import Button from '#lib/ui/button.svelte';
-	import { since } from '#lib/format.js';
+	import { exactly, since } from '#lib/format.js';
 
-	// Coming back from GitHub or GitLab: the outcome of the flow, said once and dropped from the address once the router can.
-	const back = page.url.searchParams;
-	const kinds = ['github', 'gitlab'];
-	let notice = $state(kinds.map((kind) => connectFailure(kind, back.get(kind) ?? '', back.get('login') ?? '')).join(''));
-	afterNavigate(() => {
-		const url = new URL(page.url.href);
-		if (!kinds.some((kind) => url.searchParams.has(kind))) return;
-		for (const p of [...kinds, 'login']) url.searchParams.delete(p);
-		replaceState(url, page.state);
-	});
+	// Back from GitHub or GitLab: what went wrong, if anything did.
+	const [github, gitlab, login] = outcomes('github', 'gitlab', 'login');
+	let notice = $state(connectFailure('github', github) + connectFailure('gitlab', gitlab, login));
 
 	$effect(() => {
 		loadForges();
@@ -65,7 +55,7 @@
 					<span class="size-2 shrink-0 rounded-full bg-success"></span>
 					<span class="truncate">
 						Connected as <span class="text-foreground">@{conn.login}</span>
-						<span title={conn.connectedAt && timestampDate(conn.connectedAt).toLocaleString()}>· {since(conn.connectedAt)}</span>
+						<span title={exactly(conn.connectedAt)}>· {since(conn.connectedAt)}</span>
 					</span>
 				{:else}
 					<span class="size-2 shrink-0 rounded-full border border-muted-foreground"></span>
@@ -118,7 +108,7 @@
 					{/each}
 					{#each ended as f (f.host)}
 						{@const { by, at } = f.lastChange!}
-						<p class="px-4 py-3 text-xs text-muted-foreground" title={at && timestampDate(at).toLocaleString()}>
+						<p class="px-4 py-3 text-xs text-muted-foreground" title={exactly(at)}>
 							<span class="font-medium text-foreground">{userName(by)}</span>
 							{endedText(f)}
 						</p>

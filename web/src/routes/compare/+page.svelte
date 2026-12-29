@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import { raceTitle } from '#lib/inbox.js';
 	import { diffStats, differences, isPicked, judgePrompt, races as racesOf, seconds, tryLabels, watchTries } from '#lib/race.js';
 	import { usd } from '#lib/format.js';
@@ -182,9 +182,9 @@
 	{:else}
 		<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-y-auto md:flex md:flex-col md:overflow-hidden">
 			{#if differs.length}
-				<details open aria-label="What differs" class="group/diffs shrink-0 border-b">
+				<details open aria-label="What differs" class="group shrink-0 border-b">
 					<summary class="flex cursor-pointer list-none items-center gap-1 px-3 py-2 text-xs font-medium">
-						<ChevronRightIcon class="size-3.5 text-muted-foreground transition-transform group-open/diffs:rotate-90" />
+						<Chevron class="text-muted-foreground" />
 						What differs: {differs.length} {differs.length === 1 ? 'file' : 'files'}
 					</summary>
 					<div class="grid max-h-48 overflow-y-auto pb-2 text-xs" style="grid-template-columns: minmax(0, 1fr) repeat({entries.length}, auto) auto">

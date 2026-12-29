@@ -3,7 +3,6 @@
 	// Workload identity in Settings: Banda's issuer, the team's audiences
 	// (none: off) and, on request, recipes for the secret managers and clouds
 	// that trust it (workload-recipes.svelte, loaded only then).
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import CopyText from '#lib/components/copy-text.svelte';
@@ -13,7 +12,7 @@
 	import { settingsApi } from '#lib/api.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
-	import { since } from '#lib/format.js';
+	import { exactly, since } from '#lib/format.js';
 
 	const identity = new Loaded(() => settingsApi.getWorkloadIdentity({}));
 	const wi = $derived(identity.value);
@@ -76,7 +75,7 @@
 						<div class="min-w-0">
 							<p class="flex flex-wrap items-baseline gap-x-3">
 								<span class="min-w-0 font-mono text-sm break-all">{a.audience}</span>
-								<span class="text-xs text-muted-foreground" title={a.addedAt && timestampDate(a.addedAt).toLocaleString()}>
+								<span class="text-xs text-muted-foreground" title={exactly(a.addedAt)}>
 									added by {userName(a.addedBy)} · {since(a.addedAt)}
 								</span>
 							</p>

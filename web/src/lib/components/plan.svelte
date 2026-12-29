@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import CircleIcon from '@lucide/svelte/icons/circle';
 	import ListTodoIcon from '@lucide/svelte/icons/list-todo';
 	import Fold from '#lib/ui/fold.svelte';
@@ -20,7 +20,7 @@
 			<span class="shrink-0 font-medium">Plan</span>
 			<span class="shrink-0 text-muted-foreground">{done}/{plan.length} done</span>
 			<span class="min-w-0 flex-1 truncate text-muted-foreground {open ? 'invisible' : ''}">{current?.activeForm || current?.content || ''}</span>
-			<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
+			<Chevron {open} class="text-muted-foreground" />
 		{/snippet}
 		<ul class="max-h-48 space-y-0.5 overflow-y-auto px-3 pb-2">
 			{#each plan as t, i (i)}

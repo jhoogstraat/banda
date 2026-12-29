@@ -2,10 +2,7 @@
 	// Settings: the team's GitHub App, set up by anyone once: create it on GitHub from a manifest, install it on
 	// the accounts whose repositories threads use, and each teammate connects under Accounts. Its keys stay in the
 	// API. Until it exists this is a guided list of steps; then a summary of the app and where it's installed.
-	import { page } from '$app/state';
-	import { afterNavigate, replaceState } from '$app/navigation';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import ForgeApp from '#lib/components/forge-app.svelte';
 	import ForgeMark from '#lib/components/forge-mark.svelte';
@@ -20,23 +17,18 @@
 	import { settingsApi, why } from '#lib/api.js';
 	import type { GitHubInstallation } from '#lib/gen/banda/v1/banda_pb.js';
 	import { connected, personalText, reach, removedText } from '#lib/forge.js';
-	import { end, forges, loadForges } from '#lib/forges.svelte.js';
+	import { end, forges, loadForges, outcomes } from '#lib/forges.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
+	import { exactly } from '#lib/format.js';
 
-	const outcomes: Record<string, string> = {
+	const failures: Record<string, string> = {
 		failed: 'GitHub didn’t hand the new app over to Banda. Create it again; delete the unfinished one under your GitHub developer settings.',
 		state: 'That link from GitHub expired or was started in another session. Create the app again from here.',
 		changed:
 			'The team’s GitHub App changed while you were on GitHub, so Banda didn’t take the new one. Delete it under your GitHub developer settings, then look again here.'
 	};
-	let error = $state(outcomes[page.url.searchParams.get('github-app') ?? ''] ?? '');
-	// Said once: dropped from the address once the router can.
-	afterNavigate(() => {
-		if (!page.url.searchParams.has('github-app')) return;
-		const url = new URL(page.url.href);
-		url.searchParams.delete('github-app');
-		replaceState(url, page.state);
-	});
+	const [outcome] = outcomes('github-app');
+	let error = $state(failures[outcome] ?? '');
 
 	$effect(() => {
 		loadForges();
@@ -48,12 +40,11 @@
 	let installs = $state<GitHubInstallation[]>();
 	let installsError = $state('');
 	// Back from installing it (/github/installed): ask GitHub afresh.
-	const installed = page.url.searchParams.get('github-app') === 'installed';
-	$effect(() => {
+		$effect(() => {
 		if (!app?.name) return;
 		installs = undefined;
 		settingsApi
-			.listGitHubInstallations({ fresh: installed })
+			.listGitHubInstallations({ fresh: outcome === 'installed' })
 			.then((r) => ((installs = r.installations), (installsError = '')))
 			.catch((e) => (installsError = why(e)));
 	});
@@ -117,9 +108,9 @@
 		{#if owner === 'me'}
 			<Warning text="Owned by your account: you’ll be able to reach every repository it’s installed on, whatever your own access. For an organization’s repositories, create it in the organization." />
 		{/if}
-		<details class="group/perms text-xs text-muted-foreground">
+		<details class="group text-xs text-muted-foreground">
 			<summary class="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
-				<ChevronRightIcon class="size-3.5 transition-transform group-open/perms:rotate-90" />What the app may do
+				<Chevron />What the app may do
 			</summary>
 			<ul class="mt-2 list-disc space-y-1 pl-5">
 				<li>Read and push code, including workflow files (a branch that changes <span class="font-mono">.github/workflows</span> needs it)</li>
@@ -153,7 +144,7 @@
 		<p class="rounded-lg border p-4 text-sm text-muted-foreground">{forges.error ? 'Couldn’t load.' : 'Loading…'}</p>
 	{:else if !res.app}
 		{#if removedText(res, userName)}
-			<p class="mb-3 text-xs text-muted-foreground" title={res.lastChange?.at && timestampDate(res.lastChange.at).toLocaleString()}>{removedText(res, userName)}</p>
+			<p class="mb-3 text-xs text-muted-foreground" title={exactly(res.lastChange?.at)}>{removedText(res, userName)}</p>
 		{/if}
 		<SetupSteps steps={['Create the app on GitHub', 'Install it where your repositories are', 'Everyone connects their account']} current={1}>
 			{#snippet body(n: number)}

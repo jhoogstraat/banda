@@ -1,5 +1,5 @@
 // Short texts for people and times. Shared with the mobile app.
-import { timestampMs, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { timestampDate, timestampMs, type Timestamp } from '@bufbuild/protobuf/wkt';
 
 export const initials = (name: string) =>
 	(name.match(/[\p{L}\p{N}]+/gu) ?? [])
@@ -25,7 +25,10 @@ export const usd = (n: number) =>
 	new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: n > 0 && n < 0.01 ? 4 : 2 }).format(n);
 
 /** ago as words: "just now", "2h ago". */
-export function since(ts?: Timestamp) {
-	const a = ago(ts);
+export function since(ts?: Timestamp, now?: number) {
+	const a = ago(ts, now);
 	return a === "now" ? "just now" : `${a} ago`;
 }
+
+/** The date and time an age stands for, to hover over. */
+export const exactly = (ts?: Timestamp) => ts && timestampDate(ts).toLocaleString();

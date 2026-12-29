@@ -7,7 +7,7 @@
 	import { userApi } from '#lib/api.js';
 	import type { AppSession } from '#lib/gen/banda/v1/banda_pb.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
-	import { since } from '#lib/format.js';
+	import { exactly, since } from '#lib/format.js';
 
 	const phones = new Loaded(() => userApi.listAppSessions({}));
 	const sessions = $derived(phones.value?.sessions);
@@ -23,7 +23,7 @@
 		{#each sessions ?? [] as s (s.id)}
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
 				<span class="min-w-0 truncate text-sm font-medium">{s.device}</span>
-				<span class="text-xs text-muted-foreground" title={s.created && timestampDate(s.created).toLocaleString()}>
+				<span class="text-xs text-muted-foreground" title={exactly(s.created)}>
 					signed in {since(s.created)} · until {s.expires && timestampDate(s.expires).toLocaleDateString()}
 				</span>
 				<Button size="sm" variant="ghost" class="ml-auto text-destructive" aria-label="Sign out {s.device}" onclick={() => signOut(s)}>Sign out</Button>
