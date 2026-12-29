@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import ThreadGroup from '#lib/components/thread-group.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
@@ -81,7 +80,7 @@
 					</h2>
 					{#if !loaded}
 						<div class="space-y-2" aria-hidden="true" data-testid="board-skeleton">
-							{#each [0, 1] as i (i)}<Skeleton class="h-16" />{/each}
+							{#each [0, 1] as i (i)}<div class="animate-pulse rounded-md bg-muted h-16"></div>{/each}
 						</div>
 					{:else if unfolded}
 						<ThreadGroup name={p.id === me ? 'Needs you' : 'Needs them'} list={p.needs} />

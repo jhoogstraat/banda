@@ -8,10 +8,8 @@
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<script>
-			// The mode and theme from Settings (mode-watcher's keys), before the app loads so light doesn't flash dark. Dark by
-			// default: stored here, as mode-watcher stores "system" on load and its defaultMode needs server rendering.
+			// The mode and theme from Settings (look.svelte.ts), before the app loads so light doesn't flash dark.
 			const mode = localStorage.getItem('mode-watcher-mode') ?? 'dark';
-			localStorage.setItem('mode-watcher-mode', mode);
 			if (mode === 'light' || (mode === 'system' && matchMedia('(prefers-color-scheme: light)').matches))
 				document.documentElement.classList.remove('dark');
 			const theme = localStorage.getItem('mode-watcher-theme');

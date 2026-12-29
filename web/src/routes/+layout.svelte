@@ -3,7 +3,6 @@
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
-	import { ModeWatcher, mode, theme } from 'mode-watcher';
 	import CommandPalette from '#lib/components/command-palette.svelte';
 	import ShortcutsDialog from '#lib/components/shortcuts-dialog.svelte';
 	import Sidebar from '#lib/components/sidebar.svelte';
@@ -11,7 +10,7 @@
 	import { onkeydown, ui } from '#lib/shortcuts.svelte.js';
 	import { attention, loadPeople, reportActivity, reportPage, threads, watchInbox } from '#lib/threads.svelte.js';
 	import { afterNavigate } from '$app/navigation';
-	import { themeOf } from '#lib/themes.js';
+	import { barColor, showLook } from '#lib/look.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -35,21 +34,18 @@
 			clearInterval(timer);
 		};
 	});
+	showLook();
 	afterNavigate(() => void reportPage());
 	const count = $derived(attention());
 </script>
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<!-- Here, not through ModeWatcher's themeColors: its meta tag doesn't follow a change of theme in light mode. -->
-	<meta name="theme-color" content={themeOf(theme.current).colors[mode.current ?? 'dark']} />
+	<meta name="theme-color" content={barColor()} />
 	<title>{count ? `(${count}) ` : ''}{ui.title ? `${ui.title} · ` : ''}Banda</title>
 </svelte:head>
 
 <svelte:window {onkeydown} />
-
-<!-- The mode (System, Light or Dark) and the theme are chosen in Settings, per browser; app.html applies them before the app loads. -->
-<ModeWatcher />
 
 {#if bare}
 	{@render children()}

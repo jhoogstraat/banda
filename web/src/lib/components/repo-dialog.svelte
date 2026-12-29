@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { api } from '#lib/api.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import Input from '#lib/ui/input.svelte';
 	import { Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { noRepo, projects } from '#lib/threads.svelte.js';
 	import Button from '#lib/ui/button.svelte';

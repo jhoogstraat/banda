@@ -6,8 +6,8 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import SearchHit from '#lib/components/search-hit.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
+	import Input from '#lib/ui/input.svelte';
+	import Select from '#lib/ui/select.svelte';
 	import { api } from '#lib/api.js';
 	import { SearchKind, type SearchResult } from '#lib/gen/banda/v1/banda_pb.js';
 	import { noRepo, projectName, projects, threads } from '#lib/threads.svelte.js';
@@ -63,25 +63,13 @@
 				<Input bind:value={f.q} autofocus placeholder="Search messages, agent replies, commands and files" class="h-10 pl-9" aria-label="Search" />
 			</div>
 			<div class="flex flex-wrap items-center gap-2 text-sm">
-				<NativeSelect bind:value={f.actor} size="sm" aria-label="Person">
-					<NativeSelectOption value="">Anyone</NativeSelectOption>
-					<NativeSelectOption value="agent">Agents</NativeSelectOption>
-					{#each threads.users as u (u.id)}<NativeSelectOption value={u.id}>{u.name}</NativeSelectOption>{/each}
-				</NativeSelect>
-				<NativeSelect bind:value={f.kind} size="sm" aria-label="Kind">
-					<NativeSelectOption value="">Everything</NativeSelectOption>
-					<NativeSelectOption value="people">Messages</NativeSelectOption>
-					<NativeSelectOption value="agent">Agent replies</NativeSelectOption>
-					<NativeSelectOption value="code">Tool calls and reviews</NativeSelectOption>
-				</NativeSelect>
-				<NativeSelect bind:value={f.repo} size="sm" aria-label="Project">
-					<NativeSelectOption value="">All projects</NativeSelectOption>
-					{#each new Set([...projects(), ...(f.repo ? [f.repo] : [])]) as url (url)}<NativeSelectOption value={url}>{projectName(url)}</NativeSelectOption>{/each}
-				</NativeSelect>
+				<Select small bind:value={f.actor} aria-label="Person" options={[['', 'Anyone'], ['agent', 'Agents'], ...threads.users.map((u) => [u.id, u.name] as const)]} />
+				<Select small bind:value={f.kind} aria-label="Kind" options={[['', 'Everything'], ['people', 'Messages'], ['agent', 'Agent replies'], ['code', 'Tool calls and reviews']]} />
+				<Select small bind:value={f.repo} aria-label="Project" options={[['', 'All projects'], ...[...new Set([...projects(), ...(f.repo ? [f.repo] : [])])].map((url) => [url, projectName(url)] as const)]} />
 				<!-- The range wraps as one. -->
 				<div class="flex items-center gap-1.5 text-muted-foreground">
-					<label class="flex items-center gap-1.5">From <Input type="date" bind:value={f.after} class="h-8 w-auto" /></label>
-					<label class="flex items-center gap-1.5">to <Input type="date" bind:value={f.before} class="h-8 w-auto" /></label>
+					<label class="flex items-center gap-1.5">From <Input type="date" bind:value={f.after} class="w-auto" /></label>
+					<label class="flex items-center gap-1.5">to <Input type="date" bind:value={f.before} class="w-auto" /></label>
 				</div>
 			</div>
 

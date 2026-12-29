@@ -3,7 +3,7 @@
 	import MessageCircleQuestionIcon from '@lucide/svelte/icons/message-circle-question';
 	import XIcon from '@lucide/svelte/icons/x';
 	import Button from '#lib/ui/button.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import Input from '#lib/ui/input.svelte';
 	import { api } from '#lib/api.js';
 	import { answerOf, freeVotes, permissionOutcome, questionsOf, voters, type Question } from '#lib/chat-text.js';
 	import type { ItemOf } from '#lib/events.js';
@@ -93,7 +93,6 @@
 					}}
 					placeholder="Other…"
 					aria-label="Other answer: {q.header || q.question}"
-					class="h-8 text-xs"
 				/>
 				{#each freeVotes(item.votes, q) as v (v.user)}<p class="pl-1 text-xs text-muted-foreground">{userName(v.user)}: {v.answer}</p>{/each}
 			{/if}
@@ -108,7 +107,7 @@
 	{:else if can}
 		<div class="flex flex-wrap items-center gap-2">
 			<Button size="sm" class="highlighter:bg-attention-surface highlighter:text-attention-foreground highlighter:hover:bg-attention-surface/80" disabled={busy || !complete} onclick={() => answer(PermissionDecision.ALLOW)}><CheckIcon /> Send answers</Button>
-			<Input bind:value={reason} placeholder="Why not (optional)" class="h-8 min-w-0 flex-1 text-xs" aria-label="Reason" />
+			<Input bind:value={reason} placeholder="Why not (optional)" class="flex-1" aria-label="Reason" />
 			<Button size="sm" variant="outline" disabled={busy} onclick={() => answer(PermissionDecision.DENY)}><XIcon /> Decline</Button>
 		</div>
 	{:else}

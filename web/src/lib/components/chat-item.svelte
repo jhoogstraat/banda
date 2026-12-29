@@ -32,7 +32,7 @@
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import Fold from '#lib/ui/fold.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import Input from '#lib/ui/input.svelte';
 	import { api } from '#lib/api.js';
 	import { clock, handoffOutcome, lineText, loginNeeded, mentionLine, noPush, requestOutcome } from '#lib/chat-text.js';
 	import { tone, where, type Comment } from '#lib/diff.js';
@@ -191,7 +191,7 @@
 		{@render reviewCards(item.review)}
 		{#if noting && owner && !item.resolved}
 			<!-- svelte-ignore a11y_autofocus -->
-			<Input bind:value={note} autofocus placeholder="Why not? Sent with the decline." class="h-8 text-xs" aria-label="Decline note"
+			<Input bind:value={note} autofocus placeholder="Why not? Sent with the decline." aria-label="Decline note"
 				onkeydown={(e) => e.key === 'Enter' && act(api.resolveTurn({ threadId, requestSeq: item.seq, note }))} />
 		{/if}
 	</div>

@@ -4,54 +4,29 @@
 	// (none: off) and, on request, recipes for the secret managers and clouds
 	// that trust it (workload-recipes.svelte, loaded only then).
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { ConnectError } from '@connectrpc/connect';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import CopyText from '#lib/components/copy-text.svelte';
-	import SettingsHeading from '#lib/components/settings-heading.svelte';
+	import SettingsSection from '#lib/components/settings-section.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import Input from '#lib/ui/input.svelte';
 	import { settingsApi } from '#lib/api.js';
-	import type { GetWorkloadIdentityResponse } from '#lib/gen/banda/v1/banda_pb.js';
+	import { Loaded } from '#lib/loaded.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import { since } from '#lib/utils.js';
 
-	let wi = $state<GetWorkloadIdentityResponse>();
-	let error = $state('');
+	const identity = new Loaded(() => settingsApi.getWorkloadIdentity({}));
+	const wi = $derived(identity.value);
 	let audience = $state('');
 	// The recipes: shown once asked for, or right after adding an audience (what comes next), for that audience.
 	let showRecipes = $state(false);
 	let forAudience = $state('');
 
-	const message = (e: unknown) => ConnectError.from(e).rawMessage;
 	const suggestions = ['sts.amazonaws.com', 'vault', 'kubernetes'];
-
-	async function load() {
-		try {
-			wi = await settingsApi.getWorkloadIdentity({});
-			error = '';
-		} catch (e) {
-			error = message(e);
-		}
-	}
-	$effect(() => {
-		load();
-	});
-
-	async function act(call: Promise<unknown>) {
-		try {
-			await call;
-		} catch (e) {
-			error = message(e);
-			return false;
-		}
-		await load();
-		return true;
-	}
 
 	async function add(aud: string, e?: SubmitEvent) {
 		e?.preventDefault();
-		if (await act(settingsApi.addIdTokenAudience({ audience: aud.trim() }))) {
+		if (await identity.act(settingsApi.addIdTokenAudience({ audience: aud.trim() }))) {
 			audience = '';
 			forAudience = aud.trim();
 			showRecipes = true;
@@ -60,15 +35,13 @@
 
 	async function remove(aud: string) {
 		if (await confirmAction({ title: `Remove the audience ${aud}?`, body: 'Running threads lose its token within seconds.', action: 'Remove audience' }))
-			act(settingsApi.removeIdTokenAudience({ audience: aud }));
+			identity.act(settingsApi.removeIdTokenAudience({ audience: aud }));
 	}
 
 	const https = $derived(wi?.issuer.startsWith('https://') ?? true);
 </script>
 
-<section id="workload-identity" aria-label="Workload identity">
-	<SettingsHeading title="Workload identity" note="short-lived tokens naming each thread’s owner, for secret managers and clouds to trust" {error} />
-
+<SettingsSection id="workload-identity" title="Workload identity" note="short-lived tokens naming each thread’s owner, for secret managers and clouds to trust" error={identity.error}>
 	{#if wi}
 		<div class="space-y-4">
 			{#if !https}
@@ -157,7 +130,7 @@
 				</div>
 			{/if}
 		</div>
-	{:else if !error}
+	{:else if !identity.error}
 		<p class="rounded-lg border p-4 text-sm text-muted-foreground">Loading…</p>
 	{/if}
-</section>
+</SettingsSection>

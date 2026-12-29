@@ -2,8 +2,8 @@
 	import { untrack } from 'svelte';
 	import { api } from '#lib/api.js';
 	import { draftOf } from '#lib/chat/draft.svelte.js';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import Select from '#lib/ui/select.svelte';
+	import Textarea from '#lib/ui/textarea.svelte';
 	import { Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { threads } from '#lib/threads.svelte.js';
 	import FormDialog from '#lib/ui/form-dialog.svelte';
@@ -31,9 +31,6 @@
 	run={offer}
 	{onclose}
 >
-	<NativeSelect bind:value={to} class="w-full" aria-label="Teammate">
-		<NativeSelectOption value="" disabled>Choose a teammate</NativeSelectOption>
-		{#each teammates as u (u.id)}<NativeSelectOption value={u.id}>{u.name}</NativeSelectOption>{/each}
-	</NativeSelect>
+	<Select bind:value={to} class="w-full" aria-label="Teammate" options={[['', 'Choose a teammate'], ...teammates.map((u) => [u.id, u.name] as const)]} />
 	<Textarea bind:value={note.text} rows={3} placeholder="A note for them (optional)" aria-label="Note" />
 </FormDialog>

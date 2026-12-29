@@ -7,8 +7,8 @@
 	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import IconButton from '#lib/ui/icon-button.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
+	import Input from '#lib/ui/input.svelte';
+	import Select from '#lib/ui/select.svelte';
 	import { api } from '#lib/api.js';
 	import { pickPort } from '#lib/preview.js';
 	import { keepOpen } from '#lib/stream.js';
@@ -98,12 +98,8 @@
 				go();
 			}}
 		>
-			<NativeSelect size="sm" bind:value={port} aria-label="Port" class="shrink-0">
-				{#each ports as p (p.port)}
-					<NativeSelectOption value={p.port}>Port {p.port}{p.process ? ` · ${p.process}` : ''}</NativeSelectOption>
-				{/each}
-			</NativeSelect>
-			<Input bind:value={path} aria-label="Path" spellcheck="false" class="h-7 min-w-0 flex-1 font-mono text-xs" />
+			<Select small bind:value={port} aria-label="Port" class="shrink-0" options={ports.map((p) => [p.port, `Port ${p.port}${p.process ? ` · ${p.process}` : ''}`] as const)} />
+			<Input bind:value={path} aria-label="Path" spellcheck="false" class="h-7 min-w-0 flex-1 font-mono" />
 			<IconButton icon={RotateCwIcon} label="Reload" type="button" onclick={() => go()} />
 			<IconButton icon={ExternalLinkIcon} label="Open in a new tab" type="button" onclick={newTab} />
 		</form>

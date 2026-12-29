@@ -7,7 +7,7 @@
 	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import IconButton from '#lib/ui/icon-button.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import Input from '#lib/ui/input.svelte';
 	import { api } from '#lib/api.js';
 	import type { ReadFileResponse } from '#lib/gen/banda/v1/banda_pb.js';
 
@@ -84,7 +84,7 @@
 	<div class="flex justify-center p-6"><LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" /></div>
 {:else}
 	<div class="sticky top-0 z-10 border-b bg-card p-2">
-		<Input bind:value={filter} placeholder="Filter files" class="h-7 text-xs" />
+		<Input bind:value={filter} placeholder="Filter files" class="h-7" />
 	</div>
 	<p class="px-3 py-1.5 text-xs text-muted-foreground">
 		{shown.length} of {paths.length} files{truncated ? ', the list is truncated' : ''}

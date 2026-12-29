@@ -8,8 +8,8 @@
 	import IconButton from '#lib/ui/icon-button.svelte';
 	import MentionText from '#lib/components/mention-text.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import Input from '#lib/ui/input.svelte';
+	import Textarea from '#lib/ui/textarea.svelte';
 	import { endsAt, locate, parseDiff, tone, type Comment } from '#lib/diff.js';
 	import type { Overlap } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
@@ -143,7 +143,7 @@
 	{#if pending.length}
 		<div class="flex shrink-0 flex-wrap items-center gap-2 border-b bg-warning/5 px-3 py-2 text-xs">
 			<span class="font-medium">{pending.length} pending comment{pending.length > 1 ? 's' : ''}</span>
-			<Input bind:value={summary} placeholder="Summary (optional)" class="h-7 min-w-32 flex-1 text-xs" />
+			<Input bind:value={summary} placeholder="Summary (optional)" class="h-7 min-w-32 flex-1" />
 			<label class="flex items-center gap-1.5 text-muted-foreground"><input type="checkbox" bind:checked={ask} class="accent-primary" /> Ask @agent</label>
 			<Button size="sm" variant="ghost" onclick={() => (pending = [])}>Discard</Button>
 			<Button size="sm" disabled={sending} onclick={send}>Send review</Button>

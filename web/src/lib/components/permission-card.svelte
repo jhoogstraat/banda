@@ -7,8 +7,8 @@
 	import Markdown from '#lib/chat/markdown.svelte';
 	import Parameters from '#lib/components/parameters.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import Input from '#lib/ui/input.svelte';
+	import Textarea from '#lib/ui/textarea.svelte';
 	import { api } from '#lib/api.js';
 	import { permissionOutcome } from '#lib/chat-text.js';
 	import type { ItemOf } from '#lib/events.js';
@@ -76,7 +76,7 @@
 		</div>
 	{:else if editing && !item.resolved}
 		{#if field !== 'command'}<p class="font-mono text-xs text-muted-foreground">{rel(args.file_path)}</p>{/if}
-		<Textarea bind:value={draft} aria-label={field === 'command' ? 'Command' : 'New text'} class="min-h-20 font-mono text-xs" />
+		<Textarea bind:value={draft} aria-label={field === 'command' ? 'Command' : 'New text'} class="min-h-20 font-mono" />
 	{:else if name === 'Bash'}
 		<pre class="overflow-x-auto rounded-md bg-zinc-950 p-3 font-mono text-xs whitespace-pre-wrap text-zinc-200"><span class="text-emerald-400">$</span> {text(args.command)}</pre>
 	{:else if edits}
@@ -110,7 +110,7 @@
 			<Input
 				bind:value={reason}
 				placeholder={plan ? 'What to change (optional)' : 'Reason (optional)'}
-				class="h-8 min-w-0 flex-1 text-xs"
+				class="flex-1"
 				aria-label="Reason"
 				onkeydown={(e) => e.key === 'Enter' && !busy && answer(PermissionDecision.DENY)}
 			/>

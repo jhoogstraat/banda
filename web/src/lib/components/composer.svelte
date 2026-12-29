@@ -17,7 +17,7 @@
 	import { efforts, models } from '#lib/options.js';
 	import Plan from '#lib/components/plan.svelte';
 	import ThreadBanners from '#lib/components/thread-banners.svelte';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import Textarea from '#lib/ui/textarea.svelte';
 	import { switchMode } from '#lib/actions.js';
 	import { api } from '#lib/api.js';
 	import Button from '#lib/ui/button.svelte';
@@ -143,7 +143,7 @@
 								<IconButton icon={XIcon} label="Remove the comment on {where(c)}" class="size-5" onclick={() => (pending = pending.filter((_, j) => j !== i))} />
 							</div>
 							{#if c.code}<pre class="max-h-24 overflow-auto border-t px-2 py-1 font-mono leading-5">{c.code}</pre>{/if}
-							<Textarea bind:value={c.body} aria-label="Comment on {where(c)}" class="min-h-0 rounded-none border-0 border-t text-xs shadow-none focus-visible:ring-0" rows={2} />
+							<Textarea bind:value={c.body} aria-label="Comment on {where(c)}" class="min-h-0 rounded-none border-0 border-t shadow-none focus-visible:ring-0" rows={2} />
 						</div>
 					{/each}
 				</div>

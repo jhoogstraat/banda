@@ -1,19 +1,18 @@
 <script lang="ts">
 	import { api } from '#lib/api.js';
-	import type { BriefItem, BriefResponse } from '#lib/gen/banda/v1/banda_pb.js';
+	import type { BriefItem } from '#lib/gen/banda/v1/banda_pb.js';
+	import { Loaded } from '#lib/loaded.svelte.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/utils.js';
 
 	// What happened since my last visit. Loading it is seeing it: the next visit starts from here.
-	let brief = $state<BriefResponse>();
-	let more = $state<Record<string, boolean>>({});
-
-	$effect(() => {
-		api.brief({}).then((b) => {
-			brief = b;
-			api.briefSeen({ until: b.until });
-		});
+	const loaded = new Loaded(async () => {
+		const brief = await api.brief({});
+		api.briefSeen({ until: brief.until }).catch(() => {}); // the next visit then shows the same again
+		return brief;
 	});
+	const brief = $derived(loaded.value);
+	let more = $state<Record<string, boolean>>({});
 
 	const me = $derived(threads.me?.id ?? '');
 	const sections = $derived(
@@ -28,7 +27,9 @@
 	);
 </script>
 
-{#if brief}
+{#if loaded.error}
+	<p role="alert" class="border-b px-4 py-3 text-sm text-destructive">Couldn’t load what happened since your last visit: {loaded.error}</p>
+{:else if brief}
 	<section aria-label="Brief" class="border-b px-4 py-3">
 		<h2 class="text-sm font-medium">
 			Since your last visit <span class="font-normal text-muted-foreground">{ago(brief.since, threads.now) === 'now' ? 'just now' : `${ago(brief.since, threads.now)} ago`}</span>

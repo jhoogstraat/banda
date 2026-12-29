@@ -3,7 +3,7 @@
 	// with this Banda's values. Loaded only once someone opens them, with the issuer's public keys.
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import CopyText from '#lib/components/copy-text.svelte';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import Select from '#lib/ui/select.svelte';
 	import Tabs from '#lib/ui/tabs.svelte';
 	import type { GetWorkloadIdentityResponse } from '#lib/gen/banda/v1/banda_pb.js';
 	import { jwksToPem, marked, recipes, type Step } from '#lib/identity-recipes.js';
@@ -56,17 +56,12 @@
 		{#if wi.audiences.length > 1}
 			<label class="flex items-center gap-2 text-muted-foreground">
 				Audience
-				<NativeSelect.Root size="sm" class="font-mono" value={values.audience} onchange={(e) => (audience = e.currentTarget.value)}>
-					{#each wi.audiences as a (a.audience)}<NativeSelect.Option value={a.audience}>{a.audience}</NativeSelect.Option>{/each}
-				</NativeSelect.Root>
+				<Select small class="font-mono" options={wi.audiences.map((a) => a.audience)} bind:value={() => values.audience, (a) => (audience = a)} />
 			</label>
 		{/if}
 		<label class="flex min-w-0 items-center gap-2 text-muted-foreground">
 			Only threads on
-			<NativeSelect.Root size="sm" class="max-w-56 font-mono" value={repo} onchange={(e) => (forRepo = e.currentTarget.value)}>
-				{#each wi.repos as x (x)}<NativeSelect.Option value={x}>{x}</NativeSelect.Option>{/each}
-				<NativeSelect.Option value="">any repository</NativeSelect.Option>
-			</NativeSelect.Root>
+			<Select small class="max-w-56 font-mono" options={[...wi.repos, ['', 'any repository']]} bind:value={() => repo, (r) => (forRepo = r)} />
 		</label>
 	</div>
 	<p class="max-w-prose text-xs text-muted-foreground">

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { page } from '$app/state';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import LoadState from '#lib/components/load-state.svelte';
@@ -106,7 +105,7 @@
 					{/if}
 				{:else}
 					<div class="space-y-2" aria-hidden="true" data-testid="board-skeleton">
-						{#each [0, 1, 2] as i (i)}<Skeleton class="h-16" />{/each}
+						{#each [0, 1, 2] as i (i)}<div class="animate-pulse rounded-md bg-muted h-16"></div>{/each}
 					</div>
 				{/if}
 			</div>

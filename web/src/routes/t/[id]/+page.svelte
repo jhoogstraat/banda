@@ -26,7 +26,6 @@
 	import ThreadHeader from '#lib/components/thread-header.svelte';
 	import ThreadPane from '#lib/components/thread-pane.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { api } from '#lib/api.js';
 	import { repoFixable } from '#lib/chat-text.js';
 	import { message, reviewText } from '#lib/compose.js';
@@ -350,10 +349,10 @@
 				<div class="space-y-6" aria-hidden="true" data-testid="chat-skeleton">
 					{#each [70, 100, 45] as width (width)}
 						<div class="flex gap-3">
-							<Skeleton class="size-7 shrink-0 rounded-full" />
+							<div class="animate-pulse rounded-full bg-muted size-7 shrink-0"></div>
 							<div class="min-w-0 flex-1 space-y-2">
-								<Skeleton class="h-4 w-24" />
-								<Skeleton class="h-4" style="width: {width}%" />
+								<div class="animate-pulse rounded-md bg-muted h-4 w-24"></div>
+								<div class="animate-pulse rounded-md bg-muted h-4" style="width: {width}%"></div>
 							</div>
 						</div>
 					{/each}

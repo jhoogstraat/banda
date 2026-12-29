@@ -303,6 +303,11 @@
 	}
 }
 
+/* What a person types or picks in. 16px under a finger: iOS zooms into anything smaller. */
+@utility field {
+	@apply w-full min-w-0 rounded-lg border border-input bg-transparent text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:ring-destructive/40;
+}
+
 /* A marker stroke over text that waits for a person. A solid fill: e2e/ui.spec.ts measures contrast on background-color.
    Only Highlighter strokes; the other themes say the same with attention's text color. */
 @utility marker {

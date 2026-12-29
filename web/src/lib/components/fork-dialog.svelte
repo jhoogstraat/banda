@@ -7,7 +7,7 @@
 	import { api } from '#lib/api.js';
 	import { draftOf } from '#lib/chat/draft.svelte.js';
 	import OptionMenu from '#lib/components/option-menu.svelte';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import Textarea from '#lib/ui/textarea.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { efforts, models, raceTries, tryOptions } from '#lib/options.js';
 	import FormDialog from '#lib/ui/form-dialog.svelte';

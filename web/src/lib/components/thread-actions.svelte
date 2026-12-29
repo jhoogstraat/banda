@@ -4,7 +4,7 @@
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import { snooze, snoozedUntil, type Action, type Page } from '#lib/actions.js';
 	import { api } from '#lib/api.js';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import Input from '#lib/ui/input.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { presets } from '#lib/snooze.js';
 	import { threads } from '#lib/threads.svelte.js';
@@ -41,7 +41,7 @@
 			<div class="ml-3 border-l pl-1">
 				{#each presets as [label, date] (label)}<MenuItem onclick={() => act(snooze(thread, date()))}>{label}</MenuItem>{/each}
 				<div class="flex gap-1 p-1">
-					<Input type="datetime-local" bind:value={custom} class="h-7 min-w-0 text-xs" aria-label="Snooze until" />
+					<Input type="datetime-local" bind:value={custom} class="h-7" aria-label="Snooze until" />
 					<Button size="sm" disabled={!custom} onclick={() => (close(), act(snooze(thread, new Date(custom))))}>Set</Button>
 				</div>
 				{#if until}<MenuItem onclick={() => act(snooze(thread))}>Unsnooze</MenuItem>{/if}
