@@ -190,8 +190,8 @@ func (s *Service) listed(threads []store.Thread) []*bandav1.Thread {
 	return list
 }
 
-// recentRaces and recentThreads are how many ListThreads returns.
-const recentRaces, recentThreads = 30, 500
+// recentRaces is how many races ListThreads returns.
+const recentRaces = 30
 
 func (s *Service) ListThreads(ctx context.Context, req *bandav1.ListThreadsRequest) (*bandav1.ThreadList, error) {
 	by := user(ctx)
@@ -203,7 +203,7 @@ func (s *Service) ListThreads(ctx context.Context, req *bandav1.ListThreadsReque
 	case req.Races:
 		threads, err = s.store.Races(ctx, by, recentRaces)
 	case req.Recent:
-		threads, err = s.store.Recent(ctx, "", by, recentThreads)
+		threads, err = s.store.Recent(ctx, "", by, 0) // ponytail: all of them, for the palette to match titles; search titles here once that is thousands
 	default:
 		threads, err = s.store.List(ctx, or(req.OwnerId, by), by)
 	}

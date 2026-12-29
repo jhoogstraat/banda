@@ -1482,7 +1482,7 @@ export declare type ListThreadsRequest = Message$1<"banda.v1.ListThreadsRequest"
   races: boolean;
 
   /**
-   * Everyone's most recently active threads.
+   * Everyone's threads, the most recently active first.
    *
    * @generated from field: bool recent = 4;
    */

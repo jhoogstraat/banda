@@ -668,7 +668,7 @@ message ListThreadsRequest {
   // Everyone's latest races, newest first: the threads of each, grouped by
   // race_id.
   bool races = 3;
-  // Everyone's most recently active threads.
+  // Everyone's threads, the most recently active first.
   bool recent = 4;
 }
 

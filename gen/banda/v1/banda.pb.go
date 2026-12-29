@@ -3745,7 +3745,7 @@ type ListThreadsRequest struct {
 	// Everyone's latest races, newest first: the threads of each, grouped by
 	// race_id.
 	Races bool `protobuf:"varint,3,opt,name=races,proto3" json:"races,omitempty"`
-	// Everyone's most recently active threads.
+	// Everyone's threads, the most recently active first.
 	Recent        bool `protobuf:"varint,4,opt,name=recent,proto3" json:"recent,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

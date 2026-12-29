@@ -30,6 +30,23 @@ func said(text string) *bandav1.Event {
 	return &bandav1.Event{Actor: "agent", Kind: &bandav1.Event_AgentText{AgentText: &bandav1.AgentText{Text: text}}}
 }
 
+// The palette asks for everyone's threads by title: none may be missing.
+func TestRecent(t *testing.T) {
+	s, ctx := open(t), t.Context()
+	if err := s.Create(ctx, Thread{ID: "new", State: thread.State{OwnerID: "alice", Status: thread.Suspended, Mode: thread.AgentMode}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `CREATE TEMP TABLE copies AS SELECT * FROM threads; INSERT INTO threads
+		SELECT (jsonb_populate_record(c, jsonb_build_object('id', 'old' || n, 'owner_id', 'bob', 'updated_at', now() - interval '1 year'))).* FROM copies c, generate_series(1, 600) n`); err != nil {
+		t.Fatal(err)
+	}
+	for n, want := range map[int]int{0: 601, 30: 30} {
+		if got, err := s.Recent(ctx, "", "alice", n); err != nil || len(got) != want || got[0].ID != "new" {
+			t.Errorf("Recent(%d) lists %d, want %d (%v)", n, len(got), want, err)
+		}
+	}
+}
+
 // Every column a Thread holds comes back as it was written.
 func TestThreadRoundTrip(t *testing.T) {
 	s, ctx := open(t), t.Context()
