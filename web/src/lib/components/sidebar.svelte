@@ -165,7 +165,7 @@
 					<ChevronsUpDownIcon class="size-4 shrink-0 text-muted-foreground" />
 				</button>
 			{/snippet}
-			<MenuItem href="/u/{threads.me?.id ?? ''}"><UserIcon />Your profile</MenuItem>
+			{#if threads.me}<MenuItem href="/u/{threads.me.id}"><UserIcon />Your profile</MenuItem>{/if}
 			<MenuItem href="/settings" keys="G S"><SettingsIcon />Settings</MenuItem>
 			{#if threads.notify === 'default'}
 				<MenuItem onclick={askNotify}><BellIcon />Enable notifications</MenuItem>
