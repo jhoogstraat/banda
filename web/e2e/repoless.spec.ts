@@ -9,7 +9,7 @@ test('a thread without a repository: no branches, setup or pushes; its turn writ
 	const word = `quokka${Date.now()}`;
 	const t = await alice.create({ repoUrl: '', baseBranch: 'main', prompt: `e2e: write a file ${word}` });
 	let info = await t.waitForStatus(Status.AWAITING_INPUT);
-	expect([info.repoUrl, info.branch, info.baseBranch, info.diff]).toEqual(['', '', '', '']);
+	expect([info.repoUrl, info.branch, info.baseBranch, await t.diff()]).toEqual(['', '', '', '']);
 	expect(await files(t)).toEqual(['hello1.txt']);
 	expect(await t.terminal('pwd; test -e .git || echo no-git')).toMatch(/\/home\/banda\/work\s+no-git/);
 	expect(await t.of('setupStep')).toEqual([]); // no checkout, tools or setup.sh; the fake is logged in
@@ -29,7 +29,7 @@ test('a thread without a repository: no branches, setup or pushes; its turn writ
 	await test.step('a prompt resumes it with its files', async () => {
 		info = await t.say('e2e: and another');
 		expect(await files(t)).toEqual(['hello1.txt', 'hello2.txt']);
-		expect(info.diff).toBe('');
+		expect(await t.diff()).toBe('');
 		expect(await t.of('autoPush')).toHaveLength(0); // no push lines in the chat
 	});
 });
@@ -115,8 +115,7 @@ test('the owner adds a repository: the files the agent wrote stay, as changes in
 	expect((await t.of('repoAdded')).map((r) => [r.repoUrl, r.baseBranch])).toEqual([[repo(), 'main']]);
 	expect((await t.events()).find((e) => e.kind.case === 'repoAdded')?.actor).toBe(alice.id);
 	expect((await t.of('notice')).map((n) => n.text).join('\n')).toContain('The files that were already in the folder are kept');
-	const diff = (await t.waitFor('to report its diff', (i) => i.diff !== '')).diff;
-	expect(diff).toContain('+++ b/hello1.txt');
+	const diff = await t.diff('+++ b/hello1.txt');
 	expect(diff).toMatch(/--- a\/README\n\+\+\+ b\/README\n[^]*-Hello World!/);
 	expect(await t.terminal('git status --porcelain; git branch --show-current')).toMatch(/M README[^]*\?\? hello1\.txt[^]*banda\//);
 	await page.getByRole('button', { name: 'Toggle right pane' }).click();
@@ -151,7 +150,7 @@ test('a repository whose checkout failed is corrected from the error: the folder
 	await page.getByRole('button', { name: 'Change repository' }).click();
 	await t.waitFor('to be ready on the corrected repository', (i) => i.repoUrl === repo() && i.status === Status.AWAITING_INPUT);
 	expect((await t.of('repoAdded')).map((r) => r.repoUrl)).toEqual([repo('nope'), repo()]);
-	expect((await t.waitFor('to report its diff', (i) => i.diff !== '')).diff).toContain('+++ b/hello1.txt');
+	await t.diff('+++ b/hello1.txt');
 	expect(await t.terminal('git status --porcelain')).toContain('?? hello1.txt');
 	await refused(alice.threads.addRepository({ threadId: t.id, repoUrl: repo('nope') }), "can't be changed");
 	await refused(alice.threads.addRepository({ threadId: t.id, repoUrl: '' }), "can't be changed");

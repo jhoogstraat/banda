@@ -4,29 +4,49 @@ import (
 	"context"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
 // diffPath is a file's path in a unified diff header, as web/src/lib/diff.ts reads it.
-var diffPath = regexp.MustCompile(`(?m)^diff --git a/.* b/(.*)$`)
+var diffPath = regexp.MustCompile(`^diff --git a/.* b/(.*)$`)
 
-// DiffPaths are the files a unified diff changes, sorted.
-func DiffPaths(diff string) []string {
-	var paths []string
-	for _, m := range diffPath.FindAllStringSubmatch(diff, -1) {
-		paths = append(paths, m[1])
+// readDiff is the files a unified diff changes, sorted, and how many lines it adds and removes.
+func readDiff(diff string) (paths []string, additions, deletions int) {
+	hunk := false // else a file's header
+	for line := range strings.Lines(diff) {
+		switch line = strings.TrimSuffix(line, "\n"); {
+		case strings.HasPrefix(line, "diff --git "):
+			hunk = false
+			if m := diffPath.FindStringSubmatch(line); m != nil {
+				paths = append(paths, m[1])
+			}
+		case strings.HasPrefix(line, "@@"):
+			hunk = true
+		case hunk && strings.HasPrefix(line, "+"):
+			additions++
+		case hunk && strings.HasPrefix(line, "-"):
+			deletions++
+		}
 	}
 	slices.Sort(paths)
-	return slices.Compact(paths)
+	return slices.Compact(paths), additions, deletions
 }
 
-// SetPaths records the files the thread's diff changes; call it in the Update that stores the diff.
-func (s *Store) SetPaths(ctx context.Context, id string, paths []string) error {
-	if _, err := s.db.Exec(ctx, `DELETE FROM thread_paths WHERE thread_id = $1`, id); err != nil {
-		return err
+// SetDiff stores the thread's diff and the files it changes, and reports whether it differs from the last
+// one. Call it in the Update of t.
+func (s *Store) SetDiff(ctx context.Context, t *Thread, diff string) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE threads SET diff = $2 WHERE id = $1 AND diff <> $2`, t.ID, diff)
+	if err != nil || tag.RowsAffected() == 0 {
+		return false, err
 	}
-	_, err := s.db.Exec(ctx, `INSERT INTO thread_paths (thread_id, path) SELECT $1, unnest($2::text[])`, id, paths)
-	return err
+	var paths []string
+	paths, t.Additions, t.Deletions = readDiff(diff)
+	if _, err := s.db.Exec(ctx, `DELETE FROM thread_paths WHERE thread_id = $1`, t.ID); err != nil {
+		return false, err
+	}
+	_, err = s.db.Exec(ctx, `INSERT INTO thread_paths (thread_id, path) SELECT $1, unnest($2::text[])`, t.ID, paths)
+	return true, err
 }
 
 // Overlap is another thread whose diff changes some of the same files.

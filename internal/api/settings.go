@@ -127,6 +127,7 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 				go s.restartOnKey(context.WithoutCancel(ctx), t.ID)
 			}
 		}
+		s.wakeInboxes()
 		return &emptypb.Empty{}, nil
 	}
 	name := or(s.names(ctx)[u], u)

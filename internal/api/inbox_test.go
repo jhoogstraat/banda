@@ -8,9 +8,9 @@ import (
 
 func TestInboxChanged(t *testing.T) {
 	s := New(nil, nil)
-	shown := &inboxWatcher{user: "alice", poke: make(chan struct{}, 1), ids: map[string]bool{"t1": true}}
-	other := &inboxWatcher{user: "bob", poke: make(chan struct{}, 1), ids: map[string]bool{}}
-	team := &inboxWatcher{user: "carol", poke: make(chan struct{}, 1), team: true}
+	shown := &inboxWatcher{user: "alice", poke: make(signal, 1), ids: map[string]bool{"t1": true}}
+	other := &inboxWatcher{user: "bob", poke: make(signal, 1), ids: map[string]bool{}}
+	team := &inboxWatcher{user: "carol", poke: make(signal, 1), team: true}
 	s.inbox[shown], s.inbox[other], s.inbox[team] = struct{}{}, struct{}{}, struct{}{}
 	woken := func(w *inboxWatcher) bool {
 		select {
@@ -41,11 +41,11 @@ func TestInboxChanged(t *testing.T) {
 	if woken(shown) || !woken(other) || woken(team) {
 		t.Error("pokeInbox woke the wrong user")
 	}
-	ch, _ := s.watch("t1", "dave")
+	dave := s.watch("t1", "dave")
 	if woken(shown) || woken(other) || !woken(team) {
 		t.Error("presence should wake only team watchers")
 	}
-	s.unwatch("t1", "dave", ch)
+	s.unwatch("t1", dave)
 	if !woken(team) {
 		t.Error("leaving should wake team watchers")
 	}

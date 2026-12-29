@@ -2,20 +2,25 @@
 package store
 
 import (
-	"bytes"
+	"cmp"
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"reflect"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -29,6 +34,8 @@ var migrations embed.FS
 
 var ErrNotFound = errors.New("thread not found")
 
+// Thread is a row of threads: a field is the column of its name, or of its db
+// tag (see columns). Fields tagged store:"read" aren't written through it.
 type Thread struct {
 	thread.State
 	ID            string
@@ -48,12 +55,14 @@ type Thread struct {
 	// only in an environment started with the API key (see ready).
 	PendingTeammate bool
 	RunnerHash      string // see TokenHash
-	Diff            string
-	DeliveredSeq    int64
-	LastSeq         int64      // read-only; Update maintains it
-	AutoPush        string     // bandav1.AutoPushState name; see SetAutoPush
-	EnvDeleteAt     *time.Time // see SetEnvDeleteAt
-	EnvPushed       bool       // all work was on origin when the environment was suspended
+	// Additions and Deletions count the lines of the thread's diff, which is
+	// read by Diff and written by SetDiff.
+	Additions, Deletions int
+	DeliveredSeq         int64
+	LastSeq              int64      `store:"read"` // Update maintains it
+	AutoPush             string     // bandav1.AutoPushState name; see SetAutoPush
+	EnvDeleteAt          *time.Time // see SetEnvDeleteAt
+	EnvPushed            bool       // all work was on origin when the environment was suspended
 	// PermissionMode is "bypass", "ask", "accept_edits" or "plan".
 	PermissionMode string
 	Permissions    map[string]string // pending requests: id -> tool name
@@ -63,20 +72,20 @@ type Thread struct {
 	RaceID         string     // shared by threads started together
 	ParentID       string     // the thread this one was spawned from
 	WakeParent     bool       // its reports start a turn of the parent's agent
-	WokeParent     *time.Time // when it last did; see SetWokeParent
+	WokeParent     *time.Time `db:"woke_parent_at"` // when it last did; see SetWokeParent
 	Handoffs       int        // accepted handoffs; each starts a new Claude Code session
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	EnvStartedAt   time.Time // when provision last started the environment
+	CreatedAt      time.Time  `store:"read"`
+	UpdatedAt      time.Time  `store:"read"` // when an event was last stored
+	EnvStartedAt   time.Time  // when provision last started the environment
+	Activity       *bandav1.TeamActivity
 
-	// The viewer's own state; only set by List and ListMentioned.
-	SnoozedUntil *time.Time
-	Settled      bool
-	Unread       bool
-	// Only set by the lists.
-	Activity    *bandav1.TeamActivity
-	ParentTitle string
-	PullRequest *bandav1.PullRequestSummary
+	// Not of threads: set only by the lists and GetFor. The first three are the
+	// viewer's own state.
+	SnoozedUntil *time.Time                  `store:"view"`
+	Settled      bool                        `store:"view"`
+	Unread       bool                        `store:"view"`
+	ParentTitle  string                      `store:"view"`
+	PullRequest  *bandav1.PullRequestSummary `store:"view"`
 }
 
 // Store is the pool, or inside Update the transaction (see Update).
@@ -91,7 +100,15 @@ type querier interface {
 
 // Open connects and applies the migrations the database doesn't have yet.
 func Open(ctx context.Context, url string) (*Store, error) {
-	db, err := pgxpool.New(ctx, url)
+	config, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	config.AfterConnect = func(_ context.Context, c *pgx.Conn) error {
+		c.TypeMap().RegisterType(&pgtype.Type{Name: "jsonb", OID: pgtype.JSONBOID, Codec: &pgtype.JSONBCodec{Marshal: marshal, Unmarshal: unmarshal}})
+		return nil
+	}
+	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +122,32 @@ func Open(ctx context.Context, url string) (*Store, error) {
 
 // New is a Store on a database that Open has migrated.
 func New(db *pgxpool.Pool) *Store { return &Store{db} }
+
+// marshal and unmarshal are how jsonb is written and read: messages as
+// protojson, anything else as plain JSON. pgx passes messages as structs, not
+// pointers, and asks for a pointer to a pointer.
+func marshal(v any) ([]byte, error) {
+	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Struct && reflect.PointerTo(rv.Type()).Implements(reflect.TypeFor[proto.Message]()) {
+		p := reflect.New(rv.Type())
+		p.Elem().Set(rv)
+		v = p.Interface()
+	}
+	if m, ok := v.(proto.Message); ok {
+		return protojson.Marshal(m)
+	}
+	return json.Marshal(v)
+}
+
+func unmarshal(data []byte, v any) error {
+	if rv := reflect.ValueOf(v).Elem(); rv.Kind() == reflect.Pointer && rv.Type().Implements(reflect.TypeFor[proto.Message]()) {
+		rv.Set(reflect.New(rv.Type().Elem()))
+		v = rv.Interface()
+	}
+	if m, ok := v.(proto.Message); ok {
+		return protojson.Unmarshal(data, m)
+	}
+	return json.Unmarshal(data, v)
+}
 
 // migrate applies the *.sql files of fsys in name order, each once, recorded in schema_migrations.
 // Skipping the recorded ones without a lock matters: the baseline's ALTERs lock tables even when there
@@ -163,64 +206,97 @@ func applyMigration(ctx context.Context, db *pgxpool.Pool, name, body string) er
 	}
 }
 
-// cols are the thread columns Get, Update and the lists read; fields says where
-// each goes, in the same order. A new column goes into both, nowhere else.
-// The last is read-only: the thread runs on an API key, its owner's or the
-// team's identity (see Settings), not on a subscription.
-// env_api_key is written by NewRunnerToken only, env_started_at by ResetEnv.
-const cols = `id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode,
-	pending_prompt, runner_hash, diff, delivered_seq, last_seq, turns, requests, trusted,
-	permission_mode, permissions, allowed_tools, forked_from, fork_turn, race_id, created_at, updated_at,
-	auto_push, env_delete_at, pending_images, parent_id, env_pushed, profile, wake_parent, woke_parent_at, handoff_to, handoffs, pending_teammate, env_api_key, env_started_at, team_identity,
-	owner_id IN (SELECT user_id FROM harness_settings WHERE harness = 'claude' AND auth_method = 'api_key') OR team_identity`
-
-func fields(t *Thread) []any {
-	return []any{&t.ID, &t.OwnerID, &t.Title, &t.RepoURL, &t.BaseBranch, &t.Branch, &t.Model, &t.Effort, &t.Status, &t.Mode,
-		&t.PendingPrompt, &t.RunnerHash, &t.Diff, &t.DeliveredSeq, &t.LastSeq, &t.Turns, &t.Requests, &t.Trusted,
-		&t.PermissionMode, &t.Permissions, &t.AllowedTools, &t.ForkedFrom, &t.ForkTurn, &t.RaceID, &t.CreatedAt, &t.UpdatedAt,
-		&t.AutoPush, &t.EnvDeleteAt, &t.PendingImages, &t.ParentID, &t.EnvPushed, &t.Profile, &t.WakeParent, &t.WokeParent, &t.HandoffTo, &t.Handoffs, &t.PendingTeammate, &t.EnvAPIKey, &t.EnvStartedAt, &t.TeamIdentity, &t.APIKey}
+type column struct {
+	name  string
+	index []int // of the field in Thread
+	write bool
 }
 
-// listCols are cols of threads t for listWithView, without the diff (large).
-var listCols = func() string {
-	var out []string
-	for _, c := range strings.Split(cols, ",") {
-		c = "t." + strings.TrimSpace(c)
-		if c == "t.diff" {
-			c = "''"
+// columns are the columns of threads a Thread holds. api_key isn't one: the
+// thread runs on an API key, its owner's or the team's identity (see
+// Settings), not on a subscription.
+var columns = func() (out []column) {
+	for _, f := range reflect.VisibleFields(reflect.TypeFor[Thread]()) {
+		kind := f.Tag.Get("store")
+		if f.Anonymous || kind == "view" {
+			continue
 		}
-		out = append(out, c)
+		name := f.Tag.Get("db")
+		if name == "" {
+			name = snake(f.Name)
+		}
+		out = append(out, column{name, f.Index, kind != "read" && name != "api_key"})
+	}
+	return out
+}()
+
+// cols are columns as selected from "threads t".
+var cols = func() string {
+	var out []string
+	for _, c := range columns {
+		if c.name == "api_key" {
+			out = append(out, `(t.owner_id IN (SELECT user_id FROM harness_settings WHERE harness = 'claude' AND auth_method = 'api_key') OR t.team_identity) AS api_key`)
+		} else {
+			out = append(out, "t."+c.name)
+		}
 	}
 	return strings.Join(out, ", ")
 }()
 
-func scan(row pgx.Row) (Thread, error) {
-	var t Thread
-	err := row.Scan(fields(&t)...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return t, ErrNotFound
+// snake is a Go name as a column: RepoURL is repo_url, EnvAPIKey env_api_key.
+func snake(name string) string {
+	var b strings.Builder
+	for i, r := range name {
+		if unicode.IsUpper(r) && i > 0 && (unicode.IsLower(rune(name[i-1])) || i+1 < len(name) && unicode.IsLower(rune(name[i+1]))) {
+			b.WriteByte('_')
+		}
+		b.WriteRune(unicode.ToLower(r))
 	}
-	return t, err
+	return b.String()
 }
 
+// value is t's value for a column. The columns are NOT NULL: a nil map or
+// slice is an empty one.
+func (c column) value(t *Thread) any {
+	v := reflect.ValueOf(t).Elem().FieldByIndex(c.index)
+	if v.Kind() == reflect.Map && v.IsNil() {
+		return reflect.MakeMap(v.Type()).Interface()
+	}
+	if v.Kind() == reflect.Slice && v.IsNil() {
+		return reflect.MakeSlice(v.Type(), 0, 0).Interface()
+	}
+	return v.Interface()
+}
+
+// Create stores a new thread: what t sets, else the columns' defaults. A fork
+// starts with a copy of its source's diff.
 func (s *Store) Create(ctx context.Context, t Thread) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model,
-		effort, status, mode, pending_prompt, runner_hash, permission_mode, diff, forked_from, fork_turn, race_id, parent_id, profile, wake_parent, pending_images, team_identity)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,coalesce($21, '{}'::text[]),$22)`,
-		t.ID, t.OwnerID, t.Title, t.RepoURL, t.BaseBranch, t.Branch, t.Model, t.Effort, t.Status, t.Mode,
-		t.PendingPrompt, t.RunnerHash, t.PermissionMode, t.Diff, t.ForkedFrom, t.ForkTurn, t.RaceID, t.ParentID, t.Profile, t.WakeParent, t.PendingImages, t.TeamIdentity)
-	return err
-}
-
-// SetRepository gives a thread without a repository one; Update doesn't
-// write these columns.
-func (s *Store) SetRepository(ctx context.Context, t Thread) error {
-	_, err := s.db.Exec(ctx, `UPDATE threads SET repo_url=$2, base_branch=$3, branch=$4 WHERE id=$1`, t.ID, t.RepoURL, t.BaseBranch, t.Branch)
+	var names, params []string
+	var args []any
+	for _, c := range columns {
+		if c.write && !reflect.ValueOf(t).FieldByIndex(c.index).IsZero() {
+			args = append(args, c.value(&t))
+			names, params = append(names, c.name), append(params, fmt.Sprintf("$%d", len(args)))
+		}
+	}
+	_, err := s.db.Exec(ctx, `INSERT INTO threads (`+strings.Join(names, ", ")+`) VALUES (`+strings.Join(params, ", ")+`)`, args...)
+	if err == nil && t.ForkedFrom != "" {
+		_, err = s.db.Exec(ctx, `UPDATE threads SET (diff, additions, deletions) =
+			(SELECT diff, additions, deletions FROM threads WHERE id = $2) WHERE id = $1`, t.ID, t.ForkedFrom)
+	}
 	return err
 }
 
 func (s *Store) Get(ctx context.Context, id string) (Thread, error) {
-	return scan(s.db.QueryRow(ctx, `SELECT `+cols+` FROM threads WHERE id = $1`, id))
+	rows, _ := s.db.Query(ctx, `SELECT `+cols+` FROM threads t WHERE t.id = $1`, id)
+	return one(pgx.CollectExactlyOneRow(rows, pgx.RowToStructByNameLax[Thread]))
+}
+
+func one(t Thread, err error) (Thread, error) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return t, ErrNotFound
+	}
+	return t, err
 }
 
 // List returns ownerID's threads with viewerID's snooze/settle state.
@@ -244,8 +320,17 @@ func (s *Store) GetFor(ctx context.Context, id, viewerID string) (Thread, error)
 	if len(threads) == 0 {
 		return Thread{}, ErrNotFound
 	}
-	t := threads[0]
-	return t, s.db.QueryRow(ctx, `SELECT diff FROM threads WHERE id = $1`, id).Scan(&t.Diff)
+	return threads[0], nil
+}
+
+// Diff is the unified diff of the thread's branch against its base.
+func (s *Store) Diff(ctx context.Context, id string) (string, error) {
+	var diff string
+	err := s.db.QueryRow(ctx, `SELECT diff FROM threads WHERE id = $1`, id).Scan(&diff)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return diff, err
 }
 
 // Team returns everyone's threads updated after since that their owners
@@ -256,15 +341,9 @@ func (s *Store) Team(ctx context.Context, viewerID string, since time.Time) ([]T
 }
 
 // Compared returns the threads of a race and the given threads, with
-// viewerID's snooze/settle state and their diffs.
+// viewerID's snooze/settle state.
 func (s *Store) Compared(ctx context.Context, raceID string, ids []string, viewerID string) ([]Thread, error) {
-	threads, err := s.listWithView(ctx, `(t.race_id = $2 AND $2 <> '') OR t.id = ANY($3)`, viewerID, raceID, ids)
-	for i := range threads {
-		if err == nil {
-			err = s.db.QueryRow(ctx, `SELECT diff FROM threads WHERE id = $1`, threads[i].ID).Scan(&threads[i].Diff)
-		}
-	}
-	return threads, err
+	return s.listWithView(ctx, `(t.race_id = $2 AND $2 <> '') OR t.id = ANY($3)`, viewerID, raceID, ids)
 }
 
 // Races returns the threads of the latest n races, everyone's, newest race
@@ -291,31 +370,29 @@ func (s *Store) Races(ctx context.Context, viewerID string, n int) ([]Thread, er
 	return threads, err
 }
 
-// TurnTotals sums the finished turns of each thread: count, cost, duration.
-type TurnTotals struct {
+// Work is what a thread did: its finished turns' count, cost and duration,
+// its agent's latest text and its diff.
+type Work struct {
+	ID         string
 	Turns      int
 	CostUSD    float64
 	DurationMS int64
+	Reply      string
+	Diff       string
 }
 
-func (s *Store) TurnTotals(ctx context.Context, ids []string) (map[string]TurnTotals, error) {
-	rows, err := s.db.Query(ctx, `SELECT thread_id, count(*), coalesce(sum((body->'turnEnded'->>'costUsd')::float8), 0),
-		coalesce(sum((body->'turnEnded'->>'durationMs')::bigint), 0)
-		FROM events WHERE thread_id = ANY($1) AND kind = 'turnEnded' GROUP BY thread_id`, ids)
-	if err != nil {
-		return nil, err
+// Works returns the Work of each of the threads, by id.
+func (s *Store) Works(ctx context.Context, ids []string) (map[string]Work, error) {
+	rows, _ := s.db.Query(ctx, `SELECT t.id, count(e.seq) AS turns, coalesce(sum((e.body->'turnEnded'->>'costUsd')::float8), 0) AS cost_usd,
+		coalesce(sum((e.body->'turnEnded'->>'durationMs')::bigint), 0)::bigint AS duration_ms,
+		coalesce((SELECT a.body->'agentText'->>'text' FROM events a WHERE a.thread_id = t.id AND a.kind = 'agentText' ORDER BY a.seq DESC LIMIT 1), '') AS reply, t.diff
+		FROM threads t LEFT JOIN events e ON e.thread_id = t.id AND e.kind = 'turnEnded' WHERE t.id = ANY($1) GROUP BY t.id`, ids)
+	works, err := pgx.CollectRows(rows, pgx.RowToStructByName[Work])
+	out := map[string]Work{}
+	for _, w := range works {
+		out[w.ID] = w
 	}
-	defer rows.Close()
-	out := map[string]TurnTotals{}
-	for rows.Next() {
-		var id string
-		var t TurnTotals
-		if err := rows.Scan(&id, &t.Turns, &t.CostUSD, &t.DurationMS); err != nil {
-			return nil, err
-		}
-		out[id] = t
-	}
-	return out, rows.Err()
+	return out, err
 }
 
 // Children returns the threads spawned from parentID with viewerID's view.
@@ -399,7 +476,7 @@ func (s *Store) ListMentioned(ctx context.Context, viewerID string) ([]Thread, e
 		WHERE m.thread_id = t.id AND m.user_id = $1 AND m.answered_at IS NULL))`, viewerID)
 }
 
-// Threads returns the given threads with viewerID's view, without diffs.
+// Threads returns the given threads with viewerID's view.
 func (s *Store) Threads(ctx context.Context, ids []string, viewerID string) ([]Thread, error) {
 	return s.listWithView(ctx, `t.id = ANY($2)`, viewerID, ids)
 }
@@ -418,41 +495,15 @@ func (s *Store) Decisions(ctx context.Context, viewerID string) ([]*bandav1.Even
 		ORDER BY (e.body->>'time')::timestamptz, e.seq`, viewerID)
 }
 
-// listWithView lists threads matching where, without diffs (they are large);
-// $1 is always the viewer.
+// listWithView lists threads matching where; $1 is always the viewer.
 func (s *Store) listWithView(ctx context.Context, where, viewerID string, args ...any) ([]Thread, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+listCols+`,
-		v.snoozed_until, v.settled_at IS NOT NULL, t.last_seq > coalesce(v.seen_seq, 0), t.activity,
-		coalesce((SELECT p.title FROM threads p WHERE p.id = t.parent_id), ''),
-		(SELECT pr.data->'summary' FROM pull_requests pr WHERE pr.thread_id = t.id)
+	rows, _ := s.db.Query(ctx, `SELECT `+cols+`,
+		v.snoozed_until, v.settled_at IS NOT NULL AS settled, t.last_seq > coalesce(v.seen_seq, 0) AS unread,
+		coalesce((SELECT p.title FROM threads p WHERE p.id = t.parent_id), '') AS parent_title,
+		(SELECT pr.data->'summary' FROM pull_requests pr WHERE pr.thread_id = t.id) AS pull_request
 		FROM threads t LEFT JOIN thread_views v ON v.thread_id = t.id AND v.user_id = $1
 		WHERE `+where+` ORDER BY t.updated_at DESC`, append([]any{viewerID}, args...)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Thread
-	for rows.Next() {
-		var t Thread
-		var activity, pr []byte
-		if err := rows.Scan(append(fields(&t), &t.SnoozedUntil, &t.Settled, &t.Unread, &activity, &t.ParentTitle, &pr)...); err != nil {
-			return nil, err
-		}
-		if activity != nil {
-			t.Activity = new(bandav1.TeamActivity)
-			if err := protojson.Unmarshal(activity, t.Activity); err != nil {
-				return nil, err
-			}
-		}
-		if pr != nil {
-			t.PullRequest = new(bandav1.PullRequestSummary)
-			if err := protojson.Unmarshal(pr, t.PullRequest); err != nil {
-				return nil, err
-			}
-		}
-		out = append(out, t)
-	}
-	return out, rows.Err()
+	return pgx.CollectRows(rows, pgx.RowToStructByName[Thread])
 }
 
 // Tx runs fn in a transaction: all it does through tx is saved, or with an error none of it.
@@ -461,76 +512,88 @@ func (s *Store) Tx(ctx context.Context, fn func(tx *Store) error) error {
 }
 
 // Update locks the thread, lets fn change it and return events to append,
-// then saves both atomically. It returns the stored events with seq and time
+// then saves both atomically: the columns that changed, so what fn writes
+// through tx stays. It returns the stored events with seq and time
 // set. If fn returns an error nothing is saved. fn reads through tx, the
 // transaction: a query on the pool would wait for a connection while this
 // one holds the thread's lock, and with the pool busy with others waiting
 // for that lock, nothing moves.
-func (s *Store) Update(ctx context.Context, id string, fn func(tx *Store, t *Thread) ([]*bandav1.Event, error)) (Thread, []*bandav1.Event, error) {
-	tx, err := s.db.Begin(ctx)
+func (s *Store) Update(ctx context.Context, id string, fn func(tx *Store, t *Thread) ([]*bandav1.Event, error)) (t Thread, events []*bandav1.Event, err error) {
+	err = s.Tx(ctx, func(tx *Store) error {
+		var old Thread
+		rows, _ := tx.db.Query(ctx, `SELECT `+cols+` FROM threads t WHERE t.id = $1 FOR UPDATE OF t`, id)
+		var err error
+		if t, err = one(pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (Thread, error) {
+			if old, err = pgx.RowToStructByNameLax[Thread](row); err != nil {
+				return old, err
+			}
+			return pgx.RowToStructByNameLax[Thread](row) // a copy that shares no map or slice with old
+		})); err != nil {
+			return err
+		}
+		if events, err = fn(tx, &t); err != nil {
+			return err
+		}
+		return tx.save(ctx, &old, &t, events)
+	})
 	if err != nil {
-		return Thread{}, nil, err
+		events = nil
 	}
-	defer tx.Rollback(ctx)
+	return t, events, err
+}
 
-	t, err := scan(tx.QueryRow(ctx, `SELECT `+cols+` FROM threads WHERE id = $1 FOR UPDATE`, id))
-	if err != nil {
-		return t, nil, err
+// save writes what differs between old and t, and appends events.
+func (s *Store) save(ctx context.Context, old, t *Thread, events []*bandav1.Event) error {
+	var sets []string
+	args := []any{t.ID}
+	set := func(expr string, v any) {
+		args = append(args, v)
+		sets = append(sets, fmt.Sprintf(expr, len(args)))
 	}
-	events, err := fn(&Store{tx}, &t)
-	if err != nil {
-		return t, nil, err
-	}
-	var activity []byte // nil keeps the previous one
-	var summary *string // likewise
-	finished := false
+	summary, finished := "", false
 	for _, e := range events {
 		if a := Activity(e); a != nil {
-			a.Time = timestamppb.Now()
-			if activity, err = protojson.Marshal(a); err != nil {
-				return t, nil, err
-			}
+			a.Time, t.Activity = timestamppb.Now(), a
 		}
-		switch k := e.Kind.(type) {
-		case *bandav1.Event_AgentText:
-			if s := snippet(k.AgentText.Text); s != "" {
-				summary = &s
-			}
-		case *bandav1.Event_TurnEnded:
-			finished = !k.TurnEnded.IsError
+		summary = cmp.Or(snippet(e.GetAgentText().GetText()), summary)
+		if end := e.GetTurnEnded(); end != nil {
+			finished = !end.IsError
 		}
 	}
-	perms, tools := t.Permissions, t.AllowedTools
-	if perms == nil { // the columns are NOT NULL
-		perms = map[string]string{}
+	if summary != "" {
+		set("summary = $%d", summary)
 	}
-	if tools == nil {
-		tools = []string{}
+	if finished {
+		sets = append(sets, "finished_at = now()")
 	}
-	var seq int64
-	err = tx.QueryRow(ctx, `UPDATE threads SET status=$2, mode=$3, pending_prompt=$4, diff=$5, delivered_seq=$7,
-		turns=$8, requests=$9, trusted=$10, model=$11, effort=$12, permission_mode=$13, permissions=$14, allowed_tools=$15,
-		last_seq=last_seq+$6, activity=coalesce($16, activity), pending_images=coalesce($17, '{}'::text[]), env_pushed=$18,
-		owner_id=$19, handoff_to=$20, handoffs=$21, profile=$22, summary=coalesce($23, summary), pending_teammate=$25, title=$26, team_identity=$27,
-		finished_at=CASE WHEN $24 THEN now() ELSE finished_at END, updated_at=now() WHERE id=$1 RETURNING last_seq-$6, updated_at`,
-		t.ID, t.Status, t.Mode, t.PendingPrompt, t.Diff, len(events), t.DeliveredSeq, t.Turns, t.Requests, t.Trusted, t.Model, t.Effort,
-		t.PermissionMode, perms, tools, activity, t.PendingImages, t.EnvPushed, t.OwnerID, t.HandoffTo, t.Handoffs, t.Profile, summary, finished, t.PendingTeammate, t.Title, t.TeamIdentity).Scan(&seq, &t.UpdatedAt)
-	if err != nil {
-		return t, nil, err
+	for _, c := range columns {
+		if now := c.value(t); c.write && !reflect.DeepEqual(now, c.value(old)) {
+			set(c.name+" = $%d", now)
+		}
 	}
-	for _, e := range events {
-		seq++
-		e.ThreadId, e.Seq, e.Time = t.ID, seq, timestamppb.New(t.UpdatedAt)
+	if len(events) > 0 {
+		set("last_seq = last_seq + $%d, updated_at = now()", len(events))
+	}
+	if len(sets) == 0 {
+		return nil
+	}
+	if err := s.db.QueryRow(ctx, `UPDATE threads SET `+strings.Join(sets, ", ")+` WHERE id = $1 RETURNING last_seq, updated_at`, args...).
+		Scan(&t.LastSeq, &t.UpdatedAt); err != nil || len(events) == 0 {
+		return err
+	}
+	first := t.LastSeq - int64(len(events))
+	bodies := make([]string, len(events))
+	for i, e := range events {
+		e.ThreadId, e.Seq, e.Time = t.ID, first+int64(i)+1, timestamppb.New(t.UpdatedAt)
 		body, err := protojson.Marshal(e)
 		if err != nil {
-			return t, nil, err
+			return err
 		}
-		body = bytes.ReplaceAll(body, []byte(`\u0000`), []byte(`\ufffd`)) // jsonb rejects NUL
-		if _, err := tx.Exec(ctx, `INSERT INTO events (thread_id, seq, body) VALUES ($1, $2, $3)`, t.ID, seq, body); err != nil {
-			return t, nil, err
-		}
+		bodies[i] = strings.ReplaceAll(string(body), `\u0000`, `\ufffd`) // jsonb rejects NUL
 	}
-	return t, events, tx.Commit(ctx)
+	_, err := s.db.Exec(ctx, `INSERT INTO events (thread_id, seq, body)
+		SELECT $1, $2 + n, body FROM unnest($3::jsonb[]) WITH ORDINALITY e (body, n)`, t.ID, first, bodies)
+	return err
 }
 
 func (s *Store) Events(ctx context.Context, id string, afterSeq int64) ([]*bandav1.Event, error) {
@@ -562,24 +625,8 @@ func (s *Store) Count(ctx context.Context, id, kind string) (int, error) {
 }
 
 func (s *Store) events(ctx context.Context, query string, args ...any) ([]*bandav1.Event, error) {
-	rows, err := s.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*bandav1.Event
-	for rows.Next() {
-		var body []byte
-		if err := rows.Scan(&body); err != nil {
-			return nil, err
-		}
-		e := new(bandav1.Event)
-		if err := protojson.Unmarshal(body, e); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
+	rows, _ := s.db.Query(ctx, query, args...)
+	return pgx.CollectRows(rows, pgx.RowTo[*bandav1.Event])
 }
 
 func (s *Store) SetAutoPush(ctx context.Context, id, state string) error {

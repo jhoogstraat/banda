@@ -17,6 +17,7 @@ import (
 
 // testDB is an empty database, see storetest.URL.
 func testDB(t *testing.T) *pgxpool.Pool {
+	t.Parallel()
 	db, err := pgxpool.New(context.Background(), storetest.URL(t))
 	if err != nil {
 		t.Fatal(err)

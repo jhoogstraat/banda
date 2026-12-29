@@ -35,7 +35,7 @@ export function judgePrompt(entries: RaceEntry[], task: string) {
 	const labels = tryLabels(entries);
 	const tries = entries.map((e, i) => {
 		const t = e.thread!;
-		const diff = t.diff.length > MAX_DIFF ? `${t.diff.slice(0, MAX_DIFF)}\n… (cut)` : t.diff;
+		const diff = e.diff.length > MAX_DIFF ? `${e.diff.slice(0, MAX_DIFF)}\n… (cut)` : e.diff;
 		return `## Try ${i + 1}: ${labels[i]} (Banda thread ${t.id})\n\n${e.turns} turns, $${e.costUsd.toFixed(2)}, ${seconds(e.durationMs)}.\n\n### Its last reply\n\n${e.reply || '(none)'}\n\n### Its diff\n\n~~~~~diff\n${diff || '(no changes)'}\n~~~~~`;
 	});
 	return `Judge the ${entries.length} tries of "${task}"\n\n${entries.length} agents each worked on the same task in a branch of their own. Their last replies and diffs follow. Don't change any files. Rank the tries from best to worst with a short reason each, then recommend one and say what the others did better that is worth carrying over.\n\n${tries.join('\n\n')}`;

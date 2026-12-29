@@ -12,7 +12,7 @@ test('a teammate forks a thread with commits: the fork is theirs, starts from th
 	expect([info.ownerId, info.forkedFrom?.threadId]).toEqual([bob.id, src.id]);
 	info = await fork.waitForStatus(Status.AWAITING_INPUT);
 	expect((await fork.of('setupStep')).filter((s) => s.id === 'fork' && s.state === SetupState.DONE)).toHaveLength(1);
-	expect(info.diff).toContain('hello1.txt'); // the source's commit
+	expect(await fork.diff()).toContain('hello1.txt'); // the source's commit
 	expect(await fork.reply()).toContain('with claude-haiku-5-5');
 	expect((await src.of('forkNote')).filter((n) => n.threadId === fork.id)).toHaveLength(1);
 });
@@ -30,7 +30,7 @@ test('a race of 2 runs both tries on their models; compare shows them; picking o
 	for (const e of entries) {
 		expect(e.turns).toBe(1);
 		expect(e.costUsd).toBeGreaterThan(0);
-		expect(e.thread?.diff).toContain('hello1.txt');
+		expect(e.diff).toContain('hello1.txt');
 	}
 	await refused(bob.threads.racePick({ threadId: a.id }), 'only the thread owner can do this');
 	await alice.threads.racePick({ threadId: a.id });

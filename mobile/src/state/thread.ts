@@ -21,7 +21,7 @@ const PAGE = 500;
 
 export type ThreadState = {
 	thread?: Thread;
-	/** GetThread answered: `thread` has its diff, which the list's copy lacks. */
+	/** GetThread answered: `thread` is no longer the list's copy. */
 	loaded?: boolean;
 	rows: Row[];
 	streaming: string;
@@ -49,7 +49,8 @@ export type ThreadState = {
 	error: string;
 	/** The latest status change's reason, e.g. why the environment failed. */
 	reason: string;
-	/** Bumped when sub-threads or the pull request changed, for what loads them. */
+	/** Bumped when the diff, sub-threads or the pull request changed, for what loads them. */
+	diff: number;
 	lineage: number;
 	pull: number;
 	/** The first row since I last looked. */
@@ -83,9 +84,9 @@ export class OpenThread {
 		this.seen = Number(Storage.getItemSync(`seen.${id}`) ?? 0);
 		const known = [...inbox.get().list, ...inbox.get().mentioned].find((t) => t.id === id);
 		this.state = createStore<ThreadState>({
-			thread: known, // the list's copy shows the header at once; GetThread adds the diff
+			thread: known, // the list's copy shows the header at once; GetThread adds the rest
 			rows: [], streaming: '', plan: [], commands: [], retry: '', waiting: '', present: [], typing: {},
-			oldest: 0n, loadingOlder: false, live: false, ready: false, offline: false, missing: false, loadError: '', error: '', reason: '', lineage: 0, pull: 0
+			oldest: 0n, loadingOlder: false, live: false, ready: false, offline: false, missing: false, loadError: '', error: '', reason: '', diff: 0, lineage: 0, pull: 0
 		});
 		this.load();
 		this.watch();
@@ -164,6 +165,7 @@ export class OpenThread {
 					}
 					const kind = event.kind;
 					if (kind.case === 'presenceChanged') state.set({ live: true });
+					if (kind.case === 'diffChanged' && state.get().live) state.set({ diff: state.get().diff + 1 }); // not by the replay: what loads it gets the current one
 					if (kind.case === 'lineageUpdate') state.set({ lineage: state.get().lineage + 1 });
 					if (kind.case === 'pullRequestChanged') state.set({ pull: state.get().pull + 1 });
 					if (kind.case === 'statusChanged') state.set({ reason: kind.value.reason });

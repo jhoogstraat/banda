@@ -499,12 +499,13 @@ export class Thread {
 
 	/** What the thread's work changed, once it holds text. */
 	diff(text = '') {
+		const read = () => this.user.threads.getDiff({ threadId: this.id });
 		return until(
 			async () => {
-				const { diff } = await this.get();
-				return diff.includes(text) ? { diff } : undefined;
+				const res = await read();
+				return res.diff.includes(text) && res;
 			},
-			async () => `"${text}" in the diff of thread ${this.id}:\n${(await this.get()).diff.slice(-2000)}`,
+			async () => `"${text}" in the diff of thread ${this.id}:\n${(await read()).diff.slice(-2000)}`,
 			30_000
 		).then((r) => r.diff);
 	}

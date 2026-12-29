@@ -79,9 +79,9 @@ func toolSummary(c *bandav1.ToolCall) string {
 	return c.Name
 }
 
-// snippet is the first non-empty line, at most 80 characters.
+// snippet is the first non-empty line, at most 80 characters, without NUL, which Postgres rejects.
 func snippet(s string) string {
-	for l := range strings.Lines(s) {
+	for l := range strings.Lines(strings.ReplaceAll(s, "\x00", "")) {
 		if l = strings.TrimSpace(l); l != "" {
 			if r := []rune(l); len(r) > 80 {
 				return string(r[:80]) + "…"

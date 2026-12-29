@@ -306,6 +306,9 @@ func (s *Service) showWaiting(id, why string) {
 		delete(s.waits, id)
 	}
 	if changed {
+		for w := range s.watchers[id] {
+			w.dirty.wake()
+		}
 		for w := range s.inbox {
 			if w.team || w.ids[id] {
 				w.wake()
@@ -351,10 +354,15 @@ func (s *Service) GetThread(ctx context.Context, req *bandav1.ThreadRef) (*banda
 	if err != nil {
 		return nil, err
 	}
-	p := toProto(t)
+	p := s.listed([]store.Thread{t})[0]
 	p.Overlaps = overlaps[t.ID]
 	p.ForgeReady = p.Forge != "" && s.forgeReady(ctx, t)
 	return p, nil
+}
+
+func (s *Service) GetDiff(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.Diff, error) {
+	diff, err := s.store.Diff(ctx, req.ThreadId)
+	return &bandav1.Diff{Diff: diff}, err
 }
 
 func (s *Service) Trust(ctx context.Context, req *bandav1.TrustRequest) (*emptypb.Empty, error) {
@@ -411,14 +419,20 @@ func (s *Service) SetTeamIdentity(ctx context.Context, req *bandav1.SetTeamIdent
 	return &emptypb.Empty{}, nil
 }
 
-// wakeInboxes refreshes every inbox: trust changed, so pending permission
-// requests became teammates' decisions or stopped being theirs.
+// wakeInboxes refreshes every inbox and open thread: trust or a login
+// changed, so pending permission requests became teammates' decisions or
+// stopped being theirs.
 func (s *Service) wakeInboxes() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	for w := range s.inbox {
 		w.wake()
 	}
-	s.mu.Unlock()
+	for _, ws := range s.watchers {
+		for w := range ws {
+			w.dirty.wake()
+		}
+	}
 }
 
 func (s *Service) Interrupt(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {

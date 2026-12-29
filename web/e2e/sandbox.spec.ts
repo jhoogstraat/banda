@@ -22,9 +22,10 @@ test('the owner’s secrets are in the environment (no API key), and redacted fr
 	expect(out).toContain(`secret-${secret} key-none`);
 	expect((await alice.threads.readFile({ threadId: t.id, path: 'leak.txt' })).content).toBe('[redacted]');
 	await test.step('secrets are redacted from the diff', async () => {
-		const info = await t.say('keep going');
-		expect(info.diff).not.toContain(secret);
-		expect(info.diff).toContain('[redacted]');
+		await t.say('keep going');
+		const diff = await t.diff();
+		expect(diff).not.toContain(secret);
+		expect(diff).toContain('[redacted]');
 	});
 	await test.step('no secret value reached the database', async () => {
 		expect(await sql(`select count(*) from events where body::text like '%${secret}%'`)).toBe('0');

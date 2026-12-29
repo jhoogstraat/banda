@@ -7,7 +7,8 @@ const steps = async (t: Thread, id: string, state: SetupState) => (await t.of('s
 test('a thread starts its sandbox, runs the first turn and has its file in the diff', { tag: '@key' }, async ({ as }) => {
 	const t = await as('alice').create({ prompt: 'e2e: add a file' });
 	const info = await t.waitForStatus(Status.AWAITING_INPUT);
-	expect(info.diff).toContain('hello1.txt');
+	expect(await t.diff()).toContain('hello1.txt');
+	expect([info.additions, info.deletions]).toEqual([2, 0]);
 	expect(await steps(t, 'checkout', SetupState.DONE)).toHaveLength(1);
 	expect(await steps(t, 'setup', SetupState.SKIPPED)).toHaveLength(1); // the plain repo has no .banda/setup.sh
 });

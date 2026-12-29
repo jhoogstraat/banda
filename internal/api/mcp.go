@@ -272,7 +272,10 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 				}
 			}
 			if in.IncludeDiff {
-				d := t.Diff
+				d, err := s.store.Diff(ctx, t.ID)
+				if err != nil {
+					return nil, nil, err
+				}
 				if len(d) > maxDiff {
 					d = d[:maxDiff] + "\n… diff truncated at 20 KB"
 				}

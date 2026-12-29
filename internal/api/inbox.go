@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"time"
 
@@ -20,22 +19,17 @@ const inboxDelay, teamDelay, teamWindow = 250 * time.Millisecond, time.Second, 7
 // inboxWatcher is one InboxWatch stream, woken through poke.
 type inboxWatcher struct {
 	user string
-	poke chan struct{}
+	poke signal
 	ids  map[string]bool // threads in the last snapshot; guarded by Service.mu
 	team bool            // a TeamWatch: every thread counts
 }
 
-func (w *inboxWatcher) wake() {
-	select {
-	case w.poke <- struct{}{}:
-	default: // already woken
-	}
-}
+func (w *inboxWatcher) wake() { w.poke.wake() }
 
 // InboxWatch sends the caller's sidebar whenever it may have changed.
 // ponytail: full snapshots, two queries per change per watcher; send deltas if teams or sidebars grow large.
 func (s *Service) InboxWatch(ctx context.Context, _ *emptypb.Empty, stream bandav1connect.ThreadServiceInboxWatchServerStream) error {
-	w := &inboxWatcher{user: user(ctx), poke: make(chan struct{}, 1)}
+	w := &inboxWatcher{user: user(ctx), poke: make(signal, 1)}
 	return follow(ctx, s, w, inboxDelay, func() (*bandav1.InboxWatchResponse, []*bandav1.Thread, error) {
 		return s.inboxSnapshot(ctx)
 	}, stream.Send, &bandav1.InboxWatchResponse{Keepalive: true})
@@ -96,7 +90,7 @@ func (s *Service) decisions(ctx context.Context) ([]*bandav1.Decision, error) {
 // stored event or a presence change may have changed them.
 // ponytail: one query of all recent threads per second per watcher while anything happens; fine for 10 people × 20 threads.
 func (s *Service) TeamWatch(ctx context.Context, _ *emptypb.Empty, stream bandav1connect.ThreadServiceTeamWatchServerStream) error {
-	w := &inboxWatcher{user: user(ctx), poke: make(chan struct{}, 1), team: true}
+	w := &inboxWatcher{user: user(ctx), poke: make(signal, 1), team: true}
 	return follow(ctx, s, w, teamDelay, func() (*bandav1.TeamWatchResponse, []*bandav1.Thread, error) {
 		threads, err := s.store.Team(ctx, user(ctx), time.Now().Add(-teamWindow))
 		if err != nil {
@@ -114,7 +108,7 @@ func (s *Service) TeamWatch(ctx context.Context, _ *emptypb.Empty, stream bandav
 		s.mu.Lock()
 		for _, p := range res.Threads {
 			p.Overlaps = overlaps[p.Id]
-			p.PresentUserIds = slices.Sorted(maps.Keys(s.present[p.Id]))
+			p.PresentUserIds = s.present(p.Id)
 		}
 		s.mu.Unlock()
 		return res, nil, nil
@@ -211,7 +205,7 @@ func (s *Service) presenceChanged() {
 	}
 }
 
-// pokeInbox wakes the users' inbox watchers, after a change only they see
+// pokeInbox wakes the users' inboxes and open threads, after a change only they see
 // (read, snooze, settle, mentions).
 func (s *Service) pokeInbox(users ...string) {
 	s.mu.Lock()
@@ -219,6 +213,13 @@ func (s *Service) pokeInbox(users ...string) {
 	for w := range s.inbox {
 		if slices.Contains(users, w.user) {
 			w.wake()
+		}
+	}
+	for _, ws := range s.watchers {
+		for w := range ws {
+			if slices.Contains(users, w.user) {
+				w.dirty.wake()
+			}
 		}
 	}
 }

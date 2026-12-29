@@ -50,7 +50,8 @@ func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.
 		Effort:        src.Effort,
 		Profile:       src.Profile,
 		PendingPrompt: prompt,
-		Diff:          src.Diff, // also what the runner applies, see ForkPatch
+		Additions:     src.Additions, // of the diff, which the runner applies, see ForkPatch
+		Deletions:     src.Deletions,
 		ForkedFrom:    src.ID,
 		ForkTurn:      turn,
 		// The same safety as the source; "always allow" grants stay with it.
@@ -83,18 +84,14 @@ func (s *Service) RaceCompare(ctx context.Context, req *bandav1.RaceCompareReque
 	for _, t := range threads {
 		ids = append(ids, t.ID)
 	}
-	totals, err := s.store.TurnTotals(ctx, ids)
+	works, err := s.store.Works(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	res := &bandav1.RaceCompareResponse{}
 	for _, t := range threads {
-		tt := totals[t.ID]
-		reply, err := s.store.LastAgentText(ctx, t.ID)
-		if err != nil {
-			return nil, err
-		}
-		res.Entries = append(res.Entries, &bandav1.RaceEntry{Thread: toProto(t), Turns: int32(tt.Turns), CostUsd: tt.CostUSD, DurationMs: tt.DurationMS, Reply: reply})
+		w := works[t.ID]
+		res.Entries = append(res.Entries, &bandav1.RaceEntry{Thread: toProto(t), Turns: int32(w.Turns), CostUsd: w.CostUSD, DurationMs: w.DurationMS, Reply: w.Reply, Diff: w.Diff})
 	}
 	return res, nil
 }
@@ -148,8 +145,9 @@ func (s *Service) ForkPatch(ctx context.Context, req *bandav1.RunnerAuth) (*band
 	if t.ForkedFrom == "" {
 		return &bandav1.ForkPatchResponse{}, nil
 	}
-	return &bandav1.ForkPatchResponse{Patch: t.Diff,
-		Message: fmt.Sprintf("Changes of Banda thread %s after turn %d", t.ForkedFrom, t.ForkTurn)}, nil
+	diff, err := s.store.Diff(ctx, t.ID)
+	return &bandav1.ForkPatchResponse{Patch: diff,
+		Message: fmt.Sprintf("Changes of Banda thread %s after turn %d", t.ForkedFrom, t.ForkTurn)}, err
 }
 
 // maxTranscript bounds the conversation handed to a fork; older lines go first.

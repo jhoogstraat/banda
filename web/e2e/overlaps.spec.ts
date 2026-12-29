@@ -10,7 +10,7 @@ test('threads changing the same file see each other, in the API, chat, prompt, M
 		bob.create({ prompt: 'Bob’s part\ne2e-file:src/shared.ts' }),
 		bob.create({ prompt: 'Bob’s other part\ne2e-file:src/other.ts' })
 	]);
-	await Promise.all([a, b, c].map((t) => t.waitFor('to have its diff', (i) => i.status === Status.AWAITING_INPUT && i.diff !== '')));
+	await Promise.all([a, b, c].map((t) => t.waitFor('to have its diff', (i) => i.status === Status.AWAITING_INPUT && i.additions > 0)));
 
 	const seen = await a.waitFor('to overlap with b', (t) => t.overlaps.length > 0);
 	expect(seen.overlaps.map((o) => [o.threadId, o.title, o.ownerId, o.paths])).toEqual([[b.id, 'Bob’s part', bob.id, ['src/shared.ts']]]);
@@ -25,7 +25,7 @@ test('threads changing the same file see each other, in the API, chat, prompt, M
 	await a.say('e2e-echo again');
 	expect((await a.prompts()).at(-1)).toContain(`[Now overlaps with thread ${b.id} "Bob’s part" by ${bob.id}, which changes the same files: src/shared.ts]`);
 	// That turn added hello1.txt, which b doesn't change: no new notice for the pair.
-	await a.waitFor('to have hello1.txt', (t) => t.diff.includes('hello1.txt'));
+	await a.diff('hello1.txt');
 	expect(await notices(a)).toHaveLength(1);
 
 	// The agent sees them through read_thread, of its own thread by default.

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -15,13 +16,27 @@ import (
 )
 
 func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadRequest, stream bandav1connect.ThreadServiceWatchThreadServerStream) error {
-	ch, behind := s.watch(req.ThreadId, user(ctx))
-	defer s.unwatch(req.ThreadId, user(ctx), ch)
+	w := s.watch(req.ThreadId, user(ctx))
+	defer s.unwatch(req.ThreadId, w)
 
 	// Subscribe before replaying so nothing falls in between; skip duplicates.
+	shown, err := s.GetThread(ctx, &bandav1.ThreadRef{ThreadId: req.ThreadId})
+	if err == nil {
+		err = stream.Send(&bandav1.WatchThreadResponse{Thread: shown})
+	}
+	if err != nil {
+		return err
+	}
+	show := func() error {
+		t, err := s.GetThread(ctx, &bandav1.ThreadRef{ThreadId: req.ThreadId})
+		if err != nil || proto.Equal(t, shown) {
+			return err
+		}
+		shown = t
+		return stream.Send(&bandav1.WatchThreadResponse{Thread: t})
+	}
 	last := req.AfterSeq
 	var stored []*bandav1.Event
-	var err error
 	if last == 0 && req.Tail > 0 {
 		stored, err = s.store.Before(ctx, req.ThreadId, math.MaxInt64, int(req.Tail))
 		if err == nil && len(stored) > 0 && stored[0].Seq > 1 {
@@ -75,6 +90,7 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 	}
 	tick := time.NewTicker(s.Keepalive)
 	defer tick.Stop()
+	var due <-chan time.Time // when to look at the thread again
 	for {
 		select {
 		case <-ctx.Done():
@@ -83,16 +99,28 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 			if err := stream.Send(&bandav1.WatchThreadResponse{}); err != nil {
 				return err
 			}
-		case e := <-ch:
+			if err := show(); err != nil { // what no wake told, e.g. an overlap that went away
+				return err
+			}
+		case <-w.dirty:
+			if due == nil {
+				due = time.After(threadDelay)
+			}
+		case <-due:
+			due = nil
+			if err := show(); err != nil {
+				return err
+			}
+		case e := <-w.events:
 			if err := deliver(e); err != nil {
 				return err
 			}
-		case <-behind:
+		case <-w.behind:
 			// Events didn't fit: the ephemeral ones are lost, the stored ones are in the store.
 			// What did fit comes first, so deltas don't land after their text.
 			for drained := false; !drained; {
 				select {
-				case e := <-ch:
+				case e := <-w.events:
 					err = deliver(e)
 				default:
 					drained, err = true, catchUp()
@@ -105,49 +133,69 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 	}
 }
 
+// signal wakes a loop that waits for it; waking twice is waking once.
+type signal chan struct{}
+
+func (s signal) wake() {
+	select {
+	case s <- struct{}{}:
+	default:
+	}
+}
+
+// threadWatcher is one WatchThread stream.
+type threadWatcher struct {
+	user   string
+	events chan *bandav1.Event
+	behind signal // an event didn't fit into events
+	dirty  signal // the thread may have changed, for this user
+}
+
+// threadDelay coalesces the changes of a thread into one that viewers get.
+const threadDelay = 200 * time.Millisecond
+
 // watch subscribes to a thread's events as user. Everyone, the new watcher
-// included, then gets the current presence. behind gets a value when an
-// event didn't fit into the channel.
-func (s *Service) watch(id, user string) (ch chan *bandav1.Event, behind chan struct{}) {
-	ch, behind = make(chan *bandav1.Event, s.WatchBuffer), make(chan struct{}, 1)
+// included, then gets the current presence.
+func (s *Service) watch(id, user string) *threadWatcher {
+	w := &threadWatcher{user, make(chan *bandav1.Event, s.WatchBuffer), make(signal, 1), make(signal, 1)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.watchers[id] == nil {
-		s.watchers[id] = map[chan *bandav1.Event]chan struct{}{}
+		s.watchers[id] = map[*threadWatcher]struct{}{}
 	}
-	s.watchers[id][ch] = behind
-	if s.present[id] == nil {
-		s.present[id] = map[string]int{}
-	}
-	s.present[id][user]++
+	s.watchers[id][w] = struct{}{}
 	s.broadcastLocked(id, []*bandav1.Event{s.presence(id)})
 	s.presenceChanged()
-	return ch, behind
+	return w
 }
 
-func (s *Service) unwatch(id, user string, ch chan *bandav1.Event) {
+func (s *Service) unwatch(id string, w *threadWatcher) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.watchers[id][ch]; ok {
-		delete(s.watchers[id], ch)
-		close(ch)
+	delete(s.watchers[id], w)
+	if len(s.watchers[id]) == 0 {
+		delete(s.watchers, id)
 	}
-	if s.present[id][user]--; s.present[id][user] > 0 {
+	if slices.Contains(s.present(id), w.user) {
 		return // another tab of the same user is still here
-	}
-	delete(s.present[id], user)
-	if len(s.present[id]) == 0 {
-		delete(s.present, id)
 	}
 	s.broadcastLocked(id, []*bandav1.Event{s.presence(id)})
 	s.presenceChanged()
+}
+
+// present are the users with the thread open, sorted. Callers hold mu.
+func (s *Service) present(id string) []string {
+	users := map[string]bool{}
+	for w := range s.watchers[id] {
+		users[w.user] = true
+	}
+	return slices.Sorted(maps.Keys(users))
 }
 
 // presence is the ephemeral PresenceChanged event for a thread. Callers hold mu.
 func (s *Service) presence(id string) *bandav1.Event {
-	users := slices.Sorted(maps.Keys(s.present[id]))
 	return &bandav1.Event{ThreadId: id, Time: timestamppb.Now(), Actor: "system",
-		Kind: &bandav1.Event_PresenceChanged{PresenceChanged: &bandav1.PresenceChanged{UserIds: users}}}
+		Kind: &bandav1.Event_PresenceChanged{PresenceChanged: &bandav1.PresenceChanged{UserIds: s.present(id)}}}
 }
 
 func (s *Service) SendTyping(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
@@ -168,16 +216,28 @@ func (s *Service) broadcast(id string, events []*bandav1.Event) {
 }
 
 func (s *Service) broadcastLocked(id string, events []*bandav1.Event) {
-	for ch, behind := range s.watchers[id] {
+	changed := slices.ContainsFunc(events, changesThread)
+	for w := range s.watchers[id] {
 		for _, e := range events {
 			select {
-			case ch <- e:
+			case w.events <- e:
 			default:
-				select {
-				case behind <- struct{}{}:
-				default:
-				}
+				w.behind.wake()
 			}
 		}
+		if changed {
+			w.dirty.wake()
+		}
 	}
+}
+
+// changesThread: a stored event may come with a change of the thread, unless
+// it is one of the many of a running turn.
+func changesThread(e *bandav1.Event) bool {
+	switch e.Kind.(type) {
+	case *bandav1.Event_AgentText, *bandav1.Event_AgentThinking, *bandav1.Event_ToolCall, *bandav1.Event_ToolResult,
+		*bandav1.Event_PlanChanged, *bandav1.Event_SlashCommands:
+		return false
+	}
+	return e.Seq != 0
 }

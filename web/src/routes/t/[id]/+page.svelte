@@ -89,6 +89,8 @@
 	let repoOpen = $state(false);
 	let renameOpen = $state(false);
 	let prOpen = $state(false);
+	// Bumped when the diff changed, for the Diff and Files tabs. Not by the replay: they load what is current.
+	let diffVersion = $state(0);
 	// Bumped when the thread hears its pull request changed, so the Pull request tab reloads it.
 	let prVersion = $state(0);
 	// Bumped by lineage events, so the sub-thread strip refetches.
@@ -244,6 +246,7 @@
 						autoOpened = true;
 						show('browser', event.kind.value.port);
 					}
+					if (event.kind.case === 'diffChanged' && live) diffVersion++;
 					if (event.kind.case === 'lineageUpdate') lineage++;
 					if (event.kind.case === 'pullRequestChanged') {
 						prVersion++;
@@ -508,7 +511,7 @@
 </div>
 
 {#if !missing && !failed}
-	<ThreadPane threadId={id} {thread} {owner} bind:open={diffOpen} bind:tab bind:pending bind:focus bind:ask bind:port={previewPort} {posted} {prVersion} onsend={sendReview} />
+	<ThreadPane threadId={id} {thread} {owner} bind:open={diffOpen} bind:tab bind:pending bind:focus bind:ask bind:port={previewPort} {posted} {diffVersion} {prVersion} onsend={sendReview} />
 {/if}
 
 <LoginDialog bind:open={loginOpen} />

@@ -121,7 +121,7 @@
 	const running = (t: Thread) => t.status === Status.STARTING || t.status === Status.WORKING;
 	const task = $derived(entries.length ? raceTitle(entries[0].thread!) : '');
 	const labels = $derived(tryLabels(entries));
-	const files = $derived(entries.map((e) => parseDiff(e.thread!.diff)));
+	const files = $derived(entries.map((e) => parseDiff(e.diff)));
 
 	const differs = $derived(differences(files));
 	// Lines up a file in every column (on a phone, in the try on screen).
@@ -294,7 +294,7 @@
 						{#if t.repoUrl}
 						<div class="flex flex-col md:min-h-0 md:flex-1">
 							<DiffView
-								diff={t.diff}
+								diff={e.diff}
 								bind:pending={reviews[t.id].pending}
 								bind:ask={reviews[t.id].ask}
 								bind:focus={reviews[t.id].focus}

@@ -14,6 +14,9 @@ service ThreadService {
   rpc CreateThreads(CreateThreadsRequest) returns (ThreadList);
   rpc ListThreads(ListThreadsRequest) returns (ThreadList);
   rpc GetThread(ThreadRef) returns (Thread);
+  // The unified diff of the thread's branch against its base, refreshed after
+  // each turn (see Event.diff_changed).
+  rpc GetDiff(ThreadRef) returns (Diff);
   rpc SendMessage(SendMessageRequest) returns (google.protobuf.Empty);
   rpc Interrupt(ThreadRef) returns (google.protobuf.Empty);
   rpc SetMode(SetModeRequest) returns (google.protobuf.Empty);
@@ -29,7 +32,8 @@ service ThreadService {
   // The sub-threads of a thread, most recently active first.
   rpc LineageChildren(ThreadRef) returns (ThreadList);
   // Replays stored events with seq > after_seq (or the last `tail`), then
-  // streams live events. Large payloads are cut (Event.truncated).
+  // streams live events. Large payloads are cut (Event.truncated). Also sends
+  // the thread itself: first, then whenever it changed.
   rpc WatchThread(WatchThreadRequest) returns (stream WatchThreadResponse);
   // Older stored events, for paging back from a tail, or one event in full.
   rpc History(HistoryRequest) returns (HistoryResponse);
@@ -281,8 +285,9 @@ message Thread {
   string effort = 7;
   Status status = 8;
   Mode mode = 9;
-  // Unified diff of the branch against its base, refreshed after each turn.
-  string diff = 10;
+  // Lines the branch's diff adds and removes (see GetDiff).
+  int32 additions = 42;
+  int32 deletions = 43;
   google.protobuf.Timestamp created_at = 11;
   google.protobuf.Timestamp updated_at = 12;
   string base_branch = 13;
@@ -294,7 +299,6 @@ message Thread {
   bool trusted = 19;
   // The thread has events the caller hasn't seen (see InboxMarkRead).
   bool unread = 16;
-  // Set in lists only.
   TeamActivity activity = 20;
   // Users with the thread open right now. Set by TeamWatch only.
   repeated string present_user_ids = 21;
@@ -1169,9 +1173,11 @@ message HandoffResolved {
   bool accepted = 2;
 }
 
+// Neither is set: a keepalive.
 message WatchThreadResponse {
-  // Unset: a keepalive.
   Event event = 1;
+  // The thread as GetThread returns it: first, then whenever it changed.
+  Thread thread = 2;
 }
 
 // Runner -> API.
@@ -1374,6 +1380,7 @@ message RaceEntry {
   double cost_usd = 3;
   int64 duration_ms = 4;
   string reply = 5;
+  string diff = 6;
 }
 
 message ForkPatchResponse {

@@ -358,8 +358,8 @@ test('switching to an API key mid-turn: a teammate’s turn waits until the envi
 	await t.release('sub');
 	await t.waitForStatus(Status.SUSPENDED); // the turn ended: it restarts on the key with the next prompt
 	await t.podGone();
-	const info = await t.turn(() => t.resolve(seq, true));
-	expect(info.diff).toContain(`${bob.id}: @agent e2e-auth e2e: from bob`);
+	await t.turn(() => t.resolve(seq, true));
+	expect(await t.diff()).toContain(`${bob.id}: @agent e2e-auth e2e: from bob`);
 	expect((await t.of('agentText')).filter((a) => a.text.startsWith('Auth: ')).map((a) => a.text)).toEqual(['Auth: subscription', 'Auth: api key']);
 	await t.update({ trusted: true });
 });
@@ -371,11 +371,11 @@ test('a teammate’s @agent post waits for the owner; approving runs it as the t
 	await pause(2000);
 	let info = await t.get();
 	expect([info.status, info.turnRequests]).toEqual([Status.AWAITING_INPUT, 1]);
-	expect(info.diff).not.toContain('hello2.txt');
+	expect(await t.diff()).not.toContain('hello2.txt');
 	const seq = await lastRequest(t);
 	await refused(t.as(bob).resolve(seq, true), 'only the thread owner can do this');
 	info = await t.turn(() => t.resolve(seq, true));
-	expect(info.diff).toContain(`${bob.id}: @agent one more`);
+	expect(await t.diff()).toContain(`${bob.id}: @agent one more`);
 	expect(info.turnRequests).toBe(0);
 	await refused(t.resolve(seq, true), 'no turn request is waiting');
 });
@@ -389,7 +389,7 @@ test('declining a request runs no turn and keeps the note', async ({ as }) => {
 	await pause(2000);
 	const info = await t.get();
 	expect([info.status, info.turnRequests]).toEqual([Status.AWAITING_INPUT, 0]);
-	expect(info.diff).not.toContain('hello2.txt');
+	expect(await t.diff()).not.toContain('hello2.txt');
 	expect((await t.of('turnRequestResolved')).at(-1)?.note).toBe('not now');
 });
 
@@ -399,8 +399,8 @@ test('in a trusted thread a teammate’s @agent post runs directly', async ({ as
 	await refused(t.as(bob).update({ trusted: true }), 'only the thread owner can do this');
 	await t.update({ trusted: true });
 	expect((await t.get()).trusted).toBe(true);
-	const info = await t.turn(() => t.as(bob).send('@agent trusted'));
-	expect(info.diff).toContain(`${bob.id}: @agent trusted`);
+	await t.turn(() => t.as(bob).send('@agent trusted'));
+	expect(await t.diff()).toContain(`${bob.id}: @agent trusted`);
 });
 
 const review = { path: 'hello1.txt', startLine: 1, endLine: 1, code: '+hello 1', body: 'e2e: say hi instead' };
@@ -411,8 +411,8 @@ test('the owner’s review is a note until it asks @agent; then the agent gets e
 	await t.send('', { review: [review] });
 	const info = await t.get();
 	expect([info.status, info.mode]).toEqual([Status.AWAITING_INPUT, Mode.AGENT]);
-	const after = await t.say('@agent please address these review comments.', { review: [review] });
-	expect(after.diff).toMatch(/hello1\.txt, line 1:.*\+hello 1.*e2e: say hi instead/);
+	await t.say('@agent please address these review comments.', { review: [review] });
+	expect(await t.diff()).toMatch(/hello1\.txt, line 1:.*\+hello 1.*e2e: say hi instead/);
 });
 
 test('a teammate’s review asking @agent waits for approval, then reaches the agent with its comments', async ({ as }) => {
@@ -425,8 +425,8 @@ test('a teammate’s review asking @agent waits for approval, then reaches the a
 	await pause(2000);
 	const info = await t.get();
 	expect(info.turnRequests).toBe(1);
-	expect(info.diff).not.toContain('e2e: bob reviews');
+	expect(await t.diff()).not.toContain('e2e: bob reviews');
 	const seq = await lastRequest(t);
-	const after = await t.turn(() => t.resolve(seq, true));
-	expect(after.diff).toMatch(new RegExp(`${bob.id}: @agent see my review.*hello2\\.txt, line 1:.*e2e: bob reviews`));
+	await t.turn(() => t.resolve(seq, true));
+	expect(await t.diff()).toMatch(new RegExp(`${bob.id}: @agent see my review.*hello2\\.txt, line 1:.*e2e: bob reviews`));
 });

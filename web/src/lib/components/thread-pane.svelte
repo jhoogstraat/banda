@@ -24,6 +24,7 @@
 		focus = $bindable(),
 		ask = $bindable(),
 		port = $bindable(),
+		diffVersion = 0,
 		prVersion = 0,
 		posted,
 		onsend
@@ -40,6 +41,8 @@
 		port?: number;
 		posted: (Comment & { by: string })[];
 		onsend: (summary: string) => Promise<boolean>;
+		// Bumped when the thread hears its diff changed.
+		diffVersion?: number;
 		// Bumped when the thread hears its pull request changed.
 		prVersion?: number;
 	} = $props();
@@ -52,6 +55,23 @@
 	const noRepo = $derived(!!thread && !thread.repoUrl);
 	$effect(() => {
 		if (noRepo && tab === 'diff') tab = 'files';
+	});
+	// Loaded while the pane is open, and again whenever it changed.
+	let diff = $state<string>();
+	$effect(() => {
+		diffVersion;
+		const ctrl = new AbortController();
+		let retry: ReturnType<typeof setTimeout>;
+		const load = () =>
+			api.getDiff({ threadId }, { signal: ctrl.signal }).then(
+				(r) => (diff = r.diff),
+				() => ctrl.signal.aborted || (retry = setTimeout(load, 2000))
+			);
+		load();
+		return () => {
+			ctrl.abort();
+			clearTimeout(retry);
+		};
 	});
 	$effect(() => {
 		if (tab === 'terminal') termOpened = true;
@@ -75,13 +95,13 @@
 			<IconButton icon={XIcon} label="Close the pane" class="ml-auto" onclick={() => (open = false)} />
 		</TabsList>
 		<TabsContent value="diff" class="flex min-h-0 flex-col">
-			<DiffView diff={thread?.diff ?? ''} overlaps={thread?.overlaps ?? []} bind:pending bind:focus bind:ask {posted} {onsend} />
+			{#if diff !== undefined}<DiffView {diff} overlaps={thread?.overlaps ?? []} bind:pending bind:focus bind:ask {posted} {onsend} />{/if}
 		</TabsContent>
 		<TabsContent value="pull" class="min-h-0 overflow-auto">
 			{#if thread?.pullRequest}<PullRequest {thread} {owner} version={prVersion} ondiff={() => (tab = 'diff')} />{/if}
 		</TabsContent>
 		<TabsContent value="files" class="min-h-0 overflow-auto">
-			{#if filesOpened}<FileBrowser {threadId} version={noRepo ? String(thread?.status) : (thread?.diff ?? '')} />{/if}
+			{#if filesOpened}<FileBrowser {threadId} version={noRepo ? String(thread?.status) : String(diffVersion)} />{/if}
 		</TabsContent>
 		{#if browserOpened}
 			<!-- Hidden rather than unmounted, so the framed app keeps its state. -->

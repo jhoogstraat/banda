@@ -51,9 +51,6 @@ func (s *Service) AddRepository(ctx context.Context, req *bandav1.AddRepositoryR
 		if repo == "" {
 			t.BaseBranch, t.Branch = "", ""
 		}
-		if err := tx.SetRepository(ctx, *t); err != nil {
-			return nil, err
-		}
 		effect = eff
 		out := append([]*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_RepoAdded{RepoAdded: &bandav1.RepoAdded{RepoUrl: t.RepoURL, BaseBranch: t.BaseBranch}}}},
 			stateEvents(t.State, next)...)

@@ -148,7 +148,7 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 
 	const task = raceTitle(entries[0].thread!);
 	const labels = tryLabels(entries).map((l, i) => (l.endsWith(`#${i + 1}`) ? l : `${l} #${i + 1}`)); // what differs names them by number
-	const files = entries.map((e) => parseDiff(e.thread!.diff));
+	const files = entries.map((e) => parseDiff(e.diff));
 	const differs = differences(files);
 	const judge = () =>
 		run(

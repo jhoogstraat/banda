@@ -8,11 +8,13 @@ import { usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { locate, type DiffFile } from '@web/diff.ts';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { api } from '@/api/client';
 import { composeOf } from '@/state/compose';
 import { prefs } from '@/state/prefs';
 import { createStore, useStore } from '@/state/store';
+import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { Button, color, Empty, Glass, gutter as edge, haptic, Note, space, Text } from '@/ui';
+import { Button, color, Empty, Glass, gutter as edge, haptic, LoadState, Note, space, Text } from '@/ui';
 import { Sideways, useCodeSize } from '@/ui/code-lines';
 import { ThreadGate } from '@/ui/thread-gate';
 import { FileHeader, gutterOf, linesOf, LineRow, NoteRow, unmarked, wideOf, type Marked } from './parts';
@@ -26,8 +28,12 @@ export function DiffScreen() {
 }
 
 function Diff({ open, thread }: { open: OpenThread; thread: Thread }) {
-	const { files, cut, error } = readDiff(thread.diff);
-	const none = !thread.repoUrl ? (
+	const version = useStore(open.state, (s) => s.diff);
+	const { data: diff, error: failed, reload } = useLoad((signal) => api.getDiff({ threadId: thread.id }, { signal }).then((r) => r.diff), [thread.id, version]);
+	const { files, cut, error } = readDiff(diff ?? '');
+	const none = thread.repoUrl && diff === undefined ? (
+		<LoadState error={failed} retry={reload} />
+	) : !thread.repoUrl ? (
 		<Empty icon="folder" title="No repository" text="Without a repository there is no diff: the files are this thread’s work.">
 			<Button title="Show files" onPress={() => router.replace({ pathname: '/t/[id]/files', params: { id: thread.id } })} />
 		</Empty>

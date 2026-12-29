@@ -97,11 +97,16 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   mode: Mode;
 
   /**
-   * Unified diff of the branch against its base, refreshed after each turn.
+   * Lines the branch's diff adds and removes (see GetDiff).
    *
-   * @generated from field: string diff = 10;
+   * @generated from field: int32 additions = 42;
    */
-  diff: string;
+  additions: number;
+
+  /**
+   * @generated from field: int32 deletions = 43;
+   */
+  deletions: number;
 
   /**
    * @generated from field: google.protobuf.Timestamp created_at = 11;
@@ -150,8 +155,6 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   unread: boolean;
 
   /**
-   * Set in lists only.
-   *
    * @generated from field: banda.v1.TeamActivity activity = 20;
    */
   activity?: TeamActivity | undefined;
@@ -3133,15 +3136,22 @@ export declare type HandoffResolved = Message$1<"banda.v1.HandoffResolved"> & {
 export declare const HandoffResolvedSchema: GenMessage<HandoffResolved>;
 
 /**
+ * Neither is set: a keepalive.
+ *
  * @generated from message banda.v1.WatchThreadResponse
  */
 export declare type WatchThreadResponse = Message$1<"banda.v1.WatchThreadResponse"> & {
   /**
-   * Unset: a keepalive.
-   *
    * @generated from field: banda.v1.Event event = 1;
    */
   event?: Event | undefined;
+
+  /**
+   * The thread as GetThread returns it: first, then whenever it changed.
+   *
+   * @generated from field: banda.v1.Thread thread = 2;
+   */
+  thread?: Thread | undefined;
 };
 
 /**
@@ -3920,6 +3930,11 @@ export declare type RaceEntry = Message$1<"banda.v1.RaceEntry"> & {
    * @generated from field: string reply = 5;
    */
   reply: string;
+
+  /**
+   * @generated from field: string diff = 6;
+   */
+  diff: string;
 };
 
 /**
@@ -6306,6 +6321,17 @@ export declare const ThreadService: GenService<{
     output: typeof ThreadSchema;
   },
   /**
+   * The unified diff of the thread's branch against its base, refreshed after
+   * each turn (see Event.diff_changed).
+   *
+   * @generated from rpc banda.v1.ThreadService.GetDiff
+   */
+  getDiff: {
+    methodKind: "unary";
+    input: typeof ThreadRefSchema;
+    output: typeof DiffSchema;
+  },
+  /**
    * @generated from rpc banda.v1.ThreadService.SendMessage
    */
   sendMessage: {
@@ -6388,7 +6414,8 @@ export declare const ThreadService: GenService<{
   },
   /**
    * Replays stored events with seq > after_seq (or the last `tail`), then
-   * streams live events. Large payloads are cut (Event.truncated).
+   * streams live events. Large payloads are cut (Event.truncated). Also sends
+   * the thread itself: first, then whenever it changed.
    *
    * @generated from rpc banda.v1.ThreadService.WatchThread
    */

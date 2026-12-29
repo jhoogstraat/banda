@@ -16,7 +16,7 @@ import { Button, color, Empty, gutter as edge, haptic, languageOf, Note, space, 
 import { CodeLine, codeLines, Sideways, useCodeSize, type Lines } from '@/ui/code-lines';
 import { EnvironmentState } from '@/ui/environment';
 import { ThreadGate } from '@/ui/thread-gate';
-import { versionOf } from './list';
+import { useVersion } from './list';
 
 /** One file of the checkout: `?path=`, and `&line=` to open it there. */
 export function FileScreen() {
@@ -41,7 +41,7 @@ export function FileScreen() {
 function Loaded({ open, thread, path }: { open: OpenThread; thread: Thread; path: string }) {
 	const { line } = useLocalSearchParams<{ line?: string }>();
 	const threadId = thread.id;
-	const version = versionOf(thread);
+	const version = useVersion(open);
 	const wrap = useStore(prefs, (p) => p.wrap);
 	const { data: file, error, reload } = useLoad((signal) => api.readFile({ threadId, path }, { signal }), [threadId, path, version]);
 

@@ -48,8 +48,8 @@ test('an agent spawns a sub-thread over MCP; it links to its parent, which hears
 	});
 
 	await test.step('the parent agent hears of its sub-threads in its next prompt', async () => {
-		const after = await parent.say('carry on');
-		expect(after.diff).toContain(`Sub-thread ${childId}`);
+		await parent.say('carry on');
+		expect(await parent.diff()).toContain(`Sub-thread ${childId}`);
 	});
 });
 

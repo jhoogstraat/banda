@@ -610,7 +610,7 @@ func (s *Service) PollPullRequests(ctx context.Context, watched time.Duration) {
 		}
 		for _, p := range due {
 			s.mu.Lock()
-			seen := len(s.present[p.ThreadID]) > 0
+			seen := len(s.watchers[p.ThreadID]) > 0
 			s.mu.Unlock()
 			every := watched
 			if !seen {

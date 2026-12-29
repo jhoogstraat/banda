@@ -38,6 +38,8 @@ const (
 	ThreadServiceListThreadsProcedure = "/banda.v1.ThreadService/ListThreads"
 	// ThreadServiceGetThreadProcedure is the procedure name of the ThreadService's GetThread RPC.
 	ThreadServiceGetThreadProcedure = "/banda.v1.ThreadService/GetThread"
+	// ThreadServiceGetDiffProcedure is the procedure name of the ThreadService's GetDiff RPC.
+	ThreadServiceGetDiffProcedure = "/banda.v1.ThreadService/GetDiff"
 	// ThreadServiceSendMessageProcedure is the procedure name of the ThreadService's SendMessage RPC.
 	ThreadServiceSendMessageProcedure = "/banda.v1.ThreadService/SendMessage"
 	// ThreadServiceInterruptProcedure is the procedure name of the ThreadService's Interrupt RPC.
@@ -264,6 +266,13 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("GetThread"),
 			Procedure:  ThreadServiceGetThreadProcedure,
+		}
+	})
+	threadServiceGetDiffSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("GetDiff"),
+			Procedure:  ThreadServiceGetDiffProcedure,
 		}
 	})
 	threadServiceSendMessageSpec = sync.OnceValue(func() connect.Spec {
@@ -653,6 +662,9 @@ type ThreadServiceClient interface {
 	CreateThreads(context.Context, *v1.CreateThreadsRequest) (*v1.ThreadList, error)
 	ListThreads(context.Context, *v1.ListThreadsRequest) (*v1.ThreadList, error)
 	GetThread(context.Context, *v1.ThreadRef) (*v1.Thread, error)
+	// The unified diff of the thread's branch against its base, refreshed after
+	// each turn (see Event.diff_changed).
+	GetDiff(context.Context, *v1.ThreadRef) (*v1.Diff, error)
 	SendMessage(context.Context, *v1.SendMessageRequest) (*emptypb.Empty, error)
 	Interrupt(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
 	SetMode(context.Context, *v1.SetModeRequest) (*emptypb.Empty, error)
@@ -668,7 +680,8 @@ type ThreadServiceClient interface {
 	// The sub-threads of a thread, most recently active first.
 	LineageChildren(context.Context, *v1.ThreadRef) (*v1.ThreadList, error)
 	// Replays stored events with seq > after_seq (or the last `tail`), then
-	// streams live events. Large payloads are cut (Event.truncated).
+	// streams live events. Large payloads are cut (Event.truncated). Also sends
+	// the thread itself: first, then whenever it changed.
 	WatchThread(context.Context, *v1.WatchThreadRequest) (ThreadServiceWatchThreadClientStream, error)
 	// Older stored events, for paging back from a tail, or one event in full.
 	History(context.Context, *v1.HistoryRequest) (*v1.HistoryResponse, error)
@@ -917,6 +930,9 @@ type ThreadServiceHandler interface {
 	CreateThreads(context.Context, *v1.CreateThreadsRequest) (*v1.ThreadList, error)
 	ListThreads(context.Context, *v1.ListThreadsRequest) (*v1.ThreadList, error)
 	GetThread(context.Context, *v1.ThreadRef) (*v1.Thread, error)
+	// The unified diff of the thread's branch against its base, refreshed after
+	// each turn (see Event.diff_changed).
+	GetDiff(context.Context, *v1.ThreadRef) (*v1.Diff, error)
 	SendMessage(context.Context, *v1.SendMessageRequest) (*emptypb.Empty, error)
 	Interrupt(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
 	SetMode(context.Context, *v1.SetModeRequest) (*emptypb.Empty, error)
@@ -932,7 +948,8 @@ type ThreadServiceHandler interface {
 	// The sub-threads of a thread, most recently active first.
 	LineageChildren(context.Context, *v1.ThreadRef) (*v1.ThreadList, error)
 	// Replays stored events with seq > after_seq (or the last `tail`), then
-	// streams live events. Large payloads are cut (Event.truncated).
+	// streams live events. Large payloads are cut (Event.truncated). Also sends
+	// the thread itself: first, then whenever it changed.
 	WatchThread(context.Context, *v1.WatchThreadRequest, ThreadServiceWatchThreadServerStream) error
 	// Older stored events, for paging back from a tail, or one event in full.
 	History(context.Context, *v1.HistoryRequest) (*v1.HistoryResponse, error)
@@ -1073,6 +1090,7 @@ func RegisterThreadServiceHandler(server *connect.Server, svc ThreadServiceHandl
 		connect.Method{Spec: threadServiceCreateThreadsSpec(), Handler: adapter.createThreads},
 		connect.Method{Spec: threadServiceListThreadsSpec(), Handler: adapter.listThreads},
 		connect.Method{Spec: threadServiceGetThreadSpec(), Handler: adapter.getThread},
+		connect.Method{Spec: threadServiceGetDiffSpec(), Handler: adapter.getDiff},
 		connect.Method{Spec: threadServiceSendMessageSpec(), Handler: adapter.sendMessage},
 		connect.Method{Spec: threadServiceInterruptSpec(), Handler: adapter.interrupt},
 		connect.Method{Spec: threadServiceSetModeSpec(), Handler: adapter.setMode},
@@ -1221,6 +1239,10 @@ func (UnimplementedThreadServiceHandler) ListThreads(context.Context, *v1.ListTh
 
 func (UnimplementedThreadServiceHandler) GetThread(context.Context, *v1.ThreadRef) (*v1.Thread, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.GetThread is not implemented")
+}
+
+func (UnimplementedThreadServiceHandler) GetDiff(context.Context, *v1.ThreadRef) (*v1.Diff, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.GetDiff is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) SendMessage(context.Context, *v1.SendMessageRequest) (*emptypb.Empty, error) {
@@ -1462,6 +1484,14 @@ func (c *threadServiceClient) ListThreads(ctx context.Context, req *v1.ListThrea
 func (c *threadServiceClient) GetThread(ctx context.Context, req *v1.ThreadRef) (*v1.Thread, error) {
 	var res v1.Thread
 	if err := c.client.CallUnary(ctx, threadServiceGetThreadSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *threadServiceClient) GetDiff(ctx context.Context, req *v1.ThreadRef) (*v1.Diff, error) {
+	var res v1.Diff
+	if err := c.client.CallUnary(ctx, threadServiceGetDiffSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1931,6 +1961,18 @@ func (h threadServiceHandler) getThread(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.GetThread(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h threadServiceHandler) getDiff(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ThreadRef
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.GetDiff(ctx, &req)
 	if err != nil {
 		return err
 	}

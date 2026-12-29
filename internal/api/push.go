@@ -217,7 +217,7 @@ func (s *Service) onPage(u, path string) bool {
 		on = on || a.path == path
 	}
 	id, thread := strings.CutPrefix(path, "/t/")
-	return on && (!thread || s.present[id][u] > 0)
+	return on && (!thread || slices.Contains(s.present(id), u))
 }
 
 func (s *Service) ReportActive(ctx context.Context, req *bandav1.ReportActiveRequest) (*emptypb.Empty, error) {

@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Button as Item, Host, Menu, RNHostView, Section } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { parseDiff } from '@web/diff.ts';
 import { noun } from '@web/pullrequests.ts';
 import { isSnoozed } from '@web/snooze.ts';
 import { threadActions } from '@/features/run';
@@ -103,10 +102,8 @@ function Title({ open }: { open: OpenThread }) {
 
 /** Opens the diff; how much it changes, once it does. */
 function Changes({ open }: { open: OpenThread }) {
-	const diff = useStore(open.state, (s) => s.thread?.diff ?? '');
-	const files = parseDiff(diff);
-	const add = files.reduce((n, f) => n + f.add, 0);
-	const del = files.reduce((n, f) => n + f.del, 0);
+	const add = useStore(open.state, (s) => s.thread?.additions ?? 0);
+	const del = useStore(open.state, (s) => s.thread?.deletions ?? 0);
 	return (
 		<Pressable
 			accessibilityRole="button"

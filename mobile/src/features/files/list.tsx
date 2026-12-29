@@ -4,6 +4,7 @@ import { LegendList } from '@legendapp/list/react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
+import { useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
 import { color, Empty, gutter, Icon, Row, space, Text } from '@/ui';
@@ -19,11 +20,11 @@ export function FilesScreen() {
 }
 
 /** Changes whenever the files may have: with the diff, and as the environment comes and goes. */
-export const versionOf = (t: Thread) => `${t.status}:${t.diff}`;
+export const useVersion = (open: OpenThread) => useStore(open.state, (s) => `${s.thread?.status}:${s.diff}`);
 
 function Files({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const threadId = thread.id;
-	const version = versionOf(thread);
+	const version = useVersion(open);
 	const { data: files, error, reload } = useLoad((signal) => api.listFiles({ threadId }, { signal }), [threadId, version]);
 	const [text, setText] = useState('');
 	const [folders, setFolders] = useState<Record<string, boolean>>({});

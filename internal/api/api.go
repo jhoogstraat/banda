@@ -76,10 +76,8 @@ type Service struct {
 	apps         appSessions
 
 	mu sync.Mutex
-	// watchers holds each WatchThread's channel and its behind signal (see watch).
-	watchers map[string]map[chan *bandav1.Event]chan struct{}
-	// present counts each thread's open WatchThread streams per user.
-	present map[string]map[string]int
+	// watchers holds each thread's WatchThread streams.
+	watchers map[string]map[*threadWatcher]struct{}
 	// runners and terminals are keyed by thread id, or loginKey for login
 	// environments.
 	runners map[string]*runner
@@ -134,8 +132,7 @@ func New(st *store.Store, sb *sandbox.Client) *Service {
 	s := &Service{
 		store:        st,
 		sandboxes:    sb,
-		watchers:     map[string]map[chan *bandav1.Event]chan struct{}{},
-		present:      map[string]map[string]int{},
+		watchers:     map[string]map[*threadWatcher]struct{}{},
 		runners:      map[string]*runner{},
 		terminals:    map[string]chan *bandav1.TerminalOutput{},
 		files:        map[string]chan *bandav1.FileResponse{},
@@ -311,7 +308,8 @@ func toProto(t store.Thread) *bandav1.Thread {
 		Profile:     t.Profile,
 		Status:      statusToProto[t.Status],
 		Mode:        modeToProto[t.Mode],
-		Diff:        t.Diff,
+		Additions:   int32(t.Additions),
+		Deletions:   int32(t.Deletions),
 		CreatedAt:   timestamppb.New(t.CreatedAt),
 		UpdatedAt:   timestamppb.New(t.UpdatedAt),
 		BaseBranch:  t.BaseBranch,

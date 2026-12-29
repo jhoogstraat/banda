@@ -20,9 +20,9 @@ test('snoozing suspends the environment; a prompt resumes it with the checkout i
 	await test.step('a prompt resumes the environment with the checkout intact and the settings changed while paused', async () => {
 		await t.update({ effort: 'max' });
 		const image = await alice.attach('wake.png', 'image/png', png);
-		const info = await t.say('wake up', { attachments: [{ id: image }] });
+		await t.say('wake up', { attachments: [{ id: image }] });
 		expect(await t.reply()).toContain('with claude-opus-5-5 · max');
-		expect(info.diff).toContain('hello2.txt');
+		expect(await t.diff()).toContain('hello2.txt');
 	});
 	await test.step('a prompt’s images wait with it while the environment resumes', async () => {
 		expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 0 text files');
@@ -298,7 +298,8 @@ test('B8: a prompt posted while the thread is being suspended wins: the environm
 	await new Promise((r) => setTimeout(r, 2000));
 	await t.podRunning(90_000); // and not suspended by the snooze
 	await t.release('setup');
-	await t.waitFor('to answer', (i) => i.status === Status.AWAITING_INPUT && i.diff.includes('hello2.txt'));
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	await t.diff('hello2.txt');
 });
 
 test('B18: the deletion of a settled environment reaches an open page: the banner appears without a reload', async ({ as }) => {

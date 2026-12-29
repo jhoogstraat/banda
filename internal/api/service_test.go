@@ -13,7 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
 	"github.com/jhoogstraat/banda/internal/sandbox"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/store/storetest"
@@ -70,18 +74,12 @@ func testService(t *testing.T, onKube func(r *http.Request, body map[string]any)
 	return s
 }
 
-// put stores a thread of alice's as it is given, past what Create writes.
+// put stores a thread, alice's unless it says otherwise.
 func put(t *testing.T, s *Service, th store.Thread) {
 	t.Helper()
-	th.OwnerID = or(th.OwnerID, "alice")
+	th.OwnerID, th.Mode = or(th.OwnerID, "alice"), thread.AgentMode
 	th.RepoURL, th.BaseBranch, th.Branch = "https://github.com/o/r", "main", "banda/"+th.ID
 	if err := s.store.Create(t.Context(), th); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.store.Update(t.Context(), th.ID, func(_ *store.Store, got *store.Thread) ([]*bandav1.Event, error) {
-		got.Requests, got.Trusted, got.EnvPushed, got.AllowedTools = th.Requests, th.Trusted, th.EnvPushed, th.AllowedTools
-		return nil, nil
-	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -169,5 +167,81 @@ func TestCreateIsAllOrNothing(t *testing.T) {
 	}
 	if threads, err := s.store.List(t.Context(), "alice", "alice"); err != nil || len(threads) != 0 {
 		t.Errorf("%d threads were started, %v", len(threads), err)
+	}
+}
+
+type asUser string
+
+func (u asUser) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("X-Banda-User", string(u))
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// client calls s over HTTP as a user.
+func client(t *testing.T, s *Service, user string) bandav1connect.ThreadServiceClient {
+	t.Helper()
+	server := connect.NewServer(DevAuth(), Errors())
+	bandav1connect.RegisterThreadServiceHandler(server, s)
+	mux := http.NewServeMux()
+	connecthttp.Mount(mux, server)
+	hs := httptest.NewServer(mux)
+	t.Cleanup(hs.Close)
+	return bandav1connect.NewThreadServiceClient(connect.NewClient(connecthttp.NewTransport(&http.Client{Transport: asUser(user)}, hs.URL)))
+}
+
+// WatchThread sends the thread first, and again when it changed: for
+// everyone, for the viewer alone, and at the latest with the keepalive.
+func TestWatchThreadSendsTheThread(t *testing.T) {
+	s := testService(t, nil)
+	s.Keepalive = 2 * time.Second
+	put(t, s, store.Thread{ID: "t", Title: "Old", State: thread.State{Status: thread.AwaitingInput}})
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	bob := client(t, s, "bob")
+	stream, err := bob.WatchThread(ctx, &bandav1.WatchThreadRequest{ThreadId: "t"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := func(what string, ok func(*bandav1.Thread) bool) {
+		t.Helper()
+		for {
+			res, err := stream.Receive()
+			if err != nil {
+				t.Fatalf("%s: %v", what, err)
+			}
+			if res.Thread != nil {
+				if !ok(res.Thread) {
+					t.Fatalf("%s: got %v", what, res.Thread)
+				}
+				return
+			}
+		}
+	}
+	if res, err := stream.Receive(); err != nil || res.GetThread().GetTitle() != "Old" {
+		t.Fatalf("the thread comes first, got %v, %v", res, err)
+	}
+	if _, err := s.RenameThread(WithUser(ctx, "alice"), &bandav1.RenameThreadRequest{ThreadId: "t", Title: "New"}); err != nil {
+		t.Fatal(err)
+	}
+	next("renamed", func(th *bandav1.Thread) bool { return th.Title == "New" })
+	if _, err := bob.Settle(ctx, &bandav1.SettleRequest{ThreadId: "t", Settled: true}); err != nil {
+		t.Fatal(err)
+	}
+	next("settled by the viewer", func(th *bandav1.Thread) bool { return th.Settled })
+	if _, _, err := s.store.Update(ctx, "t", func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
+		t.Title = "Untold"
+		return nil, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next("changed without a wake", func(th *bandav1.Thread) bool { return th.Title == "Untold" })
+
+	none, err := bob.WatchThread(ctx, &bandav1.WatchThreadRequest{ThreadId: "none"})
+	if err == nil {
+		_, err = none.Receive()
+	}
+	if connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("no such thread: %v", err)
 	}
 }
