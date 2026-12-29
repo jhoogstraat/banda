@@ -8,7 +8,7 @@ import (
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
-// The can_use_tool line as recorded from the real CLI (docs/research/claude-headless.md §4).
+// The can_use_tool line as recorded from the real CLI.
 const canUseTool = `{"type":"control_request","request_id":"e819","request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash","input":{"command":"touch banda.txt","description":"Print hi"},"description":"Print hi","permission_suggestions":[],"blocked_path":"/w/banda.txt","tool_use_id":"toolu_fake1"}}`
 
 func TestPermissionRequest(t *testing.T) {

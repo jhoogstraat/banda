@@ -827,7 +827,7 @@ func TestContractInterrupt(t *testing.T) {
 // API-key mode reads none of them: no rate_limit_event, only api_retry lines
 // and an api_error result without a reset time. It reads them only when signed
 // in to claude.ai, which a contract run never is. If this fails, the CLI now
-// reports the limit here: see docs/research/claude-headless.md, usage limits.
+// reports the limit here: see docs/research/claude-headless.md, Failures.
 func TestContractUsageLimit(t *testing.T) {
 	contractEnv(t)
 	t.Setenv("CLAUDE_CODE_MAX_RETRIES", "1") // 10 by default, about 3 minutes
@@ -853,7 +853,7 @@ func TestContractUsageLimit(t *testing.T) {
 // and claude's exit (the CLI starts each command in its own session and
 // doesn't kill it), also when it writes to the inherited stdout (a file the CLI
 // deletes). One in the foreground holds the call until Bash's timeout, which
-// kills it. See docs/research/claude-headless.md, dev servers.
+// kills it. See docs/research/claude-headless.md, Tools.
 func TestContractDevServer(t *testing.T) {
 	contractEnv(t)
 	replies := script{}
@@ -907,7 +907,7 @@ func TestContractDevServer(t *testing.T) {
 	r := api.requests()[0]
 	for _, tl := range r.Tools {
 		if tl.Name == "Bash" && (strings.Contains(tl.Description, "background") || strings.Contains(string(tl.InputSchema), "run_in_background")) {
-			t.Errorf("Bash tells the model about background commands now: update docs/research/claude-headless.md, dev servers:\n%s\n%s", tl.Description, tl.InputSchema)
+			t.Errorf("Bash tells the model about background commands now: update docs/research/claude-headless.md, Tools:\n%s\n%s", tl.Description, tl.InputSchema)
 		}
 	}
 }

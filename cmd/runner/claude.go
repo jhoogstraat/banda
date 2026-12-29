@@ -184,7 +184,7 @@ func translate(l line) (events []*bandav1.Event) {
 // plan is the session's task list as the CLI keeps it, one file per task
 // (<config>/tasks/<session>/<id>.json), in the order they were created. The
 // task tools change one task per call, so the files are the whole list, also
-// after a restart. See docs/research/claude-headless.md §3.
+// after a restart. See docs/research/claude-headless.md, Tools.
 func plan() []*bandav1.PlanItem {
 	files, _ := filepath.Glob(filepath.Join(configDir(), "tasks", sessionID(threadID+os.Getenv("BANDA_SESSION_KEY")), "*.json"))
 	type task struct {
@@ -294,8 +294,8 @@ func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
 	cmd := claudeCmd(ctx, args...)
 	// Subagents and Bash default to the background otherwise: one then ends after its
 	// turn and starts a turn of its own, which no prompt asked for and an idle suspend
-	// cuts short. See docs/research/claude-headless.md §3.
-	// -p offers no TodoWrite; this offers the task tools, the plan (docs/research/claude-headless.md §3).
+	// cuts short. See docs/research/claude-headless.md, Turns.
+	// -p offers no TodoWrite; this offers the task tools, the plan (docs/research/claude-headless.md, Tools).
 	cmd.Env = append(os.Environ(), "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "CLAUDE_CODE_ENABLE_TODO_TOOLS=1")
 	cmd.Dir = work
 	cmd.Stderr = os.Stderr

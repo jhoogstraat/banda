@@ -11,7 +11,7 @@ import (
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
-// Lines are verbatim (trimmed) from docs/research/claude-headless.md.
+// Lines are as the real CLI sent them, trimmed.
 func TestTranslate(t *testing.T) {
 	tests := []struct {
 		line, want string // the event it sends, "" for none

@@ -135,7 +135,7 @@ export function permissionOutcome(tool: string, r: PermissionResolved & { by: st
 }
 
 // The agent's clarifying questions (AskUserQuestion). Answers are the chosen labels, several joined by ", ", or the
-// "Other" text (see docs/research/claude-headless.md §4).
+// "Other" text (see docs/research/claude-headless.md, Permissions).
 export type Question = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] };
 type Votes = Record<string, Record<string, string>>;
 

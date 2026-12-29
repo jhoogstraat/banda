@@ -6,7 +6,7 @@
 // also has a small login environment and two Secrets: their own environment
 // variables and, in API key mode, the Anthropic API key. The team's
 // environment variables are one more Secret, in every thread.
-// See docs/research/claude-login.md and docs/research/sandbox-lifecycle.md.
+// See docs/research/claude-login.md and docs/research/agent-sandbox.md.
 package sandbox
 
 import (

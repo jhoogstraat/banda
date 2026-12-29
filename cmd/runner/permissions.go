@@ -20,7 +20,7 @@ var cliModes = map[bandav1.PermissionMode]string{
 
 // permissions holds the agent's pending can_use_tool requests until the
 // API answers them, and the tools and rules the thread always allows, which
-// it answers itself. Only the relay uses it. See docs/research/claude-headless.md §4.
+// it answers itself. Only the relay uses it. See docs/research/claude-headless.md, Permissions.
 type permissions struct {
 	pending  map[string]json.RawMessage // request id -> the tool input, echoed back as updatedInput
 	allowed  []string
@@ -82,7 +82,7 @@ func allows(rule, tool string, input json.RawMessage) bool {
 
 // agentMode reports the agent entering plan mode itself (EnterPlanMode
 // succeeded), as an event for the API, which shows it as the agent's.
-// The CLI switches without asking the host; see docs/research/claude-headless.md §4.
+// The CLI switches without asking the host; see docs/research/claude-headless.md, Permissions.
 func (p *permissions) agentMode(e *bandav1.Event) *bandav1.Event {
 	if c := e.GetToolCall(); c != nil && c.Name == "EnterPlanMode" && c.ParentToolCallId == "" {
 		p.entering = c.Id

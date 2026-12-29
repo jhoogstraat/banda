@@ -155,7 +155,7 @@ func (a *agent) handle(raw []byte) error {
 	}
 	if l.Type == "rate_limit_event" {
 		// ponytail: logged, not mapped. Only a subscription session sends it and none has
-		// been seen at a rejection yet (docs/research/claude-headless.md §6): map it to a
+		// been seen at a rejection yet (docs/research/claude-headless.md, Failures): map it to a
 		// per-person limit once dogfooding captures one from the pod's log.
 		log.Print("claude rate_limit_event: ", string(raw))
 	}
