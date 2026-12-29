@@ -12,19 +12,19 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// URL makes an empty database on TEST_DATABASE_URL (default: the dev Postgres) and drops it after the
-// test; it skips the test without Postgres.
+// URL makes an empty database on TEST_DATABASE_URL and drops it after the test. Without that variable it
+// uses the dev Postgres, and skips the test when that isn't running.
 func URL(t *testing.T) string {
 	t.Helper()
-	server := os.Getenv("TEST_DATABASE_URL")
+	server, missing := os.Getenv("TEST_DATABASE_URL"), t.Fatalf
 	if server == "" {
-		server = "postgres://banda:banda@localhost:5432/banda"
+		server, missing = "postgres://banda:banda@localhost:5432/banda", t.Skipf
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	admin, err := pgx.Connect(ctx, server)
 	if err != nil {
-		t.Skipf("no Postgres at %s: %v", server, err)
+		missing("no Postgres at %s: %v", server, err)
 	}
 	t.Cleanup(func() { admin.Close(context.Background()) })
 	name := fmt.Sprintf("banda_test_%d_%d", os.Getpid(), time.Now().UnixNano())
