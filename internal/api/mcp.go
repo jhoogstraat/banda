@@ -3,7 +3,6 @@ package api
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -15,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/internal/forge"
 	"github.com/jhoogstraat/banda/internal/store"
 )
 
@@ -210,6 +210,22 @@ func textTool[In any](ts *mcpTools, name, description string, h func(context.Con
 	})
 }
 
+// reviewThread is the review thread of the pull request's comment with that
+// id, "" if it has none. Banda 1.1.0 told agents GitHub's REST ids, which are
+// in the comments' addresses, and stored the thread at its first comment only.
+func reviewThread(pr *bandav1.PullRequest, id string) string {
+	for _, c := range pr.Comments {
+		if c.Id != id && !strings.HasSuffix(c.Url, "#discussion_r"+id) {
+			continue
+		}
+		if c.ThreadId == "" && c.ReplyTo != "" {
+			return reviewThread(pr, c.ReplyTo)
+		}
+		return c.ThreadId
+	}
+	return ""
+}
+
 func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 	ts := &mcpTools{}
 
@@ -373,13 +389,11 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 				if err != nil {
 					return "", err
 				}
-				for _, c := range pr.GetComments() {
-					if c.Id == in.ReplyTo {
-						req.ReviewThread = c.ThreadId
-					}
+				if pr == nil {
+					return "", errNoPullRequest
 				}
-				if req.ReviewThread == "" {
-					return "", errors.New("this thread's pull request has no such review comment")
+				if req.ReviewThread = reviewThread(pr, in.ReplyTo); req.ReviewThread == "" {
+					return "", connect.NewError(connect.CodeNotFound, forge.Name(pr.Summary.Forge)+" has no such review comment")
 				}
 			}
 			if _, err := s.PullRequestComment(WithUser(ctx, caller.OwnerID), req); err != nil {

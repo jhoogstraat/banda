@@ -397,11 +397,13 @@ func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.ThreadRef) (
 	return s.link(ctx, t, f, n, user(ctx), "linked")
 }
 
+var errNoPullRequest = refuse("this thread has no pull request")
+
 // linked returns the caller's thread with its pull request and forge, refusing a thread without one.
 func (s *Service) linked(ctx context.Context, id string) (store.Thread, *bandav1.PullRequest, forge.Forge, error) {
 	t, pr, f, err := s.ownerForge(ctx, id)
 	if err == nil && pr == nil {
-		err = connect.NewError(connect.CodeFailedPrecondition, "this thread has no pull request")
+		err = errNoPullRequest
 	}
 	return t, pr, f, err
 }
@@ -462,7 +464,7 @@ func (s *Service) asCaller(ctx context.Context, id string, do func(f forge.Forge
 		return nil, err
 	}
 	if pr == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "this thread has no pull request")
+		return nil, errNoPullRequest
 	}
 	f, err := s.openForge(ctx, t, user(ctx))
 	if err != nil {
