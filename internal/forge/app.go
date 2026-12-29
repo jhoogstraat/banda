@@ -40,7 +40,7 @@ import (
 
 // kind is what differs between the forges' apps.
 type kind struct {
-	name, app        string // the forge, and what it calls an app
+	name             string
 	host             string // the hosted forge
 	authorize, token string // OAuth endpoints, on the host
 	// scopes are the grants a user gives, one after the other: the API's
@@ -51,17 +51,14 @@ type kind struct {
 }
 
 var kinds = map[string]kind{
-	GitHub: {"GitHub", "GitHub App", "github.com", "/login/oauth/authorize", "/login/oauth/access_token", []string{""},
+	GitHub: {"GitHub", "github.com", "/login/oauth/authorize", "/login/oauth/access_token", []string{""},
 		[]string{"app-id", "slug", "client-id", "client-secret", "private-key"}},
-	GitLab: {"GitLab", "GitLab application", "gitlab.com", "/oauth/authorize", "/oauth/token", []string{"api", "write_repository"},
+	GitLab: {"GitLab", "gitlab.com", "/oauth/authorize", "/oauth/token", []string{"api", "write_repository"},
 		[]string{"application-id", "secret"}},
 }
 
 // Name is what people call the forge kind.
 func Name(kind string) string { return kinds[kind].name }
-
-// AppName is what the forge kind calls an app.
-func AppName(kind string) string { return kinds[kind].app }
 
 // HostsOf are the hosts of that kind Banda knows, the hosted forge first.
 func (c Config) HostsOf(kind string) []string {
