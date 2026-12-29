@@ -85,6 +85,7 @@ type prompt struct {
 	text     string
 	images   []string
 	teammate bool
+	moved    bool // its session had moved, see run
 }
 
 // startTurn prompts the agent for the turn by `by` that m starts and the state
@@ -97,7 +98,7 @@ func (c *change) startTurn(by string, m *bandav1.Message, teammate bool) error {
 	}
 	text, images := agentPrompt(c.OwnerID, c.names(), unseen, by, m, texts)
 	c.DeliveredSeq = c.LastSeq + int64(len(c.events))
-	return c.run(prompt{text, images, teammate})
+	return c.run(prompt{text: text, images: images, teammate: teammate})
 }
 
 // unseen are the events the agent hasn't been told of, and the text files that
@@ -115,15 +116,13 @@ func (c *change) unseen(m *bandav1.Message) ([]*bandav1.Event, map[string]string
 // the prompt is kept for the next runner, which gets it once it is ready, if
 // it may run a teammate's turn.
 func (c *change) run(p prompt) error {
-	if c.Status != thread.Working || c.conn == nil {
-		c.PendingPrompt = strings.TrimSpace(c.PendingPrompt + "\n\n" + p.text)
-		c.PendingImages = lastImages(append(c.PendingImages, p.images...))
-		c.PendingTeammate = c.PendingTeammate || p.teammate
-		if c.Status == thread.Working {
-			c.lose(1, reasonUnreachable)
-		}
+	if c.Status != thread.Working || c.conn == nil || c.conn.ctx.Err() != nil {
+		c.keep(p)
 		return nil
 	}
+	p.moved = c.SessionMoved
+	kept := p
+	c.asked = &kept
 	if c.SessionMoved { // it knows nothing of the thread, or not its latest turns
 		c.SessionMoved = false
 		events, err := spoken(c.ctx, c.tx, c.ID)
@@ -143,6 +142,17 @@ func (c *change) run(p prompt) error {
 	}
 	c.tell(command(msg))
 	return nil
+}
+
+// keep has p wait for the next runner.
+func (c *change) keep(p prompt) {
+	c.PendingPrompt = strings.TrimSpace(c.PendingPrompt + "\n\n" + p.text)
+	c.PendingImages = lastImages(append(c.PendingImages, p.images...))
+	c.PendingTeammate = c.PendingTeammate || p.teammate
+	c.SessionMoved = c.SessionMoved || p.moved
+	if c.Status == thread.Working {
+		c.lose(1, reasonUnreachable)
+	}
 }
 
 // ResolveTurn approves or declines a turn request. An approved one runs as

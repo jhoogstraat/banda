@@ -26,6 +26,7 @@ type change struct {
 	token         string // of the environment to start, see restart
 	events        []*bandav1.Event
 	tells         []*bandav1.ConnectResponse
+	asked         *prompt // among tells, until the runner took it
 }
 
 // change is the only way to change a thread: it lets fn change it, or refuse
@@ -42,6 +43,30 @@ func (s *Service) change(ctx context.Context, id string, fn func(c *change) erro
 	ctx = context.WithoutCancel(ctx)
 	l := s.live(id)
 	l.changing.Lock()
+	t, c, before, err := s.changeOnce(ctx, id, fn)
+	events := c.events
+	if err == nil && c.asked != nil { // the runner didn't take it: it waits for the next one
+		var again *change
+		t, again, _, err = s.changeOnce(ctx, id, func(later *change) error { later.keep(*c.asked); return nil })
+		events = append(events, again.events...)
+	}
+	l.changing.Unlock()
+	if err != nil {
+		return t, err
+	}
+
+	s.reportToParent(ctx, t, events)
+	if c.token != "" {
+		s.provision(ctx, id, c.token)
+	} else if t.Status == thread.Suspended && before != thread.Suspended {
+		go s.suspend(ctx, t) // may wait a minute for the last push
+	}
+	return t, nil
+}
+
+// changeOnce is change up to where watchers and the runner have theirs. What
+// it returns as asked is a prompt that the runner didn't take.
+func (s *Service) changeOnce(ctx context.Context, id string, fn func(c *change) error) (store.Thread, *change, thread.Status, error) {
 	var before thread.Status
 	var c *change
 	t, events, err := s.store.Update(ctx, id, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
@@ -59,28 +84,23 @@ func (s *Service) change(ctx context.Context, id string, fn func(c *change) erro
 		return c.events, nil
 	})
 	if err != nil {
-		l.changing.Unlock()
-		return t, err
+		return t, &change{}, before, err
 	}
+	c.events = events
 	if c.token != "" {
 		s.detach(id, c.conn) // its pod is replaced
 	}
 	s.broadcast(id, events...)
 	s.changed(t, events)
 	for _, msg := range c.tells {
-		if c.conn != nil && c.conn.send(msg) && msg.GetPrompt() != nil && !c.conn.ready {
-			c.conn.queued++
+		if c.conn != nil && c.conn.send(msg) && msg.GetPrompt() != nil {
+			c.asked = nil
+			if !c.conn.ready {
+				c.conn.queued++
+			}
 		}
 	}
-	l.changing.Unlock()
-
-	s.reportToParent(ctx, t, events)
-	if c.token != "" {
-		s.provision(ctx, id, c.token)
-	} else if t.Status == thread.Suspended && before != thread.Suspended {
-		go s.suspend(ctx, t) // may wait a minute for the last push
-	}
-	return t, nil
+	return t, c, before, nil
 }
 
 // logged logs what went wrong with a thread, if anything did, where there is

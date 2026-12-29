@@ -84,7 +84,7 @@ func (s *Service) suspend(ctx context.Context, t store.Thread) {
 	_, err := s.change(ctx, t.ID, func(c *change) error {
 		// Otherwise a post or a wake since then wins, and its environment stays up.
 		if suspended = c.Status == thread.Suspended && c.RunnerHash == t.RunnerHash; suspended {
-			c.EnvPushed = pushed && c.RepoURL != "" // without a repository the work lives only in the volume
+			c.EnvPushed = (c.EnvPushed || pushed) && c.RepoURL != "" // without a repository the work lives only in the volume
 		}
 		return nil
 	})
@@ -243,6 +243,10 @@ func (s *Service) Sweep(ctx context.Context, idle, every time.Duration) {
 			switch {
 			case t.Status == thread.Starting:
 				s.watchStart(t.ID, false) // e.g. after an API restart
+				// With a runner it waits for a login; without one it has a deadline.
+				if s.connected(t.ID) != nil {
+					s.suspendIdle(ctx, t.ID, before)
+				}
 			case t.EnvDeleteAt != nil:
 				s.reportDeleted(ctx, t.ID)
 			case t.Status == thread.Suspended:

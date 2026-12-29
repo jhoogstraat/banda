@@ -44,12 +44,15 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 	// What the runner sent before it went away still happened: store it all,
 	// though the stream's context ends with the stream.
 	bg := context.WithoutCancel(ctx)
-	defer s.lost(bg, id, r)
+	sent := make(chan struct{})
+	defer func() { <-sent }() // sending once this has returned would panic in net/http
+	defer s.lost(bg, id, r)   // closes r, which ends the sending
 	if owner == "" {
 		go s.pushIdTokens(ctx, id, hello.Token, r)
 	}
 
 	go func() {
+		defer close(sent)
 		for {
 			select {
 			case <-r.ctx.Done():
@@ -114,7 +117,7 @@ func (s *Service) register(ctx context.Context, id, owner, token string, r *conn
 		}
 		return nil
 	}
-	_, err := s.change(ctx, id, func(c *change) error {
+	t, err := s.change(ctx, id, func(c *change) error {
 		if !isRunner(*c.Thread, token) { // it changed while the old one was asked
 			return errBadToken
 		}
@@ -127,6 +130,9 @@ func (s *Service) register(ctx context.Context, id, owner, token string, r *conn
 		c.tell(command(agentSettings(c.Thread)))
 		return nil
 	})
+	if err == nil && t.Status == thread.Suspended { // the API stopped before it had paused the environment
+		go s.suspend(context.WithoutCancel(ctx), t)
+	}
 	return err
 }
 
@@ -139,11 +145,11 @@ func (s *Service) replaceOutdated(ctx context.Context, id, token string) error {
 	if _, err := s.runnerThread(ctx, id, token); err != nil {
 		return err
 	}
-	_, err := s.change(ctx, id, func(c *change) error {
+	t, err := s.change(ctx, id, func(c *change) error {
 		switch {
 		case !isRunner(*c.Thread, token):
 			return errBadToken
-		case c.Status == thread.Suspended: // on its way out
+		case c.Status == thread.Suspended:
 		case c.EnvStartedAt.After(s.since):
 			c.lose(0, reasonWrongImage)
 		default:
@@ -156,6 +162,9 @@ func (s *Service) replaceOutdated(ctx context.Context, id, token string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if t.Status == thread.Suspended { // as in register
+		go s.suspend(context.WithoutCancel(ctx), t)
 	}
 	return connect.NewError(connect.CodeFailedPrecondition, "this runner is of another release than the API")
 }
@@ -334,7 +343,7 @@ func (c *change) ready(newSession bool) error {
 		return err
 	}
 	posted, images := postedSince(names, unseen, texts)
-	p := prompt{c.PendingPrompt, append(c.PendingImages, images...), c.PendingTeammate}
+	p := prompt{text: c.PendingPrompt, images: append(c.PendingImages, images...), teammate: c.PendingTeammate}
 	if posted != "" {
 		p.text += "\n\nMessages posted in this thread since:\n" + posted
 	}

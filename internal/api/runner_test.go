@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
+	"path"
 	"strings"
 	"sync"
 	"testing"
@@ -13,8 +15,10 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
+	"github.com/jhoogstraat/banda/internal/wire"
 )
 
 // running stores a thread of alice's and connects a runner to it.
@@ -174,6 +178,140 @@ func TestPromptsWaitForTheirRunner(t *testing.T) {
 	}
 	if got := prompts(r); len(got) != 1 || !strings.Contains(got[0], "alice: two") || !strings.HasSuffix(got[0], "three") {
 		t.Errorf("a new session got %q", got)
+	}
+}
+
+// slowStream is a runner's stream that says hello and is stuck in its first send.
+type slowStream struct {
+	hello              *bandav1.Hello
+	sending, over, let chan struct{}
+}
+
+func (f *slowStream) Receive(msg any) error {
+	if f.hello == nil {
+		<-f.over
+		return io.EOF
+	}
+	proto.Merge(msg.(proto.Message), &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Hello{Hello: f.hello}})
+	f.hello = nil
+	return nil
+}
+
+func (f *slowStream) SendHeaders() error { return nil }
+
+func (f *slowStream) Send(any) error {
+	close(f.sending)
+	<-f.let
+	return io.EOF
+}
+
+// A runner's call ends only once nothing sends on it any more: net/http panics
+// about what is written later, and with it the whole API.
+func TestConnectEndsAfterItsLastSend(t *testing.T) {
+	s := testService(t, nil)
+	put(t, s, store.Thread{ID: "t", RunnerHash: store.TokenHash("token"), State: thread.State{Status: thread.AwaitingInput}})
+	server := connect.NewServer()
+	bandav1connect.RegisterRunnerServiceHandler(server, s)
+	f := &slowStream{&bandav1.Hello{ThreadId: "t", Token: "token", Contract: wire.Contract}, make(chan struct{}), make(chan struct{}), make(chan struct{})}
+	ended := make(chan error)
+	go func() { ended <- server.Call(t.Context(), bandav1connect.RunnerServiceConnectProcedure, nil, f) }()
+	<-f.sending
+	close(f.over)
+	eventually(t, func() string {
+		if get(t, s, "t").Status != thread.Errored {
+			return "the thread hears nothing of its runner's end"
+		}
+		return ""
+	})
+	select {
+	case <-ended:
+		t.Fatal("the call ended in the middle of a send")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(f.let)
+	if err := <-ended; err != nil {
+		t.Error(err)
+	}
+}
+
+// A prompt that the runner can't take any more waits for the next one, with
+// what a moved session needs to be told.
+func TestPromptOutlivesItsRunner(t *testing.T) {
+	s := testService(t, nil)
+	for id, end := range map[string]func(*conn){
+		"gone": func(r *conn) { r.close() }, // nobody has noticed yet
+		"stuck": func(r *conn) { // it takes nothing more, then goes
+			for len(r.out) < cap(r.out) {
+				r.out <- stop
+			}
+			time.AfterFunc(200*time.Millisecond, r.close)
+		},
+	} {
+		r := running(t, s, store.Thread{ID: id, SessionMoved: true, State: thread.State{Status: thread.AwaitingInput}})
+		end(r)
+		if _, err := s.SendMessage(WithUser(t.Context(), "alice"), &bandav1.SendMessageRequest{ThreadId: id, Message: &bandav1.Message{Text: "hi"}}); err != nil {
+			t.Fatal(err)
+		}
+		s.lost(t.Context(), id, r)
+		if got := get(t, s, id); got.Status != thread.Errored || got.Turns != 0 || got.PendingPrompt != "hi" || !got.SessionMoved {
+			t.Errorf("%s: the thread is %s with %d turns, %q waits, session moved: %v", id, got.Status, got.Turns, got.PendingPrompt, got.SessionMoved)
+		}
+		if n, _ := s.store.Count(t.Context(), id, "notice"); n != 0 {
+			t.Errorf("%s: the chat says the turn was lost", id)
+		}
+	}
+}
+
+// An environment that waits for its owner's login is paused when idle, as any
+// other; one whose runner isn't there yet has its deadline instead.
+func TestIdleStartIsSuspended(t *testing.T) {
+	s := testService(t, nil)
+	running(t, s, store.Thread{ID: "login", State: thread.State{Status: thread.Starting}})
+	put(t, s, store.Thread{ID: "pod", EnvStartedAt: time.Now(), State: thread.State{Status: thread.Starting}})
+	go s.Sweep(t.Context(), 100*time.Millisecond, 50*time.Millisecond)
+	eventually(t, func() string {
+		if st := get(t, s, "login").Status; st != thread.Suspended {
+			return "waiting for a login the thread is " + string(st)
+		}
+		return ""
+	})
+	if st := get(t, s, "pod").Status; st != thread.Starting {
+		t.Errorf("waiting for its pod the thread is %s", st)
+	}
+}
+
+// If the API stopped before it had paused a suspended thread's environment, the
+// runner that connects again tells it so, also one of an earlier release.
+func TestCutOffSuspendIsFinished(t *testing.T) {
+	var paused sync.Map
+	s := testService(t, func(r *http.Request, body map[string]any) {
+		if spec, _ := body["spec"].(map[string]any); spec["operatingMode"] == "Suspended" {
+			paused.Store(path.Base(r.URL.Path), true)
+		}
+	})
+	r := running(t, s, store.Thread{ID: "same", State: thread.State{Status: thread.Suspended}})
+	go func() { // it still pushes
+		for msg := range r.out {
+			if msg.GetPush() != nil {
+				r.answered(&bandav1.ConnectRequest{RequestId: msg.RequestId, Kind: &bandav1.ConnectRequest_Pushed{
+					Pushed: &bandav1.AutoPush{State: bandav1.AutoPushState_AUTO_PUSH_STATE_PUSHED}}})
+			}
+		}
+	}()
+	put(t, s, store.Thread{ID: "old", RunnerHash: store.TokenHash("token"), State: thread.State{Status: thread.Suspended}})
+	if err := s.replaceOutdated(t.Context(), "old", "token"); err == nil {
+		t.Error("the old runner was let in")
+	}
+	for id, pushed := range map[string]bool{"same": true, "old": false} {
+		eventually(t, func() string {
+			if _, ok := paused.Load("t-" + id); !ok {
+				return id + ": its environment runs on"
+			}
+			return ""
+		})
+		if got := get(t, s, id); got.EnvPushed != pushed {
+			t.Errorf("%s: pushed %v", id, got.EnvPushed)
+		}
 	}
 }
 
