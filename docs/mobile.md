@@ -1,6 +1,10 @@
 # The mobile app
 
-Banda on a phone: a second client of the same API as the web app, built with Expo and opened in **Expo Go**. iOS first. This file is its specification: what it does, how it is built, and what it deliberately leaves out. Why Banda decides as it does is in [VISION.md](../VISION.md); what each feature means is in [PLAN.md](../PLAN.md) and [usage.md](usage.md), which hold for the app too.
+Banda on a phone: a second client of the same API as the web app, built with Expo and opened in **Expo Go**. iOS first. This is its specification: what it does, how it is built and what it leaves out. What each feature means is in [usage.md](usage.md), which holds for the app too. To run and publish it: [development.md](development.md#the-phone-app).
+
+## Getting it
+
+Install Expo Go on an iPhone and open `exp://u.expo.dev/<project id>?channel-name=production`, with the id in `mobile/app.json`; whoever is signed in to the Expo account that owns the project also finds it in Expo Go. Then enter your Banda's address and sign in. The published app holds no secrets: every server signs people in itself. A new version loads at the next start.
 
 ## Goal
 
@@ -12,16 +16,16 @@ The T3 Code mobile app (MIT) is the model for structure and interaction. It uses
 
 | Topic | Decision |
 |---|---|
-| Runtime | Expo SDK 58 (React Native 0.88), the version the App Store's Expo Go runs. Expo Go runs exactly one SDK, so the SDK is upgraded when the store's Expo Go is. |
+| Runtime | Expo SDK 58 (React Native 0.88), the version the App Store's Expo Go runs. It runs exactly one. |
 | Native modules | Only what Expo Go bundles (`expo/bundledNativeModules.json`); anything else must be plain JavaScript. A dependency that needs a dev build is refused. |
 | Navigation | Expo Router: native tabs, native stack with large titles, header items, form sheets, header search. |
 | Native UI | `@expo/ui` (SwiftUI) for forms, pickers, menus, switches; `expo-symbols` (SF Symbols) for icons; `expo-glass-effect` for floating surfaces, with an opaque fallback; `ActionSheetIOS` and `Alert` to confirm. React Native views where a list or the chat needs them. |
 | Look | iOS system colors and the system font, with Banda's Highlighter tokens on top: black and white, and **yellow only on what blocks a person**. No theme choice (Logbook and Common room are the web's): System, Light or Dark. |
-| Shared code | The web's plain modules are imported, not copied: `web/src/lib/gen`, `events.ts`, `inbox.ts`, `diff.ts`, `permissions.ts`, `profiles.ts`, `tools.ts`, `pullrequests.ts`, `projects.ts` as `@web/*`. They must stay free of Svelte and the DOM. |
+| Shared code | The web's plain modules are imported as `@web/*`, not copied. They stay free of Svelte and the DOM. |
 | State | Small external stores (`useSyncExternalStore`), one per stream, as the web has. No state library. |
 | Transport | Connect over `expo/fetch`, which streams responses. Streams reconnect after 1 s and at once when the app returns to the foreground (iOS cuts a suspended app's sockets), from the last seq. |
 | Sign-in | The browser signs in, the app gets its own revocable token. See [Sign-in](#sign-in). |
-| Terminal, highlighting | xterm.js in an Expo DOM component (a web view); code is highlighted in JavaScript (`lowlight`) into native text. |
+| Terminal, highlighting | xterm.js in an Expo DOM component (a web view); code is highlighted by the web's `chat/highlight.ts` into native text. |
 | Package | `mobile/`, its own pnpm package and lockfile, like `web/`. |
 
 ## Look and interaction
@@ -64,7 +68,7 @@ Everything in this table is in scope. "Where" is the screen in the app.
 | Web feature | Where |
 |---|---|
 | Sidebar sections, families, races, unread, PR chip, `Waiting for…`, environment wait | Threads |
-| Project filter, mentions only, browsing a teammate's threads | Threads (filter menu), `/u/[id]` |
+| Project filter, a teammate's threads | Threads (filter menu), `/u/[id]` |
 | Search threads and messages, filters | Threads' search field, `/search` |
 | Snooze (presets, custom), settle, rename | Swipes, long press, the thread's menu |
 | Decisions: allow, always allow, deny with a note, edit the command, plans, questions and votes, turn requests | Decisions, and the same cards in the chat |
@@ -97,7 +101,7 @@ The session cookie belongs to browsers, so the app gets a token of its own, as a
 - **Tokens** are random; Postgres keeps their SHA-256, the user, the device's name and the expiry: 30 days after the sign-in, not extended by use, so a person removed from the identity provider loses the app too, [at once](deployment.md#when-someone-leaves) if whoever runs Banda sees to it.
 - **Signed-in phones** are listed in Settings (web and app) and can be signed out there, which also ends their open streams and their push subscription. Signing out in the app does the same for itself.
 - Drafts wait on the phone for whoever wrote them to sign in again; another person's sign-in deletes them.
-- **An app too old for its server** is refused with `FailedPrecondition` and "Update the Banda app" (`refusal` in `src/api/error.ts` goes by those words, so they stay). The app then shows how to update over whatever page is open, until a call works again. It stays signed in.
+- **An app too old for its server**: when a call fails with `FailedPrecondition` and a message that starts with "Update the Banda app", the app shows how to update over whatever page is open, until a call works again. It stays signed in. No server sends this yet: one that stops serving older apps has to, in these words (`refusal` in `src/api/error.ts`).
 - A bearer token wins over any cookie the phone's networking adds.
 - The app sends the server's address as `Origin`, from which `PreviewOpen` derives the preview's address.
 
@@ -120,30 +124,28 @@ mobile/
   src/**/*.check.ts    plain node checks, like the web's
 ```
 
-- A route file has no logic; a feature imports `src/ui`, `src/state` and `src/api`, and of another feature only what its `index` exports (the composer, the cards, `threadActions`, `Terminal`).
-- The native bars take light or dark from the navigation's `ThemeProvider` (`src/app/_layout.tsx`), not from the system.
-- What an agent wrote is not trusted: its links open through `openHref`, a preview's page runs in a web view that gets no token and no way into the app, and the terminal's web view only draws bytes and reports keys. A picture from another site, which would learn who looks, loads once tapped. What a tool was called with may have any shape: read it through `src/lib/tools.ts`, which turns it into text.
-- The stream cuts a tool call's strings at 4 KB. An approval shows the request's own input (`asked` in `tools.ts`), and says so when it shows only the start of it.
-- `events.ts` replaces an item when it changes and keeps the others, so a long chat re-renders only what changed.
+**Rules**
+
+- A route file has no logic. A feature imports `src/ui`, `src/state` and `src/api`, and of another feature only what its `index` exports.
+- What an agent wrote is not trusted. Its links open through `openHref`. A preview's page runs in a web view that gets no token and no way into the app, and the terminal's only draws bytes and reports keys. A picture from another site, which would learn who looks, loads once tapped. What a tool was called with may have any shape: read it through `@web/tools.ts`.
+- An approval shows the request's own input (`asked` in `@web/tools.ts`), as the stream cuts a tool call's strings at 4 KB, and says so when it shows only the start.
 - Colors come from `src/ui/theme.ts`, never from a literal in a screen.
-- Components read a store with `useStore(store, pick)`. The React Compiler is on: it memoizes by itself (no `useMemo` or `useCallback` for speed), and it knows a hook only by a name like `useX`; it would cache a method such as `store.use()`.
-- Errors use the API's sentence, next to what failed, with the action that fixes it (principle 7).
-- A route exports `ErrorBoundary` (`src/ui/page-error.tsx`), so a page that breaks says so and the others go on.
-- Every call a person makes goes through `useCall` (`src/ui/use-call.ts`): it takes one tap, says what failed where it was tapped, and leaves the page only if that is still in front; else it would close another one.
-- What a page loads goes through `useLoad`, what several pages share is a `resource` (`src/state/load.ts`): the latest load wins, whatever answers last.
-- Links go through `openHref` (`src/state/links.ts`): it knows which of the web's paths have a page here (`pages.ts`), and opens the rest in the system's browser, which has the sign-in's cookie. A tab is opened with `openTab`: pushing one stacks a second set of tabs.
-- Settings pages and a thread's sheets are SwiftUI forms made of `src/ui/form.tsx`. A field for a secret has the content type `oneTimeCode` and is emptied in place: otherwise iOS offers to keep the secret in the person's Passwords.
-- A context menu is expo-router's `Link.Menu`, which only a link has: `Held` (`src/ui/held.tsx`) is one that leads nowhere. React Native's `ActionSheetIOS` always opens in the middle on an iPhone, so it is for a tap, not for a long press.
-- A thread's sheet is made with `threadSheet` (`src/ui/thread-gate.tsx`), which opens the thread with `useThread(id, false)`: looking at a sheet must not mark the thread read.
+- Errors use the API's sentence, next to what failed, with the action that fixes it (principle 7). A route exports `ErrorBoundary` (`src/ui/page-error.tsx`), so one broken page leaves the others.
+- Read a store with `useStore(store, pick)`, load a page's data with `useLoad`, share it between pages as a `resource` (`src/state/load.ts`), and make a person's call through `useCall` (`src/ui/use-call.ts`), which takes one tap and says what failed.
+- Open links with `openHref` and tabs with `openTab` (`src/state/links.ts`): pushing a tab stacks a second set of tabs.
+- Settings pages and a thread's sheets are SwiftUI forms made of `src/ui/form.tsx`; a sheet starts with `threadSheet` (`src/ui/thread-gate.tsx`), as looking at one must not mark the thread read.
+- No `useMemo` or `useCallback` for speed: the React Compiler is on. It knows a hook only by a name like `useX`.
+
+**Pitfalls**
+
+- A field for a secret has the content type `oneTimeCode` and is emptied in place, or iOS offers to keep the secret in the person's Passwords.
+- A context menu is expo-router's `Link.Menu`, which only a link has: `Held` (`src/ui/held.tsx`) is one that leads nowhere. `ActionSheetIOS` opens in the middle of an iPhone, so it is for a tap, not a long press.
+- The native bars take light or dark from the navigation's `ThemeProvider` (`src/app/_layout.tsx`), not from the system.
 - `Stack.SearchBar` starts empty: its `setText` works once the header is there, a moment after the page.
 - The native header reads `Stack.Toolbar`'s children and ignores a component of ours without a word: share a menu as a function (`src/ui/project-menu.tsx`).
-- A `View` with a `maxHeight` squeezes its content, so its real height can't be measured in it: see `Clip` in `src/features/cards`.
+- A `View` with a `maxHeight` squeezes its content, so its real height can't be measured in it: see `src/features/cards/clip.tsx`.
 - Hermes: `yield*` over an async iterable that fails throws an error of its own; loop with `for await`. `Link asChild` drops a `style` that is a function.
-
-## Running it
-
-The published app is in Expo Go for whoever is signed in there to the Expo account that owns the project in `mobile/app.json`, and at `exp://u.expo.dev/<project id>?channel-name=production` for anyone: it holds no secrets, and every server signs people in itself. `mise run mobile-publish` publishes a new version, which Expo Go loads at the next start. To work on it, `mise run mobile` starts Metro on the LAN instead. [development.md](development.md#the-phone-app) has the details.
 
 ## Checks
 
-`pnpm -C mobile check` (types), `mise run mobile-check` (types, the `.check.ts` files and a production bundle, which CI runs too). The API parts (sign-in, tokens, push) have Go tests and e2e specs. The screens are walked through on a simulator in Expo Go with the fake agent; `mise run e2e` doesn't drive them.
+`mise run mobile-check`: types, the `.check.ts` files and a production bundle; CI runs it too. Sign-in, tokens and push have Go tests and e2e specs. The screens are [walked through by hand](development.md#the-phone-app).
