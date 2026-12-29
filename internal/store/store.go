@@ -283,7 +283,8 @@ func (c column) value(t *Thread) any {
 // Create stores a new thread: what t sets, else the columns' defaults. A fork
 // starts with a copy of its source's diff.
 func (s *Store) Create(ctx context.Context, t Thread) error {
-	var names, params []string
+	// Not now(), which all threads of one transaction share: a race's tries are listed in this order.
+	names, params := []string{"created_at"}, []string{"clock_timestamp()"}
 	var args []any
 	for _, c := range columns {
 		if c.write && !reflect.ValueOf(t).FieldByIndex(c.index).IsZero() {
@@ -366,9 +367,9 @@ func (s *Store) Team(ctx context.Context, viewerID string, since time.Time, ids 
 }
 
 // Compared returns the threads of a race and the given threads, with
-// viewerID's snooze/settle state.
+// viewerID's snooze/settle state, in order of creation.
 func (s *Store) Compared(ctx context.Context, raceID string, ids []string, viewerID string) ([]Thread, error) {
-	return s.listWithView(ctx, `(t.race_id = $2 AND $2 <> '') OR t.id = ANY($3)`, viewerID, raceID, ids)
+	return s.listOrdered(ctx, `t.created_at, t.id`, `(t.race_id = $2 AND $2 <> '') OR t.id = ANY($3)`, viewerID, raceID, ids)
 }
 
 // Races returns the threads of the latest n races, everyone's, newest race

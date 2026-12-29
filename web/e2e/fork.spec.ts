@@ -56,6 +56,6 @@ test('a review sent from compare reaches the teammate it mentions', async ({ as 
 	const ask = page.getByRole('checkbox', { name: 'Ask @agent' }).first();
 	if (await ask.isChecked()) await ask.uncheck();
 	await page.getByRole('button', { name: 'Send review' }).first().click();
-	await inbox.until((m) => m.threads.some((t) => [a.id, b.id].includes(t.id)), 'the mention in bob’s inbox');
+	await inbox.until((m) => m.threads.some((t) => t.id === a.id), 'the mention in bob’s inbox');
 	inbox.stop();
 });

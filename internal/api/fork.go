@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"sort"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -77,7 +76,6 @@ func (s *Service) RaceCompare(ctx context.Context, req *bandav1.RaceCompareReque
 	if len(threads) == 0 {
 		return nil, connect.NewError(connect.CodeNotFound, "no such tries")
 	}
-	sort.SliceStable(threads, func(i, j int) bool { return threads[i].CreatedAt.Before(threads[j].CreatedAt) }) // stable columns
 	var ids []string
 	for _, t := range threads {
 		ids = append(ids, t.ID)

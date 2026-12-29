@@ -167,6 +167,38 @@ func TestCreateIsAllOrNothing(t *testing.T) {
 	}
 }
 
+// The tries of a race stay in the order they were asked for, whichever did something last.
+func TestTriesKeepTheirOrder(t *testing.T) {
+	s, ctx := testService(t, nil), WithUser(t.Context(), "alice")
+	race, err := s.CreateThreads(ctx, &bandav1.CreateThreadsRequest{Prompt: "go", Tries: []*bandav1.RaceTry{{Model: "1"}, {Model: "2"}, {Model: "3"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, busy := range race.Threads {
+		if err := s.post(ctx, busy.Id, "agent", &bandav1.AgentText{Text: "hm"}); err != nil {
+			t.Fatal(err)
+		}
+		compared, err := s.RaceCompare(ctx, &bandav1.RaceCompareRequest{RaceId: busy.RaceId})
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, err := s.ListThreads(ctx, &bandav1.ListThreadsRequest{Races: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, e := range compared.Entries {
+			got += e.Thread.Model
+		}
+		for _, th := range listed.Threads {
+			got += th.Model
+		}
+		if got != "123123" {
+			t.Errorf("after try %s did something, compare and the races list %s", busy.Model, got)
+		}
+	}
+}
+
 type asUser string
 
 func (u asUser) RoundTrip(r *http.Request) (*http.Response, error) {
