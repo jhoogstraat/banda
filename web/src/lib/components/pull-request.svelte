@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import FileDiffIcon from '@lucide/svelte/icons/file-diff';
@@ -18,12 +17,12 @@
 	import Input from '#lib/ui/input.svelte';
 	import Select from '#lib/ui/select.svelte';
 	import Textarea from '#lib/ui/textarea.svelte';
-	import { api, why } from '#lib/api.js';
+	import { api } from '#lib/api.js';
+	import { Loaded } from '#lib/loaded.svelte.js';
 	import {
 		Mergeable,
 		PullState,
 		ReviewState,
-		type PullRequest,
 		type PullRequestChoicesResponse,
 		type PullRequestComment,
 		type Thread
@@ -39,13 +38,13 @@
 	// version changes when the thread hears the pull request changed, which reloads it.
 	let { thread, owner, version, ondiff }: { thread: Thread; owner: boolean; version: number; ondiff: () => void } = $props();
 
-	let pr = $state<PullRequest>();
-	let canComment = $state(false);
-	let loaded = $state(false);
-	let loadError = $state('');
-	let error = $state('');
+	let refresh = false; // from the forge now, instead of what Banda has
+	const pull = new Loaded(() => api.pullRequestGet({ threadId: thread.id, refresh }));
+	const pr = $derived(pull.value?.pullRequest);
+	const canComment = $derived(!!pull.value?.canComment);
 	let busy = $state(false);
-	let method = $state('');
+	let picked = $state('');
+	const method = $derived(pr?.mergeMethods.includes(picked) ? picked : (pr?.mergeMethods[0] ?? ''));
 	let comment = $state('');
 	let replying = $state('');
 	let reply = $state('');
@@ -64,34 +63,23 @@
 	});
 	const reviewerChoices = $derived((choices?.reviewers ?? []).filter((l) => l !== pr?.author && !pr?.reviewers.some((r) => r.login === l)));
 
-	async function load(refresh = false) {
-		try {
-			const res = await api.pullRequestGet({ threadId: thread.id, refresh });
-			[pr, canComment, loadError] = [res.pullRequest, res.canComment, ''];
-			loaded = true;
-			if (pr && !pr.mergeMethods.includes(method)) method = pr.mergeMethods[0] ?? '';
-		} catch (e) {
-			loadError = why(e);
-		}
-	}
+	let heard: number | undefined; // the first load is under way
 	$effect(() => {
-		void version;
-		untrack(() => load());
+		if (heard !== undefined && version !== heard) pull.load();
+		heard = version;
 	});
+	function reload() {
+		refresh = true;
+		pull.load(); // asks at once
+		refresh = false;
+	}
 
-	// Runs a call that answers the fresh pull request; errors stay on screen until the next call.
-	async function act(call: Promise<PullRequest>) {
+	// Errors stay on screen until the next call or load.
+	async function act(call: Promise<unknown>) {
 		busy = true;
-		try {
-			pr = await call;
-			error = '';
-			return true;
-		} catch (e) {
-			error = why(e);
-			return false;
-		} finally {
-			busy = false;
-		}
+		const ok = await pull.act(call);
+		busy = false;
+		return ok;
 	}
 	const threadId = $derived(thread.id);
 	const s = $derived(pr?.summary);
@@ -150,8 +138,8 @@
 	</article>
 {/snippet}
 
-{#if loadError && !pr}
-	<LoadState title="Couldn't load the {what}" description={loadError} retry={() => load()} />
+{#if pull.error && !pull.value}
+	<LoadState title="Couldn't load the {what}" description={pull.error} retry={pull.load} />
 {:else if pr && s && look}
 	<div class="space-y-5 p-4 text-sm">
 		<section class="space-y-2" aria-label="Summary">
@@ -188,7 +176,7 @@
 				{:else}
 					Updated {since(pr.fetchedAt, threads.now)}
 				{/if}
-				<IconButton icon={RefreshCwIcon} label="Refresh from the forge" class="size-6" disabled={busy} onclick={() => load(true)} />
+				<IconButton icon={RefreshCwIcon} label="Refresh from the forge" class="size-6" disabled={busy} onclick={reload} />
 			</p>
 		</section>
 
@@ -200,7 +188,7 @@
 						{#if s.state === PullState.DRAFT}
 							<Button size="sm" disabled={busy} onclick={() => setDraft(false)}>Ready for review</Button>
 						{:else}
-							<Select small bind:value={method} aria-label="Merge method" options={pr.mergeMethods.map((m) => [m, methodLabels[m] ?? m] as const)} />
+							<Select small bind:value={() => method, (m) => (picked = m)} aria-label="Merge method" options={pr.mergeMethods.map((m) => [m, methodLabels[m] ?? m] as const)} />
 							<Button size="sm" disabled={busy || s.mergeable === Mergeable.CONFLICTS || !method} onclick={merge}>Merge</Button>
 							<Button size="sm" variant="ghost" disabled={busy} onclick={() => setDraft(true)}>Convert to draft</Button>
 						{/if}
@@ -212,10 +200,10 @@
 		{:else if s.state === PullState.MERGED}
 			<p class="text-xs text-muted-foreground">Merged{pr.mergedBy ? ` by ${pr.mergedBy}` : ''}{pr.mergedAt ? ` ${since(pr.mergedAt, threads.now)}` : ''}.</p>
 		{/if}
-		{#if error}
+		{#if pull.error}
 			<div class="flex flex-wrap items-center gap-2">
-				<p class="text-xs text-destructive" role="alert">{error}</p>
-				<ForgeAction message={error} {thread} />
+				<p class="text-xs text-destructive" role="alert">{pull.error}</p>
+				<ForgeAction message={pull.error} {thread} />
 			</div>
 		{/if}
 
@@ -317,8 +305,8 @@
 			{/if}
 		</section>
 	</div>
-{:else if loaded}
+{:else if pull.value}
 	<p class="p-4 text-sm text-muted-foreground">This thread has no {what}.</p>
-{:else if !loadError}
+{:else}
 	<p class="p-4 text-sm text-muted-foreground">Loading…</p>
 {/if}
