@@ -182,6 +182,44 @@ test('coming back to a thread shows what is new since you last looked', async ({
 	await expect(page.getByText('Second part').first()).toBeVisible();
 });
 
+test('menus and dialogs work by keyboard alone', async ({ as }) => {
+	const page = await as('alice').page();
+	await page.goto('/');
+	const options = page.getByRole('button', { name: /^Options/ });
+	await options.press('Enter');
+	const chip = page.getByRole('button', { name: /^Model:/ });
+	await chip.press('Enter');
+	const item = (name: string) => page.getByRole('menuitemradio', { name });
+	await expect(item('claude-opus-5-5')).toBeFocused(); // the one that is picked
+	await expect(item('claude-opus-5-5')).toHaveAttribute('aria-checked', 'true');
+	await page.keyboard.press('ArrowDown');
+	await expect(item('claude-sonnet-5-5')).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(item('claude-haiku-5-5')).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(item('claude-opus-5-5')).toBeFocused();
+	await page.keyboard.type('claude-s');
+	await expect(item('claude-sonnet-5-5')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(chip).toBeFocused();
+	await chip.press('Enter');
+	await page.keyboard.press('End');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Model: claude-haiku-5-5' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(options).toBeFocused();
+
+	await page.keyboard.press('?');
+	const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+	await expect(dialog).toBeVisible();
+	for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+	expect(await page.evaluate(() => !document.activeElement || document.activeElement === document.body || !!document.activeElement.closest('dialog'))).toBe(true);
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	await expect(options).toBeFocused();
+});
+
 test('a reply copies with one click', async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.ready({ prompt: 'Say something' });
