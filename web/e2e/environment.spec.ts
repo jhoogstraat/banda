@@ -123,6 +123,8 @@ test('the start deadline counts from the thread’s start across an API restart,
 });
 
 const sandbox = (id: string, field: string) => kube('get', 'sandbox', `t-${id}`, '-o', `jsonpath={.spec.${field}}`);
+/** Settling answers before the environment is paused, and its deletion scheduled, which wait for the last push. */
+const scheduled = (id: string) => until(() => sandbox(id, 'shutdownTime'), () => 'the deletion of its environment isn’t scheduled');
 
 test('auto-push and settling: commits reach origin; settling schedules deletion, unsettling cancels it; after the delay the owner recreates the environment from the pushed branch', { tag: '@key' }, async ({ as, startApi }) => {
 	const api = await startApi();
@@ -138,8 +140,8 @@ test('auto-push and settling: commits reach origin; settling schedules deletion,
 
 	await test.step('settling a pushed thread schedules its environment’s deletion; unsettling cancels it', async () => {
 		await t.settle();
+		await scheduled(t.id);
 		expect(await sandbox(t.id, 'shutdownPolicy')).toBe('Delete');
-		expect(await sandbox(t.id, 'shutdownTime')).not.toBe('');
 		await t.settle(false);
 		expect(await sandbox(t.id, 'shutdownTime')).toBe('');
 		expect(await sandbox(t.id, 'shutdownPolicy')).not.toBe('Delete'); // the CRD defaults it back to Retain
@@ -176,6 +178,7 @@ test('a thread that can’t push reports it, and settling it keeps its environme
 	const t = await as('alice').create({ repoUrl: repo('readonly') });
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
 	await t.settle();
+	await t.podGone();
 	expect(await sandbox(t.id, 'shutdownTime')).toBe('');
 });
 
@@ -184,15 +187,14 @@ test('B2: settling while the last turn’s push is still running waits for it, t
 	await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 90_000);
 	await t.holdPush();
 	await t.say('commit two');
-	const settling = t.settle();
+	await t.settle();
 	await t.waitForStatus(Status.SUSPENDED);
 	await new Promise((r) => setTimeout(r, 2000)); // the push is held: the environment waits for it
 	expect(await exists('pod', t.pod)).toBe(true);
 	await t.releasePush();
-	await settling;
 	await t.podGone();
 	expect(await t.origin(`log --format=%s ${(await t.get()).branch}`)).toMatch(/^hello 2$/m);
-	expect(await sandbox(t.id, 'shutdownTime')).not.toBe('');
+	await scheduled(t.id);
 });
 
 test('B2: a commit made in the terminal is pushed when the thread is settled; uncommitted work keeps the environment', async ({ as }) => {
@@ -202,8 +204,8 @@ test('B2: a commit made in the terminal is pushed when the thread is settled; un
 	await committed.terminal('echo by-hand > by-hand.txt && git add by-hand.txt && git commit -qm by-hand && echo done');
 	await dirty.terminal('echo by-hand > by-hand.txt && echo done');
 	await Promise.all([committed.settle(), dirty.settle()]);
+	await Promise.all([scheduled(committed.id), dirty.podGone()]);
 	expect(await committed.origin(`log --format=%s ${(await committed.get()).branch}`)).toMatch(/^by-hand$/m);
-	expect(await sandbox(committed.id, 'shutdownTime')).not.toBe('');
 	expect(await sandbox(dirty.id, 'shutdownTime')).toBe('');
 	expect((await sql(`select env_delete_at is null from threads where id = '${dirty.id}'`))).toBe('t');
 });

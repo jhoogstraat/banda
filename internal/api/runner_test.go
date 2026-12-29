@@ -315,6 +315,23 @@ func TestCutOffSuspendIsFinished(t *testing.T) {
 	}
 }
 
+// If scheduling the deletion of a settled thread's environment failed, or the
+// API stopped just before, the sweep does it.
+func TestMissedDeletionIsScheduled(t *testing.T) {
+	s := testService(t, nil)
+	put(t, s, store.Thread{ID: "t", RepoURL: "https://example.com/r", EnvPushed: true, State: thread.State{OwnerID: "alice", Status: thread.Suspended}})
+	if err := s.store.SetSettled(t.Context(), "alice", "t", true); err != nil {
+		t.Fatal(err)
+	}
+	go s.Sweep(t.Context(), time.Hour, 50*time.Millisecond)
+	eventually(t, func() string {
+		if get(t, s, "t").EnvDeleteAt == nil {
+			return "its environment is never deleted"
+		}
+		return ""
+	})
+}
+
 // What waits for a runner's answer ends with the runner, and answers find the
 // one who asked.
 func TestAskEndsWithTheRunner(t *testing.T) {

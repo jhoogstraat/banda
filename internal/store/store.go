@@ -615,12 +615,13 @@ func (s *Store) events(ctx context.Context, query string, args ...any) ([]*banda
 
 // Due returns the threads the sweep looks at: starting ones, those idle since
 // before idle, those whose environment was deleted but not said so, and those
-// suspended with their work on origin whose deletion isn't scheduled, without
-// activity since before pushed.
+// suspended with their work on origin whose deletion isn't scheduled, though
+// their owner settled them or they had no activity since before pushed.
 func (s *Store) Due(ctx context.Context, idle, pushed time.Time) ([]Thread, error) {
 	rows, _ := s.db.Query(ctx, `SELECT `+cols+` FROM threads t WHERE t.status = 'starting'
 		OR t.status IN ('awaiting_input', 'errored') AND t.updated_at < $1
 		OR t.env_delete_at <= now() AND NOT t.env_deleted
-		OR t.status = 'suspended' AND t.env_pushed AND t.env_delete_at IS NULL AND t.updated_at < $2`, idle, pushed)
+		OR t.status = 'suspended' AND t.env_pushed AND t.env_delete_at IS NULL AND (t.updated_at < $2
+			OR EXISTS (SELECT 1 FROM thread_views v WHERE v.user_id = t.owner_id AND v.thread_id = t.id AND v.settled_at IS NOT NULL))`, idle, pushed)
 	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[Thread])
 }
