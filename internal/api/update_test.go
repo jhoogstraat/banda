@@ -176,18 +176,15 @@ func TestUpdateMe(t *testing.T) {
 	if err := s.store.SetUser(ctx, "alice", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{GitIdentity: &bandav1.GitIdentity{Name: "Al", Email: "al@example.com"}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{ThreadDefaults: &bandav1.ThreadDefaults{Profile: "spec"}}); err != nil {
-		t.Fatal(err)
-	}
-	// One default at a time: the others stay.
-	if _, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{ThreadDefaults: &bandav1.ThreadDefaults{Model: "m", PermissionMode: bandav1.PermissionMode_PERMISSION_MODE_PLAN}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{ThreadDefaults: &bandav1.ThreadDefaults{Effort: "low"}}); err != nil {
-		t.Fatal(err)
+	for _, req := range []*bandav1.UpdateMeRequest{ // what a request leaves out stays
+		{GitIdentity: &bandav1.GitIdentity{Name: "Al", Email: "al@example.com"}},
+		{ThreadDefaults: &bandav1.ThreadDefaults{Profile: "spec"}},
+		{ThreadDefaults: &bandav1.ThreadDefaults{Model: "m", PermissionMode: bandav1.PermissionMode_PERMISSION_MODE_PLAN}},
+		{ThreadDefaults: &bandav1.ThreadDefaults{Effort: "low"}},
+	} {
+		if _, err := s.UpdateMe(ctx, req); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{ThreadDefaults: &bandav1.ThreadDefaults{Profile: "devops"}, GitIdentity: &bandav1.GitIdentity{Email: "no-at-sign"}})
 	wantCode(t, "one part refused", err, connect.CodeInvalidArgument)

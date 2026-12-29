@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"fmt"
@@ -77,8 +78,8 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	if err != nil {
 		return nil, err
 	}
-	t.Status, t.Mode, t.BaseBranch = thread.Starting, thread.AgentMode, or(t.BaseBranch, "main")
-	t.PermissionMode, t.Profile = or(t.PermissionMode, or(owner.DefaultPermissionMode, "bypass")), or(t.Profile, owner.DefaultProfile)
+	t.Status, t.Mode, t.BaseBranch = thread.Starting, thread.AgentMode, cmp.Or(t.BaseBranch, "main")
+	t.PermissionMode, t.Profile = cmp.Or(t.PermissionMode, owner.DefaultPermissionMode, "bypass"), cmp.Or(t.Profile, owner.DefaultProfile)
 	// Here, so forks of a thread created with a credentialed URL are refused too.
 	if err := checkRepoURL(t.RepoURL); err != nil {
 		return nil, err
@@ -92,7 +93,7 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	err = s.store.Tx(ctx, func(tx *store.Store) error {
 		for i, try := range tries {
 			next := t
-			next.Model, next.Effort = or(or(try.Model, t.Model), or(owner.DefaultModel, "claude-opus-5-5")), or(or(try.Effort, t.Effort), or(owner.DefaultEffort, "high"))
+			next.Model, next.Effort = cmp.Or(try.Model, t.Model, owner.DefaultModel, "claude-opus-5-5"), cmp.Or(try.Effort, t.Effort, owner.DefaultEffort, "high")
 			if len(tries) > 1 {
 				next.Title += fmt.Sprintf(" (%d/%d)", i+1, len(tries))
 			}
@@ -205,7 +206,7 @@ func (s *Service) ListThreads(ctx context.Context, req *bandav1.ListThreadsReque
 	case req.Recent:
 		threads, err = s.store.Recent(ctx, "", by, 0) // ponytail: all of them, for the palette to match titles; search titles here once that is thousands
 	default:
-		threads, err = s.store.List(ctx, or(req.OwnerId, by), by)
+		threads, err = s.store.List(ctx, cmp.Or(req.OwnerId, by), by)
 	}
 	return &bandav1.ThreadList{Threads: s.listed(threads)}, err
 }
@@ -297,7 +298,7 @@ func (s *Service) UpdateThread(ctx context.Context, req *bandav1.UpdateThreadReq
 // setAgent sets the model, effort and profile req names and returns what
 // changed, for the chat's divider: model and effort together, or nil.
 func (c *change) setAgent(req *bandav1.UpdateThreadRequest) *bandav1.AgentSettings {
-	model, effort, profile := or(req.GetModel(), c.Model), or(req.GetEffort(), c.Effort), or(req.GetProfile(), c.Profile)
+	model, effort, profile := cmp.Or(req.GetModel(), c.Model), cmp.Or(req.GetEffort(), c.Effort), cmp.Or(req.GetProfile(), c.Profile)
 	changed := &bandav1.AgentSettings{}
 	if model != c.Model || effort != c.Effort {
 		changed.Model, changed.Effort = model, effort

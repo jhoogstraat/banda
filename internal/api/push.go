@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -107,7 +108,7 @@ func addNames(names map[string]string, res *bandav1.WatchThreadsResponse) {
 
 // nameIn names users as the web client does.
 func nameIn(names map[string]string) func(string) string {
-	return func(id string) string { return or(names[id], id) }
+	return func(id string) string { return cmp.Or(names[id], id) }
 }
 
 // pushAlerts sends each alert to the user's devices that want its kind,

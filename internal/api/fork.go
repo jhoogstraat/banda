@@ -152,7 +152,7 @@ func forkPrompt(names map[string]string, src store.Thread, turn int, events []*b
 	} else {
 		intro += fmt.Sprintf("Your branch already holds that thread's changes, committed on top of %s. ", src.BaseBranch)
 	}
-	return newSession(intro+"Its conversation so far:", names, events, or(instruction, "Sum up in a few lines where the work stands, then wait for instructions."))
+	return newSession(intro+"Its conversation so far:", names, events, cmp.Or(instruction, "Sum up in a few lines where the work stands, then wait for instructions."))
 }
 
 // newSession is the first prompt of a session that takes a conversation over:

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -73,7 +74,7 @@ func testService(t *testing.T, onKube func(r *http.Request, body map[string]any)
 // put stores a thread, alice's unless it says otherwise.
 func put(t *testing.T, s *Service, th store.Thread) {
 	t.Helper()
-	th.OwnerID, th.Mode = or(th.OwnerID, "alice"), thread.AgentMode
+	th.OwnerID, th.Mode = cmp.Or(th.OwnerID, "alice"), thread.AgentMode
 	th.RepoURL, th.BaseBranch, th.Branch = "https://github.com/o/r", "main", "banda/"+th.ID
 	if err := s.store.Create(t.Context(), th); err != nil {
 		t.Fatal(err)

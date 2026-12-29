@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -107,7 +108,7 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, by string) {
 	if r := []rune(a.Name); len(r) > 200 {
 		a.Name = string(r[:200])
 	}
-	a.Name = or(a.Name, "file")
+	a.Name = cmp.Or(a.Name, "file")
 	if err := s.store.CreateAttachment(r.Context(), a); err != nil {
 		slog.Error("store attachment", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)

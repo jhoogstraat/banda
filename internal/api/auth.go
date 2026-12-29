@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strings"
@@ -30,7 +31,7 @@ type BrowserAuth func(header) (user string, signedIn time.Time)
 
 // DevAuth trusts the X-Banda-User header and defaults to "dev".
 // ponytail: local development only; OIDC replaces it when configured.
-func DevAuth(h header) (string, time.Time) { return or(h.Get("X-Banda-User"), "dev"), time.Time{} }
+func DevAuth(h header) (string, time.Time) { return cmp.Or(h.Get("X-Banda-User"), "dev"), time.Time{} }
 
 // browser is the user of a plain HTTP request, or "".
 func (s *Service) browser(r *http.Request) string {

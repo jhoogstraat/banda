@@ -233,7 +233,7 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 
 	addTool(ts, &mcp.Tool{Name: "list_children", Description: "List the sub-threads spawned from a thread (by create_thread or by a person), most recently active first. Their finished turns and failures are also reported in the parent thread's chat."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in childrenIn) (*mcp.CallToolResult, listOut, error) {
-			threads, err := s.store.Children(ctx, or(in.ThreadID, caller.ID), caller.OwnerID)
+			threads, err := s.store.Children(ctx, cmp.Or(in.ThreadID, caller.ID), caller.OwnerID)
 			if err != nil {
 				return nil, listOut{}, err
 			}
@@ -242,7 +242,7 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 
 	textTool(ts, "read_thread", "Read a thread (this one too): its metadata, the other active threads whose diffs change the same files, and a compact transcript of its most recent events (messages with their authors, agent text, tool names, turn ends with errors, notices). Optionally include its current git diff.",
 		func(ctx context.Context, in readIn) (string, error) {
-			t, err := s.store.Get(ctx, or(in.ThreadID, caller.ID))
+			t, err := s.store.Get(ctx, cmp.Or(in.ThreadID, caller.ID))
 			if err != nil {
 				return "", err
 			}
@@ -357,7 +357,7 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 
 	textTool(ts, "read_pull_request", "Read a thread's pull request (GitLab: merge request), this thread's by default: its state, checks with their status and links (failing first), reviewers and their verdicts, mergeability, description and the conversation, review comments with their file and line. Use it to act on failing checks and review comments. Banda refreshes it from the forge every few minutes; refresh fetches it now.",
 		func(ctx context.Context, in prIn) (string, error) {
-			res, err := s.PullRequestGet(WithUser(ctx, caller.OwnerID), &bandav1.PullRequestGetRequest{ThreadId: or(in.ThreadID, caller.ID), Refresh: in.Refresh})
+			res, err := s.PullRequestGet(WithUser(ctx, caller.OwnerID), &bandav1.PullRequestGetRequest{ThreadId: cmp.Or(in.ThreadID, caller.ID), Refresh: in.Refresh})
 			if err != nil {
 				return "", err
 			}

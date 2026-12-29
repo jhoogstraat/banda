@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"slices"
@@ -342,7 +343,7 @@ func (s *Service) watchStarting(ctx context.Context, id string, l *live) {
 		}
 		why, failed, err := s.sandboxes.Waiting(ctx, id, false)
 		logged("look at starting environment", id, err)
-		last = or(why, last)
+		last = cmp.Or(why, last)
 		if !failed && time.Since(t.EnvStartedAt) > s.StartDeadline {
 			why, failed = s.tooLong(last), true
 		}
@@ -366,7 +367,7 @@ func (s *Service) showWaiting(id, why string) {
 
 // tooLong is why a start ended at StartDeadline, given what Kubernetes last said.
 func (s *Service) tooLong(why string) string {
-	return "The environment didn't start within " + strings.Replace(s.StartDeadline.String(), "m0s", "m", 1) + ": " + or(why, "its runner never connected")
+	return "The environment didn't start within " + strings.Replace(s.StartDeadline.String(), "m0s", "m", 1) + ": " + cmp.Or(why, "its runner never connected")
 }
 
 // waitRunner waits for the runner connected as key to connect, telling
@@ -389,11 +390,11 @@ func (s *Service) waitRunner(ctx context.Context, key string, waiting func(strin
 			if failed {
 				return nil, connect.NewError(connect.CodeFailedPrecondition, why)
 			}
-			last = or(why, last)
+			last = cmp.Or(why, last)
 			if time.Now().After(deadline) {
 				return nil, connect.NewError(connect.CodeFailedPrecondition, s.tooLong(last))
 			}
-			if err := waiting(or(why, "Starting the environment…")); err != nil {
+			if err := waiting(cmp.Or(why, "Starting the environment…")); err != nil {
 				return nil, err
 			}
 		}

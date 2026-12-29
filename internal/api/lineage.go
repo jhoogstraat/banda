@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -19,7 +20,7 @@ import (
 // commits are on origin), else to the parent's base branch; for another repo, see startTries.
 // With wake, their reports also wake the parent's agent (see wakeParent).
 func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor string, req *bandav1.CreateThreadsRequest, wake bool) ([]store.Thread, error) {
-	repo, base := or(req.RepoUrl, parent.RepoURL), req.BaseBranch
+	repo, base := cmp.Or(req.RepoUrl, parent.RepoURL), req.BaseBranch
 	if base == "" && repo == parent.RepoURL {
 		base = parent.BaseBranch
 		if pushed, err := s.store.Pushed(ctx, parent.ID); err != nil {
@@ -40,7 +41,7 @@ func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor s
 		}
 	}
 	children, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: owner}, TeamIdentity: team, ParentID: parent.ID, RepoURL: repo,
-		BaseBranch: base, Model: parent.Model, Effort: parent.Effort, Profile: or(req.Profile, parent.Profile),
+		BaseBranch: base, Model: parent.Model, Effort: parent.Effort, Profile: cmp.Or(req.Profile, parent.Profile),
 		PermissionMode: parent.PermissionMode, WakeParent: wake}, by, req) // an agent's sub-thread asks no less than it does
 	for _, child := range children {
 		s.lineage(ctx, child, actor, &bandav1.LineageUpdate{ThreadId: child.ID, Title: child.Title, Status: bandav1.Status_STATUS_STARTING})
@@ -159,7 +160,7 @@ func lineageStatus(events []*bandav1.Event) (bandav1.Status, string) {
 			}
 			return sc.Status, ""
 		case bandav1.Status_STATUS_ERRORED:
-			return sc.Status, or(firstLine(sc.Reason, maxLineage), "The environment failed or was lost.")
+			return sc.Status, cmp.Or(firstLine(sc.Reason, maxLineage), "The environment failed or was lost.")
 		}
 	}
 	return bandav1.Status_STATUS_UNSPECIFIED, ""

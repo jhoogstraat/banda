@@ -205,10 +205,3 @@ func firstLine(s string, n int) string {
 	}
 	return line
 }
-
-func or(v, def string) string {
-	if v == "" {
-		return def
-	}
-	return v
-}

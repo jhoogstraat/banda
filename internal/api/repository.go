@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ import (
 // repository can be changed the same way, or removed with an empty URL: the
 // failed checkout left the folder as it was.
 func (s *Service) AddRepository(ctx context.Context, req *bandav1.AddRepositoryRequest) (*emptypb.Empty, error) {
-	repo, base := strings.TrimSpace(req.RepoUrl), or(strings.TrimSpace(req.BaseBranch), "main")
+	repo, base := strings.TrimSpace(req.RepoUrl), cmp.Or(strings.TrimSpace(req.BaseBranch), "main")
 	if repo != "" {
 		if err := checkRepoURL(repo); err != nil {
 			return nil, err

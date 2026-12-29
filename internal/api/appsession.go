@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -155,7 +156,7 @@ func deviceName(s string) string {
 		}
 		return -1
 	}, s)
-	return or(firstLine(s, maxDevice), "Phone")
+	return cmp.Or(firstLine(s, maxDevice), "Phone")
 }
 
 func (s *Service) AppAuthorize(ctx context.Context, req *bandav1.AppAuthorizeRequest) (*bandav1.AppAuthorizeResponse, error) {
