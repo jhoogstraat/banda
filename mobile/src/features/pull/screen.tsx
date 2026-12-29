@@ -33,13 +33,13 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const { me } = usePeople();
 	const owner = thread.ownerId === me?.id;
 	const pull = usePull(open, thread, owner);
-	const { pr, load, act, busy, error } = pull;
+	const { pr, act, busy, error } = pull;
 	const [refreshing, setRefreshing] = useState(false);
 	const s = pr?.summary;
 	const what = noun(s?.forge ?? thread.forge);
 	const refresh = async () => {
 		setRefreshing(true);
-		await load(true);
+		await pull.refresh();
 		setRefreshing(false);
 	};
 
@@ -59,7 +59,7 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 						{owner && !!thread.repoUrl && <Button title={`Open a ${what}`} onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'pull-create', id: threadId } })} />}
 					</Empty>
 				) : (
-					<LoadState error={pull.loadError} retry={() => void load()} />
+					<LoadState error={pull.loadError} retry={pull.reload} />
 				)
 			) : (
 				<>
