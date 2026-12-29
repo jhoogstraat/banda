@@ -15,7 +15,7 @@ import { efforts, models } from '@web/options.ts';
 import { permissionLabel, permissionModes } from '@web/permissions.ts';
 import { profiles } from '@web/profiles.ts';
 import { color, confirm, useCall } from '@/ui';
-import { ActRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow } from './form';
+import { ActRow, FormPage, GoRow, Group, Hint, Line, Loading, PickRow, Problem, TextRow } from '@/ui/form';
 import { SecretsForm } from './secrets';
 
 // [dot color, label] of an account.
@@ -29,13 +29,12 @@ function status(a: HarnessAccount) {
 export function ClaudeScreen() {
 	const { data: res, error: loadError } = useResource(settings);
 	return (
-		<FormPage>
-			{!res && <Section>{loadError ? <Problem text={loadError} /> : <Loading />}</Section>}
+		<FormPage error={res ? '' : loadError}>
 			{res?.accounts.map((a) => <Account key={a.harness} account={a} named={res.accounts.length > 1} />)}
 			{res && !res.accounts.length && (
-				<Section>
+				<Group>
 					<Hint>No accounts.</Hint>
-				</Section>
+				</Group>
 			)}
 		</FormPage>
 	);
@@ -71,7 +70,7 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 
 	return (
 		<>
-			<Section title={named ? name : undefined} footer={<Hint>Applies to environments started afterwards.</Hint>}>
+			<Group title={named ? name : undefined} note="Applies to environments started afterwards.">
 				<Line title={label} dot={dot} note={subscription && a.loginCheckedAt ? `Checked ${since(a.loginCheckedAt)}` : undefined} />
 				<PickRow
 					label="Sign in with"
@@ -81,17 +80,17 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 				/>
 				{subscription && method === AuthMethod.SUBSCRIPTION && out && <ActRow title="Log out" destructive onPress={login} />}
 				<Problem text={error} />
-			</Section>
+			</Group>
 			{subscription && method === AuthMethod.SUBSCRIPTION && !out && (
-				<Section>
+				<Group>
 					<ActRow title="Connect" main onPress={login} />
-				</Section>
+				</Group>
 			)}
 			{method === AuthMethod.API_KEY && (
-				<Section title="API key" footer={<Hint>Write-only: nobody can read it back, not even you.</Hint>}>
+				<Group title="API key" note="Write-only: nobody can read it back, not even you.">
 					<TextRow round={saved} label="Key" secure mono placeholder={a.apiKeySet ? 'Replace the stored key' : 'sk-ant-…'} onChange={setKey} onSubmit={saveKey} />
 					<ActRow title="Save key" disabled={!key.trim()} busy={running === 'key'} onPress={saveKey} />
-				</Section>
+				</Group>
 			)}
 		</>
 	);
@@ -257,9 +256,9 @@ export function GitIdentityScreen() {
 	const { data: res, error: loadError } = useResource(settings);
 	const git = res?.gitIdentity;
 	return (
-		<FormPage>
+		<FormPage error={res ? '' : loadError}>
 			{/* The fields start with what is saved, so they come once that is known. */}
-			{res ? <GitForm name={git?.name ?? ''} email={git?.email ?? ''} signInName={git?.signInName ?? ''} signInEmail={git?.signInEmail ?? ''} /> : <Section>{loadError ? <Problem text={loadError} /> : <Loading />}</Section>}
+			{res && <GitForm name={git?.name ?? ''} email={git?.email ?? ''} signInName={git?.signInName ?? ''} signInEmail={git?.signInEmail ?? ''} />}
 		</FormPage>
 	);
 }
@@ -271,17 +270,16 @@ function GitForm(saved: { name: string; email: string; signInName: string; signI
 	const by = `${name.trim() || saved.signInName || 'Banda'} <${email.trim() || saved.signInEmail || 'banda@localhost'}>`;
 	const save = () => run(() => settingsApi.setGitIdentity({ name: name.trim(), email: email.trim() }));
 	return (
-		<Section footer={<Hint>{`Commits are by ${by}. Empty fields use your sign-in’s; a thread handed to you uses yours. Applies to environments started afterwards.`}</Hint>}>
+		<Group note={`Commits are by ${by}. Empty fields use your sign-in’s; a thread handed to you uses yours. Applies to environments started afterwards.`}>
 			<TextRow label="Name" start={saved.name} placeholder={saved.signInName || 'Name'} capitals="words" onChange={setName} onSubmit={save} />
 			<TextRow label="Email" start={saved.email} placeholder={saved.signInEmail || 'Email'} keyboard="email-address" onChange={setEmail} onSubmit={save} />
 			<ActRow title="Save" busy={busy} disabled={name.trim() === saved.name && email.trim() === saved.email} onPress={save} />
 			<Problem text={error} />
-		</Section>
+		</Group>
 	);
 }
 
 type Defaults = { model: string; effort: string; permissions: string; profile: string };
-const pairs = (list: string[]) => list.map((x) => [x, x] as const);
 
 /** What the new-thread page starts with. */
 export function DefaultsScreen() {
@@ -299,21 +297,19 @@ export function DefaultsScreen() {
 	}
 	const current = profiles.find((p) => p.name === shown.profile) ?? profiles[0];
 	return (
-		<FormPage>
-			{res ? (
+		<FormPage error={res ? '' : loadError}>
+			{res && (
 				<>
-					<Section footer={<Hint>What the new-thread page starts with; change them per thread there.</Hint>}>
-						<PickRow label="Model" value={shown.model} options={pairs(models.includes(shown.model) ? models : [shown.model, ...models])} onPick={(model) => set({ model })} />
-						<PickRow label="Effort" value={shown.effort} options={pairs(efforts)} onPick={(effort) => set({ effort })} />
-						<PickRow label="Permissions" value={shown.permissions} options={pairs(Object.keys(permissionModes))} onPick={(permissions) => set({ permissions })} />
+					<Group note="What the new-thread page starts with; change them per thread there.">
+						<PickRow label="Model" value={shown.model} options={models} onPick={(model) => set({ model })} />
+						<PickRow label="Effort" value={shown.effort} options={efforts} onPick={(effort) => set({ effort })} />
+						<PickRow label="Permissions" value={shown.permissions} options={Object.keys(permissionModes)} onPick={(permissions) => set({ permissions })} />
 						<Problem text={error} />
-					</Section>
-					<Section title="Agent profile" footer={<Hint>{current.note}</Hint>}>
+					</Group>
+					<Group title="Agent profile" note={current.note}>
 						<PickRow label="Agent profile" value={current.name} options={profiles.map((p) => [p.name, p.label] as const)} inline onPick={(profile) => set({ profile })} />
-					</Section>
+					</Group>
 				</>
-			) : (
-				<Section>{loadError ? <Problem text={loadError} /> : <Loading />}</Section>
 			)}
 		</FormPage>
 	);
@@ -347,18 +343,12 @@ export function PhonesScreen() {
 		else await run(() => userApi.revokeAppSession({ id: s.id }), { key: s.id });
 	}
 	return (
-		<FormPage>
-			{!data && <Section>{loadError ? <Problem text={loadError} /> : <Loading />}</Section>}
-			{error ? (
-				<Section>
-					<Problem text={error} />
-				</Section>
-			) : null}
+		<FormPage error={error || (data ? '' : loadError)}>
 			{data?.sessions.map((s) => (
-				<Section key={s.id}>
+				<Group key={s.id}>
 					<Line title={s.current ? `${s.device} (this phone)` : s.device} note={`Signed in ${since(s.created)} · until ${s.expires ? timestampDate(s.expires).toLocaleDateString() : ''}`} />
 					<ActRow title="Sign out" destructive busy={running === s.id} onPress={() => end(s)} />
-				</Section>
+				</Group>
 			))}
 		</FormPage>
 	);

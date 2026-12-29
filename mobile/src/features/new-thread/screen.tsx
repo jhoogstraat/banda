@@ -11,7 +11,7 @@ import { composeOf } from '@/state/compose';
 import { openInstead, openTab } from '@/state/links';
 import { useStore } from '@/state/store';
 import { AttachMenu, Attachments, Button, Chip, color, ErrorText, gutter, haptic, IconButton, Note, space, Text, type, useCall } from '@/ui';
-import { leaveFor } from '@/ui/sheet';
+import { leaveFor } from '@/ui/form';
 import { PermissionMode } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models, raceTries, tryOptions } from '@web/options.ts';
 import { permissionModes } from '@web/permissions.ts';

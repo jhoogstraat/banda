@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Button, Label, Menu, TextField, Toggle, useNativeState } from '@expo/ui/swift-ui';
-import { accessibilityLabel, autocorrectionDisabled, contentShape, disabled, frame, shapes, textInputAutocapitalization, tint } from '@expo/ui/swift-ui/modifiers';
+import { Button, Label, Menu, Toggle } from '@expo/ui/swift-ui';
+import { contentShape, disabled, frame, shapes } from '@expo/ui/swift-ui/modifiers';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { logins, noun } from '@web/pullrequests.ts';
 import { api } from '@/api/client';
@@ -10,8 +10,8 @@ import { useSheetThread } from '@/features/run';
 import { useDraft } from '@/state/compose';
 import { useStore } from '@/state/store';
 import type { OpenThread } from '@/state/thread';
-import { color, type SFSymbol, useCall } from '@/ui';
-import { Group, Hint, Prose, Sheet } from '@/ui/sheet';
+import { type SFSymbol, useCall } from '@/ui';
+import { Group, Prose, Sheet, SwitchRow, TextRow } from '@/ui/form';
 import { forgeFix } from './forge-action';
 import { useChoices } from './use-pull';
 
@@ -37,8 +37,8 @@ function CreateForm({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const [body, setBody, described] = useDraft(`${threadId}.pull.body`, says?.kind === 'text' ? says.text : '');
 	const [draft, setDraft] = useState(false);
 	const [labels, setLabels] = useState<string[]>([]);
-	const reviewers = useNativeState('');
 	const [asked, setAsked] = useState('');
+	const [picks, setPicks] = useState(0);
 	const choices = useChoices(threadId, true);
 	const { busy, error, run } = useCall();
 	const create = () =>
@@ -52,16 +52,14 @@ function CreateForm({ open, thread }: { open: OpenThread; thread: Thread }) {
 	return (
 		<Page title={`Open a ${what}`} action="Create" busy={busy} disabled={!title.trim()} error={error} onSubmit={create}>
 			<Group note={`${thread.branch} into ${thread.baseBranch}, opened with your token.`}>
-				<Prose value={title} placeholder="Title" min={1} max={3} onChange={setTitle} />
+				<Prose value={title} placeholder="Title" lines={[1, 3]} onChange={setTitle} />
 			</Group>
 			<Group title="Description">
-				<Prose value={body} placeholder="Markdown" min={1} max={12} onChange={setBody} />
-				<Toggle label="Open as a draft" isOn={draft} onIsOnChange={setDraft} modifiers={[tint(color.success)]} />
+				<Prose value={body} placeholder="Markdown" lines={[1, 12]} onChange={setBody} />
+				<SwitchRow title="Open as a draft" on={draft} onChange={setDraft} />
 			</Group>
 			<Group title="Reviewers">
-				<TextField text={reviewers} onTextChange={setAsked} modifiers={[textInputAutocapitalization('never'), autocorrectionDisabled(true), accessibilityLabel('Reviewers to ask')]}>
-					<Hint>{choices.reviewers.length ? 'Pick or type logins' : 'Logins, comma-separated'}</Hint>
-				</TextField>
+				<TextRow bare label="Reviewers to ask" placeholder={choices.reviewers.length ? 'Pick or type logins' : 'Logins, comma-separated'} start={asked} round={picks} onChange={setAsked} />
 				{!!left.length && (
 					<Menu label={<Row title="Add a reviewer" icon="plus" />}>
 						{left.map((l) => (
@@ -69,9 +67,8 @@ function CreateForm({ open, thread }: { open: OpenThread; thread: Thread }) {
 								key={l}
 								label={l}
 								onPress={() => {
-									const next = [...logins(asked), l].join(', ');
-									reviewers.set(next);
-									setAsked(next);
+									setAsked([...logins(asked), l].join(', '));
+									setPicks(picks + 1);
 								}}
 							/>
 						))}
@@ -123,10 +120,10 @@ function EditForm({ thread, now }: { thread: Thread; now: { title: string; body:
 	return (
 		<Page title={`Edit ${noun(thread.forge)}`} action="Save" busy={busy} disabled={!title.trim()} error={error} onSubmit={save}>
 			<Group>
-				<Prose value={title} placeholder="Title" min={1} max={3} onChange={setTitle} />
+				<Prose value={title} placeholder="Title" lines={[1, 3]} onChange={setTitle} />
 			</Group>
 			<Group title="Description">
-				<Prose value={body} placeholder="Markdown" min={1} max={20} onChange={setBody} />
+				<Prose value={body} placeholder="Markdown" lines={[1, 20]} onChange={setBody} />
 			</Group>
 		</Page>
 	);

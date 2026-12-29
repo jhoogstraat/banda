@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { Picker, Text } from '@expo/ui/swift-ui';
-import { tag } from '@expo/ui/swift-ui/modifiers';
 import { router } from 'expo-router';
 import { api } from '@/api/client';
 import { useDraft } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { Status } from '@web/gen/banda/v1/banda_pb.js';
-import { Group, Prose, Sheet } from '@/ui/sheet';
+import { Group, PickRow, Prose, Sheet } from '@/ui/form';
 import { useCall } from '@/ui';
 import { useSheetThread } from './sheet-thread';
 
@@ -33,13 +31,7 @@ export function HandoffSheet() {
 					t.status === Status.AWAITING_INPUT ? 'The agent first writes them a briefing.' : 'The agent isn’t idle, so it writes no briefing.'
 				}`}
 			>
-				<Picker label="Teammate" selection={to} onSelectionChange={setTo}>
-					{[{ id: '', name: 'Choose a teammate' }, ...users.filter((u) => u.id !== me?.id)].map((u) => (
-						<Text key={u.id} modifiers={[tag(u.id)]}>
-							{u.name}
-						</Text>
-					))}
-				</Picker>
+				<PickRow label="Teammate" value={to} options={[['', 'Choose a teammate'], ...users.filter((u) => u.id !== me?.id).map((u) => [u.id, u.name] as const)]} onPick={setTo} />
 				<Prose value={note} onChange={setNote} placeholder="A note for them (optional)" />
 			</Group>
 		</Sheet>

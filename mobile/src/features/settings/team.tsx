@@ -9,7 +9,7 @@ import { useLoad, useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
 import type { GitHubAppChange, GitHubInstallation, GitLabHost } from '@web/gen/banda/v1/banda_pb.js';
 import { color, confirm, useCall } from '@/ui';
-import { ActRow, CopyRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow } from './form';
+import { ActRow, CopyRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow } from '@/ui/form';
 import { SecretsForm } from './secrets';
 
 const was = (c: GitHubAppChange) => (c.wasSlug ? `, was ${c.wasSlug}${c.wasOwner ? ` owned by ${c.wasOwner}` : ''}` : '');

@@ -131,7 +131,7 @@ mobile/
 - Every call a person makes goes through `useCall` (`src/ui/use-call.ts`): it takes one tap, says what failed where it was tapped, and leaves the page only if that is still in front; else it would close another one.
 - What a page loads goes through `useLoad`, what several pages share is a `resource` (`src/state/load.ts`): the latest load wins, whatever answers last.
 - Links go through `openHref` (`src/state/links.ts`): it knows which of the web's paths have a page here (`pages.ts`), and opens the rest in the system's browser, which has the sign-in's cookie. A tab is opened with `openTab`: pushing one stacks a second set of tabs.
-- Settings pages are SwiftUI forms (`src/features/settings/form.tsx`). A field for a secret has the content type `oneTimeCode` and is emptied in place: otherwise iOS offers to keep the secret in the person's Passwords.
+- Settings pages and a thread's sheets are SwiftUI forms made of `src/ui/form.tsx`. A field for a secret has the content type `oneTimeCode` and is emptied in place: otherwise iOS offers to keep the secret in the person's Passwords.
 - A context menu is expo-router's `Link.Menu`, which only a link has: `Held` (`src/ui/held.tsx`) is one that leads nowhere. React Native's `ActionSheetIOS` always opens in the middle on an iPhone, so it is for a tap, not for a long press.
 - A sheet that shows nothing of a thread's chat opens it with `useThread(id, false)`: looking at it must not mark the thread read.
 - `Stack.SearchBar` starts empty: its `setText` works once the header is there, a moment after the page.

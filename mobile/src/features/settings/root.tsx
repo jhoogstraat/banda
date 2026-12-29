@@ -1,5 +1,4 @@
 import { router, type Href } from 'expo-router';
-import { Section } from '@expo/ui/swift-ui';
 import Constants from 'expo-constants';
 import { session } from '@/api/session';
 import { signOut } from '@/state/account';
@@ -11,7 +10,7 @@ import { useResource } from '@/state/use-load';
 import { AuthMethod, LoginState } from '@web/gen/banda/v1/banda_pb.js';
 import { profileLabel } from '@web/profiles.ts';
 import { confirm, type SFSymbol } from '@/ui';
-import { ActRow, FormPage, GoRow, Hint, Line, Problem } from './form';
+import { ActRow, FormPage, GoRow, Group, Line, Problem } from '@/ui/form';
 
 /** Everything to set: what is mine, what the team shares, and this phone. */
 export function SettingsScreen() {
@@ -33,31 +32,31 @@ export function SettingsScreen() {
 
 	return (
 		<FormPage>
-			<Section>
+			<Group>
 				<Line title={me?.name ?? ''} note={me?.email} />
 				<Problem text={error} />
-			</Section>
-			<Section title="You">
+			</Group>
+			<Group title="You">
 				{go('Claude Code', 'sparkle', '/settings/claude', { attention: claude })}
 				{go('Accounts', 'person.badge.key', '/settings/accounts', { attention: accounts })}
 				{go('Git identity', 'signature', '/settings/git')}
 				{go('New threads', 'square.and.pencil', '/settings/defaults', { value: res && profileLabel(res.threadDefaults?.profile ?? '') })}
 				{go('Secrets', 'key', '/settings/secrets', { value: res?.secrets.length ? String(res.secrets.length) : '' })}
 				{go('Phones', 'iphone', '/settings/phones')}
-			</Section>
-			<Section title="Team" footer={<Hint>Shared by everyone: a change here applies to every teammate.</Hint>}>
+			</Group>
+			<Group title="Team" note="Shared by everyone: a change here applies to every teammate.">
 				{go('GitHub App', 'app.connected.to.app.below.fill', '/settings/github')}
 				{go('GitLab', 'app.connected.to.app.below.fill', '/settings/gitlab')}
 				{go('Team secrets', 'key.horizontal', '/settings/team-secrets')}
 				{go('Workload identity', 'person.text.rectangle', '/settings/identity')}
-			</Section>
-			<Section title="This phone">
+			</Group>
+			<Group title="This phone">
 				{go('Notifications', 'bell', '/settings/notifications', { value: notify ? 'On' : 'Off' })}
 				{go('Appearance', 'circle.lefthalf.filled', '/settings/appearance', { value: { system: 'System', light: 'Light', dark: 'Dark' }[appearance] })}
-			</Section>
-			<Section footer={<Hint>{`${server.replace(/^https?:\/\//, '')} · version ${Constants.expoConfig?.version ?? ''}`}</Hint>}>
+			</Group>
+			<Group note={`${server.replace(/^https?:\/\//, '')} · version ${Constants.expoConfig?.version ?? ''}`}>
 				<ActRow title="Sign out" destructive onPress={leave} />
-			</Section>
+			</Group>
 		</FormPage>
 	);
 }

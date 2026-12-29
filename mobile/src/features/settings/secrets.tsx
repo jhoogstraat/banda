@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { Button, Section, SwipeActions } from '@expo/ui/swift-ui';
+import { Button, SwipeActions } from '@expo/ui/swift-ui';
 import { tint } from '@expo/ui/swift-ui/modifiers';
 import { userName } from '@/state/inbox';
 import type { SecretInfo } from '@web/gen/banda/v1/banda_pb.js';
 import { since } from '@web/format.ts';
 import { choose, color, confirm, useCall } from '@/ui';
-import { ActRow, FormPage, GoRow, Hint, Loading, Problem, TextRow } from './form';
+import { ActRow, FormPage, GoRow, Group, Problem, TextRow } from '@/ui/form';
 
 const validName = (n: string) => /^[A-Z_][A-Z0-9_]*$/.test(n);
 
@@ -50,16 +50,15 @@ export function SecretsForm({ title, note, start = '', secrets, loadError, reloa
 	}
 
 	return (
-		<FormPage>
-			<Section title="Add" footer={<Hint>{note}</Hint>}>
-				<TextRow round={added} label="Name" start={start} placeholder="NAME" mono keyboard="ascii-capable" capitals="characters" onChange={setName} />
+		<FormPage error={secrets ? '' : loadError}>
+			<Group title="Add" note={note}>
+				<TextRow round={added} label="Name" start={added ? '' : start} placeholder="NAME" mono keyboard="ascii-capable" capitals="characters" onChange={setName} />
 				<TextRow round={added} label="Value" placeholder="value" secure mono onChange={setValue} onSubmit={add} />
 				<ActRow title="Add" disabled={!name.trim() || !value} busy={running === 'add'} onPress={add} />
 				<Problem text={error} />
-			</Section>
-			{!secrets && <Section>{loadError ? <Problem text={loadError} /> : <Loading />}</Section>}
+			</Group>
 			{!!secrets?.length && (
-				<Section title="Set">
+				<Group title="Set">
 					{secrets.map((s) => (
 						<SwipeActions key={s.name}>
 							<GoRow
@@ -75,7 +74,7 @@ export function SecretsForm({ title, note, start = '', secrets, loadError, reloa
 							</SwipeActions.Actions>
 						</SwipeActions>
 					))}
-				</Section>
+				</Group>
 			)}
 		</FormPage>
 	);

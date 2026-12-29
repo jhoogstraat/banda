@@ -3,7 +3,7 @@ import { api } from '@/api/client';
 import { composeOf } from '@/state/compose';
 import { useStore } from '@/state/store';
 import { efforts, models, raceTries, tryOptions } from '@web/options.ts';
-import { Choice, Group, leaveFor, Prose, Sheet } from '@/ui/sheet';
+import { Group, leaveFor, PickRow, Prose, Sheet } from '@/ui/form';
 import { useCall } from '@/ui';
 import { useSheetThread } from './sheet-thread';
 
@@ -38,9 +38,9 @@ export function ForkSheet() {
 				<Prose value={text} onChange={(text) => box.set({ text })} placeholder="What should the fork do differently? Leave empty to have it sum up where things stand." focus />
 			</Group>
 			<Group>
-				<Choice label="Model" value={model} options={models} onChange={(model) => setPicked({ ...picked, model })} />
-				<Choice label="Effort" value={effort} options={efforts} onChange={(effort) => setPicked({ ...picked, effort })} />
-				<Choice label="Try N ways" value={tries} options={tryOptions} onChange={setTries} />
+				<PickRow label="Model" value={model} options={models} onPick={(model) => setPicked({ ...picked, model })} />
+				<PickRow label="Effort" value={effort} options={efforts} onPick={(effort) => setPicked({ ...picked, effort })} />
+				<PickRow label="Try N ways" value={tries} options={tryOptions} onPick={setTries} />
 			</Group>
 		</Sheet>
 	);

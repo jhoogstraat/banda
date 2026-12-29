@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Button as SwiftButton, Section, SwipeActions } from '@expo/ui/swift-ui';
+import { Button as SwiftButton, SwipeActions } from '@expo/ui/swift-ui';
 import { tint } from '@expo/ui/swift-ui/modifiers';
 import { fetch } from 'expo/fetch';
 import { settingsApi } from '@/api/client';
@@ -12,7 +12,7 @@ import { useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
 import { jwksToPem, recipes, type Step } from '@web/identity-recipes.ts';
 import { Alone, Button, choose, Chip, ChoiceMenu, Code, color, confirm, Empty, gutter, LoadState, Note, Shelf, space, Text, useCall } from '@/ui';
-import { ActRow, CopyRow, FormPage, GoRow, Hint, Loading, Problem, TextRow } from './form';
+import { ActRow, CopyRow, FormPage, GoRow, Group, Hint, Problem, TextRow } from '@/ui/form';
 
 /** Banda's issuer and the team's audiences: short-lived tokens naming each thread's owner, for secret managers and clouds to trust. */
 export function WorkloadIdentityScreen() {
@@ -29,22 +29,20 @@ export function WorkloadIdentityScreen() {
 		if (await confirm(`Remove the audience ${aud}?`, 'Running threads lose its token within seconds.', 'Remove audience', true)) await run(() => settingsApi.removeIdTokenAudience({ audience: aud }), { key: aud });
 	}
 	return (
-		<FormPage>
-			<Section>
-				<Hint>Short-lived tokens naming each thread’s owner, for secret managers and clouds to trust.</Hint>
-				{!wi && !loadError && <Loading />}
-				<Problem text={loadError} />
-				{wi && !wi.issuer.startsWith('https://') && (
-					<Hint tone="warning">The issuer isn’t https: cloud providers require https and a valid certificate. Set PUBLIC_URL to Banda’s https address. A vault on your network can still trust its keys directly.</Hint>
-				)}
-			</Section>
+		<FormPage error={loadError}>
 			{wi && (
 				<>
-					<Section>
+					<Group>
+						<Hint>Short-lived tokens naming each thread’s owner, for secret managers and clouds to trust.</Hint>
+						{!wi.issuer.startsWith('https://') && (
+							<Hint tone="warning">The issuer isn’t https: cloud providers require https and a valid certificate. Set PUBLIC_URL to Banda’s https address. A vault on your network can still trust its keys directly.</Hint>
+						)}
+					</Group>
+					<Group>
 						<CopyRow label="Issuer" text={wi.issuer} />
 						<CopyRow label="Public keys" text={wi.jwksUrl} />
-					</Section>
-					<Section title="Audiences" footer={<Hint>{wi.audiences.length ? 'A token for each in every running thread, renewed every few minutes.' : 'Off: threads get no tokens until the team adds an audience, the aud value your secret manager or cloud expects. Common ones: sts.amazonaws.com, vault, kubernetes.'}</Hint>}>
+					</Group>
+					<Group title="Audiences" note={wi.audiences.length ? 'A token for each in every running thread, renewed every few minutes.' : 'Off: threads get no tokens until the team adds an audience, the aud value your secret manager or cloud expects. Common ones: sts.amazonaws.com, vault, kubernetes.'}>
 						{wi.audiences.map((a) => (
 							<SwipeActions key={a.audience}>
 								<GoRow
@@ -64,11 +62,11 @@ export function WorkloadIdentityScreen() {
 						<TextRow round={added} label="Audience" placeholder="sts.amazonaws.com" mono keyboard="url" onChange={setAudience} onSubmit={() => add(audience.trim())} />
 						<ActRow title="Add audience" disabled={!audience.trim()} busy={running === 'add'} onPress={() => add(audience.trim())} />
 						<Problem text={error} />
-					</Section>
+					</Group>
 					{wi.audiences.length > 0 && (
-						<Section footer={<Hint>To trust these tokens in OpenBao or Vault, Infisical, AWS, Google Cloud and Kubernetes.</Hint>}>
+						<Group note="To trust these tokens in OpenBao or Vault, Infisical, AWS, Google Cloud and Kubernetes.">
 							<GoRow title="Recipes" onPress={() => router.push('/settings/recipes')} />
-						</Section>
+						</Group>
 					)}
 				</>
 			)}

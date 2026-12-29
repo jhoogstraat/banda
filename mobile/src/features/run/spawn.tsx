@@ -7,7 +7,7 @@ import { composeOf } from '@/state/compose';
 import { useStore } from '@/state/store';
 import { color, Sources, useCall } from '@/ui';
 import { profileLabel, profileLabels, profileName } from '@web/profiles.ts';
-import { Choice, Group, leaveFor, Prose, Sheet } from '@/ui/sheet';
+import { Group, leaveFor, PickRow, Prose, Sheet } from '@/ui/form';
 import { useSheetThread } from './sheet-thread';
 
 /** Starts a sub-thread of a thread, with its first prompt. */
@@ -46,7 +46,7 @@ export function SpawnSheet() {
 				<Prose value={text} onChange={(text) => box.set({ text })} placeholder="What should it work on?" focus />
 			</Group>
 			<Group>
-				<Choice label="Profile" value={profile} options={profileLabels} onChange={setPicked} />
+				<PickRow label="Profile" value={profile} options={profileLabels} onPick={setPicked} />
 			</Group>
 			<Group>
 				{files.map((f) => (
