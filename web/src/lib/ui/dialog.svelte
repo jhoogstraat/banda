@@ -33,6 +33,7 @@
 
 	onMount(() => {
 		const from = document.activeElement as HTMLElement | null;
+		el.autofocus = !!rest.autofocus; // Svelte keeps the attribute to itself; without it the first field gets the focus
 		el.showModal();
 		return () => from?.focus();
 	});

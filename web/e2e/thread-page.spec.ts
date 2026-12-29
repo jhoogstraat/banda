@@ -434,6 +434,7 @@ test('phone: the sidebar is a drawer that lists the thread and closes once one i
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
 	const drawer = page.getByRole('dialog');
+	await expect(drawer).toBeFocused(); // not the search field: the phone's keyboard would cover it
 	await drawer.getByRole('link', { name: /e2e: on the phone/ }).click();
 	await expect(page).toHaveURL(`/t/${t.id}`);
 	await expect(drawer).toBeHidden();
