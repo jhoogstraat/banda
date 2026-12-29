@@ -48,7 +48,7 @@
 
 <Menu class="w-80">
 	{#snippet button(opener)}
-		<Chip {...opener} onclick={load} class="min-w-0 max-sm:max-w-56" title={repoUrl === noRepo ? 'The agent works in an empty folder' : repoUrl}>
+		<Chip {...opener} onclick={(e) => (load(), opener.onclick(e))} class="min-w-0 max-sm:max-w-56" title={repoUrl === noRepo ? 'The agent works in an empty folder' : repoUrl}>
 			<Icon />
 			<span class="truncate">{repoUrl ? projectName(repoUrl) : 'Choose repository'}</span>
 			{#if repoUrl !== noRepo}<GitBranchIcon class="ml-1" /> {baseBranch}{/if}

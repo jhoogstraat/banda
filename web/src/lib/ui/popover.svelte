@@ -1,8 +1,8 @@
 <script lang="ts" module>
-	import type { KeyboardEventHandler } from 'svelte/elements';
+	import type { KeyboardEventHandler, MouseEventHandler } from 'svelte/elements';
 
 	/** What the button that opens a popover gets: spread it onto the button. */
-	export type Opener = { popovertarget: string; 'aria-expanded': boolean; 'aria-haspopup'?: 'menu'; onkeydown?: KeyboardEventHandler<HTMLElement> };
+	export type Opener = { popovertarget: string; onclick: MouseEventHandler<HTMLElement>; 'aria-expanded': boolean; 'aria-haspopup'?: 'menu'; onkeydown?: KeyboardEventHandler<HTMLElement> };
 </script>
 
 <script lang="ts">
@@ -48,11 +48,19 @@
 			maxHeight: `${up ? above : below}px`
 		});
 	}
+
+	// Not left to the browser: once the click is done the content has its place and the focus, so no key typed next is lost.
+	function onclick(e: MouseEvent) {
+		e.preventDefault();
+		if (!el.togglePopover()) return;
+		place();
+		onopen?.(el);
+	}
 </script>
 
 <svelte:window onresize={() => open && place()} onscrollcapture={(e) => open && e.target !== el && place()} />
 
-{@render button({ popovertarget: id, 'aria-expanded': open })}
+{@render button({ popovertarget: id, onclick, 'aria-expanded': open })}
 <div
 	bind:this={el}
 	{id}
@@ -60,16 +68,9 @@
 	class="fixed inset-auto max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 {className}"
 	onbeforetoggle={(e) => {
 		if (e.target !== el) return;
-		if (e.newState === 'closed') {
-			// The browser gives the focus back too, but not from a popover inside another one.
-			if (el.contains(document.activeElement)) opener()?.focus();
-			return;
-		}
-		flushSync(() => (open = true));
-		requestAnimationFrame(() => {
-			place();
-			onopen?.(el);
-		});
+		if (e.newState === 'open') flushSync(() => (open = true));
+		// The browser gives the focus back too, but not from a popover inside another one.
+		else if (el.contains(document.activeElement)) opener()?.focus();
 	}}
 	ontoggle={(e) => e.target === el && e.newState === 'closed' && (open = false)}
 	{...rest}
