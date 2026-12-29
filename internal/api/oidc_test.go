@@ -55,14 +55,14 @@ func TestSessionCookieShadowing(t *testing.T) {
 		"banda_session=" + mallory + "; banda_session=" + alice: "",
 		"banda_preview=" + alice + "; other=1":                  "",
 	} {
-		if got, _ := o.session(header); got != want {
+		if got, _, _ := o.session(header); got != want {
 			t.Errorf("session(%q) = %q, want %q", header, got, want)
 		}
 	}
 
 	// Over https only a __Host- cookie counts: other hosts of the site can't set one.
 	o.secure = true
-	if got, _ := o.session("banda_session=" + mallory + "; __Host-banda_session=" + alice); got != "alice" {
+	if got, _, _ := o.session("banda_session=" + mallory + "; __Host-banda_session=" + alice); got != "alice" {
 		t.Errorf("https session = %q, want alice", got)
 	}
 }

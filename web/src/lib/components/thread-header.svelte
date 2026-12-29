@@ -11,7 +11,8 @@
 	import IconButton from '#lib/components/icon-button.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
-	import ThreadActions, { isSnoozed } from '#lib/components/thread-actions.svelte';
+	import ThreadActions from '#lib/components/thread-actions.svelte';
+	import { isSnoozed } from '#lib/snooze.js';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { Tooltip, TooltipContent, TooltipTrigger } from '#lib/components/ui/tooltip/index.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';

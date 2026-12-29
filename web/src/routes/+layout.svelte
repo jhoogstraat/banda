@@ -16,8 +16,8 @@
 
 	let { children }: LayoutProps = $props();
 
-	// The sign-in page shows without a session: no sidebar, no calls that need one.
-	const bare = $derived(page.url.pathname === '/signin');
+	// The sign-in page shows without a session: no sidebar, no calls that need one. /app is a step of the phone app's sign-in.
+	const bare = $derived(['/signin', '/app'].includes(page.url.pathname));
 
 	$effect(() => {
 		if (bare) return;

@@ -25,6 +25,7 @@ jobs:
       - run: node web/src/lib/events.check.ts
       - run: node web/src/lib/inbox.check.ts
       - run: node web/src/lib/identity-recipes.check.ts
+      - run: node web/src/lib/tools.check.ts
       - run: buf lint
       - name: generated code is up to date
         run: |
@@ -32,6 +33,13 @@ jobs:
           git add -A && git diff --cached --exit-code --stat
       - run: mise run chart-check
       - run: actionlint
+
+  mobile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run mobile-check
 
   images:
     runs-on: ubuntu-24.04

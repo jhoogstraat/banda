@@ -1,0 +1,74 @@
+// Threads by project, by what they wait on and by how the team board groups them. Shared with the mobile app.
+import { timestampMs } from '@bufbuild/protobuf/wkt';
+import { Status, type Thread } from './gen/banda/v1/banda_pb.js';
+import { asking, asks } from './inbox.ts';
+
+// The project of threads without a repository, where a project is a repo URL and '' means all of them.
+export const noRepo = 'none';
+export const projectOf = (t: { repoUrl: string }) => t.repoUrl || noRepo;
+
+// "github.com/org/repo.git" -> "org/repo".
+export const projectName = (url: string) =>
+	!url || url === noRepo
+		? 'No repository'
+		: url
+				.replace(/\.git$/, '')
+				.split('/')
+				.slice(-2)
+				.join('/');
+
+export const lastActive = (t: Thread) => {
+	const ts = t.activity?.time ?? t.updatedAt;
+	return ts ? timestampMs(ts) : 0;
+};
+
+// "Waiting for you · Bash" while the thread waits on a person's answer: me if I can give it (my thread, or a
+// trusted one with a request other than a plan), else its owner; or whom it is handed to. '' when it waits on nobody.
+export function waitingFor(t: Thread, me: string | undefined, name: (id: string) => string) {
+	const list = asks(t);
+	if (t.handoffTo && (t.handoffTo === me || !list.length)) return `Waiting for ${t.handoffTo === me ? 'you' : name(t.handoffTo)} · handoff`;
+	if (!list.length) return '';
+	const mine = t.ownerId === me || (t.trusted && t.permissionTools.some((n) => n !== 'ExitPlanMode'));
+	return `Waiting for ${mine ? 'you' : name(t.ownerId)} · ${asking(list)}`;
+}
+
+// A person's board threads by what matters, as the sidebar sorts them: blocked on them (a request or a failure), the
+// agent working, finished (Ready, or paused in the last day), and paused before (only counted).
+export type BoardGroups = { needs: Thread[]; working: Thread[]; done: Thread[]; older: Thread[] };
+export function boardGroup(t: Thread, now = Date.now()): keyof BoardGroups {
+	if (t.turnRequests || t.permissionPending || t.status === Status.ERRORED) return 'needs';
+	if (t.status === Status.STARTING || t.status === Status.WORKING) return 'working';
+	if (t.status !== Status.SUSPENDED) return 'done';
+	return now - lastActive(t) < 86_400_000 ? 'done' : 'older';
+}
+
+export type BoardPerson = BoardGroups & { id: string; quiet: boolean };
+// Each person's board threads by what matters, in the server's order: latest first. Me first, then whoever was active
+// most recently; people with nothing but older threads are quiet.
+export function boardPeople(board: Thread[], users: { id: string }[], me: string, now = Date.now()): BoardPerson[] {
+	const by = new Map<string, BoardGroups>();
+	const add = (id: string) => by.get(id) ?? by.set(id, { needs: [], working: [], done: [], older: [] }).get(id)!;
+	if (me) add(me);
+	for (const t of board) add(t.ownerId)[boardGroup(t, now)].push(t);
+	for (const u of users) add(u.id);
+	const recent = (g: BoardGroups) => Math.max(0, ...[...g.needs, ...g.working, ...g.done, ...g.older].map(lastActive));
+	return [...by]
+		.map(([id, g]) => ({ id, ...g, quiet: id !== me && !g.needs.length && !g.working.length && !g.done.length }))
+		.sort((a, b) => Number(b.id === me) - Number(a.id === me) || recent(b) - recent(a));
+}
+
+// "2 waiting · 1 working · 3 done".
+export const boardCounts = (g: BoardGroups) =>
+	[g.needs.length && `${g.needs.length} waiting`, g.working.length && `${g.working.length} working`, g.done.length && `${g.done.length} done`].filter(Boolean).join(' · ');
+
+// What a thread is up to, in one line, for the board.
+export function doing(t: Thread, me: string | undefined, name: (id: string) => string) {
+	const wait = waitingFor(t, me, name);
+	if (wait) return wait;
+	if (t.envWaiting) return t.envWaiting;
+	if (t.status === Status.AWAITING_INPUT) return `Ready for ${t.ownerId === me ? 'you' : name(t.ownerId)}`;
+	if (t.status === Status.SUSPENDED) return 'Paused';
+	const a = t.activity;
+	if (!a?.text) return t.status === Status.ERRORED ? 'Errored' : '';
+	return a.actor === 'agent' ? `Agent: ${a.text}` : a.actor === 'system' ? a.text : `${name(a.actor)}: ${a.text}`;
+}

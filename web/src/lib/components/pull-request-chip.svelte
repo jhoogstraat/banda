@@ -3,7 +3,8 @@
 	import UserCheckIcon from '@lucide/svelte/icons/user-check';
 	import UserXIcon from '@lucide/svelte/icons/user-x';
 	import { ChecksState, Mergeable, ReviewState, type PullRequestSummary } from '#lib/gen/banda/v1/banda_pb.js';
-	import { checkStates, describe, live, pullStates, ref } from '#lib/pullrequests.js';
+	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
+	import { describe, live, ref } from '#lib/pullrequests.js';
 
 	// A pull request at a glance: its state, number, and only the checks, review and conflicts that say something.
 	// Small in lists; in the header a button (onclick) that opens the Pull request tab.

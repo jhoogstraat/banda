@@ -1,0 +1,30 @@
+{
+	"expo": {
+		"name": "Banda",
+		"slug": "banda",
+		"version": "0.0.1",
+		"scheme": "banda",
+		"orientation": "portrait",
+		"icon": "./assets/icon.png",
+		"userInterfaceStyle": "automatic",
+		"platforms": ["ios", "android"],
+		"ios": {
+			"supportsTablet": true,
+			"bundleIdentifier": "dev.banda.app"
+		},
+		"plugins": [
+			"expo-router",
+			"expo-secure-store",
+			"expo-sqlite",
+			"expo-image-picker",
+			["expo-splash-screen", { "backgroundColor": "#FDFDFD", "image": "./assets/icon.png", "imageWidth": 96, "dark": { "backgroundColor": "#161616", "image": "./assets/icon.png" } }]
+		],
+		"experiments": {
+			"typedRoutes": true,
+			"reactCompiler": true
+		},
+		"runtimeVersion": { "policy": "sdkVersion" },
+		"updates": { "url": "https://u.expo.dev/9086b372-2440-4746-986c-c43bd3e79cfd" },
+		"extra": { "eas": { "projectId": "9086b372-2440-4746-986c-c43bd3e79cfd" } }
+	}
+}

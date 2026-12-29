@@ -5,7 +5,7 @@ A web app where a team builds software together with coding agents. Each thread 
 - [VISION.md](VISION.md): why Banda exists and the principles for deciding anything not settled yet. Read it before a design choice.
 - [PLAN.md](PLAN.md): the decisions made, how Banda works and its known limits.
 - [todo.md](todo.md): what is left before Banda runs fully.
-- [README.md](README.md): what Banda is and the quick start; `docs/`: [usage](docs/usage.md), [configuration](docs/configuration.md) (every setting), [deployment](docs/deployment.md) (Helm, Kustomize, releases), [development](docs/development.md) (dev loop, tests).
+- [README.md](README.md): what Banda is and the quick start; `docs/`: [usage](docs/usage.md), [configuration](docs/configuration.md) (every setting), [deployment](docs/deployment.md) (Helm, Kustomize, releases), [development](docs/development.md) (dev loop, tests), [mobile](docs/mobile.md) (the phone app's specification).
 
 When you notice an inefficiency or make a mistake that a clearer instruction would have prevented, improve this file (or the relevant skill or doc) right away so it doesn't happen again.
 
@@ -15,6 +15,7 @@ When you notice an inefficiency or make a mistake that a clearer instruction wou
 - `cmd/runner`: runs inside each sandbox pod, drives the unmodified `claude` CLI and calls back to the API.
 - `proto/` → `gen/` via `mise run gen` (buf). Don't edit `gen/`.
 - `web/`: SvelteKit static SPA (Svelte 5, shadcn-svelte, pnpm).
+- `mobile/`: the iOS app, Expo Router in Expo Go, sharing the web's plain modules as `@web/*` (which stay free of Svelte and the DOM). [docs/mobile.md](docs/mobile.md) is its specification.
 - `deploy/`: the Helm chart (`helm/banda`, the one source of the manifests) and Kustomize on top (`kustomize/`; `kind/values.yaml` are the dev values), kind config, Dockerfiles, `dev.sh` (local stack and the e2e world), `check-shared-storage.sh` (whether a StorageClass can hold logins used from several nodes), `fake-claude` (the e2e agent).
 - `web/e2e/`: the end-to-end suite (Playwright): `fixtures.ts` is the harness, one spec file per domain.
 
@@ -31,7 +32,7 @@ When you notice an inefficiency or make a mistake that a clearer instruction wou
 ## Checks
 
 - `mise run test`: Go unit tests. `mise run e2e`: the end-to-end suite (API and browser) against the kind cluster, in a namespace and database of its own, so checkouts run it side by side. `mise run e2e -- e2e/permissions.spec.ts` runs one file, `-- -g "<title>"` matching tests. Key tests (the main journeys and security guarantees) are tagged `@key`: `mise run e2e -- --grep @key`. A bug fix comes with an e2e test that fails before it; a known bug not fixed yet is reproduced in its spec as `test.fail()`. `mise run contract`: the runner against the real pinned CLI (`cmd/runner/contract_test.go`); run it when you change how the runner talks to `claude`, `deploy/fake-claude` or `CLAUDE_VERSION`, and make the fake follow what it finds.
-- `node web/src/lib/events.check.ts`: web event reducer. `pnpm -C web check`: Svelte types. `mise run chart-check`: the chart and Kustomize overlays. CI (`.github/workflows`) runs these on pull requests and on `main`, the `@key` e2e tests only on `main`; a `v*` tag releases images and the chart.
+- `node web/src/lib/events.check.ts`: web event reducer; `tools.check.ts` next to it: any tool input can be shown. `pnpm -C web check`: Svelte types. `mise run mobile-check`: the mobile app's types, checks and bundle. `mise run chart-check`: the chart and Kustomize overlays. CI (`.github/workflows`) runs these on pull requests and on `main`, the `@key` e2e tests only on `main`; a `v*` tag releases images and the chart.
 
 ## Git
 

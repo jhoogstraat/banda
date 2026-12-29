@@ -22,6 +22,7 @@ import (
 // Someone on the alert's page (ReportActive) needs none, so theirs is held
 // for activeFor and sent if they touched nothing since and it still waits. Notifications carry the action and the thread's title,
 // encrypted to the browser: never prompts, agent text, tool inputs or diffs.
+// The phone app is one more device, reached through Expo instead (expopush.go).
 
 // activeFor is how long a ReportActive counts. Tabs report every 15 s while used.
 const activeFor = time.Minute
@@ -156,6 +157,9 @@ func (s *Service) pushDevices(ctx context.Context, u string, msgs []pushMessage)
 						return
 					}
 					time.Sleep(wait)
+					if !s.stillSubscribed(ctx, sub) {
+						return
+					}
 					err = s.pushTo(ctx, sub, m)
 				}
 			}()
@@ -163,9 +167,25 @@ func (s *Service) pushDevices(ctx context.Context, u string, msgs []pushMessage)
 	}
 }
 
+// stillSubscribed is whether sub is still the user's: its phone may have been
+// signed out since, and be someone else's by now.
+func (s *Service) stillSubscribed(ctx context.Context, sub store.PushSubscription) bool {
+	subs, err := s.store.PushSubscriptions(ctx, sub.UserID)
+	return err == nil && slices.ContainsFunc(subs, func(o store.PushSubscription) bool {
+		return o.Endpoint == sub.Endpoint && o.AppSession == sub.AppSession
+	})
+}
+
 // pushTo sends m to one subscription, forgetting it once its push service does.
 func (s *Service) pushTo(ctx context.Context, sub store.PushSubscription, m pushMessage) error {
-	err := s.WebPush.send(ctx, sub.Endpoint, sub.P256dh, sub.Auth, m)
+	var err error
+	if !expoToken.MatchString(sub.Endpoint) {
+		err = s.WebPush.send(ctx, sub.Endpoint, sub.P256dh, sub.Auth, m)
+	} else if s.ExpoPush {
+		err = sendExpo(ctx, sub.Endpoint, m)
+	} else {
+		err = errExpoOff // subscribed while it was on
+	}
 	if errors.Is(err, errGone) {
 		err = s.store.DeletePushSubscription(ctx, sub.Endpoint, "")
 		if err == nil {
@@ -211,14 +231,26 @@ func (s *Service) ReportActive(ctx context.Context, req *bandav1.ReportActiveReq
 }
 
 func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeRequest) (*bandav1.PushSubscribeResponse, error) {
-	if s.WebPush == nil {
-		return nil, connect.NewError(connect.CodeUnavailable, "push is off on this Banda")
-	}
-	if err := checkEndpoint(req.Endpoint); err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
-	}
-	if len(req.P256Dh) != 65 || len(req.Auth) != 16 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "not a push subscription's keys")
+	if strings.HasPrefix(req.Endpoint, "Expo") {
+		if !s.ExpoPush {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errExpoOff.Error())
+		}
+		if !expoToken.MatchString(req.Endpoint) || len(req.P256Dh) != 0 || len(req.Auth) != 0 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "not an Expo push token")
+		}
+		if appSession(ctx) == "" { // it would outlive the phone's sign-in
+			return nil, connect.NewError(connect.CodePermissionDenied, "only the signed-in app subscribes its phone")
+		}
+	} else {
+		if s.WebPush == nil {
+			return nil, connect.NewError(connect.CodeUnavailable, "push is off on this Banda")
+		}
+		if err := checkEndpoint(req.Endpoint); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
+		}
+		if len(req.P256Dh) != 65 || len(req.Auth) != 16 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "not a push subscription's keys")
+		}
 	}
 	kinds := []string{}
 	for _, k := range req.Kinds {
@@ -230,7 +262,7 @@ func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeR
 	if err := s.store.EnsureUser(ctx, u); err != nil {
 		return nil, err
 	}
-	if err := s.store.PutPushSubscription(ctx, store.PushSubscription{Endpoint: req.Endpoint, UserID: u, P256dh: req.P256Dh, Auth: req.Auth, Kinds: kinds}); err != nil {
+	if err := s.store.PutPushSubscription(ctx, store.PushSubscription{Endpoint: req.Endpoint, UserID: u, P256dh: req.P256Dh, Auth: req.Auth, Kinds: kinds, AppSession: appSession(ctx)}); err != nil {
 		return nil, err
 	}
 	s.watchPush(ctx, u)
@@ -248,11 +280,11 @@ func (s *Service) PushTest(ctx context.Context, req *bandav1.PushTestRequest) (*
 	}
 	i := slices.IndexFunc(subs, func(p store.PushSubscription) bool { return p.Endpoint == req.Endpoint })
 	if i < 0 {
-		return nil, connect.NewError(connect.CodeNotFound, "this browser has no subscription: enable notifications again")
+		return nil, connect.NewError(connect.CodeNotFound, "this device has no subscription: enable notifications again")
 	}
 	err = s.pushTo(ctx, subs[i], pushMessage{Title: "Notifications work", Body: "Banda reaches this device while it is closed.", Href: "/settings", Kind: "test"})
 	if errors.Is(err, errGone) {
-		return nil, connect.NewError(connect.CodeNotFound, "the push service dropped this browser's subscription: enable notifications again")
+		return nil, connect.NewError(connect.CodeNotFound, "the push service dropped this device's subscription: enable notifications again")
 	} else if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err.Error())
 	}

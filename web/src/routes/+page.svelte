@@ -13,7 +13,8 @@
 	import type { PromptInputMessage } from '#lib/components/ai-elements/prompt-input/index.js';
 	import AttachButton, { attachLimits } from '#lib/components/attach-button.svelte';
 	import LoginDialog from '#lib/components/login-dialog.svelte';
-	import OptionMenu, { efforts, models, raceTries, tryOptions } from '#lib/components/option-menu.svelte';
+	import OptionMenu from '#lib/components/option-menu.svelte';
+	import { efforts, models, raceTries, tryOptions } from '#lib/options.js';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import RepoPicker from '#lib/components/repo-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';

@@ -45,13 +45,15 @@
 	import PageHeader from '#lib/components/page-header.svelte';
 	import SpawnDialog from '#lib/components/spawn-dialog.svelte';
 	import SubThreads from '#lib/components/sub-threads.svelte';
-	import { isSnoozed, presets, settle, snooze } from '#lib/components/thread-actions.svelte';
+	import { settle, snooze } from '#lib/components/thread-actions.svelte';
+	import { isSnoozed, presets } from '#lib/snooze.js';
 	import ThreadError from '#lib/components/thread-error.svelte';
 	import ThreadHeader from '#lib/components/thread-header.svelte';
 	import ThreadPane from '#lib/components/thread-pane.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { api, upload } from '#lib/api.js';
+	import { message, reviewText } from '#lib/compose.js';
 	import type { Comment } from '#lib/diff.js';
 	import { apply, itemAt, newChat, prepend, typingNow, type Chat, type Item } from '#lib/events.js';
 	import { AttachmentSchema, Mode, SetupState, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
@@ -384,22 +386,7 @@
 		};
 	});
 
-	function message(text: string, review: Comment[] = []) {
-		const all = [text, ...review.map((c) => c.body)].join('\n');
-		return {
-			text,
-			review,
-			mentionsAgent: /@agent\b/.test(text),
-			// Typed or picked from the popup: anyone whose @name is in the text.
-			mentionedUserIds: threads.users.filter((u) => u.id !== threads.me?.id && all.includes('@' + u.name)).map((u) => u.id)
-		};
-	}
-
-	// A review's text: with `ask`, it asks @agent.
-	function reviewText(summary: string) {
-		const text = summary.trim();
-		return ask && !/@agent\b/.test(text) ? `@agent ${text || 'please address these review comments.'}` : text;
-	}
+	const post = (text: string, review: Comment[]) => message(text, review, threads.users, threads.me?.id);
 
 	// Use as draft: the proposal's text and files go into the composer, its comments join the pending review there, as copies to edit.
 	function draft({ text, review, attachments }: Extract<Item, { kind: 'message' }>) {
@@ -420,7 +407,7 @@
 			throw e;
 		}
 		// Throwing keeps the text and files in the prompt box so they can be retried.
-		if (!(await act(api.sendMessage({ threadId, message: { ...message(review.length ? reviewText(text) : text, review), attachments } })))) throw new Error(error);
+		if (!(await act(api.sendMessage({ threadId, message: { ...post(review.length ? reviewText(text, ask) : text, review), attachments } })))) throw new Error(error);
 		typedAt = 0;
 		if (review.length) {
 			pending = [];
@@ -429,7 +416,7 @@
 	}
 
 	async function sendReview(summary: string) {
-		const ok = await act(api.sendMessage({ threadId: id, message: message(reviewText(summary), pending) }));
+		const ok = await act(api.sendMessage({ threadId: id, message: post(reviewText(summary, ask), pending) }));
 		if (ok) pending = [];
 		return ok;
 	}

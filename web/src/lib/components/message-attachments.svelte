@@ -1,12 +1,12 @@
 <script lang="ts">
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { fileSize } from '#lib/chat-text.js';
 	import type { Attachment } from '#lib/gen/banda/v1/banda_pb.js';
 
 	let { attachments }: { attachments: Attachment[] } = $props();
 
 	const url = (a: Attachment) => `/files/${a.id}`;
-	const size = (n: bigint) => (n < 1024n ? `${n} B` : n < 1048576n ? `${(Number(n) / 1024).toFixed(0)} KB` : `${(Number(n) / 1048576).toFixed(1)} MB`);
 	let open = $state<Attachment>();
 </script>
 
@@ -21,7 +21,7 @@
 			<a href={url(a)} target="_blank" rel="noopener" class="flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs hover:bg-muted/50">
 				<FileTextIcon class="size-3.5 shrink-0 text-muted-foreground" />
 				<span class="max-w-48 truncate">{a.name}</span>
-				<span class="text-muted-foreground">{size(a.size)}</span>
+				<span class="text-muted-foreground">{fileSize(a.size)}</span>
 			</a>
 		{/if}
 	{/each}

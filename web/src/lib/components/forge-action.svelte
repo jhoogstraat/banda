@@ -5,7 +5,8 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { forgeAction, github, loadGitHub } from '#lib/github.svelte.js';
+	import { forgeAction } from '#lib/forge.js';
+	import { github, loadGitHub } from '#lib/github.svelte.js';
 	import { gitlab, loadGitLab } from '#lib/gitlab.svelte.js';
 
 	let { message, thread, size = 'xs' }: { message: string; thread?: { id: string; repoUrl: string }; size?: 'xs' | 'sm' } = $props();

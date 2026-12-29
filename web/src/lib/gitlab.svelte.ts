@@ -16,6 +16,3 @@ export function loadGitLab() {
 		.finally(() => (pending = undefined));
 	return pending;
 }
-
-/** Where connecting to host starts: the API sends the browser on to GitLab, twice (internal/api/gitlab.go). */
-export const gitLabConnectUrl = (host: string) => `/gitlab/connect?host=${encodeURIComponent(host)}`;

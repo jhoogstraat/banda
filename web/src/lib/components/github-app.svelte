@@ -19,7 +19,8 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { settingsApi } from '#lib/api.js';
 	import type { GitHubAppChange, GitHubInstallation } from '#lib/gen/banda/v1/banda_pb.js';
-	import { connectUrl, github, loadGitHub } from '#lib/github.svelte.js';
+	import { connectUrl } from '#lib/forge.js';
+	import { github, loadGitHub } from '#lib/github.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import { initials, since } from '#lib/utils.js';
 

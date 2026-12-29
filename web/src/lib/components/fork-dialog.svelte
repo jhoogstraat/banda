@@ -3,7 +3,8 @@
 	import BrainIcon from '@lucide/svelte/icons/brain';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
 	import SplitIcon from '@lucide/svelte/icons/split';
-	import OptionMenu, { efforts, models, raceTries, tryOptions } from '#lib/components/option-menu.svelte';
+	import OptionMenu from '#lib/components/option-menu.svelte';
+	import { efforts, models, raceTries, tryOptions } from '#lib/options.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';

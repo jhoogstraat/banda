@@ -240,22 +240,30 @@ func (k signer) mac(msg string) []byte {
 
 // verify returns the value of an untampered, unexpired token.
 func (k signer) verify(token string, now time.Time) (string, bool) {
+	value, _, ok := k.open(token, now)
+	return value, ok
+}
+
+// open is verify, and when the token expires.
+func (k signer) open(token string, now time.Time) (value string, exp time.Time, ok bool) {
 	msg, sig, _ := strings.Cut(token, ".")
 	got, err := base64.RawURLEncoding.DecodeString(sig)
 	if err != nil || !hmac.Equal(got, k.mac(msg)) {
-		return "", false
+		return "", exp, false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(msg)
 	i := strings.LastIndexByte(string(raw), '|')
 	if err != nil || i < 0 {
-		return "", false
+		return "", exp, false
 	}
-	exp, err := strconv.ParseInt(string(raw[i+1:]), 10, 64)
-	return string(raw[:i]), err == nil && now.Unix() < exp
+	unix, err := strconv.ParseInt(string(raw[i+1:]), 10, 64)
+	return string(raw[:i]), time.Unix(unix, 0), err == nil && now.Unix() < unix
 }
 
-// Interceptor authenticates calls by session cookie. RunnerService calls
-// carry their own token and pass through.
+type signedInKey struct{}
+
+// Interceptor authenticates browsers' calls by session cookie; the phone app's
+// are AppAuth's. RunnerService calls carry their own token and pass through.
 func (o *OIDC) Interceptor() connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
@@ -263,8 +271,8 @@ func (o *OIDC) Interceptor() connect.ServerInterceptor {
 				return next(ctx, spec, stream)
 			}
 			if info, ok := connect.CallInfoForServerContext(ctx); ok {
-				if id, ok := o.session(info.RequestHeader().Get("Cookie")); ok {
-					return next(WithUser(ctx, id), spec, stream)
+				if id, at, ok := o.session(info.RequestHeader().Get("Cookie")); ok {
+					return next(context.WithValue(WithUser(ctx, id), signedInKey{}, at), spec, stream)
 				}
 			}
 			return connect.NewError(connect.CodeUnauthenticated, "sign in required")
@@ -274,24 +282,24 @@ func (o *OIDC) Interceptor() connect.ServerInterceptor {
 
 // User is the signed-in user of a plain HTTP request, or "".
 func (o *OIDC) User(r *http.Request) string {
-	id, _ := o.session(r.Header.Get("Cookie"))
+	id, _, _ := o.session(r.Header.Get("Cookie"))
 	return id
 }
 
-// session returns the user of the session cookie in a Cookie header. Code on
+// session returns the user of the session cookie in a Cookie header, and when
+// they signed in. Code on
 // the same host (a previewed app on another port) can add a banda_session of
 // its own with a narrower path, which browsers send first: a request with
 // sessions of two users is refused rather than run as the planted one.
-func (o *OIDC) session(header string) (string, bool) {
+func (o *OIDC) session(header string) (user string, at time.Time, ok bool) {
 	cookies, _ := http.ParseCookie(header)
-	user := ""
 	for _, c := range cookies {
-		if id, ok := o.verify(c.Value, time.Now()); c.Name == o.name(sessionCookie) && ok {
+		if id, exp, ok := o.open(c.Value, time.Now()); c.Name == o.name(sessionCookie) && ok {
 			if user != "" && id != user {
-				return "", false
+				return "", at, false
 			}
-			user = id
+			user, at = id, exp.Add(-sessionTTL)
 		}
 	}
-	return user, user != ""
+	return user, at, user != ""
 }

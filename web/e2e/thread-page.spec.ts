@@ -74,6 +74,23 @@ test('permission and plan cards: the owner allows a call asked before it streame
 	});
 });
 
+test('a command longer than the chat’s cut shows to its end before it is allowed, and Edit keeps all of it', async ({ as }) => {
+	const alice = as('alice');
+	const t = await alice.create();
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
+	const page = await open(alice, t);
+	const command = `true ${'x'.repeat(5000)}; echo the-end >> permitted.txt`;
+	await t.send(`e2e-ask e2e-cmd:${Buffer.from(command).toString('base64')}`);
+	const card = page.getByRole('group', { name: 'Permission for Bash' });
+	await expect(card.getByText('echo the-end >> permitted.txt')).toBeVisible();
+	await card.getByRole('button', { name: 'Edit' }).click();
+	await expect(card.getByRole('textbox', { name: 'Command' })).toHaveValue(command);
+	await card.getByRole('button', { name: 'Allow with changes' }).click();
+	await expect(page.getByText('Ran it')).toBeVisible();
+	await expect(card.getByText('echo the-end >> permitted.txt')).toBeVisible();
+});
+
 test('question, edit and rule cards: bob votes and alice answers; alice edits a command, always allows a narrower rule and takes it back', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const t = await alice.create();

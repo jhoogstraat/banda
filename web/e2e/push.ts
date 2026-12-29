@@ -1,11 +1,15 @@
 // A fake push service for web/e2e/push.spec.ts, in place of FCM, Mozilla's or Apple's: an API of the test's own
 // allows its endpoints through TEST_PUSH_URL. Each request's VAPID signature (RFC 8292) is checked, and its payload
-// decrypted (RFC 8291) with the private key of the device it is for, as the browser would.
+// decrypted (RFC 8291) with the private key of the device it is for, as the browser would. It also plays Expo's push
+// service, which the phone app's pushes go to, in the clear.
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 export type Pushed = { device: string; message: { title: string; body: string; href: string; kind: string }; headers: IncomingHttpHeaders; body: Buffer };
+
+/** A message as Expo's push service takes it. */
+export type Phoned = { to: string; title: string; body: string; data: { href: string; kind: string }; priority: string; collapseId: string };
 
 /** A browser's subscription: what PushSubscribe takes, and the private key to read its pushes with. */
 export class Device {
@@ -43,6 +47,10 @@ export class FakePush {
 	refused: string[] = [];
 	/** The status each device's endpoint answers with, 201 if not here (e.g. 410: unsubscribed). */
 	status: Record<string, number> = {};
+	/** What Expo's push service took, in order. */
+	phoned: Phoned[] = [];
+	/** What it answers for a phone's token instead of taking the message: a status, or the ticket's error. */
+	tickets: Record<string, number | string> = {};
 	private devices = new Map<string, Device>();
 	// The API's VAPID key (Me) and who it says it is (its PUBLIC_URL): see signedBy.
 	private key = new Uint8Array();
@@ -52,6 +60,14 @@ export class FakePush {
 		req.on('data', (c) => chunks.push(c));
 		req.on('end', () => {
 			const body = Buffer.concat(chunks);
+			if (req.method === 'POST' && req.url === '/--/api/v2/push/send') {
+				const message = JSON.parse(body.toString()) as Phoned;
+				const answer = this.tickets[message.to];
+				if (typeof answer === 'number') return res.writeHead(answer).end();
+				if (!answer) this.phoned.push(message);
+				const error = { status: 'error', message: `"${message.to}" is refused`, details: { error: answer } };
+				return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ data: answer ? error : { status: 'ok', id: 'e2e' } }));
+			}
 			const device = this.devices.get(req.url ?? '');
 			const why = !device ? 'no such device' : this.unsigned(req.headers);
 			if (why) {
@@ -83,6 +99,9 @@ export class FakePush {
 		this.devices.set(path, d);
 		return d;
 	}
+
+	/** A phone's Expo push token. */
+	phone = () => `ExponentPushToken[${randomBytes(11).toString('hex')}]`;
 
 	/** Pushes to d so far. */
 	to(d: Device) {

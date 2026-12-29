@@ -28,7 +28,8 @@
 		type PullRequestComment,
 		type Thread
 	} from '#lib/gen/banda/v1/banda_pb.js';
-	import { checkStates, checksSummary, duration, live, logins, noun, pullStates, ref, reviewLabels } from '#lib/pullrequests.js';
+	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
+	import { checksSummary, conversation, duration, lastLines, live, logins, mergeText, methodLabels, noun, ref, reviewLabels } from '#lib/pullrequests.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/utils.js';
 
@@ -115,20 +116,7 @@
 		if (await act(api.pullRequestComment({ threadId, body: reply, replyTo: to }))) [reply, replying] = ['', ''];
 	}
 
-	// Review comments thread under their first comment; everything else is in time order.
-	const conversation = $derived.by(() => {
-		const replies = new Map<string, PullRequestComment[]>();
-		for (const c of pr?.comments ?? []) if (c.replyTo) replies.set(c.replyTo, [...(replies.get(c.replyTo) ?? []), c]);
-		return (pr?.comments ?? []).filter((c) => !c.replyTo).map((c) => ({ c, replies: replies.get(c.id) ?? [] }));
-	});
-	const mergeText = $derived.by(() => {
-		if (!s || !pr) return '';
-		if (s.mergeable === Mergeable.CONFLICTS) return `Conflicts with ${pr.baseBranch}: the agent can resolve them`;
-		if (s.mergeable === Mergeable.BLOCKED) return pr.mergeDetail || 'Blocked by the repository’s rules';
-		if (s.mergeable === Mergeable.CLEAN) return 'No conflicts with ' + pr.baseBranch;
-		return 'The forge is still checking for conflicts';
-	});
-	const methodLabels: Record<string, string> = { merge: 'Merge commit', squash: 'Squash and merge', rebase: 'Rebase and merge' };
+	const talk = $derived(conversation(pr?.comments ?? []));
 	const reviewTone: Record<number, string> = {
 		[ReviewState.APPROVED]: 'text-success-foreground',
 		[ReviewState.CHANGES_REQUESTED]: 'text-destructive',
@@ -136,7 +124,6 @@
 	};
 	// "just now", "5m ago".
 	const since = (ts?: Timestamp) => (ago(ts, threads.now) === 'now' ? 'just now' : `${ago(ts, threads.now)} ago`);
-	const lastLines =(hunk: string) => hunk.split('\n').slice(-4).join('\n');
 </script>
 
 {#snippet when(c: PullRequestComment)}
@@ -210,7 +197,7 @@
 
 		{#if live(s)}
 			<section class="space-y-2 rounded-lg border p-3" aria-label="Merge">
-				<p class="flex items-center gap-1.5 text-xs {s.mergeable === Mergeable.CONFLICTS ? 'text-destructive' : 'text-muted-foreground'}">{mergeText}</p>
+				<p class="flex items-center gap-1.5 text-xs {s.mergeable === Mergeable.CONFLICTS ? 'text-destructive' : 'text-muted-foreground'}">{mergeText(pr)}</p>
 				{#if owner}
 					<div class="flex flex-wrap items-center gap-2">
 						{#if s.state === PullState.DRAFT}
@@ -298,7 +285,7 @@
 
 		<section class="space-y-4" aria-label="Conversation">
 			<h3 class="text-xs font-medium text-muted-foreground">Conversation</h3>
-			{#each conversation as { c, replies } (c.id)}
+			{#each talk as { c, replies } (c.id)}
 				<div class="space-y-2">
 					{@render commentCard(c)}
 					{#each replies as r (r.id)}{@render commentCard(r, true)}{/each}

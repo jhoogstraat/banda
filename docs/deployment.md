@@ -174,6 +174,22 @@ In dev, Vite proxies `/dex` to Dex, whose issuer is `http://<host>:5173/dex`: br
 
 With `dex.enabled` the chart sets the issuer to `$PUBLIC_URL/dex`, `DEX_URL` to the Dex service and Dex's redirect URI to `$PUBLIC_URL/auth/callback`. Real OIDC providers need none of this. The e2e world signs in the same way: its OIDC API serves the run's Dex at `/dex`.
 
+## When someone leaves
+
+Removing them from the identity provider stops new sign-ins. What they have already runs out by itself: a browser's session within 7 days, a phone's within 30 of its sign-in. To end both at once, delete their phones and push subscriptions, change `SESSION_SECRET` (which signs every browser out, theirs included) and restart the API, which also ends the streams they have open:
+
+```sh
+kubectl -n banda exec postgres-0 -- psql -U banda -d banda -c "SELECT id, name, email FROM users"
+kubectl -n banda exec -i postgres-0 -- psql -U banda -d banda -v who=<id> <<'SQL'
+DELETE FROM app_sessions WHERE user_id = :'who';
+DELETE FROM push_subscriptions WHERE user_id = :'who';
+SQL
+kubectl -n banda patch secret banda-api --type merge -p "{\"stringData\":{\"SESSION_SECRET\":\"$(openssl rand -hex 32)\"}}"
+kubectl -n banda rollout restart deployment/banda-api
+```
+
+`SESSION_SECRET` alone doesn't sign phones out: their tokens aren't signed with it.
+
 ## Rotating the identity keys
 
 Workload identity tokens ([configuration](configuration.md#workload-identity)) are signed with the keys in the Secret `banda-identity` in the sandbox namespace, each named `<unix seconds>.pem` after when it starts signing. The API publishes every key in it and signs with the newest that is due; it reads the Secret when it starts. To rotate without breaking verifiers that cache the keys (Banda serves them cacheable for 5 minutes; some cache longer):
@@ -199,7 +215,7 @@ Deleting the Secret makes the API create a new key on its next start, which sign
 
 ## Web push
 
-Notifications reach browsers through their vendors' push services, so the API needs outbound https to `fcm.googleapis.com` (Chrome, Edge on Android), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari) and `*.notify.windows.com` (Edge on Windows); it honours `HTTPS_PROXY`. Without them notifications show only while Banda is open. iOS needs Banda on https with a trusted certificate. The VAPID key is in the Secret `banda-push` in the sandbox namespace, created on the API's first start (not by Helm, whose template would replace it). To replace it, delete the Secret and restart the API: every browser subscribes again with the new key on its next load, and gets nothing until then.
+Notifications reach browsers through their vendors' push services, so the API needs outbound https to `fcm.googleapis.com` (Chrome, Edge on Android), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari) and `*.notify.windows.com` (Edge on Windows), and with `EXPO_PUSH=1` to `exp.host` (the [phone app](mobile.md#notifications)); it honours `HTTPS_PROXY`. Without them notifications show only while Banda is open. iOS needs Banda on https with a trusted certificate. The VAPID key is in the Secret `banda-push` in the sandbox namespace, created on the API's first start (not by Helm, whose template would replace it). To replace it, delete the Secret and restart the API: every browser subscribes again with the new key on its next load, and gets nothing until then.
 
 ## Releases
 

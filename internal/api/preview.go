@@ -254,6 +254,6 @@ func previewPage(w http.ResponseWriter, code int, text string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)
-	fmt.Fprintf(w, `<!doctype html><meta name="color-scheme" content="light dark"><title>Banda preview</title>`+
-		`<p style="font:14px system-ui;margin:3rem auto;max-width:28rem;text-align:center;opacity:.7">%s</p>`, html.EscapeString(text))
+	fmt.Fprintf(w, `<!doctype html><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>Banda preview</title>`+
+		`<p style="font:14px system-ui;margin:3rem auto;padding:0 1rem;max-width:28rem;text-align:center;opacity:.7">%s</p>`, html.EscapeString(text))
 }

@@ -10,7 +10,8 @@
 	import { page } from '$app/state';
 	import { api } from '#lib/api.js';
 	import type { Tool } from '#lib/events.js';
-	import { describe, diff, exitCode, icons, input, lines } from '#lib/tools.js';
+	import { icons } from '#lib/tool-icons.js';
+	import { describe, diff, exitCode, input, lines } from '#lib/tools.js';
 	import Self from './tool-call.svelte';
 
 	let { tool }: { tool: Tool } = $props();

@@ -2662,6 +2662,13 @@ export declare type MeResponse = Message$1<"banda.v1.MeResponse"> & {
    * @generated from field: bytes push_key = 3;
    */
   pushKey: Uint8Array;
+
+  /**
+   * PushSubscribe takes the phone app's Expo push token (EXPO_PUSH=1).
+   *
+   * @generated from field: bool expo_push = 4;
+   */
+  expoPush: boolean;
 };
 
 /**
@@ -2697,6 +2704,153 @@ export declare type ListUsersResponse = Message$1<"banda.v1.ListUsersResponse"> 
  * Use `create(ListUsersResponseSchema)` to create a new message.
  */
 export declare const ListUsersResponseSchema: GenMessage<ListUsersResponse>;
+
+/**
+ * @generated from message banda.v1.AppAuthorizeRequest
+ */
+export declare type AppAuthorizeRequest = Message$1<"banda.v1.AppAuthorizeRequest"> & {
+  /**
+   * PKCE (RFC 7636), S256: base64url, unpadded, of the verifier's SHA-256.
+   *
+   * @generated from field: string challenge = 1;
+   */
+  challenge: string;
+
+  /**
+   * banda://signin, exp://<loopback or private address>[:port]/--/signin, or
+   * one of the API's APP_REDIRECTS.
+   *
+   * @generated from field: string redirect = 2;
+   */
+  redirect: string;
+
+  /**
+   * The phone's name, for the list of sessions.
+   *
+   * @generated from field: string device = 3;
+   */
+  device: string;
+};
+
+/**
+ * Describes the message banda.v1.AppAuthorizeRequest.
+ * Use `create(AppAuthorizeRequestSchema)` to create a new message.
+ */
+export declare const AppAuthorizeRequestSchema: GenMessage<AppAuthorizeRequest>;
+
+/**
+ * @generated from message banda.v1.AppAuthorizeResponse
+ */
+export declare type AppAuthorizeResponse = Message$1<"banda.v1.AppAuthorizeResponse"> & {
+  /**
+   * The redirect with ?code=, good for one exchange within 2 minutes.
+   *
+   * @generated from field: string url = 1;
+   */
+  url: string;
+};
+
+/**
+ * Describes the message banda.v1.AppAuthorizeResponse.
+ * Use `create(AppAuthorizeResponseSchema)` to create a new message.
+ */
+export declare const AppAuthorizeResponseSchema: GenMessage<AppAuthorizeResponse>;
+
+/**
+ * @generated from message banda.v1.AppSession
+ */
+export declare type AppSession = Message$1<"banda.v1.AppSession"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string device = 2;
+   */
+  device: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created = 3;
+   */
+  created?: Timestamp | undefined;
+
+  /**
+   * Fixed at the sign-in, not extended by use.
+   *
+   * @generated from field: google.protobuf.Timestamp expires = 4;
+   */
+  expires?: Timestamp | undefined;
+
+  /**
+   * The session this call was made with.
+   *
+   * @generated from field: bool current = 5;
+   */
+  current: boolean;
+};
+
+/**
+ * Describes the message banda.v1.AppSession.
+ * Use `create(AppSessionSchema)` to create a new message.
+ */
+export declare const AppSessionSchema: GenMessage<AppSession>;
+
+/**
+ * @generated from message banda.v1.ListAppSessionsRequest
+ */
+export declare type ListAppSessionsRequest = Message$1<"banda.v1.ListAppSessionsRequest"> & {
+};
+
+/**
+ * Describes the message banda.v1.ListAppSessionsRequest.
+ * Use `create(ListAppSessionsRequestSchema)` to create a new message.
+ */
+export declare const ListAppSessionsRequestSchema: GenMessage<ListAppSessionsRequest>;
+
+/**
+ * @generated from message banda.v1.ListAppSessionsResponse
+ */
+export declare type ListAppSessionsResponse = Message$1<"banda.v1.ListAppSessionsResponse"> & {
+  /**
+   * @generated from field: repeated banda.v1.AppSession sessions = 1;
+   */
+  sessions: AppSession[];
+};
+
+/**
+ * Describes the message banda.v1.ListAppSessionsResponse.
+ * Use `create(ListAppSessionsResponseSchema)` to create a new message.
+ */
+export declare const ListAppSessionsResponseSchema: GenMessage<ListAppSessionsResponse>;
+
+/**
+ * @generated from message banda.v1.RevokeAppSessionRequest
+ */
+export declare type RevokeAppSessionRequest = Message$1<"banda.v1.RevokeAppSessionRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message banda.v1.RevokeAppSessionRequest.
+ * Use `create(RevokeAppSessionRequestSchema)` to create a new message.
+ */
+export declare const RevokeAppSessionRequestSchema: GenMessage<RevokeAppSessionRequest>;
+
+/**
+ * @generated from message banda.v1.RevokeAppSessionResponse
+ */
+export declare type RevokeAppSessionResponse = Message$1<"banda.v1.RevokeAppSessionResponse"> & {
+};
+
+/**
+ * Describes the message banda.v1.RevokeAppSessionResponse.
+ * Use `create(RevokeAppSessionResponseSchema)` to create a new message.
+ */
+export declare const RevokeAppSessionResponseSchema: GenMessage<RevokeAppSessionResponse>;
 
 /**
  * @generated from message banda.v1.HarnessAccount
@@ -3442,7 +3596,9 @@ export declare const InboxMarkReadResponseSchema: GenMessage<InboxMarkReadRespon
 export declare type PushSubscribeRequest = Message$1<"banda.v1.PushSubscribeRequest"> & {
   /**
    * From PushSubscription.toJSON(): the push service's URL and the keys
-   * payloads are encrypted to (RFC 8291).
+   * payloads are encrypted to (RFC 8291). Or the phone app's Expo push token,
+   * ExponentPushToken[…] or ExpoPushToken[…], without keys: only from an app
+   * session, whose end ends the subscription.
    *
    * @generated from field: string endpoint = 1;
    */
@@ -8090,6 +8246,7 @@ export declare const ThreadService: GenService<{
    * subscription, whether Banda is open on it or not. Subscribe again on every
    * load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
    * keeps the subscription from being pruned after 30 days unseen.
+   * The phone app subscribes with its Expo push token, if Me.expo_push.
    *
    * @generated from rpc banda.v1.ThreadService.PushSubscribe
    */
@@ -8461,6 +8618,40 @@ export declare const UserService: GenService<{
     methodKind: "unary";
     input: typeof ListUsersRequestSchema;
     output: typeof ListUsersResponseSchema;
+  },
+  /**
+   * Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks
+   * where the app wants its answer and returns that address with a one-time
+   * code, which the app trades with its PKCE verifier at POST /auth/app/token.
+   * Only a browser's session may, after the person confirmed it on /app.
+   *
+   * @generated from rpc banda.v1.UserService.AppAuthorize
+   */
+  appAuthorize: {
+    methodKind: "unary";
+    input: typeof AppAuthorizeRequestSchema;
+    output: typeof AppAuthorizeResponseSchema;
+  },
+  /**
+   * The phones the caller is signed in on, newest first.
+   *
+   * @generated from rpc banda.v1.UserService.ListAppSessions
+   */
+  listAppSessions: {
+    methodKind: "unary";
+    input: typeof ListAppSessionsRequestSchema;
+    output: typeof ListAppSessionsResponseSchema;
+  },
+  /**
+   * Signs one of the caller's phones out: its token, open streams and push
+   * subscription end at once. The app signs itself out with it too.
+   *
+   * @generated from rpc banda.v1.UserService.RevokeAppSession
+   */
+  revokeAppSession: {
+    methodKind: "unary";
+    input: typeof RevokeAppSessionRequestSchema;
+    output: typeof RevokeAppSessionResponseSchema;
   },
 }>;
 

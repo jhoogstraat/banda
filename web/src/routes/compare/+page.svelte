@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import { raceTitle } from '#lib/inbox.js';
+	import { diffStats, differences, isPicked, judgePrompt, seconds, tryLabels } from '#lib/race.js';
 	import { usd } from '#lib/utils.js';
 	import { page } from '$app/state';
 	import { Code, ConnectError } from '@connectrpc/connect';
@@ -118,31 +120,11 @@
 	}
 
 	const running = (t: Thread) => t.status === Status.STARTING || t.status === Status.WORKING;
-	const isPicked = (e: RaceEntry) => entries.length > 1 && !e.thread!.settled && entries.every((o) => o === e || o.thread!.settled);
-	const task = $derived((entries[0]?.thread?.title ?? '').replace(/ \(\d+\/\d+\)$/, ''));
-	// A try is told apart by its model and effort; the same settings get a number.
-	const labels = $derived.by(() => {
-		const plain = entries.map((e) => `${e.thread!.model.replace(/^claude-/, '')} · ${e.thread!.effort}`);
-		return plain.map((l, i) => (plain.filter((o) => o === l).length > 1 ? `${l} #${i + 1}` : l));
-	});
+	const task = $derived(entries.length ? raceTitle(entries[0].thread!) : '');
+	const labels = $derived(tryLabels(entries));
 	const files = $derived(entries.map((e) => parseDiff(e.thread!.diff)));
-	const stats = (i: number) => ({
-		files: files[i].length,
-		add: files[i].reduce((n, f) => n + f.add, 0),
-		del: files[i].reduce((n, f) => n + f.del, 0)
-	});
 
-	// What differs: every changed file, which tries changed it and whether their changes are the same.
-	const differs = $derived.by(() => {
-		const paths = [...new Set(files.flat().map((f) => f.path))];
-		return paths.map((path) => {
-			const per = files.map((fs) => fs.find((f) => f.path === path));
-			const bodies = new Set(per.flatMap((f) => (f ? [f.lines.filter((l) => !l.text.startsWith('@@')).map((l) => l.text).join('\n')] : [])));
-			const touched = per.filter(Boolean).length;
-			const kind = touched < entries.length ? `Only in ${touched} of ${entries.length}` : bodies.size > 1 ? 'Differs' : 'Same';
-			return { path, per, kind };
-		});
-	});
+	const differs = $derived(differences(files));
 	// Lines up a file in every column (on a phone, in the try on screen).
 	function align(path: string) {
 		entries.forEach((e, i) => {
@@ -164,20 +146,11 @@
 
 	// Judge: a sub-thread of the viewer's, under the picked try (or the first), that reads every try's work.
 	let judging = $state(false);
-	const MAX_DIFF = 30_000;
-	function judgePrompt() {
-		const tries = entries.map((e, i) => {
-			const t = e.thread!;
-			const diff = t.diff.length > MAX_DIFF ? `${t.diff.slice(0, MAX_DIFF)}\n… (cut)` : t.diff;
-			return `## Try ${i + 1}: ${labels[i]} (Banda thread ${t.id})\n\n${e.turns} turns, $${e.costUsd.toFixed(2)}, ${seconds(e.durationMs)}.\n\n### Its last reply\n\n${e.reply || '(none)'}\n\n### Its diff\n\n~~~~~diff\n${diff || '(no changes)'}\n~~~~~`;
-		});
-		return `Judge the ${entries.length} tries of "${task}"\n\n${entries.length} agents each worked on the same task in a branch of their own. Their last replies and diffs follow. Don't change any files. Rank the tries from best to worst with a short reason each, then recommend one and say what the others did better that is worth carrying over.\n\n${tries.join('\n\n')}`;
-	}
 	async function judge() {
 		judging = true;
 		try {
-			const base = entries.find(isPicked) ?? entries[0];
-			const { thread } = await api.spawnThread({ parentId: base.thread!.id, prompt: judgePrompt() });
+			const base = entries.find((e) => isPicked(e, entries)) ?? entries[0];
+			const { thread } = await api.spawnThread({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
 			loadThreads().catch(() => {});
 			await goto(`/t/${thread!.id}`);
 		} catch (e) {
@@ -187,11 +160,6 @@
 		}
 	}
 
-	const seconds = (ms: bigint) => {
-		const s = Math.round(Number(ms) / 1000);
-		return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
-	};
-	const raceTitle = (t: Thread) => t.title.replace(/ \(\d+\/\d+\)$/, '');
 	const mine = $derived((races ?? []).filter((r) => r[0].ownerId === threads.me?.id));
 	const theirs = $derived((races ?? []).filter((r) => r[0].ownerId !== threads.me?.id));
 </script>
@@ -281,7 +249,7 @@
 			<div class="md:grid md:min-h-0 md:flex-1 md:auto-cols-[minmax(22rem,1fr)] md:grid-flow-col md:overflow-x-auto">
 				{#each entries as e, i (e.thread!.id)}
 					{@const t = e.thread!}
-					{@const s = stats(i)}
+					{@const s = diffStats(files[i])}
 					{@const reply = streaming[t.id] || e.reply}
 					<section id="try-{t.id}" aria-label={labels[i]} class="flex scroll-mt-11 flex-col border-b md:min-h-0 md:min-w-0 md:border-r md:border-b-0 md:last:border-r-0">
 						<div class="space-y-1.5 border-b p-3">
@@ -289,7 +257,7 @@
 								<a class="min-w-0 flex-1 truncate text-sm font-medium hover:underline" href="/t/{t.id}" title={t.title}>{labels[i]}</a>
 								<StatusDot status={t.status} label />
 								{#if t.ownerId === threads.me?.id}
-									{#if isPicked(e)}
+									{#if isPicked(e, entries)}
 										<Badge><TrophyIcon /> Picked</Badge>
 									{:else if t.settled}
 										<Badge variant="outline" class="font-normal text-muted-foreground">Settled</Badge>

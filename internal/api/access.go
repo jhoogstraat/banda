@@ -56,6 +56,7 @@ var internalErrors atomic.Int64
 var codes = map[error]connect.Code{
 	store.ErrNotFound:     connect.CodeNotFound,
 	store.ErrNoAttachment: connect.CodeNotFound,
+	store.ErrNoAppSession: connect.CodeNotFound,
 	thread.ErrForbidden:   connect.CodePermissionDenied,
 	thread.ErrNotReady:    connect.CodeFailedPrecondition,
 	thread.ErrNoRequest:   connect.CodeFailedPrecondition,

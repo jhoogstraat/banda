@@ -10,6 +10,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import { api } from '#lib/api.js';
+	import { pickPort } from '#lib/preview.js';
 	import { Status, type PreviewPort } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// The app running in the thread's environment, framed from the preview origin (see internal/api/preview.go).
@@ -25,11 +26,6 @@
 	let error = $state('');
 	let wake = $state(false);
 
-	// Dev servers' usual ports, most likely first; otherwise the lowest port.
-	const devPorts = [5173, 3000, 4321, 8080, 8000, 4200, 5000];
-	const pick = (ps: PreviewPort[]) =>
-		ps.map((p) => p.port).sort((a, b) => (devPorts.indexOf(a) + 1 || 99) - (devPorts.indexOf(b) + 1 || 99))[0];
-
 	$effect(() => {
 		const ctrl = new AbortController();
 		const signal = ctrl.signal;
@@ -39,7 +35,7 @@
 					for await (const res of api.previewWatch({ threadId, wake }, { signal })) {
 						if (res.keepalive) continue;
 						[running, ports, error] = [res.running, res.ports, ''];
-						if (!ports.some((p) => p.port === port)) port = pick(ports);
+						if (!ports.some((p) => p.port === port)) port = pickPort(ports);
 						if (running) wake = false; // woken: don't wake it again on a reconnect
 					}
 				} catch (e) {

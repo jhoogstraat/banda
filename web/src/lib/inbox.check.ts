@@ -3,6 +3,7 @@ import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { alerts, asking, asks, families, raceTitle, sectionOf, size, type Inbox } from './inbox.ts';
 import { fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { InboxWatchResponseSchema, Status, type Thread } from './gen/banda/v1/banda_pb.js';
+import { waitingFor } from './projects.ts';
 import cases from './alerts.cases.json' with { type: 'json' };
 
 const now = Date.now();
@@ -26,6 +27,14 @@ eq(sectionOf(t('r', Status.AWAITING_INPUT, { updatedAt: old, unread: true })), '
 eq(sectionOf(t('r', Status.AWAITING_INPUT, { turnRequests: 1 })), 'needs', 'a turn request needs me');
 eq(sectionOf(t('r', Status.WORKING, { permissionPending: true, permissionTools: ['Bash'] })), 'needs', 'a permission request needs me');
 eq(sectionOf(t('r', Status.ERRORED)), 'needs', 'an error needs me');
+
+const waits = (more: object) => waitingFor(t('r', Status.AWAITING_INPUT, more), 'alice', (id) => id);
+eq(waits({}), '', 'nothing asked, nobody waited on');
+eq(waits({ permissionTools: ['Bash'] }), 'Waiting for bob · Bash', 'a permission request waits on the owner');
+eq(waits({ permissionTools: ['Bash'], trusted: true }), 'Waiting for you · Bash', 'or on me, if I am trusted');
+eq(waits({ handoffTo: 'alice' }), 'Waiting for you · handoff', 'a thread handed to me waits on me');
+eq(waits({ handoffTo: 'carol' }), 'Waiting for carol · handoff', 'handed to someone else, on them');
+eq(waits({ handoffTo: 'carol', permissionTools: ['Bash'] }), 'Waiting for bob · Bash', 'a request comes first');
 
 const fam = families([
 	t('p', Status.WORKING),

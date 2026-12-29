@@ -214,6 +214,9 @@ func (s *Service) SuspendIdle(ctx context.Context, idle, every time.Duration) {
 		if err := s.store.PrunePushSubscriptions(ctx, time.Now().Add(-30*24*time.Hour)); err != nil {
 			slog.Error("prune push subscriptions", "err", err)
 		}
+		if err := s.store.PruneAppSessions(ctx); err != nil {
+			slog.Error("prune app sessions", "err", err)
+		}
 	}
 }
 

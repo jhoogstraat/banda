@@ -65,8 +65,14 @@ type Service struct {
 	// which their runners fetch every IDTokenRefresh.
 	Identity       *identity.Issuer
 	IDTokenRefresh time.Duration
-	// WebPush sends web push (push.go); nil: off.
-	WebPush *VAPID
+	// WebPush sends web push (push.go); nil: off. ExpoPush pushes to the phone
+	// app through Expo (expopush.go).
+	WebPush  *VAPID
+	ExpoPush bool
+	// AppRedirects are the addresses the phone app may sign in at besides the
+	// ones appRedirect allows (APP_REDIRECTS).
+	AppRedirects []string
+	apps         appSessions
 
 	mu sync.Mutex
 	// watchers holds each WatchThread's channel and its behind signal (see watch).
@@ -140,6 +146,7 @@ func New(st *store.Store, sb *sandbox.Client) *Service {
 		pushWatchers: map[string]bool{},
 		active:       map[string]map[string]activity{},
 		reports:      map[string]chan struct{}{},
+		apps:         appSessions{codes: map[string]appCode{}, streams: map[*appStream]struct{}{}},
 		idTokens:     map[string]mintedTokens{},
 		tokens:       forgeTokens{m: map[string]cachedToken{}, backoff: map[string]time.Time{}},
 		gh:           newGitHub(sb),

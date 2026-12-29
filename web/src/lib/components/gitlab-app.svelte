@@ -17,7 +17,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { settingsApi } from '#lib/api.js';
-	import { gitLabConnectUrl, gitlab, loadGitLab } from '#lib/gitlab.svelte.js';
+	import { gitLabConnectUrl } from '#lib/forge.js';
+	import { gitlab, loadGitLab } from '#lib/gitlab.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import { since } from '#lib/utils.js';
 

@@ -156,6 +156,9 @@ func checkEndpoint(endpoint string) error {
 
 // hostOf is what may be logged of an endpoint: the rest is a bearer URL.
 func hostOf(endpoint string) string {
+	if expoToken.MatchString(endpoint) {
+		return expoHost
+	}
 	if u, err := url.Parse(endpoint); err == nil && u.Host != "" {
 		return u.Host
 	}
@@ -181,14 +184,30 @@ type pushMessage struct {
 	Kind  string `json:"kind"`
 }
 
+// pushTTL is how long a push service keeps a message for a device it can't reach, in seconds.
+const pushTTL = 24 * 3600
+
+func (m pushMessage) shortBody() string {
+	if r := []rune(m.Body); len(r) > 120 {
+		return string(r[:119]) + "…"
+	}
+	return m.Body
+}
+
+// urgency is "high" (RFC 8030's Urgency and Expo's priority), "normal" for news.
+func (m pushMessage) urgency() string {
+	if m.Kind == "done" {
+		return "normal"
+	}
+	return "high"
+}
+
 // send pushes m to one subscription.
 func (v *VAPID) send(ctx context.Context, endpoint string, p256dh, auth []byte, m pushMessage) error {
 	if err := checkEndpoint(endpoint); err != nil {
 		return err
 	}
-	if r := []rune(m.Body); len(r) > 120 {
-		m.Body = string(r[:119]) + "…"
-	}
+	m.Body = m.shortBody()
 	plain, _ := json.Marshal(m)
 	body, err := encrypt(p256dh, auth, plain)
 	if err != nil {
@@ -204,12 +223,8 @@ func (v *VAPID) send(ctx context.Context, endpoint string, p256dh, auth []byte, 
 		return err
 	}
 	topic := sha256.Sum256([]byte(m.Href)) // the vendor sees it: no path
-	urgency := "high"
-	if m.Kind == "done" {
-		urgency = "normal"
-	}
 	for k, v := range map[string]string{"Authorization": vapid, "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream",
-		"TTL": strconv.Itoa(24 * 3600), "Urgency": urgency, "Topic": b64.EncodeToString(topic[:24])} {
+		"TTL": strconv.Itoa(pushTTL), "Urgency": m.urgency(), "Topic": b64.EncodeToString(topic[:24])} {
 		req.Header.Set(k, v)
 	}
 	res, err := pushClient.Do(req)

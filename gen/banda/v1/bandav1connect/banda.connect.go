@@ -184,6 +184,14 @@ const (
 	UserServiceMeProcedure = "/banda.v1.UserService/Me"
 	// UserServiceListUsersProcedure is the procedure name of the UserService's ListUsers RPC.
 	UserServiceListUsersProcedure = "/banda.v1.UserService/ListUsers"
+	// UserServiceAppAuthorizeProcedure is the procedure name of the UserService's AppAuthorize RPC.
+	UserServiceAppAuthorizeProcedure = "/banda.v1.UserService/AppAuthorize"
+	// UserServiceListAppSessionsProcedure is the procedure name of the UserService's ListAppSessions
+	// RPC.
+	UserServiceListAppSessionsProcedure = "/banda.v1.UserService/ListAppSessions"
+	// UserServiceRevokeAppSessionProcedure is the procedure name of the UserService's RevokeAppSession
+	// RPC.
+	UserServiceRevokeAppSessionProcedure = "/banda.v1.UserService/RevokeAppSession"
 	// SettingsServiceGetSettingsProcedure is the procedure name of the SettingsService's GetSettings
 	// RPC.
 	SettingsServiceGetSettingsProcedure = "/banda.v1.SettingsService/GetSettings"
@@ -771,6 +779,7 @@ type ThreadServiceClient interface {
 	// subscription, whether Banda is open on it or not. Subscribe again on every
 	// load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
 	// keeps the subscription from being pruned after 30 days unseen.
+	// The phone app subscribes with its Expo push token, if Me.expo_push.
 	PushSubscribe(context.Context, *v1.PushSubscribeRequest) (*v1.PushSubscribeResponse, error)
 	PushUnsubscribe(context.Context, *v1.PushUnsubscribeRequest) (*v1.PushUnsubscribeResponse, error)
 	// Sends a test notification to one of the caller's subscriptions.
@@ -1045,6 +1054,7 @@ type ThreadServiceHandler interface {
 	// subscription, whether Banda is open on it or not. Subscribe again on every
 	// load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
 	// keeps the subscription from being pruned after 30 days unseen.
+	// The phone app subscribes with its Expo push token, if Me.expo_push.
 	PushSubscribe(context.Context, *v1.PushSubscribeRequest) (*v1.PushSubscribeResponse, error)
 	PushUnsubscribe(context.Context, *v1.PushUnsubscribeRequest) (*v1.PushUnsubscribeResponse, error)
 	// Sends a test notification to one of the caller's subscriptions.
@@ -2783,12 +2793,43 @@ var (
 			Procedure:  UserServiceListUsersProcedure,
 		}
 	})
+	userServiceAppAuthorizeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("UserService").Methods().ByName("AppAuthorize"),
+			Procedure:  UserServiceAppAuthorizeProcedure,
+		}
+	})
+	userServiceListAppSessionsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("UserService").Methods().ByName("ListAppSessions"),
+			Procedure:  UserServiceListAppSessionsProcedure,
+		}
+	})
+	userServiceRevokeAppSessionSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("UserService").Methods().ByName("RevokeAppSession"),
+			Procedure:  UserServiceRevokeAppSessionProcedure,
+		}
+	})
 )
 
 // UserServiceClient is a client for the banda.v1.UserService service.
 type UserServiceClient interface {
 	Me(context.Context, *v1.MeRequest) (*v1.MeResponse, error)
 	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
+	// Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks
+	// where the app wants its answer and returns that address with a one-time
+	// code, which the app trades with its PKCE verifier at POST /auth/app/token.
+	// Only a browser's session may, after the person confirmed it on /app.
+	AppAuthorize(context.Context, *v1.AppAuthorizeRequest) (*v1.AppAuthorizeResponse, error)
+	// The phones the caller is signed in on, newest first.
+	ListAppSessions(context.Context, *v1.ListAppSessionsRequest) (*v1.ListAppSessionsResponse, error)
+	// Signs one of the caller's phones out: its token, open streams and push
+	// subscription end at once. The app signs itself out with it too.
+	RevokeAppSession(context.Context, *v1.RevokeAppSessionRequest) (*v1.RevokeAppSessionResponse, error)
 }
 
 // NewUserServiceClient constructs a client for the banda.v1.UserService service. Multiple service
@@ -2801,6 +2842,16 @@ func NewUserServiceClient(client *connect.Client) UserServiceClient {
 type UserServiceHandler interface {
 	Me(context.Context, *v1.MeRequest) (*v1.MeResponse, error)
 	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
+	// Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks
+	// where the app wants its answer and returns that address with a one-time
+	// code, which the app trades with its PKCE verifier at POST /auth/app/token.
+	// Only a browser's session may, after the person confirmed it on /app.
+	AppAuthorize(context.Context, *v1.AppAuthorizeRequest) (*v1.AppAuthorizeResponse, error)
+	// The phones the caller is signed in on, newest first.
+	ListAppSessions(context.Context, *v1.ListAppSessionsRequest) (*v1.ListAppSessionsResponse, error)
+	// Signs one of the caller's phones out: its token, open streams and push
+	// subscription end at once. The app signs itself out with it too.
+	RevokeAppSession(context.Context, *v1.RevokeAppSessionRequest) (*v1.RevokeAppSessionResponse, error)
 }
 
 // RegisterUserServiceHandler registers svc as the banda.v1.UserService implementation on server.
@@ -2809,6 +2860,9 @@ func RegisterUserServiceHandler(server *connect.Server, svc UserServiceHandler) 
 	server.Register(
 		connect.Method{Spec: userServiceMeSpec(), Handler: adapter.me},
 		connect.Method{Spec: userServiceListUsersSpec(), Handler: adapter.listUsers},
+		connect.Method{Spec: userServiceAppAuthorizeSpec(), Handler: adapter.appAuthorize},
+		connect.Method{Spec: userServiceListAppSessionsSpec(), Handler: adapter.listAppSessions},
+		connect.Method{Spec: userServiceRevokeAppSessionSpec(), Handler: adapter.revokeAppSession},
 	)
 }
 
@@ -2821,6 +2875,18 @@ func (UnimplementedUserServiceHandler) Me(context.Context, *v1.MeRequest) (*v1.M
 
 func (UnimplementedUserServiceHandler) ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.UserService.ListUsers is not implemented")
+}
+
+func (UnimplementedUserServiceHandler) AppAuthorize(context.Context, *v1.AppAuthorizeRequest) (*v1.AppAuthorizeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.UserService.AppAuthorize is not implemented")
+}
+
+func (UnimplementedUserServiceHandler) ListAppSessions(context.Context, *v1.ListAppSessionsRequest) (*v1.ListAppSessionsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.UserService.ListAppSessions is not implemented")
+}
+
+func (UnimplementedUserServiceHandler) RevokeAppSession(context.Context, *v1.RevokeAppSessionRequest) (*v1.RevokeAppSessionResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.UserService.RevokeAppSession is not implemented")
 }
 
 type userServiceClient struct {
@@ -2838,6 +2904,30 @@ func (c *userServiceClient) Me(ctx context.Context, req *v1.MeRequest) (*v1.MeRe
 func (c *userServiceClient) ListUsers(ctx context.Context, req *v1.ListUsersRequest) (*v1.ListUsersResponse, error) {
 	var res v1.ListUsersResponse
 	if err := c.client.CallUnary(ctx, userServiceListUsersSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *userServiceClient) AppAuthorize(ctx context.Context, req *v1.AppAuthorizeRequest) (*v1.AppAuthorizeResponse, error) {
+	var res v1.AppAuthorizeResponse
+	if err := c.client.CallUnary(ctx, userServiceAppAuthorizeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *userServiceClient) ListAppSessions(ctx context.Context, req *v1.ListAppSessionsRequest) (*v1.ListAppSessionsResponse, error) {
+	var res v1.ListAppSessionsResponse
+	if err := c.client.CallUnary(ctx, userServiceListAppSessionsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *userServiceClient) RevokeAppSession(ctx context.Context, req *v1.RevokeAppSessionRequest) (*v1.RevokeAppSessionResponse, error) {
+	var res v1.RevokeAppSessionResponse
+	if err := c.client.CallUnary(ctx, userServiceRevokeAppSessionSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -2863,6 +2953,42 @@ func (h userServiceHandler) listUsers(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	res, err := h.svc.ListUsers(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h userServiceHandler) appAuthorize(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.AppAuthorizeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.AppAuthorize(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h userServiceHandler) listAppSessions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListAppSessionsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListAppSessions(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h userServiceHandler) revokeAppSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RevokeAppSessionRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RevokeAppSession(ctx, &req)
 	if err != nil {
 		return err
 	}

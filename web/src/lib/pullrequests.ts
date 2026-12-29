@@ -1,41 +1,31 @@
-// How pull requests (GitLab: merge requests) look everywhere: the header chip, sidebar rows, team cards,
-// the chat line and the Pull request tab. Colours follow the forges' own (open green, draft grey, merged violet,
-// closed red); checks and reviews add a glyph only when they say something.
-import type { Component } from 'svelte';
-import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-import CircleDashedIcon from '@lucide/svelte/icons/circle-dashed';
-import CircleDotIcon from '@lucide/svelte/icons/circle-dot';
-import CircleXIcon from '@lucide/svelte/icons/circle-x';
-import GitMergeIcon from '@lucide/svelte/icons/git-merge';
-import GitPullRequestIcon from '@lucide/svelte/icons/git-pull-request';
-import GitPullRequestClosedIcon from '@lucide/svelte/icons/git-pull-request-closed';
-import GitPullRequestDraftIcon from '@lucide/svelte/icons/git-pull-request-draft';
+// What is said about pull requests (GitLab: merge requests) everywhere: the header chip, sidebar rows, team cards,
+// the chat line and the Pull request tab. Shared with the mobile app; how they look on the web is in pullrequest-looks.ts.
 import {
 	ChecksState,
 	Mergeable,
 	PullState,
 	ReviewState,
+	type PullRequest,
 	type PullRequestCheck,
 	type PullRequestChanged,
+	type PullRequestComment,
 	type PullRequestSummary
 } from './gen/banda/v1/banda_pb.js';
 
-type Look = { label: string; icon: Component; class: string };
-
-export const pullStates: Record<PullState, Look> = {
-	[PullState.UNSPECIFIED]: { label: 'Open', icon: GitPullRequestIcon, class: 'text-success-foreground' },
-	[PullState.OPEN]: { label: 'Open', icon: GitPullRequestIcon, class: 'text-success-foreground' },
-	[PullState.DRAFT]: { label: 'Draft', icon: GitPullRequestDraftIcon, class: 'text-zinc-500 dark:text-zinc-400' },
-	[PullState.MERGED]: { label: 'Merged', icon: GitMergeIcon, class: 'text-violet-600 dark:text-violet-400' },
-	[PullState.CLOSED]: { label: 'Closed', icon: GitPullRequestClosedIcon, class: 'text-destructive' }
+export const pullLabels: Record<PullState, string> = {
+	[PullState.UNSPECIFIED]: 'Open',
+	[PullState.OPEN]: 'Open',
+	[PullState.DRAFT]: 'Draft',
+	[PullState.MERGED]: 'Merged',
+	[PullState.CLOSED]: 'Closed'
 };
 
-export const checkStates: Record<ChecksState, Look> = {
-	[ChecksState.UNSPECIFIED]: { label: 'No checks', icon: CircleDashedIcon, class: 'text-muted-foreground' },
-	[ChecksState.PENDING]: { label: 'Running', icon: CircleDotIcon, class: 'text-warning-foreground' },
-	[ChecksState.PASSING]: { label: 'Passed', icon: CircleCheckIcon, class: 'text-success-foreground' },
-	[ChecksState.FAILING]: { label: 'Failed', icon: CircleXIcon, class: 'text-destructive' },
-	[ChecksState.SKIPPED]: { label: 'Skipped', icon: CircleDashedIcon, class: 'text-muted-foreground' }
+export const checkLabels: Record<ChecksState, string> = {
+	[ChecksState.UNSPECIFIED]: 'No checks',
+	[ChecksState.PENDING]: 'Running',
+	[ChecksState.PASSING]: 'Passed',
+	[ChecksState.FAILING]: 'Failed',
+	[ChecksState.SKIPPED]: 'Skipped'
 };
 
 export const reviewLabels: Record<ReviewState, string> = {
@@ -56,7 +46,7 @@ export const live = (p: PullRequestSummary) => p.state === PullState.OPEN || p.s
 
 /** One line for a tooltip or label: "PR #12 · Open · checks failed · approved · conflicts". */
 export function describe(p: PullRequestSummary): string {
-	const parts = [`${short(p.forge)} ${ref(p)}`, pullStates[p.state].label];
+	const parts = [`${short(p.forge)} ${ref(p)}`, pullLabels[p.state]];
 	if (live(p)) {
 		if (p.checks === ChecksState.FAILING) parts.push('checks failed');
 		else if (p.checks === ChecksState.PENDING) parts.push('checks running');
@@ -118,3 +108,24 @@ export function duration(start?: Date, end?: Date): string {
 
 /** The logins typed for a review: comma- or space-separated, an @ allowed. */
 export const logins = (s: string) => s.split(/[\s,]+/).map((l) => l.replace(/^@/, '')).filter(Boolean);
+
+/** Whether it can be merged, in words. */
+export function mergeText(pr: PullRequest): string {
+	const mergeable = pr.summary?.mergeable;
+	if (mergeable === Mergeable.CONFLICTS) return `Conflicts with ${pr.baseBranch}: the agent can resolve them`;
+	if (mergeable === Mergeable.BLOCKED) return pr.mergeDetail || 'Blocked by the repository’s rules';
+	if (mergeable === Mergeable.CLEAN) return `No conflicts with ${pr.baseBranch}`;
+	return 'The forge is still checking for conflicts';
+}
+
+export const methodLabels: Record<string, string> = { merge: 'Merge commit', squash: 'Squash and merge', rebase: 'Rebase and merge' };
+
+/** Review comments thread under their first comment; everything else is in time order. */
+export function conversation(comments: PullRequestComment[]) {
+	const replies = new Map<string, PullRequestComment[]>();
+	for (const c of comments) if (c.replyTo) replies.set(c.replyTo, [...(replies.get(c.replyTo) ?? []), c]);
+	return comments.filter((c) => !c.replyTo).map((c) => ({ c, replies: replies.get(c.id) ?? [] }));
+}
+
+/** The end of a comment's diff hunk: the lines it is about. */
+export const lastLines = (hunk: string) => hunk.split('\n').slice(-4).join('\n');

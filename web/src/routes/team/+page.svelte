@@ -7,7 +7,8 @@
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { boardGroup, lastActive, noRepo, projectName, projectOf, threads, userName, watchTeam, type BoardGroups } from '#lib/threads.svelte.js';
+	import { boardCounts, boardPeople } from '#lib/projects.js';
+	import { noRepo, projectName, projectOf, threads, userName, watchTeam } from '#lib/threads.svelte.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Brief from '#lib/components/brief.svelte';
 
@@ -29,19 +30,7 @@
 	const projects = $derived([...new Set(board.map(projectOf))]);
 	const shown = $derived(board.filter((t) => !threads.project || projectOf(t) === threads.project));
 
-	// Each person's threads by what matters (boardGroup), in the server's order: latest first.
-	// Me first, then whoever was active most recently; people with nothing but older threads are quiet.
-	const people = $derived.by(() => {
-		const by = new Map<string, BoardGroups>();
-		const add = (id: string) => by.get(id) ?? by.set(id, { needs: [], working: [], done: [], older: [] }).get(id)!;
-		if (me) add(me);
-		for (const t of shown) add(t.ownerId)[boardGroup(t)].push(t);
-		for (const u of threads.users) add(u.id);
-		const recent = (g: BoardGroups) => Math.max(0, ...[...g.needs, ...g.working, ...g.done, ...g.older].map(lastActive));
-		return [...by]
-			.map(([id, g]) => ({ id, ...g, quiet: id !== me && !g.needs.length && !g.working.length && !g.done.length }))
-			.toSorted((a, b) => Number(b.id === me) - Number(a.id === me) || recent(b) - recent(a));
-	});
+	const people = $derived(boardPeople(shown, threads.users, me, threads.now));
 	let everyone = $state(false);
 	const quiet = $derived(people.filter((p) => p.quiet).length);
 
@@ -102,13 +91,7 @@
 							<span class="truncate">{p.id === me ? 'You' : userName(p.id)}</span>
 						</a>
 						<span class="ml-auto text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">
-							{[
-								p.needs.length && `${p.needs.length} waiting`,
-								p.working.length && `${p.working.length} working`,
-								p.done.length && `${p.done.length} done`
-							]
-								.filter(Boolean)
-								.join(' · ')}
+							{boardCounts(p)}
 						</span>
 						<button
 							class="absolute inset-0 rounded-md"

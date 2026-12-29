@@ -5,13 +5,13 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { api } from '#lib/api.js';
+	import { answerOf, freeVotes, permissionOutcome, questionsOf, voters, type Question } from '#lib/chat-text.js';
 	import type { Item } from '#lib/events.js';
 	import { PermissionDecision } from '#lib/gen/banda/v1/banda_pb.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 
 	// The agent's clarifying questions (AskUserQuestion), inline in the chat. Everyone may vote; the owner's answer,
-	// or a trusted teammate's, is what the agent gets. Answers are the chosen labels, several joined by ", ", or the
-	// "Other" text (see docs/research/claude-headless.md §4).
+	// or a trusted teammate's, is what the agent gets.
 	let {
 		item,
 		threadId,
@@ -26,23 +26,14 @@
 		act: (call: Promise<unknown>) => Promise<boolean>;
 	} = $props();
 
-	type Question = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] };
-	const questions = $derived.by((): Question[] => {
-		try {
-			return JSON.parse(item.req.inputJson).questions ?? [];
-		} catch {
-			return [];
-		}
-	});
+	const questions = $derived(questionsOf(item.req.inputJson));
 
 	let picks = $state<Record<string, string[]>>({});
 	let other = $state<Record<string, string>>({});
 	let reason = $state('');
 	let busy = $state(false);
 
-	const answerOf = (q: Question) =>
-		q.multiSelect ? [...(picks[q.question] ?? []), other[q.question]?.trim()].filter(Boolean).join(', ') : other[q.question]?.trim() || picks[q.question]?.[0] || '';
-	const answers = $derived(Object.fromEntries(questions.map((q) => [q.question, answerOf(q)])));
+	const answers = $derived(Object.fromEntries(questions.map((q) => [q.question, answerOf(q, picks[q.question], other[q.question])])));
 	const complete = $derived(questions.length > 0 && questions.every((q) => answers[q.question]));
 	const mine = $derived(item.votes[threads.me?.id ?? '']);
 
@@ -52,14 +43,6 @@
 		if (!q.multiSelect) other[q.question] = '';
 	}
 
-	// Who voted for an option; votes that match no option are free text.
-	const voters = (q: Question, label: string) =>
-		Object.entries(item.votes)
-			.filter(([, a]) => a[q.question]?.split(', ').includes(label))
-			.map(([u]) => userName(u));
-	const freeVotes = (q: Question) =>
-		Object.entries(item.votes).filter(([, a]) => a[q.question] && !q.options.some((o) => a[q.question].split(', ').includes(o.label)));
-
 	async function send(call: Promise<unknown>) {
 		busy = true;
 		await act(call);
@@ -68,20 +51,6 @@
 	const answer = (decision: PermissionDecision) =>
 		send(api.permissionAnswer({ threadId, requestId: item.req.id, decision, message: reason.trim(), answers: decision === PermissionDecision.ALLOW ? answers : {} }));
 	const vote = () => send(api.permissionVote({ threadId, requestId: item.req.id, answers }));
-
-	const outcome = (r: NonNullable<typeof item.resolved>) => {
-		const by = userName(r.by);
-		switch (r.decision) {
-			case PermissionDecision.ALLOW:
-				return `Answered by ${by}`;
-			case PermissionDecision.DENY:
-				return `Declined by ${by}${r.message ? `: ${r.message}` : ''}`;
-			case PermissionDecision.CANCELED:
-				return 'Withdrawn by the agent';
-			default:
-				return 'Lost: the environment restarted before an answer. Ask the agent again if it still needs this.';
-		}
-	};
 </script>
 
 <div role="group" aria-label="Question" class="space-y-3 rounded-lg border px-4 py-3 text-sm {item.resolved ? 'bg-muted/20' : 'border-attention/40 bg-attention/5 highlighter:border-border highlighter:bg-card'}">
@@ -100,7 +69,7 @@
 				{#if item.resolved.answers[q.question]}<p class="flex items-center gap-1.5 pl-1"><CheckIcon class="size-3.5 text-success-foreground" /> {item.resolved.answers[q.question]}</p>{/if}
 			{:else}
 				{#each q.options as o (o.label)}
-					{@const who = voters(q, o.label)}
+					{@const who = voters(item.votes, q, o.label).map(userName)}
 					<label class="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 transition-colors hover:bg-muted/40 has-[:checked]:border-info/60 has-[:checked]:bg-info/10">
 						<input
 							type={q.multiSelect ? 'checkbox' : 'radio'}
@@ -126,7 +95,7 @@
 					aria-label="Other answer: {q.header || q.question}"
 					class="h-8 text-xs"
 				/>
-				{#each freeVotes(q) as [u, a] (u)}<p class="pl-1 text-xs text-muted-foreground">{userName(u)}: {a[q.question]}</p>{/each}
+				{#each freeVotes(item.votes, q) as v (v.user)}<p class="pl-1 text-xs text-muted-foreground">{userName(v.user)}: {v.answer}</p>{/each}
 			{/if}
 		</fieldset>
 	{/each}
@@ -134,7 +103,7 @@
 	{#if item.resolved}
 		<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
 			{#if item.resolved.decision === PermissionDecision.ALLOW}<CheckIcon class="size-3.5 text-success-foreground" />{:else}<XIcon class="size-3.5" />{/if}
-			{outcome(item.resolved)}
+			{permissionOutcome('AskUserQuestion', item.resolved, userName)}
 		</p>
 	{:else if can}
 		<div class="flex flex-wrap items-center gap-2">

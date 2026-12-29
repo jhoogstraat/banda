@@ -1,10 +1,12 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { api, userApi } from './api';
-import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { Status, type Decision, type Thread, type User } from './gen/banda/v1/banda_pb.js';
-import { alerts, asking, asks, families, sectionOf, type Alert, type AlertKind, type Family, type Inbox } from './inbox';
+import { type Decision, type Thread, type User } from './gen/banda/v1/banda_pb.js';
+import { alerts, families, sectionOf, type Alert, type AlertKind, type Family, type Inbox } from './inbox';
+import { boardGroup as groupAt, projectOf, projectName, waitingFor } from './projects';
 import { show } from './show';
+
+export { lastActive, noRepo, projectName, projectOf, type BoardGroups } from './projects';
 
 // `search` and `project` (a repo URL, or noRepo) filter the sidebar's threads.
 export const threads = $state({
@@ -54,14 +56,8 @@ export const attention = () =>
 	Number(threads.loginNeeded) +
 	[...threads.mentioned, ...threads.list.filter((t) => sectionOf(t, threads.now) === 'ready')].filter(unread).length;
 
-// "Waiting for you · Bash" while the thread waits on a person's answer: me if I can give it (my thread, or a
-// trusted one with a request other than a plan), else its owner. '' when it waits on nobody.
-export function waiting(t: Thread) {
-	const list = asks(t);
-	if (!list.length) return '';
-	const me = t.ownerId === threads.me?.id || (t.trusted && t.permissionTools.some((n) => n !== 'ExitPlanMode'));
-	return `Waiting for ${me ? 'you' : userName(t.ownerId)} · ${asking(list)}`;
-}
+// "Waiting for you · Bash" while the thread waits on a person's answer (see waitingFor).
+export const waiting = (t: Thread) => waitingFor(t, threads.me?.id, userName);
 
 // Keeps the sidebar live: InboxWatch sends it whenever it changes. Reconnects
 // keep the last snapshot, so what changed while offline still notifies.
@@ -201,20 +197,6 @@ export function userName(id: string) {
 		: (threads.users.find((u) => u.id === id)?.name ?? id);
 }
 
-// The project of threads without a repository, where a project is a repo URL and '' means all of them.
-export const noRepo = 'none';
-export const projectOf = (t: { repoUrl: string }) => t.repoUrl || noRepo;
-
-// "github.com/org/repo.git" -> "org/repo".
-export const projectName = (url: string) =>
-	!url || url === noRepo
-		? 'No repository'
-		: url
-				.replace(/\.git$/, '')
-				.split('/')
-				.slice(-2)
-				.join('/');
-
 // The projects of all loaded threads, most recently active first.
 export const projects = () => [...new Set([...threads.list, ...threads.mentioned].map(projectOf))];
 
@@ -254,17 +236,4 @@ export async function watchTeam(signal: AbortSignal, on: (threads?: Thread[]) =>
 	}
 }
 
-export const lastActive = (t: Thread) => {
-	const ts = t.activity?.time ?? t.updatedAt;
-	return ts ? timestampMs(ts) : 0;
-};
-
-// A person's board threads by what matters, as the sidebar sorts them: blocked on them (a request or a failure), the
-// agent working, finished (Ready, or paused in the last day), and paused before (only counted).
-export type BoardGroups = { needs: Thread[]; working: Thread[]; done: Thread[]; older: Thread[] };
-export function boardGroup(t: Thread): keyof BoardGroups {
-	if (t.turnRequests || t.permissionPending || t.status === Status.ERRORED) return 'needs';
-	if (t.status === Status.STARTING || t.status === Status.WORKING) return 'working';
-	if (t.status !== Status.SUSPENDED) return 'done';
-	return threads.now - lastActive(t) < 86_400_000 ? 'done' : 'older';
-}
+export const boardGroup = (t: Thread) => groupAt(t, threads.now);

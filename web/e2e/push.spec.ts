@@ -5,6 +5,7 @@ import { PermissionDecision, PermissionMode } from '../src/lib/gen/banda/v1/band
 import { createPrivateKey } from 'node:crypto';
 import { API, type Api, exists, expect, kube, refused, sql, Status, test, type Thread, type User } from './fixtures.ts';
 import type { Page } from '@playwright/test';
+import { signInApp } from './app.ts';
 import { FakePush, type Device } from './push.ts';
 
 // Chromium's new headless: the default headless shell denies notifications whatever the permission.
@@ -132,6 +133,97 @@ test('push: a push service that is busy is tried again', async ({ startApi, as }
 	await expect.poll(() => readFile(api.log, 'utf8'), { timeout: 90_000 }).toContain('503');
 	delete push.status[path];
 	await expect.poll(() => titles(push, phone), { timeout: 25_000 }).toEqual(['Your agent finished']);
+	push.stop();
+});
+
+/** Calls ThreadService with an app's token; the API's answer. */
+const phoneCall = (api: Api, token: string, method: string, body: object) =>
+	fetch(`${api.url}/banda.v1.ThreadService/${method}`, {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+		body: JSON.stringify(body)
+	}).then(async (r) => ({ status: r.status, text: await r.text() }));
+
+test('push: a signed-in phone gets alerts through Expo, until it is signed out or gone', { tag: '@key' }, async ({ startApi, as }) => {
+	const push = await new FakePush().start();
+	const api = await startApi({ TEST_PUSH_URL: push.url, EXPO_PUSH: '1' });
+	const alice = as('alice', api);
+	push.signedBy((await alice.users.me({})).pushKey, api.url);
+	expect((await alice.users.me({})).expoPush).toBe(true);
+	const [here, away, gone] = [await signInApp(alice, 'here'), await signInApp(alice, 'away'), await signInApp(alice, 'gone')];
+	const [phone, lost, dead] = [push.phone(), push.phone(), push.phone()];
+	const kinds = ['asks', 'done', 'mention', 'login'];
+	const subscribe = (token: string, endpoint: string, more = {}) => phoneCall(api, token, 'PushSubscribe', { endpoint, kinds, ...more });
+	const rows = () => sql(`select endpoint from push_subscriptions where user_id = '${alice.id}' order by created_at`, api.db).then((s) => s.split('\n').filter(Boolean));
+
+	// Only the app's own session, and only a token.
+	expect(await refused(alice.threads.pushSubscribe({ endpoint: phone, kinds }))).toContain('permission_denied');
+	for (const bad of ['ExponentPushToken[]', `${phone}x`, `ExponentPushToken[${'a'.repeat(500)}]`, 'https://exp.host/x']) expect((await subscribe(here.token, bad)).status, bad).toBe(400);
+	expect((await subscribe(here.token, phone, { auth: 'AAAA' })).status).toBe(400);
+	// A phone's new token takes the place of its old one.
+	for (const [s, t] of [[here, push.phone()], [here, phone], [away, lost], [gone, dead]] as const) expect((await subscribe(s.token, t)).status).toBe(200);
+	expect(await rows()).toEqual([phone, lost, dead]);
+
+	await alice.users.revokeAppSession({ id: away.id });
+	expect(await rows()).toEqual([phone, dead]);
+	push.tickets[dead] = 'DeviceNotRegistered';
+
+	const test = await phoneCall(api, here.token, 'PushTest', { endpoint: phone });
+	expect(test.status, test.text).toBe(200);
+	expect(push.phoned.map((m) => m.title)).toEqual(['Notifications work']);
+
+	const t = await alice.create({ prompt: 'e2e: push\nprivate detail of the prompt' });
+	await expect.poll(() => push.phoned.at(-1), { timeout: 90_000 }).toMatchObject({
+		to: phone, title: 'Your agent finished', body: 'e2e: push', data: { href: `/t/${t.id}`, kind: 'done' }, priority: 'normal', collapseId: `/t/${t.id}`
+	});
+	await expect.poll(rows).toEqual([phone]);
+
+	// Busy, then not: tried again.
+	push.tickets[phone] = 503;
+	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
+	await ask(t);
+	await expect.poll(() => readFile(api.log, 'utf8')).toContain('503');
+	delete push.tickets[phone];
+	await expect.poll(() => push.phoned.at(-1), { timeout: 25_000 }).toMatchObject({ title: 'Your agent asks to use Bash', priority: 'high' });
+
+	// Busy when the phone is signed out: not tried again, as it may be someone else's by then.
+	const before = push.phoned.length;
+	const busy = async () => (await readFile(api.log, 'utf8')).split('503').length;
+	const seen = await busy();
+	push.tickets[phone] = 503;
+	await answer(t, alice);
+	await expect.poll(busy, { timeout: 30_000 }).toBeGreaterThan(seen);
+	await alice.users.revokeAppSession({ id: here.id });
+	const bob = as('bob', api);
+	expect((await subscribe((await signInApp(bob, 'the same phone')).token, phone)).status).toBe(200);
+	delete push.tickets[phone];
+	await new Promise((r) => setTimeout(r, 17_000)); // past the retry after 15 s
+	expect(push.phoned.slice(before)).toEqual([]);
+
+	expect(push.phoned.every((m) => m.to === phone)).toBe(true);
+	expect(JSON.stringify(push.phoned)).not.toContain('private detail');
+	const log = await readFile(api.log, 'utf8');
+	for (const secret of [phone, dead, lost, here.token]) expect(log).not.toContain(secret);
+	expect(log).toContain('host=exp.host');
+	push.stop();
+});
+
+test('push: without EXPO_PUSH a phone is told so, and one subscribed before gets nothing', async ({ startApi, as }) => {
+	const push = await new FakePush().start();
+	const api = await startApi({ TEST_PUSH_URL: push.url, EXPO_PUSH: '1' });
+	const alice = as('alice', api);
+	const { token } = await signInApp(alice);
+	const phone = push.phone();
+	expect((await phoneCall(api, token, 'PushSubscribe', { endpoint: phone, kinds: ['done'] })).status).toBe(200);
+	await api.restart({ EXPO_PUSH: '' });
+	expect((await alice.users.me({})).expoPush).toBe(false);
+	const off = 'push to the app is off on this Banda (EXPO_PUSH): alerts need the app open';
+	for (const [method, body] of [['PushSubscribe', { endpoint: phone, kinds: ['done'] }], ['PushTest', { endpoint: phone }]] as const) {
+		const r = await phoneCall(api, token, method, body);
+		expect(r.status).not.toBe(200);
+		expect(JSON.parse(r.text).message).toBe(off);
+	}
+	expect(push.phoned).toEqual([]);
 	push.stop();
 });
 

@@ -13,8 +13,9 @@
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { settingsApi } from '#lib/api.js';
-	import { connectUrl, github, loadGitHub } from '#lib/github.svelte.js';
-	import { gitLabConnectUrl, gitlab, loadGitLab } from '#lib/gitlab.svelte.js';
+	import { connectUrl, gitLabConnectUrl } from '#lib/forge.js';
+	import { github, loadGitHub } from '#lib/github.svelte.js';
+	import { gitlab, loadGitLab } from '#lib/gitlab.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import { since } from '#lib/utils.js';
 

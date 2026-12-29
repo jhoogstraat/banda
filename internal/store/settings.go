@@ -222,7 +222,7 @@ func (s *Store) TakeSessionMoved(ctx context.Context, id string) (bool, error) {
 	return tag.RowsAffected() > 0, err
 }
 
-// TokenHash is what the database keeps of a runner token.
+// TokenHash is what the database keeps of a runner's or the phone app's token.
 func TokenHash(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])

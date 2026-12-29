@@ -73,6 +73,7 @@ service ThreadService {
   // subscription, whether Banda is open on it or not. Subscribe again on every
   // load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
   // keeps the subscription from being pruned after 30 days unseen.
+  // The phone app subscribes with its Expo push token, if Me.expo_push.
   rpc PushSubscribe(PushSubscribeRequest) returns (PushSubscribeResponse);
   rpc PushUnsubscribe(PushUnsubscribeRequest) returns (PushUnsubscribeResponse);
   // Sends a test notification to one of the caller's subscriptions.
@@ -175,6 +176,16 @@ service ThreadService {
 service UserService {
   rpc Me(MeRequest) returns (MeResponse);
   rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  // Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks
+  // where the app wants its answer and returns that address with a one-time
+  // code, which the app trades with its PKCE verifier at POST /auth/app/token.
+  // Only a browser's session may, after the person confirmed it on /app.
+  rpc AppAuthorize(AppAuthorizeRequest) returns (AppAuthorizeResponse);
+  // The phones the caller is signed in on, newest first.
+  rpc ListAppSessions(ListAppSessionsRequest) returns (ListAppSessionsResponse);
+  // Signs one of the caller's phones out: its token, open streams and push
+  // subscription end at once. The app signs itself out with it too.
+  rpc RevokeAppSession(RevokeAppSessionRequest) returns (RevokeAppSessionResponse);
 }
 
 // SettingsService is the caller's own harness accounts and secrets, and the
@@ -999,6 +1010,8 @@ message MeResponse {
   // The VAPID public key (RFC 8292, uncompressed P-256) push subscriptions
   // are made with.
   bytes push_key = 3;
+  // PushSubscribe takes the phone app's Expo push token (EXPO_PUSH=1).
+  bool expo_push = 4;
 }
 
 message ListUsersRequest {}
@@ -1006,6 +1019,43 @@ message ListUsersRequest {}
 message ListUsersResponse {
   repeated User users = 1;
 }
+
+message AppAuthorizeRequest {
+  // PKCE (RFC 7636), S256: base64url, unpadded, of the verifier's SHA-256.
+  string challenge = 1;
+  // banda://signin, exp://<loopback or private address>[:port]/--/signin, or
+  // one of the API's APP_REDIRECTS.
+  string redirect = 2;
+  // The phone's name, for the list of sessions.
+  string device = 3;
+}
+
+message AppAuthorizeResponse {
+  // The redirect with ?code=, good for one exchange within 2 minutes.
+  string url = 1;
+}
+
+message AppSession {
+  string id = 1;
+  string device = 2;
+  google.protobuf.Timestamp created = 3;
+  // Fixed at the sign-in, not extended by use.
+  google.protobuf.Timestamp expires = 4;
+  // The session this call was made with.
+  bool current = 5;
+}
+
+message ListAppSessionsRequest {}
+
+message ListAppSessionsResponse {
+  repeated AppSession sessions = 1;
+}
+
+message RevokeAppSessionRequest {
+  string id = 1;
+}
+
+message RevokeAppSessionResponse {}
 
 enum AuthMethod {
   AUTH_METHOD_UNSPECIFIED = 0;
@@ -1211,7 +1261,9 @@ message InboxMarkReadResponse {}
 
 message PushSubscribeRequest {
   // From PushSubscription.toJSON(): the push service's URL and the keys
-  // payloads are encrypted to (RFC 8291).
+  // payloads are encrypted to (RFC 8291). Or the phone app's Expo push token,
+  // ExponentPushToken[…] or ExpoPushToken[…], without keys: only from an app
+  // session, whose end ends the subscription.
   string endpoint = 1;
   bytes p256dh = 2;
   bytes auth = 3;

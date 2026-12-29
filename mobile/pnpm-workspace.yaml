@@ -1,0 +1,2 @@
+# Metro and Expo expect a flat node_modules.
+nodeLinker: hoisted

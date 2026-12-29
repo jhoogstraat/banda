@@ -49,7 +49,8 @@
 	import AttachButton, { attachLimits } from '#lib/components/attach-button.svelte';
 	import IconButton from '#lib/components/icon-button.svelte';
 	import MentionInput from '#lib/components/mention-input.svelte';
-	import OptionMenu, { efforts, models } from '#lib/components/option-menu.svelte';
+	import OptionMenu from '#lib/components/option-menu.svelte';
+	import { efforts, models } from '#lib/options.js';
 	import Plan from '#lib/components/plan.svelte';
 	import ThreadBanners from '#lib/components/thread-banners.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -57,6 +58,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { api } from '#lib/api.js';
+	import { placeholder, retryText, typingText } from '#lib/compose.js';
 	import { where, type Comment } from '#lib/diff.js';
 	import type { Chat } from '#lib/events.js';
 	import { Mode, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
@@ -97,22 +99,7 @@
 		ask: boolean;
 	} = $props();
 
-	const typingText = $derived(
-		typing.length > 2 ? `${typing.length} people are typing…` : typing.length ? `${typing.join(' and ')} ${typing.length > 1 ? 'are' : 'is'} typing…` : ''
-	);
 	const chatMode = $derived(thread?.mode === Mode.CHAT);
-	// Claude Code retrying a failed request to Anthropic, in the CLI's own categories.
-	const retrying = $derived.by(() => {
-		const r = chat.retry;
-		if (!r) return '';
-		const why =
-			{ overloaded: 'Anthropic is overloaded', rate_limit: 'Anthropic is rate limiting requests', server_error: `Anthropic had a server error (${r.errorStatus})` }[r.error] ??
-			(r.errorStatus ? `Anthropic answered ${r.errorStatus}` : 'Can’t reach Anthropic');
-		return `${why} · retrying ${r.attempt}/${r.maxRetries}`;
-	});
-	// Says what a post does here: the owner's starts a turn in agent mode; in chat mode, and for teammates, only @agent does.
-	// On a subscription only the owner runs the agent (Anthropic's terms): teammates propose prompts, which the owner may
-	// use as a draft of their own, and fork for their own work.
 	// The box clears after a successful send, from the thread it was sent from: by then another thread may be open.
 	async function submit(m: PromptInputMessage) {
 		const id = thread?.id ?? '';
@@ -125,17 +112,6 @@
 		const id = thread?.id ?? '';
 		if (files[id]) files[id] = files[id].filter((f) => f.remoteUrl);
 	});
-	const placeholder = $derived(
-		!thread
-			? 'Message…'
-			: !owner && !thread.teammateTurns
-				? `Only ${userName(thread.ownerId)} runs the agent. Suggest a prompt with @agent, or Fork for your own task.`
-				: !owner
-				? `Reply to ${userName(thread.ownerId)} — @agent to ${thread.trusted ? 'ask the agent' : 'request a turn'}`
-				: chatMode
-					? 'Message the team — @agent to ask the agent'
-					: 'Ask the agent…'
-	);
 </script>
 
 <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
@@ -145,15 +121,15 @@
 		<div class="flex min-w-0 flex-1 items-center gap-2" aria-live="polite">
 			{#if thread?.permissionPending}
 				<ShieldIcon class="size-3 text-attention-text" /><span>Agent is waiting for an answer</span>
-			{:else if thread?.status === Status.WORKING && retrying}
-				<Loader size={12} /><span>{retrying}</span>
+			{:else if thread?.status === Status.WORKING && chat.retry}
+				<Loader size={12} /><span>{retryText(chat.retry)}</span>
 			{:else if thread?.status === Status.WORKING}
 				<Loader size={12} /><span>Agent is {chat.streaming ? 'writing' : 'working'}…</span>
 			{/if}
-			{#if typingText}
+			{#if typing.length}
 				{#if thread?.status === Status.WORKING}<span>·</span>{/if}
 				<span class="flex gap-0.5"><span class="size-1 animate-bounce rounded-full bg-current"></span><span class="size-1 animate-bounce rounded-full bg-current [animation-delay:150ms]"></span><span class="size-1 animate-bounce rounded-full bg-current [animation-delay:300ms]"></span></span>
-				<span class="truncate">{typingText}</span>
+				<span class="truncate">{typingText(typing)}</span>
 			{/if}
 		</div>
 		{#if thread}
@@ -199,7 +175,7 @@
 			{/if}
 			<PromptInput.Body>
 				<MentionInput
-					{placeholder}
+					placeholder={placeholder(thread, owner, userName)}
 					commands={owner ? chat.commands : []}
 					bind:value={() => draft(thread?.id ?? ''), (v) => setDraft(thread?.id ?? '', v)}
 					bind:ta={() => input, (r) => (input = r)}

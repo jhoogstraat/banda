@@ -5,6 +5,7 @@
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { projectName, threads, unread, userName, waiting } from '#lib/threads.svelte.js';
+	import { doing as doingFor } from '#lib/projects.js';
 	import { ago } from '#lib/utils.js';
 
 	// One group of a person's threads as cards (the team board, a person's page), the first `max` shown until unfolded.
@@ -12,15 +13,7 @@
 	let all = $state(false);
 	const more = $derived(all ? 0 : list.length - max);
 
-	function doing(t: Thread) {
-		if (waiting(t)) return waiting(t);
-		if (t.envWaiting) return t.envWaiting;
-		if (t.status === Status.AWAITING_INPUT) return `Ready for ${t.ownerId === threads.me?.id ? 'you' : userName(t.ownerId)}`;
-		if (t.status === Status.SUSPENDED) return 'Paused';
-		const a = t.activity;
-		if (!a?.text) return t.status === Status.ERRORED ? 'Errored' : '';
-		return a.actor === 'agent' ? `Agent: ${a.text}` : a.actor === 'system' ? a.text : `${userName(a.actor)}: ${a.text}`;
-	}
+	const doing = (t: Thread) => doingFor(t, threads.me?.id, userName);
 </script>
 
 {#if list.length}

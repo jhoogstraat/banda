@@ -65,13 +65,14 @@ The profile chip in the composer sets who the agent works with in that thread: *
 
 Settings has two groups of sections, **You** (yours alone) and **Team** (shared: a change applies to every teammate), each section linked from the side nav, which marks the one in view and puts a dot on what waits on you (Claude Code to log in to, an account to connect).
 
-You (`/settings#claude`, `#accounts`, `#git`, `#defaults`, `#notifications`, `#appearance`, `#secrets`, `#shortcuts`):
+You (`/settings#claude`, `#accounts`, `#git`, `#defaults`, `#notifications`, `#phones`, `#appearance`, `#secrets`, `#shortcuts`):
 
 - **Claude Code**: sign in with your subscription or an API key.
 - **Accounts**: your GitHub and GitLab accounts, a row for each forge and host the team has set up (`#github`, `#gitlab`), to connect, reconnect or disconnect.
 - **Git identity**: the name and email of commits in your threads, by default your sign-in's. A thread handed to you uses yours. Like secrets, it applies when an environment next starts.
 - **New threads**: the model, effort, permission mode and profile the new-thread composer (and a race) starts with, and what threads created through the API without them get (sub-threads keep their parent's).
 - **Notifications** and **Appearance** are per browser. Once allowed, notifications also reach the browser while Banda is closed (web push). An alert for the page you are on is held for a minute and sent if you touched nothing and it still waits; "Send a test notification" checks the whole way. A browser that first allows them starts without "My agent finishes". On an iPhone or iPad, add Banda to the Home Screen (Share → Add to Home Screen), open it from there and sign in, then enable: iOS delivers push only to installed web apps, and only over https. Appearance sets the theme (Highlighter, Logbook or Common room) and the mode (System, Light or Dark; dark by default).
+- **Phones**: where you are signed in with the [phone app](mobile.md). A sign-in lasts 30 days, however much you use it; **Sign out** ends it at once, with what the app has open and its notifications.
 - **Secrets**: environment variables in all your threads, applied when a thread's environment next starts and redacted from everything the agent reports. A personal secret beats a team one of the same name.
 - **Keyboard shortcuts**.
 

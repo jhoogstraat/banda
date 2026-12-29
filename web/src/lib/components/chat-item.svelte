@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import ForgeAction from '#lib/components/forge-action.svelte';
-	import { forgeAction } from '#lib/github.svelte.js';
+	import { forgeAction } from '#lib/forge.js';
 	import { Message, MessageContent, MessageResponse } from '#lib/components/ai-elements/message/index.js';
 
 	export { agentText };
@@ -8,7 +8,7 @@
 
 <script lang="ts">
 	// One item of a thread's chat (see events.ts).
-	import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import AppWindowIcon from '@lucide/svelte/icons/app-window';
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
@@ -43,14 +43,13 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Tooltip, TooltipContent, TooltipTrigger } from '#lib/components/ui/tooltip/index.js';
 	import { api } from '#lib/api.js';
-	import { permissionLabel, ruleLabel } from '#lib/permissions.js';
-	import { profileLabel } from '#lib/profiles.js';
+	import { clock, lineageVerb, lineText, loginNeeded, requestOutcome } from '#lib/chat-text.js';
 	import { tone, where, type Comment } from '#lib/diff.js';
 	import type { Item } from '#lib/events.js';
-	import { Mode, SetupState, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { projectName, threads, userName } from '#lib/threads.svelte.js';
-	import { changeText, checkStates, duration, pullStates } from '#lib/pullrequests.js';
-	import { usd } from '#lib/utils.js';
+	import { SetupState, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { threads, userName } from '#lib/threads.svelte.js';
+	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
+	import { changeText } from '#lib/pullrequests.js';
 
 	let {
 		item,
@@ -85,16 +84,6 @@
 	// Approves the waiting requests in the order they were posted; stops at the first that fails.
 	async function approveAll() {
 		for (const r of waiting) if (r.kind !== 'request' || !(await act(api.approveTurn({ threadId, requestSeq: r.seq })))) return;
-	}
-	const loginNeeded = (text: string) => /not logged in|rejected the login/.test(text);
-	const lineageVerb = { [Status.STARTING]: 'was spawned', [Status.AWAITING_INPUT]: 'finished', [Status.ERRORED]: 'failed' } as Partial<Record<Status, string>>;
-	const took = (ms: number) => (ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : duration(new Date(0), new Date(ms)));
-	// The time, with the day once it isn't today.
-	function clock(t?: Timestamp) {
-		if (!t) return '';
-		const d = timestampDate(t);
-		const today = d.toDateString() === new Date().toDateString();
-		return d.toLocaleString([], { ...(today ? {} : { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit' });
 	}
 </script>
 
@@ -185,9 +174,7 @@
 			<span class="text-muted-foreground">asks the agent</span>
 			<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={item.time && timestampDate(item.time).toLocaleString()}>{clock(item.time)}</time>
 			{#if item.resolved}
-				<span class="ml-auto text-xs text-muted-foreground">
-					{item.resolved.by === 'system' ? 'Withdrawn' : `${item.resolved.approved ? 'Approved' : 'Declined'} by ${userName(item.resolved.by)}`}{item.resolved.note ? `: ${item.resolved.note}` : ''}
-				</span>
+				<span class="ml-auto text-xs text-muted-foreground">{requestOutcome(item.resolved, userName)}</span>
 			{:else if owner}
 				<div class="ml-auto flex items-center gap-1">
 					<Tooltip>
@@ -268,9 +255,9 @@
 	<ToolSteps steps={item.steps} />
 {:else if item.kind === 'turn'}
 	{#if item.turn.isError}
-		{@render divider(`Turn failed: ${item.turn.error}`, 'text-destructive')}
+		{@render divider(lineText(item, userName), 'text-destructive')}
 	{:else}
-		{@render divider(`Turn finished in ${took(Number(item.turn.durationMs))} · ${usd(item.turn.costUsd)}`, undefined, item.diff && onshow ? ['View diff', () => onshow('diff')] : undefined)}
+		{@render divider(lineText(item, userName), undefined, item.diff && onshow ? ['View diff', () => onshow('diff')] : undefined)}
 	{/if}
 {:else if item.kind === 'lineage'}
 	{@const u = item.update}
@@ -364,16 +351,7 @@
 		</div>
 	{/if}
 {:else if item.kind === 'push'}
-	{@render divider(item.text.replaceAll('`', ''), item.pushed ? 'text-muted-foreground' : 'text-warning-foreground')}
-{:else if item.kind === 'mode'}
-	{@const name = userName(item.actor)}
-	{#if item.reason}
-		{@render divider(`Chat mode: ${name} ${item.reason}, so the agent answers only @agent`)}
-	{:else if item.actor !== 'system'}
-		{@render divider(item.mode === Mode.CHAT ? `${name} switched to chat mode` : `${name} switched back to agent mode`)}
-	{:else}
-		{@render divider(item.mode === Mode.CHAT ? 'Chat mode on' : 'Agent mode')}
-	{/if}
+	{@render divider(lineText(item, userName), item.pushed ? 'text-muted-foreground' : 'text-warning-foreground')}
 {:else if item.kind === 'port'}
 	{@const p = item.port}
 	<div class="flex items-center gap-2 text-xs text-muted-foreground">
@@ -381,18 +359,6 @@
 		<span>{p.process || 'Something'} is listening on :{p.port}</span>
 		{#if onshow}<button class="font-medium text-foreground underline-offset-4 hover:underline pointer-coarse:py-2.5" onclick={() => onshow('browser', p.port)}>Open preview</button>{/if}
 	</div>
-{:else if item.kind === 'settings'}
-	{@const s = item.settings}
-	<!-- The event has the model and effort if they changed, the profile if it did. -->
-	{@render divider(`${userName(item.actor)} switched to ${[s.model && `${s.model} · ${s.effort}`, s.profile && profileLabel(s.profile)].filter(Boolean).join(' · ')}`)}
-{:else if item.kind === 'repo'}
-	{@render divider(item.repo.repoUrl ? `${userName(item.actor)} added ${projectName(item.repo.repoUrl)} · ${item.repo.baseBranch}` : `${userName(item.actor)} removed the repository`)}
-{:else if item.kind === 'renamed'}
-	{@render divider(`${userName(item.actor)} renamed this thread to ${item.title}`)}
-{:else if item.kind === 'permissionMode'}
-	{@render divider(`${item.actor === 'agent' ? 'The agent' : userName(item.actor)} switched to ${permissionLabel(item.mode)}`)}
-{:else if item.kind === 'revoked'}
-	{@render divider(`${userName(item.actor)} no longer always allows ${ruleLabel(item.rule)}`)}
 {:else if item.kind === 'fork'}
 	{@const n = item.note}
 	<div class="flex items-center gap-3 text-xs text-muted-foreground">
@@ -407,4 +373,7 @@
 		</span>
 		<div class="h-px flex-1 bg-border"></div>
 	</div>
+{:else}
+	<!-- mode, settings, repo, renamed, permissionMode, revoked -->
+	{@render divider(lineText(item, userName))}
 {/if}

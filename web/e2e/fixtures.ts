@@ -91,16 +91,20 @@ export function listen<T>(open: (signal: AbortSignal) => AsyncIterable<T>) {
 	const ac = new AbortController();
 	const got: T[] = [];
 	let error: unknown;
+	let ended = '';
 	void (async () => {
 		try {
 			for await (const m of open(ac.signal)) got.push(m);
+			ended = 'ok';
 		} catch (e) {
-			if (!ac.signal.aborted) error = e;
+			if (!ac.signal.aborted) ended = String((error = e));
 		}
 	})();
 	return {
 		got,
 		stop: () => ac.abort(),
+		/** How the API ended it: 'ok' or its error; '' while it is open. */
+		ended: () => ended,
 		/** The first message so far or to come that matches ok. */
 		until: (ok: (m: T) => unknown, what: string, timeout = 30_000) =>
 			until(

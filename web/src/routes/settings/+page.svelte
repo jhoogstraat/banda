@@ -5,6 +5,7 @@
 	import LoginDialog from '#lib/components/login-dialog.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import TeamSecrets from '#lib/components/team-secrets.svelte';
+	import Phones from '#lib/components/phones.svelte';
 	import WorkloadIdentity from '#lib/components/workload-identity.svelte';
 	import ForgeAccounts from '#lib/components/forge-accounts.svelte';
 	import GitHubApp from '#lib/components/github-app.svelte';
@@ -27,7 +28,7 @@
 		type ThreadDefaults
 	} from '#lib/gen/banda/v1/banda_pb.js';
 	import { profiles } from '#lib/profiles.js';
-	import { efforts, models } from '#lib/components/option-menu.svelte';
+	import { efforts, models } from '#lib/options.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { permissionLabel, permissionModes } from '#lib/permissions.js';
 	import { shortcuts } from '#lib/shortcuts.svelte.js';
@@ -191,6 +192,7 @@
 				['git', 'Git identity'],
 				['defaults', 'New threads'],
 				['notifications', 'Notifications'],
+				['phones', 'Phones'],
 				['appearance', 'Appearance'],
 				['secrets', 'Secrets'],
 				['shortcuts', 'Keyboard shortcuts']
@@ -448,6 +450,8 @@
 					{/each}
 				</div>
 			</section>
+
+			<Phones />
 
 			<section id="appearance" aria-label="Appearance">
 				{@render heading('', 'Appearance', 'in this browser')}

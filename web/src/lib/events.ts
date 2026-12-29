@@ -134,7 +134,7 @@ function step(chat: Chat, s: Step, key: number) {
 }
 
 // People who typed in the last `ms`, oldest first.
-export const typingNow = (chat: Chat, now: number, ms = 5000) =>
+export const typingNow = (chat: Pick<Chat, 'typing'>, now: number, ms = 5000) =>
 	Object.entries(chat.typing)
 		.filter(([, t]) => now - t < ms)
 		.sort(([, a], [, b]) => a - b)

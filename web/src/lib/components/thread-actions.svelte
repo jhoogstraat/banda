@@ -1,26 +1,12 @@
 <script lang="ts" module>
 	import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 	import { api } from '#lib/api.js';
+	import { isSnoozed, presets } from '#lib/snooze.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-
-	const at = (days: number, hour = 9) => {
-		const d = new Date();
-		d.setDate(d.getDate() + days);
-		d.setHours(hour, 0, 0, 0);
-		return d;
-	};
-	const later = (h: number) => new Date(Date.now() + h * 3600_000);
-	export const presets: [string, () => Date][] = [
-		['1 hour', () => later(1)],
-		['4 hours', () => later(4)],
-		['Tomorrow 09:00', () => at(1)],
-		['Next Monday 09:00', () => at((8 - new Date().getDay()) % 7 || 7)]
-	];
 
 	// Also used by the command palette. No date unsnoozes.
 	export const snooze = (t: Thread, d?: Date) => api.snooze({ threadId: t.id, until: d && timestampFromDate(d) });
 	export const settle = (t: Thread) => api.settle({ threadId: t.id, settled: !t.settled });
-	export const isSnoozed = (t: Thread) => !!t.snoozedUntil && timestampDate(t.snoozedUntil) > new Date();
 </script>
 
 <script lang="ts">

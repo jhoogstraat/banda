@@ -1,0 +1,16 @@
+{
+	"extends": "expo/tsconfig.base",
+	"compilerOptions": {
+		"strict": true,
+		"allowImportingTsExtensions": true,
+		"noEmit": true,
+		"types": ["node"],
+		"paths": {
+			"@/*": ["./src/*"],
+			"@web/*": ["../web/src/lib/*"],
+			"@bufbuild/protobuf": ["./node_modules/@bufbuild/protobuf"],
+			"@bufbuild/protobuf/*": ["./node_modules/@bufbuild/protobuf/dist/esm/*"]
+		}
+	},
+	"include": ["src/**/*.ts", "src/**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
+}

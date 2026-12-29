@@ -97,9 +97,12 @@ func main() {
 	} else if os.Getenv("DEV_AUTH") != "1" {
 		log.Fatal("set OIDC_ISSUER to enable sign-in, or DEV_AUTH=1 to trust the X-Banda-User header (local development only)")
 	}
-	server := connect.NewServer(auth, api.Errors())
 	svc := api.New(st, sb)
 	svc.Identity = issuer
+	if svc.AppRedirects, err = api.ParseAppRedirects(os.Getenv("APP_REDIRECTS")); err != nil {
+		log.Fatalf("APP_REDIRECTS: %v", err)
+	}
+	server := connect.NewServer(svc.AppAuth(auth), api.Errors())
 	bandav1connect.RegisterThreadServiceHandler(server, svc)
 	bandav1connect.RegisterRunnerServiceHandler(server, svc)
 	bandav1connect.RegisterUserServiceHandler(server, svc)
@@ -182,6 +185,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("web push key (Secret banda-push): %v", err)
 	}
+	svc.ExpoPush = os.Getenv("EXPO_PUSH") == "1"
 	if err := svc.StartPush(ctx); err != nil {
 		log.Fatalf("web push: %v", err)
 	}
@@ -205,6 +209,7 @@ func main() {
 	if sso != nil {
 		sso.Mount(mux)
 	}
+	mux.Handle("POST /auth/app/token", svc.AppTokenHandler())
 	mux.Handle("GET "+identity.DiscoveryPath, issuer.Handler()) // public: secret managers and clouds verify tokens with it
 	mux.Handle("GET "+identity.JWKSPath, issuer.Handler())
 	mux.Handle("/mcp", svc.MCPHandler())
