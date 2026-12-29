@@ -2,7 +2,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Code from '#lib/chat/code.svelte';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import Parameters from '#lib/components/parameters.svelte';
@@ -78,7 +78,7 @@
 		<span class="min-w-0 flex-1 truncate font-mono text-muted-foreground" title={head.detail}>{head.detail}</span>
 		{#if head.meta}<span class="shrink-0 font-mono text-muted-foreground">{head.meta}</span>{/if}
 		{#if !result}
-			<Loader size={12} class="text-muted-foreground" />
+			<LoaderIcon class="size-3 shrink-0 animate-spin text-muted-foreground" />
 		{:else if code}
 			<span class="shrink-0 font-mono text-destructive">exit {code}</span>
 		{:else if failed}

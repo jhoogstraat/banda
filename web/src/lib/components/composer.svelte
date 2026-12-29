@@ -8,7 +8,7 @@
 	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Chip from '#lib/chat/chip.svelte';
 	import { draftOf } from '#lib/chat/draft.svelte.js';
 	import MessageBox from '#lib/chat/message-box.svelte';
@@ -89,9 +89,9 @@
 			{#if thread?.permissionPending}
 				<ShieldIcon class="size-3 text-attention-text" /><span>Agent is waiting for an answer</span>
 			{:else if thread?.status === Status.WORKING && chat.retry}
-				<Loader size={12} /><span>{retryText(chat.retry)}</span>
+				<LoaderIcon class="size-3 shrink-0 animate-spin" /><span>{retryText(chat.retry)}</span>
 			{:else if thread?.status === Status.WORKING}
-				<Loader size={12} /><span>Agent is {chat.streaming ? 'writing' : 'working'}…</span>
+				<LoaderIcon class="size-3 shrink-0 animate-spin" /><span>Agent is {chat.streaming ? 'writing' : 'working'}…</span>
 			{/if}
 			{#if typing.length}
 				{#if thread?.status === Status.WORKING}<span>·</span>{/if}

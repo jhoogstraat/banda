@@ -7,6 +7,11 @@
 	// On desktop a divider resizes it (drag, or arrow keys when focused); this browser remembers the width.
 	let { open = $bindable(false), children }: { open?: boolean; children: Snippet } = $props();
 
+	let opened = $state(false); // its contents are made when it first opens
+	$effect(() => {
+		if (open) opened = true;
+	});
+
 	const mobile = new IsMobile();
 	const key = 'banda.pane-width';
 	const min = 320;
@@ -52,5 +57,5 @@
 	class="{open ? 'flex' : 'hidden'} flex-col bg-background {mobile.current ? 'fixed inset-0 z-40' : 'shrink-0'}"
 	style:width={mobile.current ? undefined : `${width}px`}
 >
-	{@render children()}
+	{#if opened}{@render children()}{/if}
 </aside>

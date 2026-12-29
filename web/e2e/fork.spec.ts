@@ -1,6 +1,6 @@
 // Forks and races: threads started from another one, or together.
 import { SetupState } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { expect, refused, repo, Status, test } from './fixtures.ts';
+import { expect, listen, refused, repo, Status, test } from './fixtures.ts';
 
 test('a teammate forks a thread with commits: the fork is theirs, starts from the source’s changes on another model, and both link each other', async ({ as }) => {
 	const bob = as('bob');
@@ -46,6 +46,7 @@ test('a review sent from compare reaches the teammate it mentions', async ({ as 
 	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', tries: [{}, {}] });
 	const [a, b] = threads.map((t) => alice.thread(t.id));
 	await Promise.all([a.waitForStatus(Status.AWAITING_INPUT), b.waitForStatus(Status.AWAITING_INPUT)]);
+	const inbox = listen((signal) => bob.threads.inboxWatch({}, { signal }));
 	const page = await alice.page();
 	await page.goto(`/compare?race=${threads[0].raceId}`);
 	await page.locator('[data-file="hello1.txt"]').first().getByRole('button', { name: 'Comment on line 1' }).click();
@@ -54,5 +55,6 @@ test('a review sent from compare reaches the teammate it mentions', async ({ as 
 	const ask = page.getByRole('checkbox', { name: 'Ask @agent' }).first();
 	if (await ask.isChecked()) await ask.uncheck();
 	await page.getByRole('button', { name: 'Send review' }).first().click();
-	await expect.poll(async () => (await bob.threads.listMentioned({})).threads.map((t) => t.id)).toContain(a.id);
+	await inbox.until((m) => m.mentioned.some((t) => t.id === a.id), 'the mention in bob’s inbox');
+	inbox.stop();
 });

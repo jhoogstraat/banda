@@ -17,7 +17,7 @@
 	import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import CopyText from '#lib/components/copy-text.svelte';
 	import ForgeAction from '#lib/components/forge-action.svelte';
@@ -178,7 +178,7 @@
 					<IconButton icon={MessageSquareTextIcon} label="Add a note to the decline" size="icon-xs" aria-pressed={noting} variant={noting ? 'secondary' : 'ghost'} onclick={() => (noting = !noting)} />
 				</div>
 			{:else}
-				<span class="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><Loader size={12} /> Waiting for {ownerName} to approve</span>
+				<span class="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> Waiting for {ownerName} to approve</span>
 			{/if}
 		</div>
 		{#if item.text}<p class="whitespace-pre-wrap"><MentionText text={item.text} /></p>{/if}
@@ -214,7 +214,7 @@
 			<div class="flex flex-wrap items-center gap-2">
 				<Button size="sm" disabled={briefing} onclick={() => act(api.handoffAnswer({ threadId, accept: true }))}><CheckIcon /> Accept</Button>
 				<Button size="sm" variant="outline" onclick={() => act(api.handoffAnswer({ threadId }))}><XIcon /> Decline</Button>
-				{#if briefing}<span class="flex items-center gap-2 text-xs text-muted-foreground"><Loader size={12} /> The agent is writing your briefing</span>{/if}
+				{#if briefing}<span class="flex items-center gap-2 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> The agent is writing your briefing</span>{/if}
 			</div>
 			<p class="text-xs text-muted-foreground">
 				Its next turns run on your Claude subscription, with your secrets. The files and hooks in its environment come from {from}’s agent
@@ -226,7 +226,7 @@
 				<span class="text-xs text-muted-foreground">Waiting for {to} to accept</span>
 			</div>
 		{:else if open}
-			<p class="flex items-center gap-2 text-xs text-muted-foreground"><Loader size={12} /> Waiting for {to} to accept</p>
+			<p class="flex items-center gap-2 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> Waiting for {to} to accept</p>
 		{/if}
 	</div>
 {:else if item.kind === 'permission'}
@@ -302,7 +302,7 @@
 					{:else if step.state === SetupState.SKIPPED}
 						<CircleMinusIcon class="size-3.5 shrink-0" />
 					{:else}
-						<Loader size={14} class="text-muted-foreground" />
+						<LoaderIcon class="size-3.5 shrink-0 animate-spin text-muted-foreground" />
 					{/if}
 					<span class="min-w-0 flex-1 truncate">{step.title}{step.state === SetupState.SKIPPED ? ' (skipped)' : ''}</span>
 					{#if step.output}

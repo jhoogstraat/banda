@@ -4,7 +4,7 @@
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import FilesIcon from '@lucide/svelte/icons/files';
 	import Code from '#lib/chat/code.svelte';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import IconButton from '#lib/components/icon-button.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -67,7 +67,7 @@
 	{#if fileError}
 		{@render note(fileError)}
 	{:else if !file}
-		<div class="flex justify-center p-6"><Loader class="text-muted-foreground" /></div>
+		<div class="flex justify-center p-6"><LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" /></div>
 	{:else if file.binary}
 		{@render note('Binary file, not shown.')}
 	{:else}
@@ -81,7 +81,7 @@
 		<Button size="sm" variant="outline" onclick={list}>Reload</Button>
 	</div>
 {:else if !loaded}
-	<div class="flex justify-center p-6"><Loader class="text-muted-foreground" /></div>
+	<div class="flex justify-center p-6"><LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" /></div>
 {:else}
 	<div class="sticky top-0 z-10 border-b bg-card p-2">
 		<Input bind:value={filter} placeholder="Filter files" class="h-7 text-xs" />

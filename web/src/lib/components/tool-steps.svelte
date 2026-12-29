@@ -2,7 +2,7 @@
 	import BrainIcon from '@lucide/svelte/icons/brain';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '#lib/components/ui/collapsible/index.js';
 	import type { Step, Tool } from '#lib/events.js';
@@ -44,7 +44,7 @@
 			{:else}
 				<span class="flex-1"></span>
 			{/if}
-			{#if running}<Loader size={12} />{/if}
+			{#if running}<LoaderIcon class="size-3 shrink-0 animate-spin" />{/if}
 		</CollapsibleTrigger>
 		<CollapsibleContent class="ml-4 border-l pl-1">
 			{#each steps as s, i (i)}{@render step(s)}{/each}

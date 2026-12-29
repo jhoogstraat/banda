@@ -23,13 +23,8 @@
 	import SquareIcon from '@lucide/svelte/icons/square';
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import UploadIcon from '@lucide/svelte/icons/upload';
-	import {
-		Conversation,
-		ConversationContent,
-		ConversationEmptyState,
-		ConversationScrollButton
-	} from '#lib/components/ai-elements/conversation/index.js';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
+	import Scroller from '#lib/chat/scroller.svelte';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import ChatItem from '#lib/components/chat-item.svelte';
 	import Composer from '#lib/components/composer.svelte';
@@ -430,72 +425,67 @@
 		<SubThreads threadId={id} version={lineage} />
 		<Overlaps overlaps={thread?.overlaps ?? []} />
 
-		<Conversation class="min-h-0 flex-1">
-			<ConversationContent bind:ref={scroller} onscroll={onScroll} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-				<div class="mx-auto flex w-full max-w-3xl flex-col gap-4">
-					{#if oldest > 1n}
-						<Button variant="ghost" size="sm" class="self-center text-muted-foreground" disabled={loadingOlder} onclick={() => loadOlder()}>
-							{#if loadingOlder}<Loader /> Loading earlier messages…{:else}Load earlier messages{/if}
-						</Button>
-					{/if}
-					{#if !live && !chat.items.length}
-						<div class="space-y-6" aria-hidden="true" data-testid="chat-skeleton">
-							{#each [70, 100, 45] as width (width)}
-								<div class="flex gap-3">
-									<Skeleton class="size-7 shrink-0 rounded-full" />
-									<div class="min-w-0 flex-1 space-y-2">
-										<Skeleton class="h-4 w-24" />
-										<Skeleton class="h-4" style="width: {width}%" />
-									</div>
-								</div>
-							{/each}
-						</div>
-					{/if}
-					{#each chat.items as item (item.key)}
-						{#if item.key === newFrom}
-							<div role="separator" class="flex items-center gap-3 text-xs font-medium text-info-foreground">
-								<div class="h-px flex-1 bg-info/40"></div>
-								New since you last looked
-								<div class="h-px flex-1 bg-info/40"></div>
+		<Scroller bind:ref={scroller} onscroll={onScroll}>
+			{#if oldest > 1n}
+				<Button variant="ghost" size="sm" class="self-center text-muted-foreground" disabled={loadingOlder} onclick={() => loadOlder()}>
+					{#if loadingOlder}<LoaderIcon class="size-4 shrink-0 animate-spin" /> Loading earlier messages…{:else}Load earlier messages{/if}
+				</Button>
+			{/if}
+			{#if !live && !chat.items.length}
+				<div class="space-y-6" aria-hidden="true" data-testid="chat-skeleton">
+					{#each [70, 100, 45] as width (width)}
+						<div class="flex gap-3">
+							<Skeleton class="size-7 shrink-0 rounded-full" />
+							<div class="min-w-0 flex-1 space-y-2">
+								<Skeleton class="h-4 w-24" />
+								<Skeleton class="h-4" style="width: {width}%" />
 							</div>
-						{/if}
-						<!-- Off-screen items skip layout and paint; long threads stay smooth. -->
-						<div
-							data-key={item.key}
-							class="rounded-lg transition-shadow duration-500 [contain-intrinsic-size:auto_80px] [content-visibility:auto] {flash === item.key
-								? 'ring-2 ring-primary/60 ring-offset-4 ring-offset-background'
-								: ''}"
-						>
-							<ChatItem {item} threadId={id} {thread} {owner} {act} {waiting} onreveal={reveal} onlogin={() => (loginOpen = true)} onshow={show} ondraft={draft} />
 						</div>
 					{/each}
+				</div>
+			{/if}
+			{#each chat.items as item (item.key)}
+				{#if item.key === newFrom}
+					<div role="separator" class="flex items-center gap-3 text-xs font-medium text-info-foreground">
+						<div class="h-px flex-1 bg-info/40"></div>
+						New since you last looked
+						<div class="h-px flex-1 bg-info/40"></div>
+					</div>
+				{/if}
+				<!-- Off-screen items skip layout and paint; long threads stay smooth. -->
+				<div
+					data-key={item.key}
+					class="rounded-lg transition-shadow duration-500 [contain-intrinsic-size:auto_80px] [content-visibility:auto] {flash === item.key
+						? 'ring-2 ring-primary/60 ring-offset-4 ring-offset-background'
+						: ''}"
+				>
+					<ChatItem {item} threadId={id} {thread} {owner} {act} {waiting} onreveal={reveal} onlogin={() => (loginOpen = true)} onshow={show} ondraft={draft} />
+				</div>
+			{/each}
 
-					{#if chat.streaming}<Markdown text={chat.streaming} live class="font-prose text-sm" />{/if}
-					{#if thread?.status === Status.STARTING}
-						<!-- What Kubernetes says the start waits on (ephemeral, see EnvWaiting); a start that can't succeed turns errored. -->
-						<div class="flex items-start gap-2 text-sm text-muted-foreground" aria-live="polite">
-							<Loader class="mt-0.5 shrink-0" />
-							<span class="min-w-0">Starting environment…{#if chat.waiting}<span class="block text-xs break-words">{chat.waiting}</span>{/if}</span>
-						</div>
-					{:else if thread?.status === Status.SUSPENDED && thread.environmentDeleted}
-						<div class="flex items-center gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
-							<ArchiveIcon class="size-4 shrink-0 text-muted-foreground" />
-							<span class="flex-1">Environment deleted. Branch <code>{thread.branch}</code> is on origin.</span>
-							{#if owner}
-								<Button size="sm" onclick={recreate}><RotateCcwIcon /> Recreate environment</Button>
-							{/if}
-						</div>
-					{:else if thread?.status === Status.SUSPENDED}
-						<div class="flex items-center gap-2 text-sm text-muted-foreground"><PauseIcon class="size-4" /> Environment paused. Sending a message resumes it.</div>
-					{:else if thread?.status === Status.ERRORED}
-						<ThreadError {thread} {owner} {reason} {chat} {retry} onterminal={() => show('terminal')} onrepo={repoFixable ? () => (repoOpen = true) : undefined} />
-					{:else if live && !chat.items.length}
-						<ConversationEmptyState title="No messages yet" description="" />
+			{#if chat.streaming}<Markdown text={chat.streaming} live class="font-prose text-sm" />{/if}
+			{#if thread?.status === Status.STARTING}
+				<!-- What Kubernetes says the start waits on (ephemeral, see EnvWaiting); a start that can't succeed turns errored. -->
+				<div class="flex items-start gap-2 text-sm text-muted-foreground" aria-live="polite">
+					<LoaderIcon class="size-4 shrink-0 animate-spin mt-0.5" />
+					<span class="min-w-0">Starting environment…{#if chat.waiting}<span class="block text-xs break-words">{chat.waiting}</span>{/if}</span>
+				</div>
+			{:else if thread?.status === Status.SUSPENDED && thread.environmentDeleted}
+				<div class="flex items-center gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+					<ArchiveIcon class="size-4 shrink-0 text-muted-foreground" />
+					<span class="flex-1">Environment deleted. Branch <code>{thread.branch}</code> is on origin.</span>
+					{#if owner}
+						<Button size="sm" onclick={recreate}><RotateCcwIcon /> Recreate environment</Button>
 					{/if}
 				</div>
-			</ConversationContent>
-			<ConversationScrollButton />
-		</Conversation>
+			{:else if thread?.status === Status.SUSPENDED}
+				<div class="flex items-center gap-2 text-sm text-muted-foreground"><PauseIcon class="size-4" /> Environment paused. Sending a message resumes it.</div>
+			{:else if thread?.status === Status.ERRORED}
+				<ThreadError {thread} {owner} {reason} {chat} {retry} onterminal={() => show('terminal')} onrepo={repoFixable ? () => (repoOpen = true) : undefined} />
+			{:else if live && !chat.items.length}
+				<h3 class="p-8 text-center text-sm font-medium">No messages yet</h3>
+			{/if}
+		</Scroller>
 
 		<Composer bind:this={composer} {id} {thread} {owner} {chat} {typing} bind:error {act} {send} {typed} {setAgent} {toggleMode} {interrupt} bind:pending bind:ask />
 	{/if}

@@ -3,7 +3,7 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import ShieldQuestionIcon from '@lucide/svelte/icons/shield-question';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import Parameters from '#lib/components/parameters.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -117,6 +117,6 @@
 			<Button size="sm" variant="outline" disabled={busy} onclick={() => answer(PermissionDecision.DENY)}><XIcon /> {plan ? 'Keep planning' : 'Deny'}</Button>
 		</div>
 	{:else}
-		<p class="flex items-center gap-2 text-xs text-muted-foreground"><Loader size={12} /> Waiting for {ownerName} to answer</p>
+		<p class="flex items-center gap-2 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> Waiting for {ownerName} to answer</p>
 	{/if}
 </div>

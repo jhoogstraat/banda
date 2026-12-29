@@ -4,7 +4,7 @@
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import IconButton from '#lib/components/icon-button.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -125,7 +125,7 @@
 {:else}
 	<div class="flex flex-col items-center gap-3 p-6">
 		{#if running === undefined && !error}
-			<Loader class="text-muted-foreground" />
+			<LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" />
 		{:else if running}
 			<AppWindowIcon class="size-6 text-muted-foreground" />
 			{@render note('Nothing is listening yet. When the agent starts a dev server, it shows up here.')}
@@ -139,7 +139,7 @@
 				{@render note('It resumes when the owner opens it or the agent gets a prompt.')}
 			{/if}
 		{:else if status === Status.STARTING}
-			<Loader class="text-muted-foreground" />
+			<LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" />
 			{@render note('Starting environment…')}
 		{:else}
 			<AppWindowIcon class="size-6 text-muted-foreground" />
