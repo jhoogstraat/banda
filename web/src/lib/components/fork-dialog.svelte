@@ -40,7 +40,7 @@
 >
 	<Textarea bind:value={draft.text} placeholder="What should the fork do differently? Leave empty to have it sum up where things stand." rows={4} />
 	{#snippet more()}
-		<div class="flex flex-1 flex-wrap items-center gap-1">
+		<div class="flex max-sm:order-1 flex-1 flex-wrap items-center gap-1">
 			<OptionMenu label="Model" icon={CpuIcon} bind:value={model} options={models} />
 			<OptionMenu label="Effort" icon={BrainIcon} bind:value={effort} options={efforts} />
 			<OptionMenu label="Try N ways" icon={SplitIcon} bind:value={tries} options={tryOptions} />
