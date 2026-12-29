@@ -9,40 +9,19 @@ import (
 	"strings"
 	"testing"
 
-	"connectrpc.com/connect/v2"
-
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
-func TestPushBlocked(t *testing.T) {
+func TestPushFailed(t *testing.T) {
+	const out = "Banda: connect GitHub in Settings, so Banda can push as you\nfatal: could not read Username for 'https://github.com': terminal prompts disabled"
 	t.Setenv("GIT_TOKEN", "")
-	refused := connect.NewError(connect.CodeFailedPrecondition, "connect GitHub in Settings, so Banda can push as you")
-	ask := askCredential
-	askCredential = func(context.Context) (*bandav1.GitCredentialResponse, error) { return nil, refused }
-	t.Cleanup(func() { askCredential = ask })
-	const noToken = "an https remote needs a GIT_TOKEN secret"
-	for url, want := range map[string]string{
-		"https://github.com/o/r.git":   refused.Message(),
-		"git@github.com:o/r.git":       noToken,
-		"ssh://git@host/o/r.git":       noToken,
-		"file:///opt/e2e/setup-bg.git": "",
-		"git://e2e-git/push.git":       "",
-		"/tmp/origin.git":              "",
-	} {
-		if got := pushBlocked(context.Background(), url); got != want {
-			t.Errorf("%s: got %q, want %q", url, got, want)
-		}
+	if p := pushFailed(out, "https://github.com/o/r.git"); p.State != bandav1.AutoPushState_AUTO_PUSH_STATE_UNAVAILABLE ||
+		p.Detail != "origin can't be pushed to, so this thread's work only lives in its environment: connect GitHub in Settings, so Banda can push as you." {
+		t.Errorf("without a credential: %v", p)
 	}
-	askCredential = func(context.Context) (*bandav1.GitCredentialResponse, error) {
-		return &bandav1.GitCredentialResponse{}, nil
-	}
-	if got := pushBlocked(context.Background(), "https://github.com/o/r.git"); got != "" {
-		t.Errorf("https with a credential from the API: %q", got)
-	}
-	askCredential = func(context.Context) (*bandav1.GitCredentialResponse, error) { return nil, refused }
-	t.Setenv("GIT_TOKEN", "x")
-	if got := pushBlocked(context.Background(), "https://github.com/o/r.git"); got != "" {
-		t.Errorf("https with GIT_TOKEN: %q", got)
+	t.Setenv("GIT_TOKEN", "x") // git tried it next
+	if p := pushFailed(out, "https://github.com/o/r.git"); p.State != bandav1.AutoPushState_AUTO_PUSH_STATE_UNAVAILABLE || p.Detail != "Push failed: "+out {
+		t.Errorf("with GIT_TOKEN: %v", p)
 	}
 }
 
@@ -66,7 +45,7 @@ func TestRefused(t *testing.T) {
 func checkoutOf(t *testing.T) (origin string, git func(args ...string) string) {
 	t.Helper()
 	for k, v := range map[string]string{"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
-		"GIT_CONFIG_GLOBAL": os.DevNull, "TMPDIR": t.TempDir()} {
+		"HOME": t.TempDir(), "TMPDIR": t.TempDir()} {
 		t.Setenv(k, v)
 	}
 	dir := t.TempDir()
@@ -76,6 +55,7 @@ func checkoutOf(t *testing.T) (origin string, git func(args ...string) string) {
 	work, base, repoURL = filepath.Join(dir, "work"), "origin/main", origin
 	t.Setenv("BANDA_REPO_URL", origin)
 	t.Setenv("BANDA_BRANCH", "banda/x")
+	t.Setenv("BANDA_BASE_BRANCH", "main")
 	git = func(args ...string) string {
 		t.Helper()
 		out, err := exec.Command("git", append([]string{"-C", work}, args...)...).CombinedOutput()
@@ -98,7 +78,9 @@ func checkoutOf(t *testing.T) (origin string, git func(args ...string) string) {
 
 func write(t *testing.T, name, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(work, name), []byte(content), 0o644); err != nil {
+	file := filepath.Join(work, name)
+	os.MkdirAll(filepath.Dir(file), 0o755)
+	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -127,9 +109,8 @@ func TestPushBranch(t *testing.T) {
 	expect("asked to push", false, bandav1.AutoPushState_AUTO_PUSH_STATE_PUSHED)
 	git("--git-dir", origin, "rev-parse", "--verify", "refs/heads/banda/x")
 
-	t.Setenv("BANDA_REPO_URL", "https://example.com/o/r.git")
-	t.Setenv("GIT_TOKEN", "")
-	expect("https without a token", true, bandav1.AutoPushState_AUTO_PUSH_STATE_UNAVAILABLE)
+	t.Setenv("BANDA_REPO_URL", "git@github.com:o/r.git")
+	expect("an SSH remote", true, bandav1.AutoPushState_AUTO_PUSH_STATE_UNAVAILABLE)
 }
 
 func TestDiff(t *testing.T) {

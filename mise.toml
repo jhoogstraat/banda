@@ -171,5 +171,12 @@ d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 CGO_ENABLED=0 GOOS=linux GOARCH=$($c image inspect "$i" | jq -r '.[0].Architecture') go test -c -tags contract -o "$d/runner.test" ./cmd/runner
 # No network: claude reaches only the fake API inside the container. No login: a throwaway key, an empty config dir.
-$c run --rm --network none -e BANDA_CONTRACT=1 -v "$d:/contract:ro" --entrypoint /contract/runner.test "$i" -test.run Contract -test.v "$@"
+# Each test sets its process's environment, so without args each is a process of its own, four at a time.
+# mise adds the args at the very end, for bash inside.
+$c run --rm --network none -e BANDA_CONTRACT=1 -v "$d:/contract:ro" --entrypoint bash "$i" -c '
+  one() { local out; out=$(/contract/runner.test -test.v "$@" 2>&1); local s=$?; echo "$out"; return $s; }
+  export -f one
+  [ $# = 0 ] || { one "$@"; exit; }
+  /contract/runner.test -test.list Contract | xargs -P 4 -I{} bash -c "one -test.run ^{}$"
+' contract
 """

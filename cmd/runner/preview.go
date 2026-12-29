@@ -45,12 +45,12 @@ func dialPort(ctx context.Context, c *tunnel.Conn, port uint32) {
 
 // reportPorts sends the listening ports at start and whenever they change.
 // ponytail: polls /proc every 2 s; inotify can't watch it, netlink sock_diag could.
-func reportPorts(ctx context.Context, send func(*bandav1.ConnectRequest) error) {
+func (r *runner) reportPorts(ctx context.Context) {
 	var last []*bandav1.PreviewPort
 	for first := true; ; first = false {
 		ports := listening()
 		if first || !slices.EqualFunc(ports, last, func(a, b *bandav1.PreviewPort) bool { return a.Port == b.Port && a.Process == b.Process }) {
-			if send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_PreviewPorts{PreviewPorts: &bandav1.PreviewPorts{Ports: ports}}}) != nil {
+			if r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_PreviewPorts{PreviewPorts: &bandav1.PreviewPorts{Ports: ports}}}) != nil {
 				return
 			}
 			last = ports

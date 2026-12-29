@@ -12,19 +12,23 @@ import (
 const canUseTool = `{"type":"control_request","request_id":"e819","request":{"subtype":"can_use_tool","tool_name":"Bash","display_name":"Bash","input":{"command":"touch banda.txt","description":"Print hi"},"description":"Print hi","permission_suggestions":[],"blocked_path":"/w/banda.txt","tool_use_id":"toolu_fake1"}}`
 
 func TestPermissionRequest(t *testing.T) {
-	events, _, _ := translate([]byte(canUseTool))
+	a, sent := testAgent(t)
+	a.handle([]byte(canUseTool))
+	events := *sent
 	r := events[0].GetPermissionRequested()
 	if len(events) != 1 || r.Id != "e819" || r.ToolCallId != "toolu_fake1" || r.ToolName != "Bash" || r.Reason != "Print hi" ||
 		r.InputJson != `{"command":"touch banda.txt","description":"Print hi"}` {
 		t.Fatalf("got %v", events)
 	}
-	if _, ok := unsupportedRequest([]byte(canUseTool)); ok {
-		t.Error("can_use_tool refused")
+	if a.written() != "" {
+		t.Error("can_use_tool answered without asking")
 	}
-	if id, ok := unsupportedRequest([]byte(`{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback"}}`)); !ok || id != "h1" {
-		t.Error("an unknown control request would leave the CLI waiting")
+	a.handle([]byte(`{"type":"control_request","request_id":"h1","request":{"subtype":"hook_callback"}}`))
+	if got := a.written(); !strings.Contains(got, `"request_id":"h1","subtype":"error"`) {
+		t.Errorf("an unknown control request would leave the CLI waiting: %q", got)
 	}
-	events, _, _ = translate([]byte(`{"type":"control_cancel_request","request_id":"e819"}`))
+	a.handle([]byte(`{"type":"control_cancel_request","request_id":"e819"}`))
+	events = (*sent)[1:]
 	if c := events[0].GetPermissionResolved(); c.Id != "e819" || c.Decision != bandav1.PermissionDecision_PERMISSION_DECISION_CANCELED {
 		t.Fatalf("cancel: got %v", events)
 	}
@@ -60,10 +64,6 @@ func TestPermissionAnswers(t *testing.T) {
 	}
 	if p.ask(req("d", "Write")) != nil {
 		t.Error("other tools must still ask")
-	}
-	p.clear()
-	if len(p.apply(&bandav1.PermissionCommand{RequestId: "d"})) != 0 {
-		t.Error("answered a request of an ended turn")
 	}
 }
 
