@@ -1,14 +1,12 @@
 <script lang="ts">
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
-	import IconButton from '#lib/components/icon-button.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import ThreadGroup from '#lib/components/thread-group.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import ProjectFilter from '#lib/components/project-filter.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { boardCounts, boardPeople } from '#lib/projects.js';
-	import { noRepo, projectName, projectOf, threads, userName, watchTeam } from '#lib/threads.svelte.js';
+	import { projectOf, threads, userName, watchTeam } from '#lib/threads.svelte.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Brief from '#lib/components/brief.svelte';
 
@@ -54,26 +52,7 @@
 					{everyone ? 'Hide quiet' : `Show ${quiet} quiet`}
 				</button>
 			{/if}
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<IconButton
-							{...props}
-							icon={ListFilterIcon}
-							label={threads.project ? `Project: ${projectName(threads.project)}` : 'Filter by project'}
-							variant={threads.project ? 'secondary' : 'ghost'}
-						/>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end" class="w-60">
-					<DropdownMenu.RadioGroup bind:value={threads.project}>
-						<DropdownMenu.RadioItem value="">All projects</DropdownMenu.RadioItem>
-						{#each projects as p (p)}
-							<DropdownMenu.RadioItem value={p} title={p === noRepo ? undefined : p}><span class="truncate">{projectName(p)}</span></DropdownMenu.RadioItem>
-						{/each}
-					</DropdownMenu.RadioGroup>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+			<ProjectFilter {projects} />
 		</div>
 	</PageHeader>
 

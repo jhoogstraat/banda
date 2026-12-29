@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import ChatItem from '#lib/components/chat-item.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { api } from '#lib/api.js';
 	import { apply, newChat } from '#lib/events.js';

@@ -108,7 +108,7 @@ Kubernetes (agent-sandbox) ── one Sandbox pod per thread:
   - checks `claude auth status`, and if needed posts a notice asking the user to log in;
   - keeps one `claude` process running and maps its stream-json output to Banda events;
   - sends the diff after each turn.
-- **web** (`web/`): SvelteKit, `adapter-static`, with [ai-elements for Svelte](https://github.com/sikandarjodd/ai-elements). 3 panes: sidebar, chat, and a right pane (diff, files, browser, terminal).
+- **web** (`web/`): SvelteKit, `adapter-static`. 3 panes: sidebar, chat, and a right pane (diff, files, browser, terminal).
 - **Contract**: `proto/banda/v1/banda.proto`. buf generates the Go code (`gen/`) and JavaScript with type declarations (`web/src/lib/gen/`), which node's type stripping can load, so the `.check.ts` scripts use the real enums.
 - **MCP** (`internal/api/mcp.go`): the Banda MCP server, passed to every `claude` via `--mcp-config`.
 - **Streams through proxies**: every server stream to browsers sends a keepalive every 25 s (a message with nothing set), which clients skip, so an ingress's read timeout (60 s for ingress-nginx) doesn't cut a quiet one. The runner's stream stays inside the cluster, past no ingress.

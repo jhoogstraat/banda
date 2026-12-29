@@ -9,7 +9,7 @@
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import CopyText from '#lib/components/copy-text.svelte';
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { settingsApi } from '#lib/api.js';
 	import type { GetWorkloadIdentityResponse } from '#lib/gen/banda/v1/banda_pb.js';

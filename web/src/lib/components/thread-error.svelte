@@ -3,7 +3,7 @@
 	import FolderGit2Icon from '@lucide/svelte/icons/folder-git-2';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import type { Chat } from '#lib/events.js';
 	import { SetupState, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';

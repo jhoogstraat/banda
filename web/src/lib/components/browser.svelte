@@ -5,8 +5,8 @@
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
 	import LoaderIcon from '@lucide/svelte/icons/loader';
-	import IconButton from '#lib/components/icon-button.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import IconButton from '#lib/ui/icon-button.svelte';
+	import Button from '#lib/ui/button.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import { api } from '#lib/api.js';

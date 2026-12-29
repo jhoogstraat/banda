@@ -8,15 +8,14 @@
 	import PullRequestChip from '#lib/components/pull-request-chip.svelte';
 	import { noun } from '#lib/pullrequests.js';
 	import UploadIcon from '@lucide/svelte/icons/upload';
-	import IconButton from '#lib/components/icon-button.svelte';
+	import IconButton from '#lib/ui/icon-button.svelte';
+	import { push, type Action, type Page } from '#lib/actions.js';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
 	import ThreadActions from '#lib/components/thread-actions.svelte';
 	import { isSnoozed } from '#lib/snooze.js';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
-	import { Tooltip, TooltipContent, TooltipTrigger } from '#lib/components/ui/tooltip/index.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { threadKeys } from '#lib/shortcuts.svelte.js';
 	import { userName, waiting } from '#lib/threads.svelte.js';
 
 	// The title gets the room; at a glance: status, Push or the pull request, presence, the pane. The rest is in
@@ -27,40 +26,20 @@
 		owner,
 		offline,
 		here,
+		actions,
 		act,
-		toggleMode,
-		retry,
-		push,
-		repoFixable,
-		onpull,
-		oncreate,
-		forkOpen = $bindable(),
-		spawnOpen = $bindable(),
-		handoffOpen = $bindable(),
-		repoOpen = $bindable(),
-		renameOpen = $bindable(),
-		paneOpen = $bindable()
+		ask,
+		show,
+		togglePane,
+		paneOpen
 	}: {
 		thread?: Thread;
 		owner: boolean;
 		offline: boolean;
 		here: string[];
-		act: (call: Promise<unknown>) => Promise<boolean>;
-		toggleMode: () => void;
-		retry: () => void;
-		push: () => void;
-		// The repository's checkout failed, so it can still be changed.
-		repoFixable: boolean;
-		// Opens the Pull request tab; opens the dialog that creates one.
-		onpull: () => void;
-		oncreate: () => void;
-		forkOpen: boolean;
-		spawnOpen: boolean;
-		handoffOpen: boolean;
-		repoOpen: boolean;
-		renameOpen: boolean;
-		paneOpen?: boolean;
-	} = $props();
+		actions: Action[];
+		paneOpen: boolean;
+	} & Page = $props();
 
 	const pr = $derived(thread?.pullRequestUrl ?? '');
 </script>
@@ -76,7 +55,7 @@
 			<BellOffIcon class="hidden size-3.5 shrink-0 text-muted-foreground @2xl:block" aria-label="Snoozed" />
 		{/if}
 		{#if !thread.repoUrl && owner}
-			<button class="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground @2xl:flex" title="The agent works in a folder that lives only in this thread's environment: nothing is pushed. Click to add a repository." onclick={() => (repoOpen = true)}>
+			<button class="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground @2xl:flex" title="The agent works in a folder that lives only in this thread's environment: nothing is pushed. Click to add a repository." onclick={() => ask('repo')}>
 				<FolderIcon class="size-3.5" />No repository
 			</button>
 		{:else if !thread.repoUrl}
@@ -100,43 +79,32 @@
 		{#if here.length}
 			<div class="mr-1.5 flex -space-x-1.5" role="group" aria-label="Here now">
 				{#each here.slice(0, 4) as u, i (u)}
-					<Tooltip>
-						<TooltipTrigger>
-							{#snippet child({ props })}
-								<!-- Phones show one face and the count. -->
-								<span {...props} class={i ? 'hidden @lg:inline' : ''}><UserAvatar name={userName(u)} class="size-6 ring-2 ring-background" /></span>
-							{/snippet}
-						</TooltipTrigger>
-						<TooltipContent>{userName(u)} · here now</TooltipContent>
-					</Tooltip>
+					<!-- Phones show one face and the count. -->
+					<span class={i ? 'hidden @lg:inline' : ''} data-tip="{userName(u)} · here now"><UserAvatar name={userName(u)} class="size-6 ring-2 ring-background" /></span>
 				{/each}
 				{#if here.length > 1}
 					<span class="flex size-6 items-center justify-center rounded-full bg-muted text-[10px] font-medium ring-2 ring-background @lg:hidden">+{here.length - 1}</span>
 				{/if}
 				{#if here.length > 4}
-					<Tooltip>
-						<TooltipTrigger>
-							{#snippet child({ props })}
-								<span {...props} class="hidden size-6 items-center justify-center rounded-full bg-muted text-[10px] font-medium ring-2 ring-background @lg:flex">+{here.length - 4}</span>
-							{/snippet}
-						</TooltipTrigger>
-						<TooltipContent>{here.slice(4).map(userName).join(', ')} · here now</TooltipContent>
-					</Tooltip>
+					<span
+						class="hidden size-6 items-center justify-center rounded-full bg-muted text-[10px] font-medium ring-2 ring-background @lg:flex"
+						data-tip="{here.slice(4).map(userName).join(', ')} · here now">+{here.length - 4}</span
+					>
 				{/if}
 			</div>
 		{/if}
 		{#if thread?.pullRequest}
-			<PullRequestChip pr={thread.pullRequest} onclick={onpull} />
+			<PullRequestChip pr={thread.pullRequest} onclick={() => show('pull')} />
 		{:else if pr && owner && thread?.forgeReady}
-			<IconButton icon={GitPullRequestCreateIcon} label="Create a {noun(thread.forge)}" onclick={oncreate} />
+			<IconButton icon={GitPullRequestCreateIcon} label="Create a {noun(thread.forge)}" onclick={() => ask('pull')} />
 		{:else if pr}
 			<IconButton icon={GitPullRequestIcon} label="Open a {noun(thread?.forge ?? '')}" href={pr} target="_blank" />
 		{:else if owner && thread?.repoUrl}
-			<IconButton icon={UploadIcon} label="Push the branch to origin" onclick={push} />
+			<IconButton icon={UploadIcon} label="Push the branch to origin" onclick={() => act(push(thread))} />
 		{/if}
-		<IconButton icon={PanelRightIcon} label="Toggle right pane" keys={threadKeys.pane} variant={paneOpen ? 'secondary' : 'ghost'} onclick={() => (paneOpen = !paneOpen)} />
+		<IconButton icon={PanelRightIcon} label="Toggle right pane" keys="P" variant={paneOpen ? 'secondary' : 'ghost'} onclick={togglePane} />
 		{#if thread}
-			<ThreadActions {thread} {owner} {act} {toggleMode} {retry} {repoFixable} onfork={() => (forkOpen = true)} onspawn={() => (spawnOpen = true)} onhandoff={() => (handoffOpen = true)} onrepo={() => (repoOpen = true)} onrename={() => (renameOpen = true)} />
+			<ThreadActions {thread} {owner} {actions} {act} />
 		{/if}
 	</div>
 </PageHeader>

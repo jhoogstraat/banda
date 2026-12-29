@@ -1,0 +1,69 @@
+<script lang="ts" module>
+	/** What the button that opens a popover gets: spread it onto the button. */
+	export type Opener = { popovertarget: string; 'aria-expanded': boolean; 'aria-haspopup'?: 'menu' };
+</script>
+
+<script lang="ts">
+	import { flushSync, type Snippet } from 'svelte';
+	import type { HTMLAttributes } from 'svelte/elements';
+
+	// Something a button opens next to itself. The browser brings the top layer, Escape, closing on a click elsewhere and
+	// the focus back to the button. The content is made when it opens.
+	let {
+		button,
+		children,
+		align = 'start',
+		class: className = '',
+		onopen,
+		...rest
+	}: {
+		button: Snippet<[Opener]>;
+		children: Snippet<[close: () => void]>;
+		align?: 'start' | 'end';
+		/** The content is there, but not painted yet. */
+		onopen?: (el: HTMLElement) => void;
+	} & Omit<HTMLAttributes<HTMLElement>, 'children'> = $props();
+
+	const id = $props.id();
+	let el: HTMLElement;
+	let open = $state(false);
+
+	// Below the button, or above it where there is more room. Not CSS anchors: Safari 18 has none.
+	function place() {
+		const by = document.querySelector(`[popovertarget="${id}"]`)?.getBoundingClientRect();
+		if (!by) return;
+		const gap = 4;
+		const edge = 8;
+		const [above, below] = [by.top - gap - edge, innerHeight - by.bottom - gap - edge];
+		const up = below < Math.min(el.scrollHeight, 320) && above > below;
+		const left = align === 'end' ? by.right - el.offsetWidth : by.left;
+		Object.assign(el.style, {
+			left: `${Math.max(edge, Math.min(left, innerWidth - el.offsetWidth - edge))}px`,
+			top: up ? 'auto' : `${by.bottom + gap}px`,
+			bottom: up ? `${innerHeight - by.top + gap}px` : 'auto',
+			maxHeight: `${up ? above : below}px`
+		});
+	}
+</script>
+
+<svelte:window onresize={() => open && place()} />
+
+{@render button({ popovertarget: id, 'aria-expanded': open })}
+<div
+	bind:this={el}
+	{id}
+	popover="auto"
+	class="fixed inset-auto max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 {className}"
+	onbeforetoggle={(e) => {
+		if (e.target !== el || e.newState !== 'open') return;
+		flushSync(() => (open = true));
+		requestAnimationFrame(() => {
+			place();
+			onopen?.(el);
+		});
+	}}
+	ontoggle={(e) => e.target === el && e.newState === 'closed' && (open = false)}
+	{...rest}
+>
+	{#if open}{@render children(() => el.hidePopover())}{/if}
+</div>

@@ -5,8 +5,8 @@
 	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import PaperclipIcon from '@lucide/svelte/icons/paperclip';
 	import SendIcon from '@lucide/svelte/icons/send';
-	import IconButton from '#lib/components/icon-button.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import IconButton from '#lib/ui/icon-button.svelte';
+	import Button from '#lib/ui/button.svelte';
 	import { upload } from '#lib/api.js';
 	import type { Suggestion } from '#lib/compose.js';
 	import { AttachmentSchema, type Attachment } from '#lib/gen/banda/v1/banda_pb.js';

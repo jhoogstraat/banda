@@ -5,9 +5,9 @@
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 	import XIcon from '@lucide/svelte/icons/x';
-	import IconButton from '#lib/components/icon-button.svelte';
+	import IconButton from '#lib/ui/icon-button.svelte';
 	import MentionText from '#lib/components/mention-text.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { endsAt, locate, parseDiff, tone, type Comment } from '#lib/diff.js';

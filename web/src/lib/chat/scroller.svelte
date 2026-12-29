@@ -2,7 +2,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 
 	// A conversation: opens at its end and stays there while it grows, until the reader scrolls up.
 	let { ref = $bindable(null), onscroll, children }: { ref?: HTMLElement | null; onscroll?: () => void; children: Snippet } = $props();

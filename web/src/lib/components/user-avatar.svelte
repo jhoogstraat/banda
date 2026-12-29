@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Avatar, AvatarFallback } from '#lib/components/ui/avatar/index.js';
 	import { initials } from '#lib/utils.js';
 
 	let { name, class: className = 'size-6' }: { name: string; class?: string } = $props();
@@ -7,4 +6,8 @@
 	const hue = $derived([...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) % 360, 0));
 </script>
 
-<Avatar class={className} title={name}><AvatarFallback class="text-[10px] font-medium text-foreground" style="background-color: oklch(0.6 0.12 {hue} / 0.3)">{initials(name)}</AvatarFallback></Avatar>
+<span
+	class="inline-flex shrink-0 items-center justify-center rounded-full text-[10px] font-medium text-foreground select-none {className}"
+	style="background-color: oklch(0.6 0.12 {hue} / 0.3)"
+	title={name}>{initials(name)}</span
+>

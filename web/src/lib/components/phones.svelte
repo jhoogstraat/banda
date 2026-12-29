@@ -4,7 +4,7 @@
 	import { ConnectError } from '@connectrpc/connect';
 	import { confirmAction } from '#lib/components/confirm-dialog.svelte';
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { userApi } from '#lib/api.js';
 	import type { AppSession } from '#lib/gen/banda/v1/banda_pb.js';
 	import { since } from '#lib/utils.js';

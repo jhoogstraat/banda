@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 
 	// Shown without a session, so it calls nothing that needs one (see +layout.svelte).
 	const q = page.url.searchParams;

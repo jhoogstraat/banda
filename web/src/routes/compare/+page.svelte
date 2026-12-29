@@ -12,8 +12,7 @@
 	import DiffView from '#lib/components/diff-view.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { api } from '#lib/api.js';
 	import { parseDiff, type Comment } from '#lib/diff.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
@@ -255,9 +254,9 @@
 								<StatusDot status={t.status} label />
 								{#if t.ownerId === threads.me?.id}
 									{#if isPicked(e, entries)}
-										<Badge><TrophyIcon /> Picked</Badge>
+										<span class="inline-flex h-5 items-center gap-1 rounded-full bg-primary px-2 text-xs font-medium text-primary-foreground"><TrophyIcon class="size-3" /> Picked</span>
 									{:else if t.settled}
-										<Badge variant="outline" class="font-normal text-muted-foreground">Settled</Badge>
+										<span class="inline-flex h-5 items-center rounded-full border px-2 text-xs text-muted-foreground">Settled</span>
 									{:else}
 										<Button size="xs" variant="outline" onclick={() => pick(t.id)}><TrophyIcon /> Pick this one</Button>
 									{/if}

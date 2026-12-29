@@ -1,8 +1,8 @@
 <script lang="ts">
 	import FileTextIcon from '@lucide/svelte/icons/file-text';
 	import XIcon from '@lucide/svelte/icons/x';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { fileSize } from '#lib/chat-text.js';
+	import Dialog from '#lib/ui/dialog.svelte';
 
 	type Shown = { url: string; name: string; type: string; size?: bigint };
 
@@ -53,15 +53,9 @@
 	{/each}
 </div>
 
-<Dialog.Root bind:open={() => !!shown, (o) => !o && (shown = undefined)}>
-	<Dialog.Content class="max-h-[90dvh] w-auto max-w-[min(90vw,80rem)] sm:max-w-[min(90vw,80rem)]" onkeydown={step}>
-		{#if shown}
-			<Dialog.Header>
-				<Dialog.Title class="truncate pr-6 text-sm">
-					{#if remove}{shown.name}{:else}<a href={shown.url} target="_blank" rel="noopener" class="hover:underline">{shown.name}</a>{/if}
-				</Dialog.Title>
-			</Dialog.Header>
-			<img src={shown.url} alt={shown.name} class="max-h-[75dvh] min-h-0 w-auto object-contain" />
-		{/if}
-	</Dialog.Content>
-</Dialog.Root>
+{#if shown}
+	<Dialog title={shown.name} onclose={() => (shown = undefined)} class="w-fit max-w-[min(90vw,80rem)]" onkeydown={step}>
+		{#if remove}<img src={shown.url} alt={shown.name} class="max-h-[75dvh] object-contain" />
+		{:else}<a href={shown.url} target="_blank" rel="noopener" title="Open in a new tab"><img src={shown.url} alt={shown.name} class="max-h-[75dvh] object-contain" /></a>{/if}
+	</Dialog>
+{/if}

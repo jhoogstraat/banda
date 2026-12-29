@@ -6,7 +6,7 @@
 	import PageHeader from '#lib/components/page-header.svelte';
 	import ThreadGroup from '#lib/components/thread-group.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { api } from '#lib/api.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { boardGroup, threads, userName, watchTeam, type BoardGroups } from '#lib/threads.svelte.js';

@@ -1,27 +1,15 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import Chip from '#lib/chat/chip.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import MenuItem from '#lib/ui/menu-item.svelte';
+	import Menu from '#lib/ui/menu.svelte';
 
 	// A composer toolbar chip that picks one of a few values (model, effort).
-	let {
-		value = $bindable(),
-		options,
-		icon: Icon,
-		label
-	}: { value: string; options: string[]; icon: Component; label: string } = $props();
+	let { value = $bindable(), options, icon: Icon, label }: { value: string; options: string[]; icon: Component; label: string } = $props();
 </script>
 
-<DropdownMenu.Root>
-	<DropdownMenu.Trigger>
-		{#snippet child({ props })}
-			<Chip {...props} aria-label="{label}: {value}"><Icon /> {value}</Chip>
-		{/snippet}
-	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="start" class="w-48">
-		<DropdownMenu.Label>{label}</DropdownMenu.Label>
-		<DropdownMenu.RadioGroup bind:value>
-			{#each options as o (o)}<DropdownMenu.RadioItem value={o} closeOnSelect>{o}</DropdownMenu.RadioItem>{/each}
-		</DropdownMenu.RadioGroup>
-	</DropdownMenu.Content>
-</DropdownMenu.Root>
+<Menu class="w-48">
+	{#snippet button(opener)}<Chip {...opener} aria-label="{label}: {value}"><Icon /> {value}</Chip>{/snippet}
+	<p class="px-1.5 py-1 text-xs font-medium text-muted-foreground">{label}</p>
+	{#each options as o (o)}<MenuItem picked={o === value} onclick={() => (value = o)}>{o}</MenuItem>{/each}
+</Menu>

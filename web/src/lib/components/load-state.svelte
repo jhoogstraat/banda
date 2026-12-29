@@ -2,7 +2,7 @@
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import SearchXIcon from '@lucide/svelte/icons/search-x';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 
 	// What a page shows instead of the thing it couldn't load: missing (no `retry`), or a failed load to retry.
 	let { title, description, retry }: { title: string; description: string; retry?: () => void } = $props();

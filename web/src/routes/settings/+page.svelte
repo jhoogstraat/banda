@@ -13,7 +13,7 @@
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
 	import { unconnected } from '#lib/forge.js';
 	import { forges } from '#lib/forges.svelte.js';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { ConnectError } from '@connectrpc/connect';
 	import { api, settingsApi } from '#lib/api.js';
@@ -530,4 +530,4 @@
 	</div>
 </div>
 
-<LoginDialog bind:open={login.open} action={login.action} name={login.name} onclose={load} />
+{#if login.open}<LoginDialog action={login.action} name={login.name} onclose={() => ((login.open = false), load())} />{/if}

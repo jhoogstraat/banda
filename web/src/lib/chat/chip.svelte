@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, type ButtonProps } from '#lib/components/ui/button/index.js';
+	import Button, { type ButtonProps } from '#lib/ui/button.svelte';
 
 	// A choice in a message box's toolbar.
 	let { class: className = '', ...rest }: ButtonProps = $props();

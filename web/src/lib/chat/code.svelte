@@ -14,7 +14,7 @@
 <script lang="ts">
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import CopyText from '#lib/components/copy-text.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 
 	// Highlighted code with a copy button. `name` is its file name or language. `fence`: a card with a bar that names the
 	// language, as in Markdown. `numbers`: lines are numbered and nothing caps the height. `live`: still being written, so plain.

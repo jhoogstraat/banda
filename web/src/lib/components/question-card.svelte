@@ -2,7 +2,7 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import MessageCircleQuestionIcon from '@lucide/svelte/icons/message-circle-question';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { api } from '#lib/api.js';
 	import { answerOf, freeVotes, permissionOutcome, questionsOf, voters, type Question } from '#lib/chat-text.js';

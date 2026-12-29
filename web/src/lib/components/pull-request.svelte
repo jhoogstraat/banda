@@ -11,7 +11,7 @@
 	import Markdown from '#lib/chat/markdown.svelte';
 	import ForgeAction from '#lib/components/forge-action.svelte';
 	import { forgeName } from '#lib/forge.js';
-	import IconButton from '#lib/components/icon-button.svelte';
+	import IconButton from '#lib/ui/icon-button.svelte';
 	import LoadState from '#lib/components/load-state.svelte';
 	import PullRequestLabels from '#lib/components/pull-request-labels.svelte';
 	import ReviewerInput from '#lib/components/reviewer-input.svelte';

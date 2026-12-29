@@ -16,8 +16,8 @@
 
 <script lang="ts">
 	import CopyText from '#lib/components/copy-text.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import Button from '#lib/ui/button.svelte';
+	import Dialog from '#lib/ui/dialog.svelte';
 
 	function answer(yes: boolean) {
 		asked?.answer(yes);
@@ -25,18 +25,14 @@
 	}
 </script>
 
-<Dialog.Root open={!!asked} onOpenChange={(open) => !open && answer(false)}>
-	<Dialog.Content class="sm:max-w-md">
-		<Dialog.Header>
-			<Dialog.Title>{asked?.title}</Dialog.Title>
-			<Dialog.Description>{asked?.body}</Dialog.Description>
-		</Dialog.Header>
-		{#if asked?.code}
+{#if asked}
+	<Dialog title={asked.title} note={asked.body} onclose={() => answer(false)} class="sm:max-w-md">
+		{#if asked.code}
 			<div class="flex items-start gap-2 rounded-md border bg-muted/50 p-3 font-mono text-xs"><span class="max-h-32 min-w-0 flex-1 overflow-y-auto break-all">{asked.code}</span><CopyText text={asked.code} label="Copy link" /></div>
 		{/if}
-		<Dialog.Footer>
+		{#snippet footer()}
 			<Button variant="outline" onclick={() => answer(false)}>Cancel</Button>
 			<Button variant={asked?.safe ? 'default' : 'destructive'} onclick={() => answer(true)}>{asked?.action}</Button>
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+		{/snippet}
+	</Dialog>
+{/if}

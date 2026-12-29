@@ -5,9 +5,9 @@
 	import { page } from '$app/state';
 	import { ModeWatcher, mode, theme } from 'mode-watcher';
 	import CommandPalette from '#lib/components/command-palette.svelte';
-	import AppSidebar from '#lib/components/sidebar.svelte';
-	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
-	import { TooltipProvider } from '#lib/components/ui/tooltip/index.js';
+	import ShortcutsDialog from '#lib/components/shortcuts-dialog.svelte';
+	import Sidebar from '#lib/components/sidebar.svelte';
+	import Tooltips from '#lib/ui/tooltips.svelte';
 	import { onkeydown, ui } from '#lib/shortcuts.svelte.js';
 	import { attention, loadPeople, reportActivity, reportPage, threads, watchInbox } from '#lib/threads.svelte.js';
 	import { afterNavigate } from '$app/navigation';
@@ -54,17 +54,16 @@
 {#if bare}
 	{@render children()}
 {:else}
-	<TooltipProvider>
-		<!-- The only place that knows about screen sizes: the sidebar is a column on desktop and a drawer on phones. -->
-		<Sidebar.Provider class="h-dvh">
-			<AppSidebar />
-			<Sidebar.Inset class="min-w-0 flex-row overflow-hidden">
-				{#key page.url.pathname}
-					{@render children()}
-				{/key}
-			</Sidebar.Inset>
-		</Sidebar.Provider>
-		<CommandPalette />
-		<ConfirmDialog />
-	</TooltipProvider>
+	<div class="flex h-dvh w-full">
+		<Sidebar />
+		<main class="relative flex min-w-0 flex-1 overflow-hidden bg-background">
+			{#key page.url.pathname}
+				{@render children()}
+			{/key}
+		</main>
+	</div>
+	{#if ui.palette}<CommandPalette onclose={() => (ui.palette = false)} />{/if}
+	{#if ui.help}<ShortcutsDialog onclose={() => (ui.help = false)} />{/if}
+	<ConfirmDialog />
+	<Tooltips />
 {/if}

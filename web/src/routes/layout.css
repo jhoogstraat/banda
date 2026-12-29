@@ -480,3 +480,22 @@
 		scroll-behavior: auto !important;
 	}
 }
+
+@keyframes appear {
+	from {
+		opacity: 0;
+		scale: 0.97;
+	}
+}
+@keyframes slide-in {
+	from {
+		translate: -100%;
+	}
+}
+dialog[open],
+[popover]:popover-open {
+	animation: appear 100ms ease-out;
+}
+dialog.drawer[open] {
+	animation: slide-in 200ms ease-out;
+}

@@ -1,32 +1,15 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { Code, ConnectError } from '@connectrpc/connect';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
-	import BellOffIcon from '@lucide/svelte/icons/bell-off';
-	import BotIcon from '@lucide/svelte/icons/bot';
-	import CheckIcon from '@lucide/svelte/icons/check';
-	import CornerLeftUpIcon from '@lucide/svelte/icons/corner-left-up';
-	import FileDiffIcon from '@lucide/svelte/icons/file-diff';
-	import FolderTreeIcon from '@lucide/svelte/icons/folder-tree';
-	import GitBranchPlusIcon from '@lucide/svelte/icons/git-branch-plus';
-	import GitForkIcon from '@lucide/svelte/icons/git-fork';
-	import GitPullRequestIcon from '@lucide/svelte/icons/git-pull-request';
-	import FolderGit2Icon from '@lucide/svelte/icons/folder-git-2';
-	import HandshakeIcon from '@lucide/svelte/icons/handshake';
-	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
-	import PanelRightIcon from '@lucide/svelte/icons/panel-right';
 	import PauseIcon from '@lucide/svelte/icons/pause';
-	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
-	import SquareIcon from '@lucide/svelte/icons/square';
-	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
-	import UploadIcon from '@lucide/svelte/icons/upload';
 	import Scroller from '#lib/chat/scroller.svelte';
 	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import ChatItem from '#lib/components/chat-item.svelte';
+	import { recreate, retry, threadActions, type Asked } from '#lib/actions.js';
 	import Composer from '#lib/components/composer.svelte';
 	import ForkDialog from '#lib/components/fork-dialog.svelte';
 	import HandoffDialog from '#lib/components/handoff-dialog.svelte';
@@ -39,22 +22,19 @@
 	import PageHeader from '#lib/components/page-header.svelte';
 	import SpawnDialog from '#lib/components/spawn-dialog.svelte';
 	import SubThreads from '#lib/components/sub-threads.svelte';
-	import { settle, snooze } from '#lib/components/thread-actions.svelte';
-	import { isSnoozed, presets } from '#lib/snooze.js';
 	import ThreadError from '#lib/components/thread-error.svelte';
 	import ThreadHeader from '#lib/components/thread-header.svelte';
 	import ThreadPane from '#lib/components/thread-pane.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { api } from '#lib/api.js';
 	import { message, reviewText } from '#lib/compose.js';
 	import type { Comment } from '#lib/diff.js';
 	import { apply, itemAt, newChat, prepend, typingNow, type Chat, type Item } from '#lib/events.js';
-	import { Mode, SetupState, Status, type Attachment, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { SetupState, Status, type Attachment, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
-	import { threadKeys, ui, visited, type Command } from '#lib/shortcuts.svelte.js';
+	import { ui, visited } from '#lib/shortcuts.svelte.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
-	import { noun } from '#lib/pullrequests.js';
 
 	// The layout re-creates this page for every thread, so the id never changes.
 	const id = page.params.id!;
@@ -69,20 +49,14 @@
 	let loadingOlder = $state(false);
 	let scroller = $state<HTMLElement | null>(null);
 	// The right pane opens when asked for, or for the first port that starts listening while the page is open.
-	let diffOpen = $state(false);
+	let paneOpen = $state(false);
 	let tab = $state('diff');
 	let previewPort = $state<number>();
 	let autoOpened = false;
 	// Events after the replay: the first presence event follows it (the server sends it on joining).
 	let live = $state(false);
 	const mobile = new IsMobile();
-	let loginOpen = $state(false);
-	let forkOpen = $state(false);
-	let spawnOpen = $state(false);
-	let handoffOpen = $state(false);
-	let repoOpen = $state(false);
-	let renameOpen = $state(false);
-	let prOpen = $state(false);
+	let asked = $state<Asked>(); // the dialog that is open
 	// Bumped when the diff changed, for the Diff and Files tabs. Not by the replay: they load what is current.
 	let diffVersion = $state(0);
 	// Bumped when the thread hears its pull request changed, so the Pull request tab reloads it.
@@ -124,9 +98,9 @@
 	let pending = $state<Comment[]>(JSON.parse(localStorage.getItem(reviewKey) ?? '[]'));
 	$effect(() => localStorage.setItem(reviewKey, JSON.stringify(pending)));
 	// Ask the agent to address the review: on by default for the owner. A teammate's is a turn request, or on a subscription a proposal.
-	let ask = $state(false);
+	let toAgent = $state(false);
 	$effect(() => {
-		ask = owner;
+		toAgent = owner;
 	});
 	let focus = $state<Comment>();
 	const waiting = $derived(chat.items.filter((i) => i.kind === 'request' && !i.resolved));
@@ -236,7 +210,7 @@
 					apply(chat, event);
 					if (event.kind.case === 'presenceChanged') live = true;
 					// On phones the pane covers the chat: only the link in the chat opens it there.
-					if (event.kind.case === 'portOpened' && live && !autoOpened && !diffOpen && !mobile.current) {
+					if (event.kind.case === 'portOpened' && live && !autoOpened && !paneOpen && !mobile.current) {
 						autoOpened = true;
 						show('browser', event.kind.value.port);
 					}
@@ -318,12 +292,6 @@
 		act(api.updateThread({ threadId: id, ...change }));
 	}
 	// Shared by the buttons and the command palette.
-	const interrupt = () => act(api.interrupt({ threadId: id }));
-	const toggleMode = () => act(api.updateThread({ threadId: id, mode: thread!.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
-	const push = () => act(api.push({ threadId: id }));
-	const recreate = () => act(api.wake({ threadId: id }));
-	const pr = $derived(thread?.pullRequestUrl ?? '');
-	const retry = () => act(api.retry({ threadId: id }));
 	// The agent's latest reply: a pull request's description to start from.
 	const lastReply = $derived.by(() => {
 		const i = chat.items.findLast((i) => i.kind === 'text');
@@ -332,7 +300,7 @@
 	const show = (t: string, port?: number) => {
 		tab = t;
 		if (port) previewPort = port;
-		diffOpen = true;
+		paneOpen = true;
 	};
 
 	// The tab's title, so several open threads can be told apart. As with the commands below, the next thread may already have set its own.
@@ -343,40 +311,12 @@
 		};
 	});
 
-	// The palette's "This thread" actions, each only where it applies.
+	const togglePane = () => (paneOpen = !paneOpen);
+	const ask = (dialog: Asked) => (asked = dialog);
+	const close = () => (asked = undefined);
+	const actions = $derived(thread ? threadActions(thread, owner, repoFixable, { act, ask, show, togglePane }) : []);
 	$effect(() => {
-		const t = thread;
-		if (!t) return;
-		const c: Command[] = [
-			{ label: 'Toggle right pane', icon: PanelRightIcon, keys: threadKeys.pane, run: () => (diffOpen = !diffOpen) },
-			...(t.repoUrl ? [{ label: 'Show diff', icon: FileDiffIcon, keys: threadKeys.diff, run: () => show('diff') }] : []),
-			{ label: 'Show files', icon: FolderTreeIcon, run: () => show('files') }
-		];
-		if (owner) c.push({ label: 'Open terminal', icon: SquareTerminalIcon, run: () => show('terminal') });
-		if (isSnoozed(t)) c.push({ label: 'Unsnooze', icon: BellOffIcon, run: () => act(snooze(t)) });
-		else
-			for (const [label, date] of [presets[0], presets[2]])
-				c.push({ label: `Snooze ${label === '1 hour' ? 'for 1 hour' : `until ${label.toLowerCase()}`}`, icon: BellOffIcon, run: () => act(snooze(t, date())) });
-		c.push({ label: 'Fork this thread', icon: GitForkIcon, keys: threadKeys.fork, run: () => (forkOpen = true) });
-		c.push({ label: t.settled ? 'Unsettle' : 'Settle', icon: CheckIcon, keys: threadKeys.settle, run: () => act(settle(t)) });
-		c.push({ label: 'Spawn sub-thread', icon: GitBranchPlusIcon, keys: threadKeys.spawn, run: () => (spawnOpen = true) });
-		if (t.parentId) c.push({ label: `Go to parent: ${t.parentTitle}`, icon: CornerLeftUpIcon, run: () => goto(`/t/${t.parentId}`) });
-		if (owner && t.status === Status.WORKING) c.push({ label: 'Interrupt the agent', icon: SquareIcon, run: interrupt });
-		if (owner && t.status === Status.ERRORED) c.push({ label: 'Retry', icon: RotateCcwIcon, run: retry });
-		if (t.pullRequest) c.push({ label: `Show the ${noun(t.forge)}`, icon: GitPullRequestIcon, run: () => show('pull') });
-		else if (pr && owner && t.forgeReady) c.push({ label: `Create a ${noun(t.forge)}`, icon: GitPullRequestIcon, run: () => (prOpen = true) });
-		else if (pr) c.push({ label: `Open a ${noun(t.forge)}`, icon: GitPullRequestIcon, run: () => open(pr) });
-		if (owner && t.environmentDeleted) c.push({ label: 'Recreate environment', icon: RotateCcwIcon, run: recreate });
-		if (owner) c.push({ label: 'Rename', icon: PencilIcon, run: () => (renameOpen = true) });
-		if (owner && !t.handoffTo) c.push({ label: 'Hand off to…', icon: HandshakeIcon, run: () => (handoffOpen = true) });
-		if (owner && (!t.repoUrl || repoFixable)) c.push({ label: t.repoUrl ? 'Change the repository' : 'Add a repository', icon: FolderGit2Icon, run: () => (repoOpen = true) });
-		if (owner) {
-			if (!pr && t.repoUrl) c.push({ label: 'Push the branch to origin', icon: UploadIcon, run: push });
-			c.push(t.mode === Mode.CHAT
-				? { label: 'Switch to agent mode', icon: BotIcon, keys: threadKeys.mode, run: toggleMode }
-				: { label: 'Switch to chat mode', icon: MessagesSquareIcon, keys: threadKeys.mode, run: toggleMode });
-		}
-		ui.commands = c;
+		ui.commands = actions;
 		// When the next thread page has already registered its own, leave them.
 		return () => {
 			if (!page.params.id || page.params.id === id) ui.commands = [];
@@ -395,7 +335,7 @@
 
 	async function send(text: string, attachments: Attachment[]) {
 		const review = $state.snapshot(pending);
-		await api.sendMessage({ threadId: id, message: { ...post(review.length ? reviewText(text, ask) : text, review), attachments } });
+		await api.sendMessage({ threadId: id, message: { ...post(review.length ? reviewText(text, toAgent) : text, review), attachments } });
 		refresh();
 		typedAt = 0;
 		if (review.length) {
@@ -405,7 +345,7 @@
 	}
 
 	async function sendReview(summary: string) {
-		const ok = await act(api.sendMessage({ threadId: id, message: post(reviewText(summary, ask), pending) }));
+		const ok = await act(api.sendMessage({ threadId: id, message: post(reviewText(summary, toAgent), pending) }));
 		if (ok) pending = [];
 		return ok;
 	}
@@ -421,7 +361,7 @@
 		<PageHeader />
 		<LoadState title="Couldn't load this thread" description={loadError} retry={load} />
 	{:else}
-		<ThreadHeader {thread} {owner} offline={offline && !missing} {here} {act} {toggleMode} {retry} {push} {repoFixable} onpull={() => show('pull')} oncreate={() => (prOpen = true)} bind:forkOpen bind:spawnOpen bind:handoffOpen bind:repoOpen bind:renameOpen bind:paneOpen={diffOpen} />
+		<ThreadHeader {thread} {owner} offline={offline && !missing} {here} {actions} {act} {ask} {show} {togglePane} {paneOpen} />
 		<SubThreads threadId={id} version={lineage} />
 		<Overlaps overlaps={thread?.overlaps ?? []} />
 
@@ -459,7 +399,7 @@
 						? 'ring-2 ring-primary/60 ring-offset-4 ring-offset-background'
 						: ''}"
 				>
-					<ChatItem {item} threadId={id} {thread} {owner} {act} {waiting} onreveal={reveal} onlogin={() => (loginOpen = true)} onshow={show} ondraft={draft} />
+					<ChatItem {item} threadId={id} {thread} {owner} {act} {waiting} onreveal={reveal} onlogin={() => ask('login')} onshow={show} ondraft={draft} />
 				</div>
 			{/each}
 
@@ -475,30 +415,37 @@
 					<ArchiveIcon class="size-4 shrink-0 text-muted-foreground" />
 					<span class="flex-1">Environment deleted. Branch <code>{thread.branch}</code> is on origin.</span>
 					{#if owner}
-						<Button size="sm" onclick={recreate}><RotateCcwIcon /> Recreate environment</Button>
+						<Button size="sm" onclick={() => act(recreate(thread!))}><RotateCcwIcon /> Recreate environment</Button>
 					{/if}
 				</div>
 			{:else if thread?.status === Status.SUSPENDED}
 				<div class="flex items-center gap-2 text-sm text-muted-foreground"><PauseIcon class="size-4" /> Environment paused. Sending a message resumes it.</div>
 			{:else if thread?.status === Status.ERRORED}
-				<ThreadError {thread} {owner} {reason} {chat} {retry} onterminal={() => show('terminal')} onrepo={repoFixable ? () => (repoOpen = true) : undefined} />
+				<ThreadError {thread} {owner} {reason} {chat} retry={() => act(retry(thread!))} onterminal={() => show('terminal')} onrepo={repoFixable ? () => ask('repo') : undefined} />
 			{:else if live && !chat.items.length}
 				<h3 class="p-8 text-center text-sm font-medium">No messages yet</h3>
 			{/if}
 		</Scroller>
 
-		<Composer bind:this={composer} {id} {thread} {owner} {chat} {typing} bind:error {act} {send} {typed} {setAgent} {toggleMode} {interrupt} bind:pending bind:ask />
+		<Composer bind:this={composer} {id} {thread} {owner} {chat} {typing} bind:error {act} {send} {typed} {setAgent} bind:pending bind:ask={toAgent} />
 	{/if}
 </div>
 
 {#if !missing && !failed}
-	<ThreadPane threadId={id} {thread} {owner} bind:open={diffOpen} bind:tab bind:pending bind:focus bind:ask bind:port={previewPort} {posted} {diffVersion} {prVersion} onsend={sendReview} />
+	<ThreadPane threadId={id} {thread} {owner} bind:open={paneOpen} bind:tab bind:pending bind:focus bind:ask={toAgent} bind:port={previewPort} {posted} {diffVersion} {prVersion} onsend={sendReview} />
 {/if}
 
-<LoginDialog bind:open={loginOpen} />
-{#if thread}<ForkDialog bind:open={forkOpen} {thread} />{/if}
-{#if thread}<SpawnDialog bind:open={spawnOpen} {thread} />{/if}
-{#if thread}<HandoffDialog bind:open={handoffOpen} {thread} />{/if}
-{#if thread}<RepoDialog bind:open={repoOpen} {thread} />{/if}
-{#if thread}<RenameDialog bind:open={renameOpen} {thread} />{/if}
-{#if thread}<PullRequestDialog bind:open={prOpen} {thread} summary={lastReply} ondone={refresh} />{/if}
+{#if asked === 'login'}
+	<LoginDialog onclose={close} />
+{:else if thread && asked === 'fork'}
+	<ForkDialog {thread} onclose={close} />
+{:else if thread && asked === 'spawn'}
+	<SpawnDialog {thread} onclose={close} />
+{:else if thread && asked === 'handoff'}
+	<HandoffDialog {thread} onclose={close} />
+{:else if thread && asked === 'repo'}
+	<RepoDialog {thread} onclose={close} />
+{:else if thread && asked === 'rename'}
+	<RenameDialog {thread} onclose={close} />
+{/if}
+{#if thread}<PullRequestDialog bind:open={() => asked === 'pull', (open) => !open && close()} {thread} summary={lastReply} ondone={refresh} />{/if}

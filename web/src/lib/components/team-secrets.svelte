@@ -5,7 +5,7 @@
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import { ConnectError } from '@connectrpc/connect';
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { settingsApi } from '#lib/api.js';
 	import type { SecretInfo } from '#lib/gen/banda/v1/banda_pb.js';

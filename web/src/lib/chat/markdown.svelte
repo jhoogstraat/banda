@@ -9,9 +9,10 @@
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import MaximizeIcon from '@lucide/svelte/icons/maximize-2';
 	import { openExternal } from '#lib/components/confirm-dialog.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import Button from '#lib/ui/button.svelte';
+	import Dialog from '#lib/ui/dialog.svelte';
+	import MenuItem from '#lib/ui/menu-item.svelte';
+	import Menu from '#lib/ui/menu.svelte';
 	import Code, { save } from './code.svelte';
 	import { nest, parse, plain, safeLink, type Token, type Tokens } from './markdown.js';
 
@@ -47,12 +48,10 @@
 {/snippet}
 
 {#snippet tableMenu(label: string, Icon: typeof CopyIcon, names: string[], pick: (name: string) => void)}
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}<Button {...props} size="icon-xs" variant="ghost" title={label} aria-label={label}><Icon /></Button>{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content align="end">{#each names as n (n)}<DropdownMenu.Item onSelect={() => pick(n)}>{n}</DropdownMenu.Item>{/each}</DropdownMenu.Content>
-	</DropdownMenu.Root>
+	<Menu align="end">
+		{#snippet button(opener)}<Button {...opener} size="icon-xs" variant="ghost" title={label} aria-label={label}><Icon /></Button>{/snippet}
+		{#each names as n (n)}<MenuItem onclick={() => pick(n)}>{n}</MenuItem>{/each}
+	</Menu>
 {/snippet}
 
 {#snippet one(token: Token, writing: boolean)}
@@ -122,10 +121,5 @@
 </div>
 
 {#if wide}
-	<Dialog.Root open onOpenChange={() => (wide = undefined)}>
-		<Dialog.Content class="max-h-[90dvh] w-fit max-w-[95vw] overflow-auto sm:max-w-[95vw]">
-			<Dialog.Header><Dialog.Title>Table</Dialog.Title></Dialog.Header>
-			<div class="markdown overflow-auto">{@render table(wide)}</div>
-		</Dialog.Content>
-	</Dialog.Root>
+	<Dialog title="Table" onclose={() => (wide = undefined)} class="w-fit max-w-[95vw]"><div class="markdown overflow-auto">{@render table(wide)}</div></Dialog>
 {/if}

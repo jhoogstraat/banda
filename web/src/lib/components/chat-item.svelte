@@ -21,7 +21,7 @@
 	import Markdown from '#lib/chat/markdown.svelte';
 	import CopyText from '#lib/components/copy-text.svelte';
 	import ForgeAction from '#lib/components/forge-action.svelte';
-	import IconButton from '#lib/components/icon-button.svelte';
+	import IconButton from '#lib/ui/icon-button.svelte';
 	import MentionText from '#lib/components/mention-text.svelte';
 	import Files from '#lib/chat/files.svelte';
 	import PermissionCard from '#lib/components/permission-card.svelte';
@@ -29,10 +29,9 @@
 	import StatusDot from '#lib/components/status-dot.svelte';
 	import ToolSteps from '#lib/components/tool-steps.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '#lib/components/ui/collapsible/index.js';
+	import Button from '#lib/ui/button.svelte';
+	import Fold from '#lib/ui/fold.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Tooltip, TooltipContent, TooltipTrigger } from '#lib/components/ui/tooltip/index.js';
 	import { api } from '#lib/api.js';
 	import { clock, lineageVerb, lineText, loginNeeded, requestOutcome } from '#lib/chat-text.js';
 	import { tone, where, type Comment } from '#lib/diff.js';
@@ -77,22 +76,23 @@
 	async function approveAll() {
 		for (const r of waiting) if (r.kind !== 'request' || !(await act(api.resolveTurn({ threadId, requestSeq: r.seq, approve: true })))) return;
 	}
+	const folded = $state<Record<number, boolean>>({}); // the code of review comments
 </script>
 
 {#snippet reviewCards(review: Comment[])}
 	{#each review as c, j (j)}
-		<Collapsible open class="group/rc overflow-hidden rounded-lg border text-sm">
+		<div class="overflow-hidden rounded-lg border text-sm">
 			<div class="flex items-center gap-1 bg-muted/40 px-2 py-1 text-xs">
-				<CollapsibleTrigger class="rounded p-0.5 hover:bg-muted" aria-label="Toggle the code">
-					<ChevronRightIcon class="size-3.5 text-muted-foreground transition-transform group-data-[state=open]/rc:rotate-90" />
-				</CollapsibleTrigger>
+				<button type="button" class="rounded p-0.5 hover:bg-muted" aria-label="Toggle the code" aria-expanded={!folded[j]} onclick={() => (folded[j] = !folded[j])}>
+					<ChevronRightIcon class="size-3.5 text-muted-foreground transition-transform {folded[j] ? '' : 'rotate-90'}" />
+				</button>
 				<button class="min-w-0 truncate font-mono hover:underline" title="Show in the diff" onclick={() => onreveal(c)}>{where(c)}</button>
 			</div>
-			<CollapsibleContent>
+			{#if !folded[j]}
 				<pre class="max-h-48 overflow-auto border-t py-1 font-mono text-xs leading-5">{#each c.code.split('\n') as line}<div class="px-3 {tone(line)}">{line || ' '}</div>{/each}</pre>
-			</CollapsibleContent>
+			{/if}
 			<p class="border-t px-3 py-2 whitespace-pre-wrap"><MentionText text={c.body} /></p>
-		</Collapsible>
+		</div>
 	{/each}
 {/snippet}
 
@@ -162,14 +162,7 @@
 				<span class="ml-auto text-xs text-muted-foreground">{requestOutcome(item.resolved, userName)}</span>
 			{:else if owner}
 				<div class="ml-auto flex items-center gap-1">
-					<Tooltip>
-						<TooltipTrigger>
-							{#snippet child({ props })}
-								<button {...props} type="button" aria-label="Runs on your API key" class="rounded p-1 text-muted-foreground hover:text-foreground pointer-coarse:p-2.5"><InfoIcon class="size-3.5" /></button>
-							{/snippet}
-						</TooltipTrigger>
-						<TooltipContent>Runs on your API key, in this thread's environment.</TooltipContent>
-					</Tooltip>
+					<button type="button" aria-label="Runs on your API key" data-tip="Runs on your API key, in this thread's environment." class="rounded p-1 text-muted-foreground hover:text-foreground pointer-coarse:p-2.5"><InfoIcon class="size-3.5" /></button>
 					{#if waiting.length > 1 && item === waiting.at(-1)}
 						<Button size="xs" variant="outline" onclick={approveAll}>Approve all ({waiting.length})</Button>
 					{/if}
@@ -290,11 +283,8 @@
 	<div>
 		{#each item.steps as step (step.id)}
 			{@const failed = step.state === SetupState.FAILED}
-			<Collapsible class="group/tool">
-				<CollapsibleTrigger
-					disabled={!step.output}
-					class="flex w-full items-center gap-2 rounded-md px-2 py-1 pointer-coarse:py-2 text-left text-xs enabled:hover:bg-muted/50 {failed ? '' : 'text-muted-foreground'}"
-				>
+			<Fold class={failed ? '' : 'text-muted-foreground'} disabled={!step.output}>
+				{#snippet head(open)}
 					{#if step.state === SetupState.DONE}
 						<CheckIcon class="size-3.5 shrink-0 text-success-foreground" />
 					{:else if failed}
@@ -306,16 +296,14 @@
 					{/if}
 					<span class="min-w-0 flex-1 truncate">{step.title}{step.state === SetupState.SKIPPED ? ' (skipped)' : ''}</span>
 					{#if step.output}
-						<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/tool:rotate-90" />
+						<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
 					{/if}
-				</CollapsibleTrigger>
-				<CollapsibleContent class="ml-4 border-l pl-2">
-					<pre
-						class="my-1 max-h-64 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap {failed
-							? 'bg-destructive/10 text-destructive'
-							: 'bg-muted/50'}">{step.output}</pre>
-				</CollapsibleContent>
-			</Collapsible>
+				{/snippet}
+				<pre
+					class="my-1 max-h-64 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap {failed
+						? 'bg-destructive/10 text-destructive'
+						: 'bg-muted/50'}">{step.output}</pre>
+			</Fold>
 		{/each}
 	</div>
 {:else if item.kind === 'push' && item.unavailable}

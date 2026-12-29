@@ -1,6 +1,6 @@
 <script lang="ts">
 	import GitForkIcon from '@lucide/svelte/icons/git-fork';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 
 	let { thread }: { thread: Thread } = $props();

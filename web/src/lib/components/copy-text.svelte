@@ -2,7 +2,7 @@
 	// A small button that copies text and says so, for values shown in Settings.
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { UseClipboard } from '#lib/hooks/use-clipboard.svelte.js';
 
 	let { text, label, class: className = '' }: { text: string; label: string; class?: string } = $props();

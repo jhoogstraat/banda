@@ -2,7 +2,6 @@
 	import ForgeAction from '#lib/components/forge-action.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Popover } from 'bits-ui';
 	import BrainIcon from '@lucide/svelte/icons/brain';
 	import ContactRoundIcon from '@lucide/svelte/icons/contact-round';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
@@ -17,7 +16,8 @@
 	import { efforts, models, raceTries, tryOptions } from '#lib/options.js';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import RepoPicker from '#lib/components/repo-picker.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
+	import Popover from '#lib/ui/popover.svelte';
 	import { api, settingsApi } from '#lib/api.js';
 	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import { AuthMethod, LoginState, PermissionMode, type Attachment } from '#lib/gen/banda/v1/banda_pb.js';
@@ -135,28 +135,22 @@
 		<MessageBox draft={draftOf('new')} send={start} bind:error bind:busy disabled={busy} wants="text" placeholder="Describe the task. Enter sends, Shift+Enter adds a line.">
 			{#snippet chips()}
 				<RepoPicker bind:repoUrl bind:baseBranch />
-				<Popover.Root>
-					<Popover.Trigger>
-						{#snippet child({ props })}
-							<Chip {...props} class="min-w-0" aria-label={changed ? `Options: ${changed}` : 'Options'}>
-								<SlidersHorizontalIcon />
-								<span class="max-w-56 truncate">Options{changed ? ` · ${changed}` : ''}</span>
-							</Chip>
-						{/snippet}
-					</Popover.Trigger>
-					<Popover.Portal>
-						<Popover.Content align="start" sideOffset={4} class="z-50 flex flex-col items-start gap-1 rounded-md border bg-popover p-1.5 text-popover-foreground shadow-md">
-							<OptionMenu label="Model" icon={CpuIcon} bind:value={model} options={models} />
-							<OptionMenu label="Effort" icon={BrainIcon} bind:value={effort} options={efforts} />
-							<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => profileLabel(profile), (v) => (profile = profileName(v))} options={profileLabels} />
-							<OptionMenu label="Permissions" icon={ShieldIcon} bind:value={permissions} options={Object.keys(permissionModes)} />
-							<OptionMenu label="Try N ways" icon={SplitIcon} bind:value={tries} options={tryOptions} />
-						</Popover.Content>
-					</Popover.Portal>
-				</Popover.Root>
+				<Popover class="flex-col items-start gap-1 p-1.5 open:flex">
+					{#snippet button(opener)}
+						<Chip {...opener} class="min-w-0" aria-label={changed ? `Options: ${changed}` : 'Options'}>
+							<SlidersHorizontalIcon />
+							<span class="max-w-56 truncate">Options{changed ? ` · ${changed}` : ''}</span>
+						</Chip>
+					{/snippet}
+					<OptionMenu label="Model" icon={CpuIcon} bind:value={model} options={models} />
+					<OptionMenu label="Effort" icon={BrainIcon} bind:value={effort} options={efforts} />
+					<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => profileLabel(profile), (v) => (profile = profileName(v))} options={profileLabels} />
+					<OptionMenu label="Permissions" icon={ShieldIcon} bind:value={permissions} options={Object.keys(permissionModes)} />
+					<OptionMenu label="Try N ways" icon={SplitIcon} bind:value={tries} options={tryOptions} />
+				</Popover>
 			{/snippet}
 		</MessageBox>
 	</div>
 </div>
 
-<LoginDialog bind:open={loginOpen} onclose={checkAccount} />
+{#if loginOpen}<LoginDialog onclose={() => ((loginOpen = false), checkAccount())} />{/if}

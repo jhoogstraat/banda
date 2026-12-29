@@ -12,16 +12,17 @@
 	import Chip from '#lib/chat/chip.svelte';
 	import { draftOf } from '#lib/chat/draft.svelte.js';
 	import MessageBox from '#lib/chat/message-box.svelte';
-	import IconButton from '#lib/components/icon-button.svelte';
+	import IconButton from '#lib/ui/icon-button.svelte';
 	import OptionMenu from '#lib/components/option-menu.svelte';
 	import { efforts, models } from '#lib/options.js';
 	import Plan from '#lib/components/plan.svelte';
 	import ThreadBanners from '#lib/components/thread-banners.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { switchMode } from '#lib/actions.js';
 	import { api } from '#lib/api.js';
+	import Button from '#lib/ui/button.svelte';
+	import MenuItem from '#lib/ui/menu-item.svelte';
+	import Menu from '#lib/ui/menu.svelte';
 	import { placeholder, retryText, suggest, typingText } from '#lib/compose.js';
 	import { where, type Comment } from '#lib/diff.js';
 	import type { Chat } from '#lib/events.js';
@@ -44,8 +45,6 @@
 		send,
 		typed,
 		setAgent,
-		toggleMode,
-		interrupt,
 		pending = $bindable(),
 		ask = $bindable()
 	}: {
@@ -59,8 +58,6 @@
 		send: (text: string, attachments: Attachment[]) => Promise<void>;
 		typed: () => void;
 		setAgent: (change: { model?: string; effort?: string; profile?: string }) => void;
-		toggleMode: () => void;
-		interrupt: () => void;
 		pending: Comment[];
 		ask: boolean;
 	} = $props();
@@ -80,6 +77,10 @@
 		box.focus();
 	}
 </script>
+
+{#snippet fixed(Icon: typeof CpuIcon, text: string)}
+	<span class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border px-2 text-xs whitespace-nowrap text-muted-foreground"><Icon class="size-3" /> {text}</span>
+{/snippet}
 
 <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
 	<!-- One line of context: who is producing something right now (the agent while it works, people typing) and the mode.
@@ -107,7 +108,7 @@
 				disabled={!owner}
 				aria-label={owner ? `${chatMode ? 'Chat mode' : 'Agent mode'}: switch to ${chatMode ? 'agent' : 'chat'} mode` : `${chatMode ? 'Chat mode' : 'Agent mode'}`}
 				title={owner ? `Switch to ${chatMode ? 'agent mode: your posts go to the agent' : 'chat mode: only @agent starts a turn'}` : undefined}
-				onclick={toggleMode}
+				onclick={() => act(switchMode(thread))}
 			>
 				{#if chatMode}<MessagesSquareIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
 				{label}
@@ -166,39 +167,33 @@
 					bind:value={() => permissionLabel(thread!.permissionMode), (v) => act(api.updateThread({ threadId: thread!.id, permissionMode: permissionModes[v] }))}
 				/>
 			{:else if thread}
-				<Badge variant="outline" class="font-normal text-muted-foreground"><CpuIcon /> {thread.model}</Badge>
-				<Badge variant="outline" class="font-normal text-muted-foreground"><BrainIcon /> {thread.effort}</Badge>
-				<Badge variant="outline" class="font-normal text-muted-foreground"><ContactRoundIcon /> {profileLabel(thread.profile)}</Badge>
-				<Badge variant="outline" class="font-normal text-muted-foreground"><ShieldIcon /> {permissionLabel(thread.permissionMode)}</Badge>
+				{@render fixed(CpuIcon, thread.model)}
+				{@render fixed(BrainIcon, thread.effort)}
+				{@render fixed(ContactRoundIcon, profileLabel(thread.profile))}
+				{@render fixed(ShieldIcon, permissionLabel(thread.permissionMode))}
 			{/if}
 			{#if thread?.allowedTools.length}
 				<!-- What the agent does without asking in this thread; whoever answers its requests can take it back. -->
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Chip {...props} aria-label="Allowed: {thread!.allowedTools.length}"><ShieldCheckIcon /> Allowed · {thread!.allowedTools.length}</Chip>
-						{/snippet}
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="start" class="w-64">
-						<DropdownMenu.Label>Runs without asking</DropdownMenu.Label>
-						{#each thread.allowedTools as rule (rule)}
-							<DropdownMenu.Item
-								disabled={!owner && !thread.trusted}
-								onSelect={() => act(api.permissionRevoke({ threadId: thread!.id, rule }))}
-								aria-label="Stop allowing {ruleLabel(rule)}"
-								class="font-mono text-xs"
-							>
-								<span class="min-w-0 flex-1 truncate">{ruleLabel(rule)}</span>
-								{#if owner || thread.trusted}<XIcon class="text-muted-foreground" />{/if}
-							</DropdownMenu.Item>
-						{/each}
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
+				<Menu class="w-64">
+					{#snippet button(opener)}<Chip {...opener} aria-label="Allowed: {thread.allowedTools.length}"><ShieldCheckIcon /> Allowed · {thread.allowedTools.length}</Chip>{/snippet}
+					<p class="px-1.5 py-1 text-xs font-medium text-muted-foreground">Runs without asking</p>
+					{#each thread.allowedTools as rule (rule)}
+						<MenuItem
+							disabled={!owner && !thread.trusted}
+							onclick={() => act(api.permissionRevoke({ threadId: id, rule }))}
+							aria-label="Stop allowing {ruleLabel(rule)}"
+							class="font-mono text-xs"
+						>
+							<span class="min-w-0 flex-1 truncate">{ruleLabel(rule)}</span>
+							{#if owner || thread.trusted}<XIcon class="text-muted-foreground" />{/if}
+						</MenuItem>
+					{/each}
+				</Menu>
 			{/if}
 		{/snippet}
 		{#snippet actions()}
 			{#if owner && thread?.status === Status.WORKING}
-				<Button variant="destructive" size="sm" class="shrink-0" onclick={interrupt}><SquareIcon class="fill-current" /> Stop</Button>
+				<Button variant="destructive" size="sm" class="shrink-0" onclick={() => act(api.interrupt({ threadId: id }))}><SquareIcon class="fill-current" /> Stop</Button>
 			{/if}
 		{/snippet}
 	</MessageBox>

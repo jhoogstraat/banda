@@ -5,8 +5,8 @@
 	import FilesIcon from '@lucide/svelte/icons/files';
 	import Code from '#lib/chat/code.svelte';
 	import LoaderIcon from '@lucide/svelte/icons/loader';
-	import IconButton from '#lib/components/icon-button.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import IconButton from '#lib/ui/icon-button.svelte';
+	import Button from '#lib/ui/button.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { api } from '#lib/api.js';
 	import type { ReadFileResponse } from '#lib/gen/banda/v1/banda_pb.js';

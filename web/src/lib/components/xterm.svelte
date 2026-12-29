@@ -4,7 +4,7 @@
 	import { FitAddon } from '@xterm/addon-fit';
 	import { Terminal } from '@xterm/xterm';
 	import '@xterm/xterm/css/xterm.css';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { api } from '#lib/api.js';
 	import type { TerminalTarget } from '#lib/gen/banda/v1/banda_pb.js';
 
