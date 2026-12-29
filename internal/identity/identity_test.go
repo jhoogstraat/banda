@@ -48,12 +48,9 @@ func TestMintVerifies(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	tok, exp, err := i.Mint(Claims{Audience: "vault", Email: "alice@example.com", Thread: "t1", Repo: "github.com/acme/api", Branch: "banda/t1"}, now)
+	tok, err := i.Mint(Claims{Audience: "vault", Email: "alice@example.com", Thread: "t1", Repo: "github.com/acme/api", Branch: "banda/t1"}, now)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if exp.Sub(now) != Lifetime {
-		t.Errorf("expires after %v", exp.Sub(now))
 	}
 	idt, err := p.Verifier(&oidc.Config{ClientID: "vault"}).Verify(ctx, tok)
 	if err != nil {
@@ -82,7 +79,7 @@ func TestMintVerifies(t *testing.T) {
 		t.Error("verified after expiry")
 	}
 	other, _ := serve(t, firstKey(t))
-	forged, _, _ := other.Mint(Claims{Audience: "vault", Email: "mallory@example.com"}, now)
+	forged, _ := other.Mint(Claims{Audience: "vault", Email: "mallory@example.com"}, now)
 	if _, err := p.Verifier(&oidc.Config{ClientID: "vault"}).Verify(ctx, forged); err == nil {
 		t.Error("verified a token signed by another key")
 	}
@@ -133,7 +130,7 @@ func TestKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, at := range []time.Time{now, now.Add(2 * time.Hour)} {
-		tok, _, _ := i.Mint(Claims{Audience: "a", Email: "a@b"}, at)
+		tok, _ := i.Mint(Claims{Audience: "a", Email: "a@b"}, at)
 		v := p.Verifier(&oidc.Config{ClientID: "a", Now: func() time.Time { return at }})
 		if _, err := v.Verify(context.Background(), tok); err != nil {
 			t.Errorf("at %v: %v", at, err)

@@ -55,7 +55,7 @@ type Service struct {
 	// timeout (60 s for ingress-nginx).
 	Keepalive time.Duration
 	// Identity signs thread pods' workload identity tokens (identity.go),
-	// which their runners fetch every IDTokenRefresh.
+	// which get new ones every IDTokenRefresh.
 	Identity       *identity.Issuer
 	IDTokenRefresh time.Duration
 	// WebPush sends web push (push.go); nil: off. ExpoPush pushes to the phone
@@ -75,8 +75,6 @@ type Service struct {
 	// their tabs are in use, on which path (ReportActive).
 	pushWatchers map[string]bool
 	active       map[string]map[string]activity
-	// idTokensDue: a message to fetch tokens is waiting to go out (see identity.go).
-	idTokensDue bool
 
 	tokens forgeTokens
 	// handedOut: the git credentials each thread's runner got, redacted from what it sends (redact.go).

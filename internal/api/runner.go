@@ -41,6 +41,9 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 	// though the stream's context ends with the stream.
 	bg := context.WithoutCancel(ctx)
 	defer s.lost(bg, id, r)
+	if owner == "" {
+		go s.pushIdTokens(ctx, id, hello.Token, r)
+	}
 
 	go func() {
 		for {
@@ -118,14 +121,10 @@ func (s *Service) register(ctx context.Context, id, owner, token string, r *conn
 		// container restart in the same pod would miss later changes.
 		c.conn = r
 		c.tell(command(agentSettings(c.Thread)))
-		c.tell(fetchTokens)
 		return nil
 	})
 	return err
 }
-
-// fetchTokens has a runner fetch its workload identity tokens again.
-var fetchTokens = &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_IdTokensChanged{IdTokensChanged: &emptypb.Empty{}}}
 
 // lost: r's connection ended. If it still was id's runner, so did the
 // thread's environment.

@@ -74,7 +74,6 @@ type runner struct {
 	cmds    chan *bandav1.ConnectResponse
 	term    terminal
 	tunnels *tunnel.Mux
-	tokens  chan struct{} // identity tokens changed
 
 	pushMu   sync.Mutex
 	lastPush *bandav1.AutoPush // as reported
@@ -88,7 +87,7 @@ func run(ctx context.Context) error {
 	}
 	ids.scan(time.Now())
 
-	r := &runner{api: newAPI(), cmds: make(chan *bandav1.ConnectResponse, 10_000), tokens: make(chan struct{}, 1)}
+	r := &runner{api: newAPI(), cmds: make(chan *bandav1.ConnectResponse, 10_000)}
 	r.want.Store(&settings{os.Getenv("BANDA_MODEL"), os.Getenv("BANDA_EFFORT"), os.Getenv("BANDA_PROFILE")})
 	r.term.send = r.send
 	r.tunnels = tunnel.NewMux(func(t *bandav1.HttpTunnel) error {
@@ -127,11 +126,6 @@ func run(ctx context.Context) error {
 		r.receive(ctx)
 	}()
 	go r.reportPorts(ctx) // the preview works during setup and after it failed
-	if ids.dir != "" {    // setup scripts may use them too
-		go ids.run(ctx, func(ctx context.Context) (*bandav1.IdTokensResponse, error) {
-			return r.api.IdTokens(ctx, &bandav1.RunnerAuth{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
-		}, r.tokens)
-	}
 	if err := r.prepare(ctx); err != nil {
 		// Reported as a failed step. Stay connected without the agent so the
 		// owner can debug in the terminal; exiting would only crash-loop.
@@ -164,11 +158,8 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 		r.send(m)
 	}
 	switch k := msg.Kind.(type) {
-	case *bandav1.ConnectResponse_IdTokensChanged:
-		select {
-		case r.tokens <- struct{}{}:
-		default: // a fetch is due anyway
-		}
+	case *bandav1.ConnectResponse_IdTokens:
+		ids.write(k.IdTokens.Files)
 	case *bandav1.ConnectResponse_Ping:
 		go answer(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pong{Pong: &emptypb.Empty{}}})
 	case *bandav1.ConnectResponse_Prompt, *bandav1.ConnectResponse_Stop, *bandav1.ConnectResponse_Permission:

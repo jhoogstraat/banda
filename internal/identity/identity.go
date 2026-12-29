@@ -157,18 +157,16 @@ func (i *Issuer) signer(now time.Time) key {
 }
 
 // Mint signs a token for c, valid from now for Lifetime.
-func (i *Issuer) Mint(c Claims, now time.Time) (string, time.Time, error) {
-	exp := now.Add(Lifetime)
+func (i *Issuer) Mint(c Claims, now time.Time) (string, error) {
 	claims := map[string]any{
 		"iss": i.URL, "aud": c.Audience, "sub": "user:" + c.Email,
-		"iat": now.Unix(), "nbf": now.Unix(), "exp": exp.Unix(),
+		"iat": now.Unix(), "nbf": now.Unix(), "exp": now.Add(Lifetime).Unix(),
 		"email": c.Email, "email_verified": true, "thread": c.Thread, "repo": c.Repo, "branch": c.Branch,
 	}
 	if !c.NoJTI {
 		claims["jti"] = rand.Text()
 	}
-	token, err := jwt.Signed(i.signer(now)).Claims(claims).Serialize()
-	return token, exp, err
+	return jwt.Signed(i.signer(now)).Claims(claims).Serialize()
 }
 
 // Handler serves discovery and the public keys: public, and cacheable for

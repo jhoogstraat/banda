@@ -200,8 +200,6 @@ const (
 	RunnerServiceConnectProcedure = "/banda.v1.RunnerService/Connect"
 	// RunnerServiceForkPatchProcedure is the procedure name of the RunnerService's ForkPatch RPC.
 	RunnerServiceForkPatchProcedure = "/banda.v1.RunnerService/ForkPatch"
-	// RunnerServiceIdTokensProcedure is the procedure name of the RunnerService's IdTokens RPC.
-	RunnerServiceIdTokensProcedure = "/banda.v1.RunnerService/IdTokens"
 	// RunnerServiceGitCredentialProcedure is the procedure name of the RunnerService's GitCredential
 	// RPC.
 	RunnerServiceGitCredentialProcedure = "/banda.v1.RunnerService/GitCredential"
@@ -2992,13 +2990,6 @@ var (
 			Procedure:  RunnerServiceForkPatchProcedure,
 		}
 	})
-	runnerServiceIdTokensSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("RunnerService").Methods().ByName("IdTokens"),
-			Procedure:  RunnerServiceIdTokensProcedure,
-		}
-	})
 	runnerServiceGitCredentialSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -3013,9 +3004,6 @@ type RunnerServiceClient interface {
 	Connect(context.Context) (RunnerServiceConnectClientStream, error)
 	// The changes a fork starts from, applied once after the first checkout.
 	ForkPatch(context.Context, *v1.RunnerAuth) (*v1.ForkPatchResponse, error)
-	// Identity tokens for the thread's owner, one per audience of the team's.
-	// Only for a connected thread runner; fetched again on IdTokensChanged.
-	IdTokens(context.Context, *v1.RunnerAuth) (*v1.IdTokensResponse, error)
 	// A short-lived credential for git, for the thread's own repository only:
 	// the GitHub App's installation token, as the owner may use it, or on GitLab
 	// the owner's git-only OAuth token. Refused with
@@ -3070,9 +3058,6 @@ type RunnerServiceHandler interface {
 	Connect(context.Context, RunnerServiceConnectServerStream) error
 	// The changes a fork starts from, applied once after the first checkout.
 	ForkPatch(context.Context, *v1.RunnerAuth) (*v1.ForkPatchResponse, error)
-	// Identity tokens for the thread's owner, one per audience of the team's.
-	// Only for a connected thread runner; fetched again on IdTokensChanged.
-	IdTokens(context.Context, *v1.RunnerAuth) (*v1.IdTokensResponse, error)
 	// A short-lived credential for git, for the thread's own repository only:
 	// the GitHub App's installation token, as the owner may use it, or on GitLab
 	// the owner's git-only OAuth token. Refused with
@@ -3087,7 +3072,6 @@ func RegisterRunnerServiceHandler(server *connect.Server, svc RunnerServiceHandl
 	server.Register(
 		connect.Method{Spec: runnerServiceConnectSpec(), Handler: adapter.connect},
 		connect.Method{Spec: runnerServiceForkPatchSpec(), Handler: adapter.forkPatch},
-		connect.Method{Spec: runnerServiceIdTokensSpec(), Handler: adapter.idTokens},
 		connect.Method{Spec: runnerServiceGitCredentialSpec(), Handler: adapter.gitCredential},
 	)
 }
@@ -3127,10 +3111,6 @@ func (UnimplementedRunnerServiceHandler) ForkPatch(context.Context, *v1.RunnerAu
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.RunnerService.ForkPatch is not implemented")
 }
 
-func (UnimplementedRunnerServiceHandler) IdTokens(context.Context, *v1.RunnerAuth) (*v1.IdTokensResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.RunnerService.IdTokens is not implemented")
-}
-
 func (UnimplementedRunnerServiceHandler) GitCredential(context.Context, *v1.RunnerAuth) (*v1.GitCredentialResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.RunnerService.GitCredential is not implemented")
 }
@@ -3150,14 +3130,6 @@ func (c *runnerServiceClient) Connect(ctx context.Context) (RunnerServiceConnect
 func (c *runnerServiceClient) ForkPatch(ctx context.Context, req *v1.RunnerAuth) (*v1.ForkPatchResponse, error) {
 	var res v1.ForkPatchResponse
 	if err := c.client.CallUnary(ctx, runnerServiceForkPatchSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *runnerServiceClient) IdTokens(ctx context.Context, req *v1.RunnerAuth) (*v1.IdTokensResponse, error) {
-	var res v1.IdTokensResponse
-	if err := c.client.CallUnary(ctx, runnerServiceIdTokensSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -3183,18 +3155,6 @@ func (h runnerServiceHandler) forkPatch(ctx context.Context, _ connect.Spec, str
 		return err
 	}
 	res, err := h.svc.ForkPatch(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h runnerServiceHandler) idTokens(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RunnerAuth
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.IdTokens(ctx, &req)
 	if err != nil {
 		return err
 	}

@@ -35,7 +35,8 @@ type live struct {
 	// it is suspended for it (see rest).
 	// ponytail: an API restart forgets it; the idle sweep still suspends the thread.
 	parked string
-	tokens mintedTokens // see identity.go
+	// noTokens is why its owner gets no identity tokens, as the chat was told (pushIdTokens).
+	noTokens string
 	// preview is closed when the runner comes or goes, or reports other ports
 	// (see PreviewWatch).
 	preview  chan struct{}
@@ -69,6 +70,8 @@ type conn struct {
 	// tunnels carries the preview's connections into the pod.
 	tunnels *tunnel.Mux
 	asks    sync.Map // request id -> chan *bandav1.ConnectRequest, see ask
+	// audiences: the team's identity token audiences changed (pushIdTokens).
+	audiences signal
 
 	// Guarded by Service.mu: what listens in the pod, and the terminal open in it, if any.
 	ports []*bandav1.PreviewPort
@@ -86,7 +89,7 @@ type conn struct {
 }
 
 func newConn() *conn {
-	c := &conn{out: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{})}
+	c := &conn{out: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{}), audiences: make(signal, 1)}
 	c.tunnels = tunnel.NewMux(func(t *bandav1.HttpTunnel) error {
 		if !c.send(command(t)) {
 			return errNotRunning

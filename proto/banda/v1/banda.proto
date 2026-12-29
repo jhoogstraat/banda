@@ -209,9 +209,6 @@ service RunnerService {
   rpc Connect(stream ConnectRequest) returns (stream ConnectResponse);
   // The changes a fork starts from, applied once after the first checkout.
   rpc ForkPatch(RunnerAuth) returns (ForkPatchResponse);
-  // Identity tokens for the thread's owner, one per audience of the team's.
-  // Only for a connected thread runner; fetched again on IdTokensChanged.
-  rpc IdTokens(RunnerAuth) returns (IdTokensResponse);
   // A short-lived credential for git, for the thread's own repository only:
   // the GitHub App's installation token, as the owner may use it, or on GitLab
   // the owner's git-only OAuth token. Refused with
@@ -1236,8 +1233,8 @@ message ConnectResponse {
     HttpTunnel http_tunnel = 11;
     PermissionCommand permission = 14;
     google.protobuf.Empty ping = 15;
-    // Sent on connect and when the team's audiences change: fetch IdTokens.
-    google.protobuf.Empty id_tokens_changed = 16;
+    // Sent on connect, before the ones it sent run out, and when the team's audiences change.
+    IdTokens id_tokens = 18;
   }
 }
 
@@ -1276,6 +1273,13 @@ message Push {
   // done, push again and answer with ConnectRequest.pushed, so the API knows
   // whether all work is on origin, terminal commits and edits included.
   bool suspend = 1;
+}
+
+// Identity tokens naming the thread's owner, one per audience of the team's:
+// JWTs signed by the issuer (internal/identity).
+message IdTokens {
+  // By file name in BANDA_ID_TOKEN_DIR; any other file there goes.
+  map<string, string> files = 1;
 }
 
 message TerminalOpen {
@@ -1654,21 +1658,6 @@ message AddRepositoryRequest {
   string repo_url = 2;
   // Empty is main.
   string base_branch = 3;
-}
-
-message IdTokensResponse {
-  // Every audience's; files of audiences not listed go.
-  repeated IdToken tokens = 1;
-  int32 refresh_seconds = 2;
-}
-
-message IdToken {
-  string audience = 1;
-  // The file name in BANDA_ID_TOKEN_DIR.
-  string file = 2;
-  // A JWT signed by the issuer (internal/identity).
-  string token = 3;
-  google.protobuf.Timestamp expires_at = 4;
 }
 
 message GetWorkloadIdentityResponse {

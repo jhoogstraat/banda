@@ -3480,12 +3480,12 @@ export declare type ConnectResponse = Message$1<"banda.v1.ConnectResponse"> & {
     case: "ping";
   } | {
     /**
-     * Sent on connect and when the team's audiences change: fetch IdTokens.
+     * Sent on connect, before the ones it sent run out, and when the team's audiences change.
      *
-     * @generated from field: google.protobuf.Empty id_tokens_changed = 16;
+     * @generated from field: banda.v1.IdTokens id_tokens = 18;
      */
-    value: Empty;
-    case: "idTokensChanged";
+    value: IdTokens;
+    case: "idTokens";
   } | { case: undefined; value?: undefined };
 };
 
@@ -3619,6 +3619,27 @@ export declare type Push = Message$1<"banda.v1.Push"> & {
  * Use `create(PushSchema)` to create a new message.
  */
 export declare const PushSchema: GenMessage<Push>;
+
+/**
+ * Identity tokens naming the thread's owner, one per audience of the team's:
+ * JWTs signed by the issuer (internal/identity).
+ *
+ * @generated from message banda.v1.IdTokens
+ */
+export declare type IdTokens = Message$1<"banda.v1.IdTokens"> & {
+  /**
+   * By file name in BANDA_ID_TOKEN_DIR; any other file there goes.
+   *
+   * @generated from field: map<string, string> files = 1;
+   */
+  files: { [key: string]: string };
+};
+
+/**
+ * Describes the message banda.v1.IdTokens.
+ * Use `create(IdTokensSchema)` to create a new message.
+ */
+export declare const IdTokensSchema: GenMessage<IdTokens>;
 
 /**
  * @generated from message banda.v1.TerminalOpen
@@ -4882,64 +4903,6 @@ export declare type AddRepositoryRequest = Message$1<"banda.v1.AddRepositoryRequ
  * Use `create(AddRepositoryRequestSchema)` to create a new message.
  */
 export declare const AddRepositoryRequestSchema: GenMessage<AddRepositoryRequest>;
-
-/**
- * @generated from message banda.v1.IdTokensResponse
- */
-export declare type IdTokensResponse = Message$1<"banda.v1.IdTokensResponse"> & {
-  /**
-   * Every audience's; files of audiences not listed go.
-   *
-   * @generated from field: repeated banda.v1.IdToken tokens = 1;
-   */
-  tokens: IdToken[];
-
-  /**
-   * @generated from field: int32 refresh_seconds = 2;
-   */
-  refreshSeconds: number;
-};
-
-/**
- * Describes the message banda.v1.IdTokensResponse.
- * Use `create(IdTokensResponseSchema)` to create a new message.
- */
-export declare const IdTokensResponseSchema: GenMessage<IdTokensResponse>;
-
-/**
- * @generated from message banda.v1.IdToken
- */
-export declare type IdToken = Message$1<"banda.v1.IdToken"> & {
-  /**
-   * @generated from field: string audience = 1;
-   */
-  audience: string;
-
-  /**
-   * The file name in BANDA_ID_TOKEN_DIR.
-   *
-   * @generated from field: string file = 2;
-   */
-  file: string;
-
-  /**
-   * A JWT signed by the issuer (internal/identity).
-   *
-   * @generated from field: string token = 3;
-   */
-  token: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp expires_at = 4;
-   */
-  expiresAt?: Timestamp | undefined;
-};
-
-/**
- * Describes the message banda.v1.IdToken.
- * Use `create(IdTokenSchema)` to create a new message.
- */
-export declare const IdTokenSchema: GenMessage<IdToken>;
 
 /**
  * @generated from message banda.v1.GetWorkloadIdentityResponse
@@ -6778,17 +6741,6 @@ export declare const RunnerService: GenService<{
     methodKind: "unary";
     input: typeof RunnerAuthSchema;
     output: typeof ForkPatchResponseSchema;
-  },
-  /**
-   * Identity tokens for the thread's owner, one per audience of the team's.
-   * Only for a connected thread runner; fetched again on IdTokensChanged.
-   *
-   * @generated from rpc banda.v1.RunnerService.IdTokens
-   */
-  idTokens: {
-    methodKind: "unary";
-    input: typeof RunnerAuthSchema;
-    output: typeof IdTokensResponseSchema;
   },
   /**
    * A short-lived credential for git, for the thread's own repository only:
