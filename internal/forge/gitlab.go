@@ -1,75 +1,83 @@
 package forge
 
 import (
+	"cmp"
 	"context"
-	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
-	gitlab "gitlab.com/gitlab-org/api/client-go"
-	"google.golang.org/protobuf/types/known/timestamppb"
-
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
 type gitLab struct {
-	c    *gitlab.Client
-	path string // the project's full path, which the client escapes
-	fix  string // see Token
+	api     client
+	host    string
+	project string // the project's path in the API
 }
 
-func newGitLab(r Repo, base string, token Token, refused func()) (Forge, error) {
-	c, err := gitLabClient(base, token.Value, refused)
-	if err != nil {
-		return nil, err
+type (
+	gitLabUser struct {
+		ID        int64
+		Username  string
+		AvatarURL string `json:"avatar_url"`
 	}
-	return &gitLab{c: c, path: r.Path, fix: token.Fix}, nil
-}
-
-// gitLabClient is a client for the GitLab at base with a bearer token: an
-// OAuth token, or a personal access token, which GitLab takes that way too.
-// refused, if set, hears of a 401.
-func gitLabClient(base, token string, refused func()) (*gitlab.Client, error) {
-	// No retries: a poll that fails is retried by the next poll, a person's action by the person.
-	hc := &http.Client{Timeout: 30 * time.Second, Transport: &etags{next: http.DefaultTransport, refused: refused, uncached: true}}
-	return gitlab.NewOAuthClient(token, gitlab.WithBaseURL(base+"/api/v4"), gitlab.WithoutRetries(), gitlab.WithHTTPClient(hc))
-}
-
-// wrapped is how the client renders GitLab's {"message": ...} and {"message": ["..."]}.
-var wrapped = regexp.MustCompile(`^\{(?:message|error): \[?([^{}]*?)\]?\}$`)
-
-func (f *gitLab) fail(err error) error {
-	var er *gitlab.ErrorResponse
-	if errors.As(err, &er) && er.Response != nil {
-		msg := wrapped.ReplaceAllString(er.Message, "$1")
-		if strings.Contains(msg, "insufficient_scope") { // a write_repository token as GITLAB_TOKEN
-			msg = "it needs the api scope"
+	mergeRequest struct {
+		IID                 int
+		Title               string
+		Description         string
+		State               string
+		Draft               bool
+		WebURL              string `json:"web_url"`
+		SourceBranch        string `json:"source_branch"`
+		TargetBranch        string `json:"target_branch"`
+		DetailedMergeStatus string `json:"detailed_merge_status"`
+		HasConflicts        bool   `json:"has_conflicts"`
+		ChangesCount        string `json:"changes_count"` // "1000+" beyond that
+		Labels              []string
+		Author              gitLabUser
+		MergeUser           gitLabUser `json:"merge_user"`
+		Reviewers           []gitLabUser
+		CreatedAt           *time.Time         `json:"created_at"`
+		MergedAt            *time.Time         `json:"merged_at"`
+		HeadPipeline        struct{ ID int64 } `json:"head_pipeline"`
+	}
+	job struct {
+		Name, Stage, Status string
+		AllowFailure        bool       `json:"allow_failure"`
+		WebURL              string     `json:"web_url"`
+		StartedAt           *time.Time `json:"started_at"`
+		FinishedAt          *time.Time `json:"finished_at"`
+	}
+	discussion struct {
+		ID             string
+		IndividualNote bool `json:"individual_note"`
+		Notes          []struct {
+			ID                           int64
+			Body                         string
+			Author                       gitLabUser
+			System, Resolvable, Resolved bool
+			CreatedAt                    *time.Time `json:"created_at"`
+			Position                     struct {
+				NewPath string `json:"new_path"`
+				OldPath string `json:"old_path"`
+				NewLine int32  `json:"new_line"`
+			}
 		}
-		return fromStatus("GitLab", f.fix, er.Response.StatusCode, msg)
 	}
-	if err == nil {
-		return nil
-	}
-	return unreachable("GitLab", err)
-}
-
-func tm(t *time.Time) *timestamppb.Timestamp {
-	if t == nil {
-		return nil
-	}
-	return timestamppb.New(*t)
-}
+)
 
 func (g *gitLab) Find(ctx context.Context, branch string) (int, error) {
-	mrs, _, err := g.c.MergeRequests.ListProjectMergeRequests(g.path, &gitlab.ListProjectMergeRequestsOptions{
-		SourceBranch: &branch, State: gitlab.Ptr("opened")}, gitlab.WithContext(ctx))
+	var mrs []mergeRequest
+	err := g.api.do(ctx, http.MethodGet, g.project+"/merge_requests?"+url.Values{"state": {"opened"}, "source_branch": {branch}}.Encode(), nil, &mrs)
 	if err != nil || len(mrs) == 0 {
-		return 0, g.fail(err)
+		return 0, err
 	}
-	return int(mrs[0].IID), nil
+	return mrs[0].IID, nil
 }
 
 // GitLab marks a draft by its title's prefix.
@@ -84,13 +92,14 @@ func draftTitle(title string, draft bool) string {
 }
 
 func (g *gitLab) Create(ctx context.Context, n New) (int, error) {
-	mr, _, err := g.c.MergeRequests.CreateMergeRequest(g.path, &gitlab.CreateMergeRequestOptions{
-		Title: gitlab.Ptr(draftTitle(n.Title, n.Draft)), Description: &n.Body, SourceBranch: &n.Head, TargetBranch: &n.Base}, gitlab.WithContext(ctx))
-	if err != nil {
-		return 0, g.fail(err)
-	}
-	return int(mr.IID), nil
+	var mr mergeRequest
+	err := g.api.do(ctx, http.MethodPost, g.project+"/merge_requests", map[string]string{"title": draftTitle(n.Title, n.Draft), "description": n.Body,
+		"source_branch": n.Head, "target_branch": n.Base}, &mr)
+	return mr.IID, err
 }
+
+// mr is a merge request's path in the API.
+func (g *gitLab) mr(number int) string { return fmt.Sprintf("%s/merge_requests/%d", g.project, number) }
 
 // blocked are GitLab's detailed merge statuses that wait on something, in words.
 var blocked = map[string]string{
@@ -100,25 +109,44 @@ var blocked = map[string]string{
 	"requested_changes": "Changes were requested", "merge_request_blocked": "Blocked by another merge request", "security_policy_violations": "Blocked by a security policy",
 }
 
+// ponytail: the first 100 jobs and discussions; a longer conversation shows its start.
 func (g *gitLab) Get(ctx context.Context, number int) (*bandav1.PullRequest, error) {
-	iid := int64(number)
-	mr, _, err := g.c.MergeRequests.GetMergeRequest(g.path, iid, nil, gitlab.WithContext(ctx))
+	var mr mergeRequest
+	if err := g.api.do(ctx, http.MethodGet, g.mr(number), nil, &mr); err != nil {
+		return nil, err
+	}
+	var (
+		jobs      []job
+		approvals struct {
+			ApprovedBy []struct{ User gitLabUser } `json:"approved_by"`
+		}
+		// Only this list says who requested changes; the merge request's doesn't.
+		asked []struct {
+			User  gitLabUser
+			State string
+		}
+		discussions []discussion
+	)
+	err := together(
+		func() error {
+			if mr.HeadPipeline.ID == 0 {
+				return nil
+			}
+			return g.api.do(ctx, http.MethodGet, fmt.Sprintf("%s/pipelines/%d/jobs?per_page=100", g.project, mr.HeadPipeline.ID), nil, &jobs)
+		},
+		func() error { return g.api.do(ctx, http.MethodGet, g.mr(number)+"/approvals", nil, &approvals) },
+		func() error { return g.api.do(ctx, http.MethodGet, g.mr(number)+"/reviewers", nil, &asked) },
+		func() error {
+			return g.api.do(ctx, http.MethodGet, g.mr(number)+"/discussions?per_page=100", nil, &discussions)
+		})
 	if err != nil {
-		return nil, g.fail(err)
+		return nil, err
 	}
 	out := &bandav1.PullRequest{
 		Summary: &bandav1.PullRequestSummary{Forge: GitLab, Number: int32(number), Url: mr.WebURL, Title: mr.Title,
 			State: bandav1.PullState_PULL_STATE_OPEN},
-		Body: mr.Description, HeadBranch: mr.SourceBranch, BaseBranch: mr.TargetBranch, Labels: mr.Labels,
-		CreatedAt: tm(mr.CreatedAt), MergedAt: tm(mr.MergedAt), HeadSha: mr.SHA, MergeMethods: []string{"merge", "squash"},
-	}
-	if mr.Author != nil {
-		out.Author = mr.Author.Username
-	}
-	if mr.MergedBy != nil {
-		out.MergedBy = mr.MergedBy.Username
-	} else if mr.MergeUser != nil {
-		out.MergedBy = mr.MergeUser.Username
+		Body: mr.Description, Author: mr.Author.Username, HeadBranch: mr.SourceBranch, BaseBranch: mr.TargetBranch, Labels: mr.Labels,
+		CreatedAt: stamp(mr.CreatedAt), MergedAt: stamp(mr.MergedAt), MergedBy: mr.MergeUser.Username, MergeMethods: []string{"merge", "squash"},
 	}
 	if n, err := strconv.Atoi(strings.TrimSuffix(mr.ChangesCount, "+")); err == nil {
 		out.ChangedFiles = int32(n)
@@ -129,7 +157,7 @@ func (g *gitLab) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 		s.State = bandav1.PullState_PULL_STATE_MERGED
 	case mr.State == "closed":
 		s.State = bandav1.PullState_PULL_STATE_CLOSED
-	case mr.Draft || mr.WorkInProgress:
+	case mr.Draft:
 		s.State = bandav1.PullState_PULL_STATE_DRAFT
 	}
 	if s.State == bandav1.PullState_PULL_STATE_OPEN || s.State == bandav1.PullState_PULL_STATE_DRAFT {
@@ -142,49 +170,31 @@ func (g *gitLab) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 			s.Mergeable, out.MergeDetail = bandav1.Mergeable_MERGEABLE_BLOCKED, blocked[st]
 		}
 	}
-	if mr.HeadPipeline != nil {
-		// ponytail: the first 100 jobs of the head pipeline.
-		jobs, _, err := g.c.Jobs.ListPipelineJobs(g.path, mr.HeadPipeline.ID, &gitlab.ListJobsOptions{ListOptions: gitlab.ListOptions{PerPage: 100}}, gitlab.WithContext(ctx))
-		if err != nil {
-			return nil, g.fail(err)
-		}
-		for i := len(jobs) - 1; i >= 0; i-- { // GitLab lists the newest first
-			j := jobs[i]
-			c := &bandav1.PullRequestCheck{Name: j.Stage + " / " + j.Name, Status: j.Status, Url: j.WebURL, StartedAt: tm(j.StartedAt), CompletedAt: tm(j.FinishedAt),
-				State: bandav1.ChecksState_CHECKS_STATE_PENDING}
-			switch j.Status {
-			case "success":
-				c.State = bandav1.ChecksState_CHECKS_STATE_PASSING
-			case "failed":
-				c.State = bandav1.ChecksState_CHECKS_STATE_FAILING
-				if j.AllowFailure {
-					c.State = bandav1.ChecksState_CHECKS_STATE_SKIPPED
-				}
-			case "canceled", "canceling", "skipped", "manual":
+	for i := len(jobs) - 1; i >= 0; i-- { // GitLab lists the newest first
+		j := jobs[i]
+		c := &bandav1.PullRequestCheck{Name: j.Stage + " / " + j.Name, Status: j.Status, Url: j.WebURL, StartedAt: stamp(j.StartedAt),
+			CompletedAt: stamp(j.FinishedAt), State: bandav1.ChecksState_CHECKS_STATE_PENDING}
+		switch j.Status {
+		case "success":
+			c.State = bandav1.ChecksState_CHECKS_STATE_PASSING
+		case "failed":
+			c.State = bandav1.ChecksState_CHECKS_STATE_FAILING
+			if j.AllowFailure {
 				c.State = bandav1.ChecksState_CHECKS_STATE_SKIPPED
 			}
-			out.Checks = append(out.Checks, c)
+		case "canceled", "canceling", "skipped", "manual":
+			c.State = bandav1.ChecksState_CHECKS_STATE_SKIPPED
 		}
-		s.Checks = Rollup(out.Checks)
+		out.Checks = append(out.Checks, c)
 	}
-	approvals, _, err := g.c.MergeRequestApprovals.GetConfiguration(g.path, iid, gitlab.WithContext(ctx))
-	if err != nil {
-		return nil, g.fail(err)
-	}
+	s.Checks = Rollup(out.Checks)
 	approved := map[string]bool{}
 	for _, a := range approvals.ApprovedBy {
-		if a.User != nil {
-			approved[a.User.Username] = true
-			out.Reviewers = append(out.Reviewers, &bandav1.PullRequestReviewer{Login: a.User.Username, State: bandav1.ReviewState_REVIEW_STATE_APPROVED})
-		}
+		approved[a.User.Username] = true
+		out.Reviewers = append(out.Reviewers, &bandav1.PullRequestReviewer{Login: a.User.Username, State: bandav1.ReviewState_REVIEW_STATE_APPROVED})
 	}
-	// Only this list says who requested changes; the merge request's doesn't.
-	reviewers, _, err := g.c.MergeRequests.GetMergeRequestReviewers(g.path, iid, gitlab.WithContext(ctx))
-	if err != nil {
-		return nil, g.fail(err)
-	}
-	for _, r := range reviewers {
-		if r.User == nil || approved[r.User.Username] {
+	for _, r := range asked {
+		if approved[r.User.Username] {
 			continue
 		}
 		state := bandav1.ReviewState_REVIEW_STATE_REQUESTED
@@ -194,30 +204,19 @@ func (g *gitLab) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 		out.Reviewers = append(out.Reviewers, &bandav1.PullRequestReviewer{Login: r.User.Username, State: state})
 	}
 	s.Review = reviewRollup(out.Reviewers)
-
-	// ponytail: the first 100 discussions; a longer conversation shows its start.
-	discussions, _, err := g.c.Discussions.ListMergeRequestDiscussions(g.path, iid, &gitlab.ListMergeRequestDiscussionsOptions{ListOptions: gitlab.ListOptions{PerPage: 100}}, gitlab.WithContext(ctx))
-	if err != nil {
-		return nil, g.fail(err)
-	}
 	for _, d := range discussions {
-		var first string
+		first := ""
 		for _, n := range d.Notes {
 			if n.System {
 				continue
 			}
-			c := &bandav1.PullRequestComment{Id: strconv.FormatInt(n.ID, 10), Author: n.Author.Username, Body: n.Body,
-				CreatedAt: tm(n.CreatedAt), Url: mr.WebURL + "#note_" + strconv.FormatInt(n.ID, 10), ReplyTo: first}
-			if p := n.Position; p != nil {
-				c.Path, c.Line = p.NewPath, int32(p.NewLine)
-				if c.Path == "" {
-					c.Path = p.OldPath
-				}
-			}
-			if first == "" && !d.IndividualNote {
-				first = c.Id
-				if n.Resolvable {
-					c.ThreadId, c.Resolved = d.ID, n.Resolved
+			id := strconv.FormatInt(n.ID, 10)
+			c := &bandav1.PullRequestComment{Id: id, Author: n.Author.Username, Body: n.Body, CreatedAt: stamp(n.CreatedAt), Url: mr.WebURL + "#note_" + id,
+				ReplyTo: first, Path: cmp.Or(n.Position.NewPath, n.Position.OldPath), Line: n.Position.NewLine}
+			if !d.IndividualNote {
+				c.ThreadId = d.ID
+				if first == "" {
+					first, c.Resolved = id, n.Resolved
 				}
 			}
 			out.Comments = append(out.Comments, c)
@@ -227,89 +226,86 @@ func (g *gitLab) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 }
 
 func (g *gitLab) Update(ctx context.Context, pr *bandav1.PullRequest, e Edit) error {
-	opt := &gitlab.UpdateMergeRequestOptions{Description: e.Body}
+	path, edit := g.mr(int(pr.Summary.Number)), map[string]any{}
+	if e.Body != nil {
+		edit["description"] = *e.Body
+	}
 	title := pr.Summary.Title
 	if e.Title != nil {
-		title, opt.Title = *e.Title, e.Title
+		title = *e.Title
+		edit["title"] = title
 	}
 	if e.Draft != nil {
-		opt.Title = gitlab.Ptr(draftTitle(title, *e.Draft))
+		edit["title"] = draftTitle(title, *e.Draft)
 	}
-	if len(e.Reviewers) > 0 {
-		iid := int64(pr.Summary.Number)
-		mr, _, err := g.c.MergeRequests.GetMergeRequest(g.path, iid, nil, gitlab.WithContext(ctx))
-		if err != nil {
-			return g.fail(err)
+	if len(e.Reviewers) > 0 { // GitLab takes the whole list, by id
+		var mr mergeRequest
+		if err := g.api.do(ctx, http.MethodGet, path, nil, &mr); err != nil {
+			return err
 		}
 		var ids []int64
 		for _, r := range mr.Reviewers {
 			ids = append(ids, r.ID)
 		}
 		for _, name := range e.Reviewers {
-			users, _, err := g.c.Users.ListUsers(&gitlab.ListUsersOptions{Username: &name}, gitlab.WithContext(ctx))
-			if err != nil {
-				return g.fail(err)
+			var users []gitLabUser
+			if err := g.api.do(ctx, http.MethodGet, "/users?"+url.Values{"username": {name}}.Encode(), nil, &users); err != nil {
+				return err
 			}
 			if len(users) == 0 {
-				return &Error{NotFound, "GitLab has no user " + name}
+				return &Error{Code: NotFound, Msg: "GitLab has no user " + name}
 			}
 			ids = append(ids, users[0].ID)
 		}
-		opt.ReviewerIDs = &ids
+		edit["reviewer_ids"] = ids
 	}
 	if len(e.AddLabels) > 0 {
-		opt.AddLabels = (*gitlab.LabelOptions)(&e.AddLabels)
+		edit["add_labels"] = strings.Join(e.AddLabels, ",")
 	}
 	if len(e.RemoveLabels) > 0 {
-		opt.RemoveLabels = (*gitlab.LabelOptions)(&e.RemoveLabels)
+		edit["remove_labels"] = strings.Join(e.RemoveLabels, ",")
 	}
-	_, _, err := g.c.MergeRequests.UpdateMergeRequest(g.path, int64(pr.Summary.Number), opt, gitlab.WithContext(ctx))
-	return g.fail(err)
+	return g.api.do(ctx, http.MethodPut, path, edit, nil)
 }
 
 func (g *gitLab) Merge(ctx context.Context, number int, method string) error {
 	if method != "merge" && method != "squash" {
-		return &Error{Refused, "GitLab merges with merge or squash"}
+		return &Error{Code: Refused, Msg: "GitLab merges with merge or squash"}
 	}
-	_, _, err := g.c.MergeRequests.AcceptMergeRequest(g.path, int64(number), &gitlab.AcceptMergeRequestOptions{Squash: gitlab.Ptr(method == "squash")}, gitlab.WithContext(ctx))
-	if gitlab.HasStatusCode(err, http.StatusMethodNotAllowed) { // all GitLab says for anything blocking a merge
-		return &Error{Refused, "GitLab won't merge this yet: see what blocks it above"}
+	err := g.api.do(ctx, http.MethodPut, g.mr(number)+"/merge", map[string]bool{"squash": method == "squash"}, nil)
+	if Status(err) == http.StatusMethodNotAllowed { // all GitLab says for anything blocking a merge
+		return &Error{Code: Refused, Msg: "GitLab won't merge this yet: see what blocks it above"}
 	}
-	return g.fail(err)
+	return err
 }
 
-func (g *gitLab) Comment(ctx context.Context, number int, body, replyTo string) error {
-	iid := int64(number)
-	if replyTo == "" { // a note: a new discussion would be a thread to resolve, which can block merging
-		_, _, err := g.c.Notes.CreateMergeRequestNote(g.path, iid, &gitlab.CreateMergeRequestNoteOptions{Body: &body}, gitlab.WithContext(ctx))
-		return g.fail(err)
+func (g *gitLab) Comment(ctx context.Context, number int, body, thread string) error {
+	path := g.mr(number) + "/notes" // a note: a new discussion would be a thread to resolve, which can block merging
+	if thread != "" {
+		path = g.mr(number) + "/discussions/" + url.PathEscape(thread) + "/notes"
 	}
-	discussions, _, err := g.c.Discussions.ListMergeRequestDiscussions(g.path, iid, &gitlab.ListMergeRequestDiscussionsOptions{ListOptions: gitlab.ListOptions{PerPage: 100}}, gitlab.WithContext(ctx))
-	if err != nil {
-		return g.fail(err)
-	}
-	for _, d := range discussions {
-		if len(d.Notes) > 0 && strconv.FormatInt(d.Notes[0].ID, 10) == replyTo {
-			_, _, err := g.c.Discussions.AddMergeRequestDiscussionNote(g.path, iid, d.ID, &gitlab.AddMergeRequestDiscussionNoteOptions{Body: &body}, gitlab.WithContext(ctx))
-			return g.fail(err)
-		}
-	}
-	return &Error{NotFound, "GitLab has no such discussion"}
+	return g.api.do(ctx, http.MethodPost, path, map[string]string{"body": body}, nil)
+}
+
+func (g *gitLab) Resolve(ctx context.Context, number int, thread string, resolved bool) error {
+	return g.api.do(ctx, http.MethodPut, g.mr(number)+"/discussions/"+url.PathEscape(thread), map[string]bool{"resolved": resolved}, nil)
 }
 
 // ponytail: the first 100 members and labels.
 func (g *gitLab) Choices(ctx context.Context) (*bandav1.PullRequestChoicesResponse, error) {
-	out := &bandav1.PullRequestChoicesResponse{}
-	members, _, err := g.c.ProjectMembers.ListAllProjectMembers(g.path, &gitlab.ListProjectMembersOptions{ListOptions: gitlab.ListOptions{PerPage: 100}}, gitlab.WithContext(ctx))
+	var members []gitLabUser
+	var labels []struct{ Name string }
+	err := together(
+		func() error {
+			return g.api.do(ctx, http.MethodGet, g.project+"/members/all?per_page=100", nil, &members)
+		},
+		func() error { return g.api.do(ctx, http.MethodGet, g.project+"/labels?per_page=100", nil, &labels) })
 	if err != nil {
-		return nil, g.fail(err)
+		return nil, err
 	}
+	out := &bandav1.PullRequestChoicesResponse{}
 	for _, m := range members {
 		out.Reviewers = append(out.Reviewers, m.Username)
-	}
-	labels, _, err := g.c.Labels.ListLabels(g.path, &gitlab.ListLabelsOptions{ListOptions: gitlab.ListOptions{PerPage: 100}}, gitlab.WithContext(ctx))
-	if err != nil {
-		return nil, g.fail(err)
 	}
 	for _, l := range labels {
 		out.Labels = append(out.Labels, l.Name)
@@ -317,8 +313,21 @@ func (g *gitLab) Choices(ctx context.Context) (*bandav1.PullRequestChoicesRespon
 	return out, nil
 }
 
-func (g *gitLab) Resolve(ctx context.Context, number int, thread string, resolved bool) error {
-	_, _, err := g.c.Discussions.ResolveMergeRequestDiscussion(g.path, int64(number), thread,
-		&gitlab.ResolveMergeRequestDiscussionOptions{Resolved: &resolved}, gitlab.WithContext(ctx))
-	return g.fail(err)
+func (g *gitLab) Repos(ctx context.Context, query string) ([]*bandav1.ForgeRepo, error) {
+	q := url.Values{"membership": {"true"}, "order_by": {"last_activity_at"}, "per_page": {"100"}}
+	if query != "" {
+		q.Set("search", query)
+	}
+	var projects []struct {
+		Path        string `json:"path_with_namespace"`
+		Description string
+	}
+	if err := g.api.do(ctx, http.MethodGet, "/projects?"+q.Encode(), nil, &projects); err != nil {
+		return nil, err
+	}
+	var out []*bandav1.ForgeRepo
+	for _, p := range projects {
+		out = append(out, &bandav1.ForgeRepo{Url: "https://" + g.host + "/" + p.Path + ".git", Name: p.Path, Description: p.Description, Forge: GitLab})
+	}
+	return out, nil
 }

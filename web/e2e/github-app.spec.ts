@@ -1,4 +1,4 @@
-// The team's GitHub App (internal/api/github.go): set up from Settings through the manifest flow, users connect
+// The team's GitHub App (internal/api/forgeapps.go, forgeconnect.go): set up from Settings through the manifest flow, users connect
 // through its OAuth flow, git in sandboxes gets installation tokens for the thread's repository only. Each test
 // runs an API of its own against the fake forge (./forge.ts), with an app Secret of its own: the run's other APIs
 // share the namespace and must not see it.

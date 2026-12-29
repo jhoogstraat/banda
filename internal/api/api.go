@@ -120,8 +120,7 @@ type Service struct {
 	tokens forgeTokens
 	// handedOut: the git credentials each thread's runner got, redacted from what it sends (redact.go).
 	handedOut handedOut
-	gh        *gitHub
-	gl        *gitLabs
+	forges    *forges
 	// PublicURL is the origin browsers use; the GitHub App's flows return there.
 	PublicURL string
 
@@ -150,8 +149,7 @@ func New(st *store.Store, sb *sandbox.Client) *Service {
 		apps:         appSessions{codes: map[string]appCode{}, streams: map[*appStream]struct{}{}},
 		idTokens:     map[string]mintedTokens{},
 		tokens:       forgeTokens{m: map[string]cachedToken{}, backoff: map[string]time.Time{}},
-		gh:           newGitHub(sb),
-		gl:           newGitLabs(sb),
+		forges:       newForges(sb),
 
 		DeleteSettledAfter: 7 * 24 * time.Hour,
 		DeleteIdleAfter:    30 * 24 * time.Hour,

@@ -4,282 +4,294 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
-
-	"github.com/google/go-github/v93/github"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
 type gitHub struct {
-	c           *github.Client
-	owner, name string
-	graphql     string // GraphQL endpoint: drafts can't be toggled over REST
-	fix         string // see Token
+	api               client
+	host, owner, name string
+	repo              string // the repository's path in the REST API
+	app               bool   // the token is from the GitHub App's OAuth flow
 }
 
-func newGitHub(r Repo, base string, token Token, refused func()) (Forge, error) {
-	c, err := gitHubClient(base, token.Value, github.WithTransport(newETags(token.Value, refused)))
-	if err != nil {
-		return nil, err
-	}
-	graphql := "https://api.github.com/graphql"
-	if base != "https://github.com" {
-		graphql = base + "/api/graphql"
-	}
-	owner, name, _ := strings.Cut(r.Path, "/")
-	return &gitHub{c: c, owner: owner, name: name, graphql: graphql, fix: token.Fix}, nil
-}
-
-// gitHubClient is a client for the GitHub at base (https://<host>) with a
-// bearer token, if any: github.com's API is api.github.com, GitHub Enterprise
-// Server's (or a test's fake) is at <base>/api/v3/.
-func gitHubClient(base, token string, opts ...github.ClientOptionsFunc) (*github.Client, error) {
-	opts = append(opts, github.WithTimeout(30*time.Second))
-	if token != "" {
-		opts = append(opts, github.WithAuthToken(token))
-	}
-	if base != "https://github.com" {
-		opts = append(opts, github.WithEnterpriseURLs(base+"/api/v3/", base+"/api/uploads/"))
-	}
-	return github.NewClient(opts...)
-}
-
-func (g *gitHub) fail(err error) error { return ghError(err, g.fix) }
-
-// ghError maps go-github's errors to Error; fix says what to do about a refused token.
-func ghError(err error, fix string) error {
-	if err == nil {
-		return nil
-	}
-	var rl *github.RateLimitError
-	var abuse *github.AbuseRateLimitError
-	var er *github.ErrorResponse
-	switch {
-	case errors.As(err, &rl), errors.As(err, &abuse):
-		return &Error{RateLimited, "GitHub's rate limit is used up; Banda tries again later"}
-	case errors.As(err, &er) && er.Response != nil:
-		msg := er.Message
-		for _, e := range er.Errors {
-			msg = strings.TrimSuffix(msg+"; "+cmp.Or(e.Message, e.Code), "; ")
-		}
-		return fromStatus("GitHub", fix, er.Response.StatusCode, msg)
-	}
-	return unreachable("GitHub", err)
+type account struct {
+	Login, Type string
 }
 
 func (g *gitHub) Find(ctx context.Context, branch string) (int, error) {
-	prs, _, err := g.c.PullRequests.List(ctx, g.owner, g.name, &github.PullRequestListOptions{State: "open", Head: g.owner + ":" + branch})
-	if err != nil || len(prs) == 0 {
-		return 0, g.fail(err)
+	var pulls []struct{ Number int }
+	err := g.api.do(ctx, http.MethodGet, g.repo+"/pulls?"+url.Values{"state": {"open"}, "head": {g.owner + ":" + branch}}.Encode(), nil, &pulls)
+	if err != nil || len(pulls) == 0 {
+		return 0, err
 	}
-	return prs[0].GetNumber(), nil
+	return pulls[0].Number, nil
 }
 
 func (g *gitHub) Create(ctx context.Context, n New) (int, error) {
-	pr, _, err := g.c.PullRequests.Create(ctx, g.owner, g.name, github.CreatePullRequest{
-		Title: &n.Title, Body: &n.Body, Head: n.Head, Base: n.Base, Draft: &n.Draft})
-	return pr.GetNumber(), g.fail(err)
+	var pull struct{ Number int }
+	err := g.api.do(ctx, http.MethodPost, g.repo+"/pulls",
+		map[string]any{"title": n.Title, "body": n.Body, "head": n.Head, "base": n.Base, "draft": n.Draft}, &pull)
+	return pull.Number, err
 }
 
-func ts(t *github.Timestamp) *timestamppb.Timestamp {
-	if t == nil {
-		return nil
+// pullQuery is all Banda shows of a pull request, in one request (GitHub
+// counts it as one of the user's 5,000 an hour).
+// ponytail: the first 100 of each list; a longer conversation shows its start.
+const pullQuery = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+	mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
+	pullRequest(number: $number) {
+		id url title body state isDraft mergeStateStatus author { ...who } headRefName baseRefName
+		additions deletions changedFiles createdAt mergedAt mergedBy { ...who }
+		labels(first: 100) { nodes { name } }
+		reviewRequests(first: 100) { nodes { requestedReviewer { ... on Actor { ...who } } } }
+		reviews(first: 100) { nodes { id author { ...who } state body submittedAt url } }
+		comments(first: 100) { nodes { id author { ...who } body createdAt url } }
+		reviewThreads(first: 100) { nodes { id isResolved path line
+			comments(first: 100) { nodes { id author { ...who } state body createdAt url diffHunk } } } }
+		commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+			... on CheckRun { name status conclusion detailsUrl startedAt completedAt checkSuite { workflowRun { event workflow { name } } } }
+			... on StatusContext { context state targetUrl createdAt } } } } } } }
+	} } }
+	fragment who on Actor { __typename login }`
+
+type (
+	nodes[T any] struct{ Nodes []T }
+	actor        struct {
+		Typename string `json:"__typename"`
+		Login    string
 	}
-	return timestamppb.New(t.Time)
+	pullComment struct {
+		ID, State, Body, URL, DiffHunk string
+		Author                         actor
+		CreatedAt, SubmittedAt         *time.Time
+	}
+	pullCheck struct {
+		// A check run.
+		Name, Status, Conclusion, DetailsURL string
+		StartedAt, CompletedAt               *time.Time
+		CheckSuite                           struct {
+			WorkflowRun struct {
+				Event    string
+				Workflow struct{ Name string }
+			}
+		}
+		// A commit status.
+		Context, State, TargetURL string
+		CreatedAt                 *time.Time
+	}
+	pull struct {
+		ID, URL, Title, Body, State, MergeStateStatus string
+		HeadRefName, BaseRefName                      string
+		IsDraft                                       bool
+		Author, MergedBy                              actor
+		Additions, Deletions, ChangedFiles            int32
+		CreatedAt, MergedAt                           *time.Time
+		Labels                                        nodes[struct{ Name string }]
+		ReviewRequests                                nodes[struct{ RequestedReviewer actor }]
+		Reviews, Comments                             nodes[pullComment]
+		ReviewThreads                                 nodes[struct {
+			ID, Path   string
+			Line       int32
+			IsResolved bool
+			Comments   nodes[pullComment]
+		}]
+		Commits nodes[struct {
+			Commit struct {
+				StatusCheckRollup struct{ Contexts nodes[pullCheck] }
+			}
+		}]
+	}
+)
+
+// name is the login as github.com's pages and its REST API write it.
+func (a actor) name() string {
+	if a.Typename == "Bot" {
+		return a.Login + "[bot]"
+	}
+	return a.Login
 }
 
 func (g *gitHub) Get(ctx context.Context, number int) (*bandav1.PullRequest, error) {
-	pr, _, err := g.c.PullRequests.Get(ctx, g.owner, g.name, number)
-	if err != nil {
-		return nil, g.fail(err)
+	var data struct {
+		Repository struct {
+			MergeCommitAllowed, SquashMergeAllowed, RebaseMergeAllowed bool
+			PullRequest                                                pull
+		}
 	}
+	if err := g.graphQL(ctx, pullQuery, map[string]any{"owner": g.owner, "name": g.name, "number": number}, &data); err != nil {
+		return nil, err
+	}
+	p := data.Repository.PullRequest
 	out := &bandav1.PullRequest{
-		Summary: &bandav1.PullRequestSummary{Forge: GitHub, Number: int32(number), Url: pr.GetHTMLURL(), Title: pr.GetTitle(),
-			State: bandav1.PullState_PULL_STATE_OPEN},
-		Body: pr.GetBody(), Author: pr.GetUser().GetLogin(), HeadBranch: pr.GetHead().GetRef(), BaseBranch: pr.GetBase().GetRef(),
-		Additions: int32(pr.GetAdditions()), Deletions: int32(pr.GetDeletions()), ChangedFiles: int32(pr.GetChangedFiles()),
-		CreatedAt: ts(pr.CreatedAt), MergedAt: ts(pr.MergedAt), MergedBy: pr.GetMergedBy().GetLogin(),
-		HeadSha: pr.GetHead().GetSHA(), NodeId: pr.GetNodeID(),
+		Summary: &bandav1.PullRequestSummary{Forge: GitHub, Number: int32(number), Url: p.URL, Title: p.Title, State: bandav1.PullState_PULL_STATE_OPEN},
+		Body:    p.Body, Author: p.Author.name(), HeadBranch: p.HeadRefName, BaseBranch: p.BaseRefName, NodeId: p.ID,
+		Additions: p.Additions, Deletions: p.Deletions, ChangedFiles: p.ChangedFiles,
+		CreatedAt: stamp(p.CreatedAt), MergedAt: stamp(p.MergedAt), MergedBy: p.MergedBy.name(),
 	}
 	s := out.Summary
 	switch {
-	case pr.GetMerged() || pr.MergedAt != nil:
+	case p.State == "MERGED":
 		s.State = bandav1.PullState_PULL_STATE_MERGED
-	case pr.GetState() == "closed":
+	case p.State == "CLOSED":
 		s.State = bandav1.PullState_PULL_STATE_CLOSED
-	case pr.GetDraft():
+	case p.IsDraft:
 		s.State = bandav1.PullState_PULL_STATE_DRAFT
 	}
-	for _, l := range pr.Labels {
-		out.Labels = append(out.Labels, l.GetName())
+	for _, l := range p.Labels.Nodes {
+		out.Labels = append(out.Labels, l.Name)
 	}
 	if s.State == bandav1.PullState_PULL_STATE_OPEN || s.State == bandav1.PullState_PULL_STATE_DRAFT {
-		switch pr.GetMergeableState() {
-		case "dirty":
+		switch p.MergeStateStatus {
+		case "DIRTY":
 			s.Mergeable = bandav1.Mergeable_MERGEABLE_CONFLICTS
-		case "clean", "unstable", "has_hooks":
+		case "CLEAN", "UNSTABLE", "HAS_HOOKS":
 			s.Mergeable = bandav1.Mergeable_MERGEABLE_CLEAN
-		case "blocked":
+		case "BLOCKED":
 			s.Mergeable, out.MergeDetail = bandav1.Mergeable_MERGEABLE_BLOCKED, "Blocked by the branch's rules (required checks or reviews)"
-		case "behind":
+		case "BEHIND":
 			s.Mergeable, out.MergeDetail = bandav1.Mergeable_MERGEABLE_BLOCKED, "Behind "+out.BaseBranch+": the branch must be updated first"
-		case "draft":
+		case "DRAFT":
 			s.Mergeable, out.MergeDetail = bandav1.Mergeable_MERGEABLE_BLOCKED, "A draft: mark it ready for review first"
 		}
 	}
-	if err := g.checks(ctx, out); err != nil {
-		return nil, err
-	}
-	if err := g.conversation(ctx, number, pr, out); err != nil {
-		return nil, err
-	}
-	repo, _, err := g.c.Repositories.Get(ctx, g.owner, g.name)
-	if err != nil {
-		return nil, g.fail(err)
-	}
-	for method, allowed := range map[string]*bool{"merge": repo.AllowMergeCommit, "squash": repo.AllowSquashMerge, "rebase": repo.AllowRebaseMerge} {
-		if allowed == nil || *allowed { // not shown without push access: offer it, GitHub decides
-			out.MergeMethods = append(out.MergeMethods, method)
+	for _, m := range []struct {
+		name    string
+		allowed bool
+	}{{"squash", data.Repository.SquashMergeAllowed}, {"merge", data.Repository.MergeCommitAllowed}, {"rebase", data.Repository.RebaseMergeAllowed}} {
+		if m.allowed {
+			out.MergeMethods = append(out.MergeMethods, m.name)
 		}
 	}
-	slices.SortFunc(out.MergeMethods, func(a, b string) int { return cmp.Compare(methodOrder[a], methodOrder[b]) })
+	if len(p.Commits.Nodes) > 0 {
+		out.Checks = checks(p.Commits.Nodes[0].Commit.StatusCheckRollup.Contexts.Nodes)
+	}
+	s.Checks = Rollup(out.Checks)
+	out.Reviewers = reviewers(p)
+	s.Review = reviewRollup(out.Reviewers)
+	out.Comments = conversation(p)
 	return out, nil
 }
 
-var methodOrder = map[string]int{"squash": 0, "merge": 1, "rebase": 2}
-
-// checks adds the check runs and commit statuses of the head.
-// ponytail: the first 100 of each; enough for any CI we know.
-func (g *gitHub) checks(ctx context.Context, out *bandav1.PullRequest) error {
-	runs, _, err := g.c.Checks.ListCheckRunsForRef(ctx, g.owner, g.name, out.HeadSha, &github.ListCheckRunsOptions{ListOptions: github.ListOptions{PerPage: 100}})
-	if err != nil {
-		return g.fail(err)
-	}
-	for _, r := range runs.CheckRuns {
-		c := &bandav1.PullRequestCheck{Name: r.GetName(), Status: r.GetStatus(), Url: cmp.Or(r.GetDetailsURL(), r.GetHTMLURL()),
-			StartedAt: ts(r.StartedAt), CompletedAt: ts(r.CompletedAt), State: bandav1.ChecksState_CHECKS_STATE_PENDING}
-		if r.GetStatus() == "completed" {
-			c.Status = r.GetConclusion()
-			switch r.GetConclusion() {
-			case "success":
-				c.State = bandav1.ChecksState_CHECKS_STATE_PASSING
-			case "failure", "timed_out", "action_required", "startup_failure":
-				c.State = bandav1.ChecksState_CHECKS_STATE_FAILING
-			default: // cancelled, skipped, neutral, stale
-				c.State = bandav1.ChecksState_CHECKS_STATE_SKIPPED
-			}
+// checks are the head's check runs and commit statuses, each the latest of
+// its name: GitHub keeps the runs a re-run replaced.
+func checks(all []pullCheck) []*bandav1.PullRequestCheck {
+	latest := map[string]int{} // index in out
+	var out []*bandav1.PullRequestCheck
+	for _, r := range all {
+		run := r.CheckSuite.WorkflowRun
+		key := strings.Join([]string{r.Context, r.Name, run.Workflow.Name, run.Event}, "\n")
+		c := &bandav1.PullRequestCheck{Name: r.Name, Status: strings.ToLower(cmp.Or(r.Conclusion, r.Status)), Url: r.DetailsURL,
+			StartedAt: stamp(r.StartedAt), CompletedAt: stamp(r.CompletedAt)}
+		if r.Context != "" {
+			c = &bandav1.PullRequestCheck{Name: r.Context, Status: strings.ToLower(r.State), Url: r.TargetURL, StartedAt: stamp(r.CreatedAt)}
 		}
-		out.Checks = append(out.Checks, c)
-	}
-	status, _, err := g.c.Repositories.GetCombinedStatus(ctx, g.owner, g.name, out.HeadSha, &github.ListOptions{PerPage: 100})
-	if err != nil {
-		return g.fail(err)
-	}
-	for _, st := range status.Statuses {
-		c := &bandav1.PullRequestCheck{Name: st.GetContext(), Status: st.GetState(), Url: st.GetTargetURL(), StartedAt: ts(st.CreatedAt),
-			State: map[string]bandav1.ChecksState{"success": bandav1.ChecksState_CHECKS_STATE_PASSING, "failure": bandav1.ChecksState_CHECKS_STATE_FAILING,
-				"error": bandav1.ChecksState_CHECKS_STATE_FAILING}[st.GetState()]}
-		if c.State == bandav1.ChecksState_CHECKS_STATE_UNSPECIFIED {
+		switch cmp.Or(r.Conclusion, r.State) {
+		case "SUCCESS":
+			c.State = bandav1.ChecksState_CHECKS_STATE_PASSING
+		case "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE":
+			c.State = bandav1.ChecksState_CHECKS_STATE_FAILING
+		case "", "PENDING", "EXPECTED":
 			c.State = bandav1.ChecksState_CHECKS_STATE_PENDING
-		} else {
-			c.CompletedAt = ts(st.UpdatedAt)
+		default: // cancelled, skipped, neutral, stale
+			c.State = bandav1.ChecksState_CHECKS_STATE_SKIPPED
 		}
-		out.Checks = append(out.Checks, c)
+		if i, again := latest[key]; !again {
+			latest[key] = len(out)
+			out = append(out, c)
+		} else if c.StartedAt.AsTime().After(out[i].StartedAt.AsTime()) {
+			out[i] = c
+		}
 	}
-	out.Summary.Checks = Rollup(out.Checks)
-	return nil
+	return out
 }
 
 var reviewStates = map[string]bandav1.ReviewState{"APPROVED": bandav1.ReviewState_REVIEW_STATE_APPROVED,
-	"CHANGES_REQUESTED": bandav1.ReviewState_REVIEW_STATE_CHANGES_REQUESTED, "COMMENTED": bandav1.ReviewState_REVIEW_STATE_COMMENTED}
+	"CHANGES_REQUESTED": bandav1.ReviewState_REVIEW_STATE_CHANGES_REQUESTED, "COMMENTED": bandav1.ReviewState_REVIEW_STATE_COMMENTED,
+	"DISMISSED": bandav1.ReviewState_REVIEW_STATE_COMMENTED} // PENDING, a draft only its author sees, is left out
 
-// conversation adds the reviewers, the comments, the reviews and the review comments, oldest first.
-// ponytail: the first 100 of each kind; a longer conversation shows its start.
-func (g *gitHub) conversation(ctx context.Context, number int, pr *github.PullRequest, out *bandav1.PullRequest) error {
-	page := &github.ListOptions{PerPage: 100}
-	reviews, _, err := g.c.PullRequests.ListReviews(ctx, g.owner, g.name, number, page)
-	if err != nil {
-		return g.fail(err)
-	}
-	// A reviewer's verdict is their latest approval or change request (comments don't replace it).
-	verdicts := map[string]bandav1.ReviewState{}
-	var order []string
-	for _, r := range reviews {
-		login, state := r.GetUser().GetLogin(), reviewStates[r.GetState()]
-		if r.GetState() == "DISMISSED" {
-			state = bandav1.ReviewState_REVIEW_STATE_COMMENTED
+// reviewers are who reviewed and who is asked to. A reviewer's verdict is
+// their latest approval or change request: comments don't replace it.
+func reviewers(p pull) []*bandav1.PullRequestReviewer {
+	var out []*bandav1.PullRequestReviewer
+	of := func(login string) *bandav1.PullRequestReviewer {
+		if i := slices.IndexFunc(out, func(r *bandav1.PullRequestReviewer) bool { return r.Login == login }); i >= 0 {
+			return out[i]
 		}
-		if state == bandav1.ReviewState_REVIEW_STATE_UNSPECIFIED { // PENDING: a draft only its author sees
+		out = append(out, &bandav1.PullRequestReviewer{Login: login})
+		return out[len(out)-1]
+	}
+	for _, r := range p.Reviews.Nodes {
+		state := reviewStates[r.State]
+		if state == bandav1.ReviewState_REVIEW_STATE_UNSPECIFIED {
 			continue
 		}
-		if _, seen := verdicts[login]; !seen {
-			order = append(order, login)
-		}
-		if state != bandav1.ReviewState_REVIEW_STATE_COMMENTED || r.GetState() == "DISMISSED" || verdicts[login] == bandav1.ReviewState_REVIEW_STATE_UNSPECIFIED {
-			verdicts[login] = state
-		}
-		if r.GetBody() != "" || state != bandav1.ReviewState_REVIEW_STATE_COMMENTED {
-			out.Comments = append(out.Comments, &bandav1.PullRequestComment{Id: "review-" + strconv.FormatInt(r.GetID(), 10), Author: login,
-				Body: r.GetBody(), CreatedAt: ts(r.SubmittedAt), Url: r.GetHTMLURL(), Review: state})
+		if who := of(r.Author.name()); r.State != "COMMENTED" || who.State == bandav1.ReviewState_REVIEW_STATE_UNSPECIFIED {
+			who.State = state
 		}
 	}
-	for _, u := range pr.RequestedReviewers { // asked again after reviewing: requested again
-		if _, seen := verdicts[u.GetLogin()]; !seen {
-			order = append(order, u.GetLogin())
+	for _, r := range p.ReviewRequests.Nodes { // asked again after reviewing: requested again
+		if login := r.RequestedReviewer.name(); login != "" { // a team has none
+			of(login).State = bandav1.ReviewState_REVIEW_STATE_REQUESTED
 		}
-		verdicts[u.GetLogin()] = bandav1.ReviewState_REVIEW_STATE_REQUESTED
 	}
-	for _, login := range order {
-		out.Reviewers = append(out.Reviewers, &bandav1.PullRequestReviewer{Login: login, State: verdicts[login]})
-	}
-	out.Summary.Review = reviewRollup(out.Reviewers)
+	return out
+}
 
-	comments, _, err := g.c.Issues.ListComments(ctx, g.owner, g.name, number, &github.IssueListCommentsOptions{ListOptions: *page})
-	if err != nil {
-		return g.fail(err)
+// conversation is the comments, the reviews that say something and the
+// comments on lines, oldest first.
+func conversation(p pull) []*bandav1.PullRequestComment {
+	var out []*bandav1.PullRequestComment
+	add := func(c pullComment) *bandav1.PullRequestComment {
+		out = append(out, &bandav1.PullRequestComment{Id: c.ID, Author: c.Author.name(), Body: c.Body, Url: c.URL, DiffHunk: c.DiffHunk,
+			CreatedAt: stamp(cmp.Or(c.CreatedAt, c.SubmittedAt))})
+		return out[len(out)-1]
 	}
-	for _, c := range comments {
-		out.Comments = append(out.Comments, &bandav1.PullRequestComment{Id: strconv.FormatInt(c.GetID(), 10), Author: c.GetUser().GetLogin(),
-			Body: c.GetBody(), CreatedAt: ts(c.CreatedAt), Url: c.GetHTMLURL()})
-	}
-	lines, _, err := g.c.PullRequests.ListComments(ctx, g.owner, g.name, number, &github.PullRequestListCommentsOptions{ListOptions: *page})
-	if err != nil {
-		return g.fail(err)
-	}
-	var threads map[int64]reviewThread
-	if len(lines) > 0 {
-		if threads, err = g.reviewThreads(ctx, number); err != nil {
-			return err
+	for _, r := range p.Reviews.Nodes {
+		state := reviewStates[r.State]
+		if state != bandav1.ReviewState_REVIEW_STATE_UNSPECIFIED && (r.Body != "" || state != bandav1.ReviewState_REVIEW_STATE_COMMENTED) {
+			add(r).Review = state
 		}
 	}
-	for _, c := range lines {
-		pc := &bandav1.PullRequestComment{Id: strconv.FormatInt(c.GetID(), 10), Author: c.GetUser().GetLogin(), Body: c.GetBody(),
-			CreatedAt: ts(c.CreatedAt), Url: c.GetHTMLURL(), Path: c.GetPath(), Line: int32(c.GetLine()), DiffHunk: c.GetDiffHunk()}
-		if c.InReplyTo != nil {
-			pc.ReplyTo = strconv.FormatInt(*c.InReplyTo, 10)
-		} else if t, ok := threads[c.GetID()]; ok {
-			pc.ThreadId, pc.Resolved = t.id, t.resolved
-		}
-		out.Comments = append(out.Comments, pc)
+	for _, c := range p.Comments.Nodes {
+		add(c)
 	}
-	slices.SortStableFunc(out.Comments, func(a, b *bandav1.PullRequestComment) int {
-		return a.CreatedAt.AsTime().Compare(b.CreatedAt.AsTime())
-	})
-	return nil
+	for _, t := range p.ReviewThreads.Nodes {
+		first := ""
+		for _, c := range t.Comments.Nodes {
+			if c.State == "PENDING" { // of a review the owner hasn't submitted: theirs alone
+				continue
+			}
+			line := add(c)
+			line.Path, line.Line, line.ReplyTo, line.ThreadId = t.Path, t.Line, first, t.ID
+			if first == "" {
+				first, line.Resolved = c.ID, t.IsResolved
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b *bandav1.PullRequestComment) int { return a.CreatedAt.AsTime().Compare(b.CreatedAt.AsTime()) })
+	return out
 }
 
 func (g *gitHub) Update(ctx context.Context, pr *bandav1.PullRequest, e Edit) error {
-	n := int(pr.Summary.Number)
+	issue := fmt.Sprintf("%s/issues/%d", g.repo, pr.Summary.Number)
+	pull := fmt.Sprintf("%s/pulls/%d", g.repo, pr.Summary.Number)
 	if e.Title != nil || e.Body != nil {
-		if _, _, err := g.c.PullRequests.Edit(ctx, g.owner, g.name, n, &github.PullRequest{Title: e.Title, Body: e.Body}); err != nil {
-			return g.fail(err)
+		edit := map[string]*string{}
+		if e.Title != nil {
+			edit["title"] = e.Title
+		}
+		if e.Body != nil {
+			edit["body"] = e.Body
+		}
+		if err := g.api.do(ctx, http.MethodPatch, pull, edit, nil); err != nil {
+			return err
 		}
 	}
 	if e.Draft != nil && *e.Draft != (pr.Summary.State == bandav1.PullState_PULL_STATE_DRAFT) {
@@ -292,41 +304,34 @@ func (g *gitHub) Update(ctx context.Context, pr *bandav1.PullRequest, e Edit) er
 		}
 	}
 	if len(e.Reviewers) > 0 {
-		if _, _, err := g.c.PullRequests.RequestReviewers(ctx, g.owner, g.name, n, github.ReviewersRequest{Reviewers: e.Reviewers}); err != nil {
-			return g.fail(err)
+		if err := g.api.do(ctx, http.MethodPost, pull+"/requested_reviewers", map[string]any{"reviewers": e.Reviewers}, nil); err != nil {
+			return err
 		}
 	}
 	if len(e.AddLabels) > 0 {
-		if _, _, err := g.c.Issues.AddLabelsToIssue(ctx, g.owner, g.name, n, e.AddLabels); err != nil {
-			return g.fail(err)
+		if err := g.api.do(ctx, http.MethodPost, issue+"/labels", map[string]any{"labels": e.AddLabels}, nil); err != nil {
+			return err
 		}
 	}
 	for _, l := range e.RemoveLabels {
-		if _, err := g.c.Issues.RemoveLabelForIssue(ctx, g.owner, g.name, n, l); err != nil {
-			return g.fail(err)
+		if err := g.api.do(ctx, http.MethodDelete, issue+"/labels/"+url.PathEscape(l), nil, nil); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// ponytail: the first 100 collaborators and labels.
-func (g *gitHub) Choices(ctx context.Context) (*bandav1.PullRequestChoicesResponse, error) {
-	out := &bandav1.PullRequestChoicesResponse{}
-	users, _, err := g.c.Repositories.ListCollaborators(ctx, g.owner, g.name, &github.ListCollaboratorsOptions{ListOptions: github.ListOptions{PerPage: 100}})
-	if err != nil {
-		return nil, g.fail(err)
+func (g *gitHub) Merge(ctx context.Context, number int, method string) error {
+	return g.api.do(ctx, http.MethodPut, fmt.Sprintf("%s/pulls/%d/merge", g.repo, number), map[string]string{"merge_method": method}, nil)
+}
+
+func (g *gitHub) Comment(ctx context.Context, number int, body, thread string) error {
+	if thread == "" {
+		return g.api.do(ctx, http.MethodPost, fmt.Sprintf("%s/issues/%d/comments", g.repo, number), map[string]string{"body": body}, nil)
 	}
-	for _, u := range users {
-		out.Reviewers = append(out.Reviewers, u.GetLogin())
-	}
-	labels, _, err := g.c.Issues.ListLabels(ctx, g.owner, g.name, &github.ListOptions{PerPage: 100})
-	if err != nil {
-		return nil, g.fail(err)
-	}
-	for _, l := range labels {
-		out.Labels = append(out.Labels, l.GetName())
-	}
-	return out, nil
+	return g.graphQL(ctx, `mutation($id: ID!, $body: String!) {
+		addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $id, body: $body}) { clientMutationId } }`,
+		map[string]any{"id": thread, "body": body}, nil)
 }
 
 func (g *gitHub) Resolve(ctx context.Context, _ int, thread string, resolved bool) error {
@@ -337,23 +342,92 @@ func (g *gitHub) Resolve(ctx context.Context, _ int, thread string, resolved boo
 	return g.graphQL(ctx, mutation, map[string]any{"id": thread}, nil)
 }
 
-// repos lists the user's most recently pushed repositories, or searches theirs
-// and those of the owners among the 100 most recently pushed by name.
+// ponytail: the first 100 collaborators and labels.
+func (g *gitHub) Choices(ctx context.Context) (*bandav1.PullRequestChoicesResponse, error) {
+	var users []account
+	var labels []struct{ Name string }
+	err := together(
+		func() error { return g.api.do(ctx, http.MethodGet, g.repo+"/collaborators?per_page=100", nil, &users) },
+		func() error { return g.api.do(ctx, http.MethodGet, g.repo+"/labels?per_page=100", nil, &labels) })
+	if err != nil {
+		return nil, err
+	}
+	out := &bandav1.PullRequestChoicesResponse{}
+	for _, u := range users {
+		out.Reviewers = append(out.Reviewers, u.Login)
+	}
+	for _, l := range labels {
+		out.Labels = append(out.Labels, l.Name)
+	}
+	return out, nil
+}
+
+type gitHubRepo struct {
+	FullName    string `json:"full_name"`
+	Description string
+	Owner       account
+}
+
+func (g *gitHub) Repos(ctx context.Context, query string) ([]*bandav1.ForgeRepo, error) {
+	list := g.userRepos
+	if g.app {
+		list = g.appRepos
+	}
+	repos, err := list(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	var out []*bandav1.ForgeRepo
+	for _, r := range repos {
+		out = append(out, &bandav1.ForgeRepo{Url: "https://" + g.host + "/" + r.FullName + ".git", Name: r.FullName, Description: r.Description, Forge: GitHub})
+	}
+	return out, nil
+}
+
+// appRepos are the repositories the user reaches through the app: those of
+// its installations they can see, filtered by name.
+// ponytail: the first 100 installations and 100 repositories of each.
+func (g *gitHub) appRepos(ctx context.Context, query string) ([]gitHubRepo, error) {
+	var in struct{ Installations []struct{ ID int64 } }
+	if err := g.api.do(ctx, http.MethodGet, "/user/installations?per_page=100", nil, &in); err != nil {
+		return nil, err
+	}
+	found := make([]struct{ Repositories []gitHubRepo }, len(in.Installations))
+	var calls []func() error
+	for i, inst := range in.Installations {
+		calls = append(calls, func() error {
+			return g.api.do(ctx, http.MethodGet, fmt.Sprintf("/user/installations/%d/repositories?per_page=100", inst.ID), nil, &found[i])
+		})
+	}
+	if err := together(calls...); err != nil {
+		return nil, err
+	}
+	var out []gitHubRepo
+	for _, f := range found {
+		out = append(out, f.Repositories...)
+	}
+	return slices.DeleteFunc(out, func(r gitHubRepo) bool {
+		return !strings.Contains(strings.ToLower(r.FullName), strings.ToLower(query))
+	}), nil
+}
+
+// userRepos lists the user's most recently pushed repositories, or searches
+// theirs and those of the owners among the 100 most recently pushed by name.
 // ponytail: owners not among those 100 aren't searched; listing the user's
 // organizations would need read:org.
-func (g *gitHub) repos(ctx context.Context, query string) ([]*github.Repository, error) {
-	recent, _, err := g.c.Repositories.ListByAuthenticatedUser(ctx, &github.RepositoryListByAuthenticatedUserOptions{Sort: "pushed", ListOptions: github.ListOptions{PerPage: 100}})
-	if err != nil || query == "" {
-		return recent, g.fail(err)
+func (g *gitHub) userRepos(ctx context.Context, query string) ([]gitHubRepo, error) {
+	var recent []gitHubRepo
+	if err := g.api.do(ctx, http.MethodGet, "/user/repos?sort=pushed&per_page=100", nil, &recent); err != nil || query == "" {
+		return recent, err
 	}
-	me, _, err := g.c.Users.Get(ctx, "")
-	if err != nil {
-		return nil, g.fail(err)
+	var me account
+	if err := g.api.do(ctx, http.MethodGet, "/user", nil, &me); err != nil {
+		return nil, err
 	}
-	owners := []string{me.GetLogin()}
+	owners := []string{me.Login}
 	for _, r := range recent {
-		if o := r.GetOwner().GetLogin(); o != "" && !slices.Contains(owners, o) {
-			owners = append(owners, o)
+		if !slices.Contains(owners, r.Owner.Login) {
+			owners = append(owners, r.Owner.Login)
 		}
 	}
 	q := query + " in:name fork:true"
@@ -363,86 +437,31 @@ func (g *gitHub) repos(ctx context.Context, query string) ([]*github.Repository,
 		}
 		q += " user:" + o
 	}
-	res, _, err := g.c.Search.Repositories(ctx, q, &github.SearchOptions{ListOptions: github.ListOptions{PerPage: 100}})
-	if err != nil {
-		return nil, g.fail(err)
-	}
-	return res.Repositories, nil
+	var res struct{ Items []gitHubRepo }
+	err := g.api.do(ctx, http.MethodGet, "/search/repositories?"+url.Values{"q": {q}, "per_page": {"100"}}.Encode(), nil, &res)
+	return res.Items, err
 }
 
 // graphQL runs a query or mutation and decodes its data into out (if not
-// nil); GraphQL reports failures in the body with a 200.
+// nil). GraphQL reports failures in the body, with a 200.
 func (g *gitHub) graphQL(ctx context.Context, query string, vars map[string]any, out any) error {
-	req, err := g.c.NewRequest(ctx, http.MethodPost, g.graphql, map[string]any{"query": query, "variables": vars})
-	if err != nil {
+	api := g.api
+	api.root = strings.TrimSuffix(api.root, "/v3") // https://api.github.com, or an Enterprise Server's /api
+	var res struct {
+		Data   json.RawMessage
+		Errors []struct{ Type, Message string }
+	}
+	if err := api.do(ctx, http.MethodPost, "/graphql", map[string]any{"query": query, "variables": vars}, &res); err != nil {
 		return err
 	}
-	var res struct {
-		Data   json.RawMessage            `json:"data"`
-		Errors []struct{ Message string } `json:"errors"`
-	}
-	if _, err := g.c.Do(req, &res); err != nil {
-		return g.fail(err)
-	}
 	if len(res.Errors) > 0 {
-		return &Error{Refused, "GitHub: " + res.Errors[0].Message}
+		e := res.Errors[0]
+		status := map[string]int{"NOT_FOUND": http.StatusNotFound, "FORBIDDEN": http.StatusForbidden, "RATE_LIMITED": http.StatusTooManyRequests,
+			"RATE_LIMIT": http.StatusTooManyRequests}[e.Type]
+		return api.refusal(cmp.Or(status, http.StatusUnprocessableEntity), e.Message)
 	}
-	if out != nil && len(res.Data) > 0 {
-		return json.Unmarshal(res.Data, out)
+	if out == nil {
+		return nil
 	}
-	return nil
-}
-
-// reviewThreads maps the first comment of each review thread to the thread:
-// REST knows neither threads nor whether they are resolved.
-// ponytail: the first 100 threads.
-func (g *gitHub) reviewThreads(ctx context.Context, number int) (map[int64]reviewThread, error) {
-	var data struct {
-		Repository struct {
-			PullRequest struct {
-				ReviewThreads struct {
-					Nodes []struct {
-						ID         string
-						IsResolved bool
-						Comments   struct{ Nodes []struct{ DatabaseID int64 } }
-					}
-				}
-			}
-		}
-	}
-	const query = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-		reviewThreads(first: 100) { nodes { id isResolved comments(first: 1) { nodes { databaseId } } } } } } }`
-	if err := g.graphQL(ctx, query, map[string]any{"owner": g.owner, "name": g.name, "number": number}, &data); err != nil {
-		return nil, err
-	}
-	out := map[int64]reviewThread{}
-	for _, t := range data.Repository.PullRequest.ReviewThreads.Nodes {
-		if len(t.Comments.Nodes) > 0 {
-			out[t.Comments.Nodes[0].DatabaseID] = reviewThread{t.ID, t.IsResolved}
-		}
-	}
-	return out, nil
-}
-
-type reviewThread struct {
-	id       string
-	resolved bool
-}
-
-func (g *gitHub) Merge(ctx context.Context, number int, method string) error {
-	_, _, err := g.c.PullRequests.Merge(ctx, g.owner, g.name, number, "", &github.PullRequestOptions{MergeMethod: method})
-	return g.fail(err)
-}
-
-func (g *gitHub) Comment(ctx context.Context, number int, body, replyTo string) error {
-	if replyTo == "" {
-		_, _, err := g.c.Issues.CreateComment(ctx, g.owner, g.name, number, github.IssueCommentRequest{Body: body})
-		return g.fail(err)
-	}
-	id, err := strconv.ParseInt(replyTo, 10, 64)
-	if err != nil {
-		return &Error{NotFound, "GitHub has no such review comment"}
-	}
-	_, _, err = g.c.PullRequests.CreateCommentInReplyTo(ctx, g.owner, g.name, number, body, id)
-	return g.fail(err)
+	return json.Unmarshal(res.Data, out)
 }

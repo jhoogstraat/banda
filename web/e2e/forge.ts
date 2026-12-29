@@ -1,5 +1,4 @@
-// A fake forge for web/e2e/forge.spec.ts: the GitHub REST (and the GraphQL mutations Banda uses) and GitLab
-// REST endpoints internal/forge calls, at /api/v3 and /api/v4, backed by one in-memory list of pull requests
+// A fake forge for web/e2e/forge.spec.ts: the GitHub REST and GraphQL and the GitLab REST endpoints internal/forge calls, at /api/v3 and /api/v4, backed by one in-memory list of pull requests
 // whose head branches must exist on the run's git server. An API of the test's own reaches it through
 // TEST_FORGE_URL; the test changes its state (checks, reviews) as a forge's users would.
 import { createHash, generateKeyPairSync, randomBytes, verify, type KeyObject } from 'node:crypto';
@@ -46,7 +45,7 @@ export class FakeForge {
 	/** "METHOD path" of each request, for what tests can't see otherwise. */
 	calls: string[] = [];
 
-	// The GitHub App (internal/forge/app.go): made from the manifest Banda posts, installed on accounts, with
+	// The GitHub App (internal/forge/github_app.go): made from the manifest Banda posts, installed on accounts, with
 	// users connecting through its OAuth flow.
 	app?: FakeApp;
 	/** Every app made, the latest last: an old one's credentials still revoke its grants. */
@@ -72,7 +71,7 @@ export class FakeForge {
 	refreshTokens: Record<string, string> = {};
 	private codes = new Map<string, { login: string; challenge: string; redirect: string }>();
 
-	// GitLab's OAuth (internal/forge/gitlab_app.go): the application someone made by hand, and the grants users
+	// GitLab's OAuth (internal/forge/app.go): the application someone made by hand, and the grants users
 	// gave it, each with its own access and refresh token and one scope, which the API endpoints enforce.
 	/** Every application made, the latest last: GitLab keeps an old one, whose credentials still revoke its grants. */
 	gitlabApps: GitLabApp[] = [];
@@ -173,33 +172,7 @@ export class FakeForge {
 	}
 
 	private async github(method: string, path: string, url: URL, body: Record<string, any>, login: string, res: ServerResponse) {
-		const web = `${this.url}/e2e/plain/pull`;
-		const json = (p: Pull) => ({
-			number: p.number, node_id: `PR_${p.number}`, title: p.title, body: p.body, draft: p.draft, state: p.state === 'open' ? 'open' : 'closed',
-			merged: p.state === 'merged', merged_at: p.state === 'merged' ? new Date().toISOString() : null, merged_by: p.mergedBy ? { login: p.mergedBy } : null,
-			html_url: `${web}/${p.number}`, user: { login: p.author }, head: { ref: p.head, sha: p.sha }, base: { ref: p.base },
-			mergeable_state: p.draft ? 'draft' : 'clean', additions: p.stats?.[0] ?? 1, deletions: p.stats?.[1] ?? 0, changed_files: p.stats?.[2] ?? 1,
-			labels: p.labels.map((name) => ({ name })), requested_reviewers: p.reviewers.map((login) => ({ login }))
-		});
-		if (path === '/api/graphql') {
-			const query = String(body.query);
-			const roots = (p: Pull) => p.comments.filter((c) => c.path && !c.inReplyTo);
-			if (query.includes('reviewThreads')) {
-				const p = this.pull(body.variables.number);
-				const nodes = roots(p).map((c) => ({ id: `RT_${c.id}`, isResolved: !!c.resolved, comments: { nodes: [{ databaseId: c.id }] } }));
-				return send(res, 200, { data: { repository: { pullRequest: { reviewThreads: { nodes } } } } });
-			}
-			if (query.includes('ReviewThread')) {
-				const c = this.pulls.flatMap(roots).find((c) => `RT_${c.id}` === body.variables?.id);
-				if (!c) return send(res, 200, { errors: [{ message: 'Could not resolve to a node' }] });
-				c.resolved = !query.includes('unresolveReviewThread');
-				return send(res, 200, { data: {} });
-			}
-			const p = this.pulls.find((p) => `PR_${p.number}` === body.variables?.id);
-			if (!p) return send(res, 200, { errors: [{ message: 'Could not resolve to a node' }] });
-			p.draft = query.includes('convertPullRequestToDraft');
-			return send(res, 200, { data: {} });
-		}
+		if (path === '/api/graphql') return this.githubGraphQL(String(body.query), body.variables, login, res);
 		const listed = (full_name: string, description = '') => ({ full_name, description, owner: { login: full_name.split('/')[0] } });
 		if (method === 'GET' && path === '/api/v3/user') return send(res, 200, { login, id: login.length * 1000, avatar_url: `${this.url}/avatars/${login}` });
 		if (method === 'GET' && path === '/api/v3/user/installations')
@@ -223,43 +196,31 @@ export class FakeForge {
 		let r: RegExpMatchArray | null;
 		if (method === 'GET' && rest === '') {
 			const may = this.access[login] ?? 'push';
-			return send(res, 200, { name: repo, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false,
-				permissions: { push: may === 'push', pull: may !== 'none' } });
+			return send(res, 200, { name: repo, permissions: { push: may === 'push', pull: may !== 'none' } });
 		}
 		if (method === 'GET' && rest === '/collaborators') return send(res, 200, this.collaborators.map((login) => ({ login })));
 		if (method === 'GET' && rest === '/labels') return send(res, 200, this.labels.map((name) => ({ name })));
 		if (method === 'GET' && rest === '/pulls') {
 			const head = url.searchParams.get('head')?.split(':')[1];
-			return send(res, 200, this.pulls.filter((p) => p.state === 'open' && (!head || p.head === head)).map(json));
+			return send(res, 200, this.pulls.filter((p) => p.state === 'open' && (!head || p.head === head)).map(({ number }) => ({ number })));
 		}
 		if (method === 'POST' && rest === '/pulls') {
 			if (this.pulls.some((p) => p.head === body.head && p.state === 'open'))
 				return send(res, 422, { message: 'Validation Failed', errors: [{ message: `A pull request already exists for e2e:${body.head}.` }] });
 			const head = await sha(repo, body.head).catch(() => '');
 			if (!head) return send(res, 422, { message: 'Validation Failed', errors: [{ field: 'head', code: 'invalid' }] });
-			return send(res, 201, json(this.newPull(body.head, body.base, body.title, body.body ?? '', !!body.draft, login, head)));
-		}
-		if ((r = rest.match(/^\/commits\/(\w+)\/(check-runs|status)$/))) {
-			const p = this.pulls.find((p) => p.sha === r![1]);
-			if (r[2] === 'status') return send(res, 200, { statuses: [] });
-			return send(res, 200, {
-				total_count: p?.checks.length ?? 0,
-				check_runs: (p?.checks ?? []).map((c, i) => ({ id: i, name: c.name, status: c.status, conclusion: c.conclusion ?? null, details_url: `${this.url}/ci/${i}`, started_at: new Date(Date.now() - 65_000).toISOString() }))
-			});
+			return send(res, 201, { number: this.newPull(body.head, body.base, body.title, body.body ?? '', !!body.draft, login, head).number });
 		}
 		if (!(r = rest.match(/^\/(pulls|issues)\/(\d+)(\/[\w/]+)?$/))) return send(res, 404, { message: 'Not Found' });
 		const p = this.pulls.find((p) => p.number === Number(r![2]));
 		if (!p) return send(res, 404, { message: 'Not Found' });
 		const [, kind, , sub = ''] = r;
-		const card = (c: Comment) => ({ id: c.id, user: { login: c.login }, body: c.body, created_at: c.at, html_url: `${web}/${p.number}#c${c.id}` });
-		if (kind === 'issues' && sub === '/comments' && method === 'GET') return send(res, 200, p.comments.filter((c) => !c.path && !c.review).map(card));
 		if (kind === 'issues' && sub === '/comments' && method === 'POST') {
 			this.comment(p.number, { login, body: body.body });
 			return send(res, 201, { id: this.nextId });
 		}
-		if (method === 'GET' && sub === '') return send(res, 200, json(p));
 		if (kind === 'issues' && sub === '/labels' && method === 'POST') {
-			p.labels.push(...(body as unknown as string[]).filter((l) => !p.labels.includes(l)));
+			p.labels.push(...(body.labels as string[]).filter((l) => !p.labels.includes(l)));
 			return send(res, 200, p.labels.map((name) => ({ name })));
 		}
 		if (kind === 'issues' && sub.startsWith('/labels/') && method === 'DELETE') {
@@ -268,21 +229,11 @@ export class FakeForge {
 		}
 		if (method === 'PATCH' && sub === '') {
 			Object.assign(p, body.title !== undefined && { title: body.title }, body.body !== undefined && { body: body.body });
-			return send(res, 200, json(p));
-		}
-		if (method === 'GET' && sub === '/reviews')
-			return send(res, 200, p.comments.filter((c) => c.review).map((c) => ({ ...card(c), state: c.review, submitted_at: c.at })));
-		if (method === 'GET' && sub === '/comments')
-			return send(res, 200, p.comments.filter((c) => c.path).map((c) => ({ ...card(c), path: c.path, line: c.line, in_reply_to_id: c.inReplyTo, diff_hunk: c.hunk ?? '@@ -0,0 +1 @@\n+hello' })));
-		if (method === 'POST' && sub === '/comments') {
-			const parent = p.comments.find((c) => c.id === body.in_reply_to);
-			if (!parent) return send(res, 404, { message: 'Not Found' });
-			this.comment(p.number, { login, body: body.body, path: parent.path, line: parent.line, inReplyTo: parent.id });
-			return send(res, 201, { id: this.nextId });
+			return send(res, 200, { number: p.number });
 		}
 		if (method === 'POST' && sub === '/requested_reviewers') {
 			p.reviewers.push(...body.reviewers);
-			return send(res, 201, json(p));
+			return send(res, 201, { number: p.number });
 		}
 		if (method === 'PUT' && sub === '/merge') {
 			if (p.state !== 'open' || p.draft) return send(res, 405, { message: 'Pull Request is not mergeable' });
@@ -290,6 +241,45 @@ export class FakeForge {
 			return send(res, 200, { merged: true });
 		}
 		send(res, 404, { message: 'Not Found' });
+	}
+
+	/** The query for a pull request with all Banda shows of it, and the mutations REST doesn't have. */
+	private githubGraphQL(query: string, vars: Record<string, any>, login: string, res: ServerResponse) {
+		const roots = (p: Pull) => p.comments.filter((c) => c.path && !c.inReplyTo);
+		const missing = (what: string) => send(res, 200, { data: null, errors: [{ type: 'NOT_FOUND', message: `Could not resolve to ${what}.` }] });
+		if (query.includes('ReviewThread(') || query.includes('ReviewThreadReply(')) {
+			const p = this.pulls.find((p) => roots(p).some((c) => `RT_${c.id}` === vars.id));
+			const root = p && roots(p).find((c) => `RT_${c.id}` === vars.id);
+			if (!root) return missing('a node');
+			if (query.includes('ReviewThreadReply(')) this.comment(p.number, { login, body: vars.body, path: root.path, line: root.line, inReplyTo: root.id });
+			else root.resolved = !query.includes('unresolveReviewThread(');
+			return send(res, 200, { data: {} });
+		}
+		if (query.startsWith('mutation')) {
+			const p = this.pulls.find((p) => `PR_${p.number}` === vars.id);
+			if (!p) return missing('a node');
+			p.draft = query.includes('convertPullRequestToDraft(');
+			return send(res, 200, { data: {} });
+		}
+		const p = this.pulls.find((p) => p.number === vars.number);
+		if (!p) return missing(`a PullRequest with the number of ${vars.number}`);
+		const nodes = <T, U>(list: T[], shape: (t: T) => U) => ({ nodes: list.map(shape) });
+		const who = (login?: string) => (login ? { __typename: 'User', login } : null);
+		const card = (c: Comment) => ({ id: `C_${c.id}`, author: who(c.login), body: c.body, createdAt: c.at, url: `${this.url}/e2e/plain/pull/${p.number}#c${c.id}` });
+		return send(res, 200, { data: { repository: { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false, pullRequest: {
+			id: `PR_${p.number}`, url: `${this.url}/e2e/plain/pull/${p.number}`, title: p.title, body: p.body, state: p.state.toUpperCase(), isDraft: p.draft,
+			mergeStateStatus: p.draft ? 'DRAFT' : 'CLEAN', author: who(p.author), headRefName: p.head, baseRefName: p.base,
+			additions: p.stats?.[0] ?? 1, deletions: p.stats?.[1] ?? 0, changedFiles: p.stats?.[2] ?? 1,
+			mergedAt: p.state === 'merged' ? new Date().toISOString() : null, mergedBy: who(p.mergedBy),
+			labels: nodes(p.labels, (name) => ({ name })),
+			reviewRequests: nodes(p.reviewers, (login) => ({ requestedReviewer: who(login) })),
+			reviews: nodes(p.comments.filter((c) => c.review), (c) => ({ ...card(c), state: c.review, submittedAt: c.at })),
+			comments: nodes(p.comments.filter((c) => !c.path && !c.review), card),
+			reviewThreads: nodes(roots(p), (root) => ({ id: `RT_${root.id}`, isResolved: !!root.resolved, path: root.path, line: root.line,
+				comments: nodes([root, ...p.comments.filter((c) => c.inReplyTo === root.id)], (c) => ({ ...card(c), state: 'SUBMITTED', diffHunk: c.hunk ?? '@@ -0,0 +1 @@\n+hello' })) })),
+			commits: { nodes: [{ commit: { statusCheckRollup: p.checks.length ? { contexts: nodes(p.checks, (c) => ({ name: c.name, status: c.status.toUpperCase(),
+				conclusion: c.conclusion?.toUpperCase() ?? null, detailsUrl: `${this.url}/ci/${c.name}`, startedAt: new Date(Date.now() - 65_000).toISOString(), checkSuite: { workflowRun: null } })) } : null } }] }
+		} } } });
 	}
 
 	/** The app's own endpoints, and GitHub's pages a browser goes through; false for anything else. */
@@ -504,7 +494,7 @@ export class FakeForge {
 			iid: p.number, title: (p.draft ? 'Draft: ' : '') + p.title, description: p.body, draft: p.draft,
 			state: p.state === 'open' ? 'opened' : p.state, web_url: `${web}/${p.number}`, author: { username: p.author },
 			source_branch: p.head, target_branch: p.base, sha: p.sha, labels: p.labels, changes_count: '1',
-			detailed_merge_status: p.blocked ?? (p.draft ? 'draft_status' : 'mergeable'), merged_by: p.mergedBy ? { username: p.mergedBy } : null,
+			detailed_merge_status: p.blocked ?? (p.draft ? 'draft_status' : 'mergeable'), merge_user: p.mergedBy ? { username: p.mergedBy } : null,
 			reviewers: p.reviewers.map((u) => ({ id: this.idOf(u), username: u })), head_pipeline: p.checks.length ? { id: p.number } : null
 		});
 		let r: RegExpMatchArray | null;

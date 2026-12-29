@@ -213,8 +213,9 @@ func main() {
 	mux.Handle("GET "+identity.DiscoveryPath, issuer.Handler()) // public: secret managers and clouds verify tokens with it
 	mux.Handle("GET "+identity.JWKSPath, issuer.Handler())
 	mux.Handle("/mcp", svc.MCPHandler())
-	mux.Handle("/github/", svc.GitHubHandler(httpUser))
-	mux.Handle("/gitlab/", svc.GitLabHandler(httpUser))
+	forges := svc.ForgeHandler(httpUser)
+	mux.Handle("/github/", forges)
+	mux.Handle("/gitlab/", forges)
 	mux.Handle("/files", svc.FilesHandler(httpUser))
 	mux.Handle("/files/", svc.FilesHandler(httpUser))
 	if dir := os.Getenv("WEB_DIR"); dir != "" {

@@ -100,8 +100,11 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	return New(db), nil
 }
+
+// New is a Store on a database that Open has migrated.
+func New(db *pgxpool.Pool) *Store { return &Store{db} }
 
 // migrate applies the *.sql files of fsys in name order, each once, recorded in schema_migrations.
 // Skipping the recorded ones without a lock matters: the baseline's ALTERs lock tables even when there

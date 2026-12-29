@@ -1,4 +1,4 @@
-// GitLab through the team's OAuth application (internal/api/gitlab.go): set up from Settings by pasting the ID and
+// GitLab through the team's OAuth application (internal/api/forgeapps.go, forgeconnect.go): set up from Settings by pasting the ID and
 // secret of an application made by hand, users connect with two grants of it (api for Banda, write_repository for
 // git), and git in sandboxes gets the git-only one. Each test runs an API of its own against the fake forge
 // (./forge.ts), with application Secrets of its own: the run's other APIs share the namespace.
@@ -423,7 +423,7 @@ test('replacing the application is asked for, ends every connection through the 
 	const host = (await bob.settings.getGitLab({})).hosts[0];
 	expect(host.connection).toBeUndefined();
 	expect(host.lastChange).toMatchObject({ action: 'replaced', by: carol.id, applicationId: next.clientId, wasApplicationId: old.clientId });
-	expect(await sql(`select action || ' ' || by_user || ' ' || application_id || ' ' || was_application_id from gitlab_app_changes order by id`, api.db)).toBe(
+	expect(await sql(`select concat_ws(' ', action, by_user, app_id, was_name) from forge_app_changes order by id`, api.db)).toBe(
 		`created ${alice.id} ${old.clientId} \nreplaced ${carol.id} ${next.clientId} ${old.clientId}`
 	);
 	const bobPage = await open(bob, '/settings#gitlab');
