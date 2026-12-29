@@ -28,7 +28,7 @@ func TestSPAFiles(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644)
 	}
 	for _, c := range []struct{ path, accept, body, encoding, cache string }{
-		{"/t/abc", "br", "page", "", ""},
+		{"/t/abc", "br", "page", "", "no-cache"},
 		{"/_app/immutable/a.js", "gzip, br", "small", "br", "public, max-age=31536000, immutable"},
 		{"/_app/immutable/a.js", "gzip", "script", "", "public, max-age=31536000, immutable"},
 		{"/_app/version.json", "", "{}", "", ""},

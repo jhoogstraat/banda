@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -204,6 +205,7 @@ type asUser string
 func (u asUser) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("X-Banda-User", string(u))
+	r.Header.Set("Banda-Contract", strconv.Itoa(int(bandav1.Contract_CONTRACT_CURRENT)))
 	return http.DefaultTransport.RoundTrip(r)
 }
 

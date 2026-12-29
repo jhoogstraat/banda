@@ -27,6 +27,8 @@ jobs:
         options: --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the last release, to compare proto/ with
       - uses: jdx/mise-action@v5
       - run: mise run check
       - name: generated code is up to date

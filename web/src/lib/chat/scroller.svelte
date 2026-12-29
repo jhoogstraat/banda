@@ -53,6 +53,7 @@
 </script>
 
 <div class="relative flex min-h-0 flex-1 flex-col" role="log">
+	<!-- svelte-ignore a11y_no_static_element_interactions: the reader scrolls, and the hold ends -->
 	<div bind:this={ref} class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4" onscroll={scrolled} onwheel={() => (hold = undefined)} ontouchmove={() => (hold = undefined)}>
 		<div bind:this={content} class="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4">{@render children()}</div>
 	</div>

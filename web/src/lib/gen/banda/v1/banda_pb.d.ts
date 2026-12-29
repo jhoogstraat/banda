@@ -5454,6 +5454,32 @@ export declare type SetGitLabAppRequest = Message$1<"banda.v1.SetGitLabAppReques
 export declare const SetGitLabAppRequestSchema: GenMessage<SetGitLabAppRequest>;
 
 /**
+ * What a client built from this file speaks. It sends CURRENT with every call, as Banda-Contract, and the API refuses
+ * another (Auth in internal/api): an open tab then reloads into the new app, the phone app asks to be updated.
+ * Raise it with every change that a client from before would misread (mise run check knows).
+ *
+ * @generated from enum banda.v1.Contract
+ */
+export enum Contract {
+  /**
+   * @generated from enum value: CONTRACT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * 1.1.0 sent none
+   *
+   * @generated from enum value: CONTRACT_CURRENT = 2;
+   */
+  CURRENT = 2,
+}
+
+/**
+ * Describes the enum banda.v1.Contract.
+ */
+export declare const ContractSchema: GenEnum<Contract>;
+
+/**
  * @generated from enum banda.v1.Status
  */
 export enum Status {

@@ -4,10 +4,13 @@ import (
 	"cmp"
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
+
+	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
 type userKey struct{}
@@ -41,7 +44,12 @@ func (s *Service) browser(r *http.Request) string {
 
 type signedInKey struct{}
 
-var errSignIn = connect.NewError(connect.CodeUnauthenticated, "sign in required")
+var (
+	errSignIn = connect.NewError(connect.CodeUnauthenticated, "sign in required")
+	// The web goes to /signin for this, which loads the new app and, with the session still there, goes straight back.
+	errOldPage = connect.NewError(connect.CodeUnauthenticated, "Banda was updated: reload this page")
+	errOldApp  = connect.NewError(connect.CodeFailedPrecondition, "Update the Banda app")
+)
 
 // Auth authenticates calls. The phone app's carry its bearer token, which then
 // decides alone: whatever cookie comes along is ignored. Browsers' are
@@ -55,12 +63,19 @@ func (s *Service) Auth(next connect.ServerFunc) connect.ServerFunc {
 		if !ok {
 			return errSignIn
 		}
+		current := info.RequestHeader().Get("Banda-Contract") == strconv.Itoa(int(bandav1.Contract_CONTRACT_CURRENT))
 		if token, ok := bearer(info.RequestHeader()); ok {
+			if !current {
+				return errOldApp
+			}
 			return s.serveApp(ctx, token, next, spec, stream)
 		}
 		id, signedIn := s.Browser(info.RequestHeader())
 		if id == "" {
 			return errSignIn
+		}
+		if !current {
+			return errOldPage
 		}
 		if !signedIn.IsZero() {
 			ctx = context.WithValue(ctx, signedInKey{}, signedIn)

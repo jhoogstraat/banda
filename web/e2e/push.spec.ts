@@ -2,7 +2,7 @@
 // (push.ts) in place of the browsers' real ones. Real delivery (FCM, Mozilla, Apple) is checked by hand (todo.md).
 import { readFile } from 'node:fs/promises';
 import { createPrivateKey } from 'node:crypto';
-import { API, exists, expect, kube, PermissionDecision, PermissionMode, refused, sql, Status, test, type Api, type Thread, type User } from './fixtures.ts';
+import { API, contractHeader, exists, expect, kube, PermissionDecision, PermissionMode, refused, sql, Status, test, type Api, type Thread, type User } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 import { signInApp } from './app.ts';
 import { FakePush, type Device } from './push.ts';
@@ -138,7 +138,7 @@ test('push: a push service that is busy is tried again', async ({ startApi, as }
 const phoneCall = (api: Api, token: string, method: string, body: object) =>
 	fetch(`${api.url}/banda.v1.ThreadService/${method}`, {
 		method: 'POST',
-		headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+		headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...contractHeader },
 		body: JSON.stringify(body)
 	}).then(async (r) => ({ status: r.status, text: await r.text() }));
 
@@ -310,7 +310,7 @@ test('push: the VAPID key is in a Secret no pod mounts, and only its public half
 	const { d, x, y } = createPrivateKey({ key: der, format: 'der', type: 'pkcs8' }).export({ format: 'jwk' });
 	const me = await fetch(`${API}/banda.v1.UserService/Me`, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json', 'X-Banda-User': as('alice').id },
+		headers: { 'Content-Type': 'application/json', 'X-Banda-User': as('alice').id, ...contractHeader },
 		body: '{}'
 	}).then((r) => r.text());
 	const b64 = (s?: string) => Buffer.from(s!, 'base64url').toString('base64');

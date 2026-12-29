@@ -3,7 +3,8 @@
 // test's own API restarts to break the open streams while the page is offline.
 import type { Page } from '@playwright/test';
 import { SetupState } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { expect, kexec, listen, repo, Status, test, until, type User } from './fixtures.ts';
+import { signInApp } from './app.ts';
+import { API, expect, kexec, listen, repo, Status, test, until, type User } from './fixtures.ts';
 
 /** The chat as the page shows it: each item's key and text. */
 const chat = (page: Page) =>
@@ -108,4 +109,34 @@ test('a prompt posted while the runner reconnects, connected but not ready yet, 
 	await t.waitForStatus(Status.AWAITING_INPUT);
 	expect((await t.of('notice')).map((n) => n.text).filter((x) => x.includes('turn was lost'))).toEqual([]);
 	expect((await t.of('turnEnded')).filter((e) => e.isError)).toEqual([]);
+});
+
+test('after an update: an open tab reloads into the new app and comes back, without a loop; the phone app is told to update, not signed out', { tag: '@key' }, async ({ as }) => {
+	const alice = as('alice');
+	const { token } = await signInApp(alice);
+	const me = (headers: Record<string, string>) => fetch(`${API}/banda.v1.UserService/Me`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}' });
+	expect((await me({ 'X-Banda-User': alice.id })).status).toBe(401);
+	const app = await me({ Authorization: `Bearer ${token}` });
+	expect([app.status, await app.json()]).toMatchObject([400, { code: 'failed_precondition', message: 'Update the Banda app' }]);
+
+	const page = await alice.page();
+	const loads: string[] = [];
+	page.on('request', (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && loads.push(new URL(r.url()).pathname));
+	let old = (path: string) => path !== '/signin'; // which pages are of the app from before
+	await page.route('**/banda.v1.*/*', async (route) => {
+		const headers = route.request().headers();
+		if (loads.length && old(loads.at(-1)!)) headers['banda-contract'] = '1';
+		await route.continue({ headers });
+	});
+	await page.goto('/search?q=hello'); // its first call is refused
+	await expect.poll(() => loads).toEqual(['/search', '/signin']);
+	await expect(page).toHaveURL('/search?q=hello');
+	await expect(page.getByRole('heading', { name: 'Search' })).toBeVisible();
+
+	// Nothing newer to load: the sign-in page stays, instead of going back and forth.
+	old = () => true;
+	await page.goto('/team');
+	await expect(page.getByRole('link', { name: /^Sign in/ })).toBeVisible();
+	await page.waitForTimeout(1500);
+	expect(loads).toEqual(['/search', '/signin', '/team', '/signin']);
 });

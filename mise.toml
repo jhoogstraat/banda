@@ -58,6 +58,11 @@ mise run test
 pnpm -C web check
 for f in $(find web/src -name '*.check.ts'); do node "$f"; done
 buf lint
+# A breaking change since the last release needs another number (Contract in the proto).
+tag=$(git tag -l 'v*' --sort=-v:refname | head -1)
+if ! buf breaking --against "$(git rev-parse --git-common-dir)#tag=$tag" >/dev/null && git show "$tag:proto/banda/v1/banda.proto" | grep -qF "$(grep 'CONTRACT_CURRENT =' proto/banda/v1/banda.proto)"; then
+	echo "proto/ broke with $tag: raise CONTRACT_CURRENT" && exit 1
+fi
 mise run chart-check
 actionlint
 """

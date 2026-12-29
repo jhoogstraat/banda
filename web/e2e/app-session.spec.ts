@@ -5,14 +5,14 @@ import { createClient, type Interceptor } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { readFile } from 'node:fs/promises';
 import { SettingsService, ThreadService, UserService } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { API, API_LOG, expect, listen, OIDC_API, refused, runnerToken, sql, test, until, type User } from './fixtures.ts';
+import { API, API_LOG, contractHeader, expect, listen, OIDC_API, refused, runnerToken, sql, test, until, type User } from './fixtures.ts';
 import { exchange, pkce, signInApp } from './app.ts';
 import { shot, signIn } from './signin.ts';
 
 /** What the app calls the API with: its token, and any headers the phone's networking adds. */
 function app(api: string, token: string, headers: Record<string, string> = {}) {
 	const as: Interceptor = (next) => (req) => {
-		for (const [k, v] of Object.entries({ Authorization: `Bearer ${token}`, ...headers })) req.header.set(k, v);
+		for (const [k, v] of Object.entries({ Authorization: `Bearer ${token}`, ...contractHeader, ...headers })) req.header.set(k, v);
 		return next(req);
 	};
 	const transport = createConnectTransport({ baseUrl: api, interceptors: [as] });
@@ -120,7 +120,7 @@ test('app: only a browser signs the app in, and only Banda’s own page', { tag:
 	const post = (headers: Record<string, string>) =>
 		fetch(`${API}/banda.v1.UserService/AppAuthorize`, {
 			method: 'POST',
-			headers: { 'X-Banda-User': alice.id, 'Content-Type': 'application/json', ...headers },
+			headers: { 'X-Banda-User': alice.id, 'Content-Type': 'application/json', ...contractHeader, ...headers },
 			body: JSON.stringify({ challenge, redirect: 'banda://signin', device: 'x' })
 		}).then((r) => r.status);
 	for (const site of ['cross-site', 'same-site']) expect(await post({ 'Sec-Fetch-Site': site }), site).toBe(403);

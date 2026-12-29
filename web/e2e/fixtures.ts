@@ -50,9 +50,12 @@ import {
 	type Thread as ThreadInfo
 } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { merge } from '../src/lib/inbox.ts';
+import { contract } from '../src/lib/contract.ts';
 import { freePort } from './ports.ts';
 
 export { expect, freePort, LoginAction, Mode, PermissionDecision, PermissionMode, Status };
+/** What Banda's own clients send with every call; for the specs that call without them. */
+export const contractHeader = Object.fromEntries([contract]);
 export const API = env('E2E_API');
 export const OIDC_API = env('E2E_OIDC_API');
 export const NAMESPACE = env('E2E_NAMESPACE');
@@ -177,6 +180,7 @@ const firstTurn = (owner: string, prompt: string): MessageInitShape<typeof Event
 function newUser(id: string, browser: () => Promise<Browser>, api = API, db = DB) {
 	const as: Interceptor = (next) => async (req) => {
 		req.header.set('X-Banda-User', id);
+		req.header.set(...contract);
 		try {
 			return await next(req);
 		} catch (e) {

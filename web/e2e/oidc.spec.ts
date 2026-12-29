@@ -1,10 +1,10 @@
 // Sign-in through Banda's sign-in page and the run's own Dex (the kind values' users, Banda's theme),
 // served by the run's OIDC API at /dex. That API names its provider Dex (OIDC_PROVIDER_NAME).
 import type { Page } from '@playwright/test';
-import { expect, OIDC_API, test } from './fixtures.ts';
+import { contractHeader, expect, OIDC_API, test } from './fixtures.ts';
 import { signIn } from './signin.ts';
 
-const me = (page: Page) => page.request.post(`${OIDC_API}/banda.v1.UserService/Me`, { data: {} });
+const me = (page: Page) => page.request.post(`${OIDC_API}/banda.v1.UserService/Me`, { data: {}, headers: contractHeader });
 
 test('alice and bob sign in through Dex side by side; signing out ends only alice’s session', { tag: '@key' }, async ({ browser }) => {
 	const [alice, bob] = [await signIn(browser, 'alice'), await signIn(browser, 'bob', '/search?q=hello')];

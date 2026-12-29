@@ -190,6 +190,7 @@ func spa(dir string) http.Handler {
 			return
 		case !found:
 			name = filepath.Join(dir, "index.html")
+			h.Set("Cache-Control", "no-cache") // else a browser may keep the page of an earlier release
 		}
 		h.Set("Vary", "Accept-Encoding")
 		for _, enc := range [][2]string{{"br", ".br"}, {"gzip", ".gz"}} {

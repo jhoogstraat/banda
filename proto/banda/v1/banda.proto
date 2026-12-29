@@ -5,6 +5,14 @@ package banda.v1;
 import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
 
+// What a client built from this file speaks. It sends CURRENT with every call, as Banda-Contract, and the API refuses
+// another (Auth in internal/api): an open tab then reloads into the new app, the phone app asks to be updated.
+// Raise it with every change that a client from before would misread (mise run check knows).
+enum Contract {
+  CONTRACT_UNSPECIFIED = 0;
+  CONTRACT_CURRENT = 2; // 1.1.0 sent none
+}
+
 // ThreadService is the API the clients talk to.
 // Its server streams send a message with nothing set every 25 s, so proxies
 // with read timeouts don't cut a quiet stream; clients skip it.

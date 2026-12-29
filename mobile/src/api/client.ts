@@ -1,6 +1,7 @@
 import { createClient, type Interceptor } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { fetch } from 'expo/fetch';
+import { contract } from '@web/contract';
 import { SettingsService, ThreadService, UserService } from '@web/gen/banda/v1/banda_pb.js';
 import { refusal } from './error';
 import { authHeaders, forgetSession, server, session } from './session';
@@ -44,6 +45,7 @@ async function* watched<T>(messages: AsyncIterable<T>, check: (e?: unknown) => u
 const send = ((url: string, init: RequestInit) => {
 	const headers = new Headers(init.headers);
 	for (const [k, v] of Object.entries(authHeaders())) headers.set(k, v);
+	headers.set(...contract);
 	return fetch(server() + url, { ...init, headers, credentials: 'omit' } as Parameters<typeof fetch>[1]);
 }) as unknown as typeof globalThis.fetch;
 

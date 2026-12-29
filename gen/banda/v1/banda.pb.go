@@ -23,6 +23,55 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// What a client built from this file speaks. It sends CURRENT with every call, as Banda-Contract, and the API refuses
+// another (Auth in internal/api): an open tab then reloads into the new app, the phone app asks to be updated.
+// Raise it with every change that a client from before would misread (mise run check knows).
+type Contract int32
+
+const (
+	Contract_CONTRACT_UNSPECIFIED Contract = 0
+	Contract_CONTRACT_CURRENT     Contract = 2 // 1.1.0 sent none
+)
+
+// Enum value maps for Contract.
+var (
+	Contract_name = map[int32]string{
+		0: "CONTRACT_UNSPECIFIED",
+		2: "CONTRACT_CURRENT",
+	}
+	Contract_value = map[string]int32{
+		"CONTRACT_UNSPECIFIED": 0,
+		"CONTRACT_CURRENT":     2,
+	}
+)
+
+func (x Contract) Enum() *Contract {
+	p := new(Contract)
+	*p = x
+	return p
+}
+
+func (x Contract) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Contract) Descriptor() protoreflect.EnumDescriptor {
+	return file_banda_v1_banda_proto_enumTypes[0].Descriptor()
+}
+
+func (Contract) Type() protoreflect.EnumType {
+	return &file_banda_v1_banda_proto_enumTypes[0]
+}
+
+func (x Contract) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Contract.Descriptor instead.
+func (Contract) EnumDescriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{0}
+}
+
 type Status int32
 
 const (
@@ -66,11 +115,11 @@ func (x Status) String() string {
 }
 
 func (Status) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[0].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[1].Descriptor()
 }
 
 func (Status) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[0]
+	return &file_banda_v1_banda_proto_enumTypes[1]
 }
 
 func (x Status) Number() protoreflect.EnumNumber {
@@ -79,7 +128,7 @@ func (x Status) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Status.Descriptor instead.
 func (Status) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{0}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{1}
 }
 
 type Mode int32
@@ -117,11 +166,11 @@ func (x Mode) String() string {
 }
 
 func (Mode) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[1].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[2].Descriptor()
 }
 
 func (Mode) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[1]
+	return &file_banda_v1_banda_proto_enumTypes[2]
 }
 
 func (x Mode) Number() protoreflect.EnumNumber {
@@ -130,7 +179,7 @@ func (x Mode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Mode.Descriptor instead.
 func (Mode) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{1}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{2}
 }
 
 // Which tool calls the agent asks for, mapped to Claude Code's
@@ -178,11 +227,11 @@ func (x PermissionMode) String() string {
 }
 
 func (PermissionMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[2].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[3].Descriptor()
 }
 
 func (PermissionMode) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[2]
+	return &file_banda_v1_banda_proto_enumTypes[3]
 }
 
 func (x PermissionMode) Number() protoreflect.EnumNumber {
@@ -191,7 +240,7 @@ func (x PermissionMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PermissionMode.Descriptor instead.
 func (PermissionMode) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{2}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{3}
 }
 
 type PermissionDecision int32
@@ -239,11 +288,11 @@ func (x PermissionDecision) String() string {
 }
 
 func (PermissionDecision) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[3].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[4].Descriptor()
 }
 
 func (PermissionDecision) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[3]
+	return &file_banda_v1_banda_proto_enumTypes[4]
 }
 
 func (x PermissionDecision) Number() protoreflect.EnumNumber {
@@ -252,7 +301,7 @@ func (x PermissionDecision) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PermissionDecision.Descriptor instead.
 func (PermissionDecision) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{3}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{4}
 }
 
 type SetupState int32
@@ -295,11 +344,11 @@ func (x SetupState) String() string {
 }
 
 func (SetupState) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[4].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[5].Descriptor()
 }
 
 func (SetupState) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[4]
+	return &file_banda_v1_banda_proto_enumTypes[5]
 }
 
 func (x SetupState) Number() protoreflect.EnumNumber {
@@ -308,7 +357,7 @@ func (x SetupState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SetupState.Descriptor instead.
 func (SetupState) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{4}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{5}
 }
 
 type AutoPushState int32
@@ -352,11 +401,11 @@ func (x AutoPushState) String() string {
 }
 
 func (AutoPushState) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[5].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[6].Descriptor()
 }
 
 func (AutoPushState) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[5]
+	return &file_banda_v1_banda_proto_enumTypes[6]
 }
 
 func (x AutoPushState) Number() protoreflect.EnumNumber {
@@ -365,7 +414,7 @@ func (x AutoPushState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AutoPushState.Descriptor instead.
 func (AutoPushState) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{5}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{6}
 }
 
 type AuthMethod int32
@@ -404,11 +453,11 @@ func (x AuthMethod) String() string {
 }
 
 func (AuthMethod) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[6].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[7].Descriptor()
 }
 
 func (AuthMethod) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[6]
+	return &file_banda_v1_banda_proto_enumTypes[7]
 }
 
 func (x AuthMethod) Number() protoreflect.EnumNumber {
@@ -417,7 +466,7 @@ func (x AuthMethod) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AuthMethod.Descriptor instead.
 func (AuthMethod) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{6}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{7}
 }
 
 type LoginState int32
@@ -456,11 +505,11 @@ func (x LoginState) String() string {
 }
 
 func (LoginState) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[7].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[8].Descriptor()
 }
 
 func (LoginState) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[7]
+	return &file_banda_v1_banda_proto_enumTypes[8]
 }
 
 func (x LoginState) Number() protoreflect.EnumNumber {
@@ -469,7 +518,7 @@ func (x LoginState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LoginState.Descriptor instead.
 func (LoginState) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{7}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{8}
 }
 
 type LoginAction int32
@@ -505,11 +554,11 @@ func (x LoginAction) String() string {
 }
 
 func (LoginAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[8].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[9].Descriptor()
 }
 
 func (LoginAction) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[8]
+	return &file_banda_v1_banda_proto_enumTypes[9]
 }
 
 func (x LoginAction) Number() protoreflect.EnumNumber {
@@ -518,7 +567,7 @@ func (x LoginAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LoginAction.Descriptor instead.
 func (LoginAction) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{8}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{9}
 }
 
 type SearchKind int32
@@ -559,11 +608,11 @@ func (x SearchKind) String() string {
 }
 
 func (SearchKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[9].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[10].Descriptor()
 }
 
 func (SearchKind) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[9]
+	return &file_banda_v1_banda_proto_enumTypes[10]
 }
 
 func (x SearchKind) Number() protoreflect.EnumNumber {
@@ -572,7 +621,7 @@ func (x SearchKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SearchKind.Descriptor instead.
 func (SearchKind) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{9}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{10}
 }
 
 type PullState int32
@@ -614,11 +663,11 @@ func (x PullState) String() string {
 }
 
 func (PullState) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[10].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[11].Descriptor()
 }
 
 func (PullState) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[10]
+	return &file_banda_v1_banda_proto_enumTypes[11]
 }
 
 func (x PullState) Number() protoreflect.EnumNumber {
@@ -627,7 +676,7 @@ func (x PullState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use PullState.Descriptor instead.
 func (PullState) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{10}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{11}
 }
 
 // A rollup of checks (GitLab: pipeline jobs), or the state of one check.
@@ -672,11 +721,11 @@ func (x ChecksState) String() string {
 }
 
 func (ChecksState) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[11].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[12].Descriptor()
 }
 
 func (ChecksState) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[11]
+	return &file_banda_v1_banda_proto_enumTypes[12]
 }
 
 func (x ChecksState) Number() protoreflect.EnumNumber {
@@ -685,7 +734,7 @@ func (x ChecksState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ChecksState.Descriptor instead.
 func (ChecksState) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{11}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{12}
 }
 
 type ReviewState int32
@@ -729,11 +778,11 @@ func (x ReviewState) String() string {
 }
 
 func (ReviewState) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[12].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[13].Descriptor()
 }
 
 func (ReviewState) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[12]
+	return &file_banda_v1_banda_proto_enumTypes[13]
 }
 
 func (x ReviewState) Number() protoreflect.EnumNumber {
@@ -742,7 +791,7 @@ func (x ReviewState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReviewState.Descriptor instead.
 func (ReviewState) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{12}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{13}
 }
 
 type Mergeable int32
@@ -783,11 +832,11 @@ func (x Mergeable) String() string {
 }
 
 func (Mergeable) Descriptor() protoreflect.EnumDescriptor {
-	return file_banda_v1_banda_proto_enumTypes[13].Descriptor()
+	return file_banda_v1_banda_proto_enumTypes[14].Descriptor()
 }
 
 func (Mergeable) Type() protoreflect.EnumType {
-	return &file_banda_v1_banda_proto_enumTypes[13]
+	return &file_banda_v1_banda_proto_enumTypes[14]
 }
 
 func (x Mergeable) Number() protoreflect.EnumNumber {
@@ -796,7 +845,7 @@ func (x Mergeable) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Mergeable.Descriptor instead.
 func (Mergeable) EnumDescriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{13}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{14}
 }
 
 // The request of every RPC that needs no more than the thread.
@@ -12938,7 +12987,10 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12%\n" +
 	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12\x16\n" +
 	"\x06secret\x18\x03 \x01(\tR\x06secret\x12\x18\n" +
-	"\areplace\x18\x04 \x01(\bR\areplace*\x8e\x01\n" +
+	"\areplace\x18\x04 \x01(\bR\areplace*:\n" +
+	"\bContract\x12\x18\n" +
+	"\x14CONTRACT_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10CONTRACT_CURRENT\x10\x02*\x8e\x01\n" +
 	"\x06Status\x12\x16\n" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fSTATUS_STARTING\x10\x01\x12\x12\n" +
@@ -13107,503 +13159,504 @@ func file_banda_v1_banda_proto_rawDescGZIP() []byte {
 	return file_banda_v1_banda_proto_rawDescData
 }
 
-var file_banda_v1_banda_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
+var file_banda_v1_banda_proto_enumTypes = make([]protoimpl.EnumInfo, 15)
 var file_banda_v1_banda_proto_msgTypes = make([]protoimpl.MessageInfo, 160)
 var file_banda_v1_banda_proto_goTypes = []any{
-	(Status)(0),                             // 0: banda.v1.Status
-	(Mode)(0),                               // 1: banda.v1.Mode
-	(PermissionMode)(0),                     // 2: banda.v1.PermissionMode
-	(PermissionDecision)(0),                 // 3: banda.v1.PermissionDecision
-	(SetupState)(0),                         // 4: banda.v1.SetupState
-	(AutoPushState)(0),                      // 5: banda.v1.AutoPushState
-	(AuthMethod)(0),                         // 6: banda.v1.AuthMethod
-	(LoginState)(0),                         // 7: banda.v1.LoginState
-	(LoginAction)(0),                        // 8: banda.v1.LoginAction
-	(SearchKind)(0),                         // 9: banda.v1.SearchKind
-	(PullState)(0),                          // 10: banda.v1.PullState
-	(ChecksState)(0),                        // 11: banda.v1.ChecksState
-	(ReviewState)(0),                        // 12: banda.v1.ReviewState
-	(Mergeable)(0),                          // 13: banda.v1.Mergeable
-	(*ThreadRef)(nil),                       // 14: banda.v1.ThreadRef
-	(*ThreadList)(nil),                      // 15: banda.v1.ThreadList
-	(*Thread)(nil),                          // 16: banda.v1.Thread
-	(*Overlap)(nil),                         // 17: banda.v1.Overlap
-	(*ForkOrigin)(nil),                      // 18: banda.v1.ForkOrigin
-	(*User)(nil),                            // 19: banda.v1.User
-	(*Event)(nil),                           // 20: banda.v1.Event
-	(*Live)(nil),                            // 21: banda.v1.Live
-	(*SlashCommands)(nil),                   // 22: banda.v1.SlashCommands
-	(*SlashCommand)(nil),                    // 23: banda.v1.SlashCommand
-	(*AgentRetrying)(nil),                   // 24: banda.v1.AgentRetrying
-	(*PlanChanged)(nil),                     // 25: banda.v1.PlanChanged
-	(*PlanItem)(nil),                        // 26: banda.v1.PlanItem
-	(*ForkNote)(nil),                        // 27: banda.v1.ForkNote
-	(*Message)(nil),                         // 28: banda.v1.Message
-	(*ReviewComment)(nil),                   // 29: banda.v1.ReviewComment
-	(*Attachment)(nil),                      // 30: banda.v1.Attachment
-	(*TurnRequest)(nil),                     // 31: banda.v1.TurnRequest
-	(*TurnRequestResolved)(nil),             // 32: banda.v1.TurnRequestResolved
-	(*LineageUpdate)(nil),                   // 33: banda.v1.LineageUpdate
-	(*AgentText)(nil),                       // 34: banda.v1.AgentText
-	(*AgentTextDelta)(nil),                  // 35: banda.v1.AgentTextDelta
-	(*AgentThinking)(nil),                   // 36: banda.v1.AgentThinking
-	(*ToolCall)(nil),                        // 37: banda.v1.ToolCall
-	(*ToolResult)(nil),                      // 38: banda.v1.ToolResult
-	(*TurnEnded)(nil),                       // 39: banda.v1.TurnEnded
-	(*StatusChanged)(nil),                   // 40: banda.v1.StatusChanged
-	(*ModeChanged)(nil),                     // 41: banda.v1.ModeChanged
-	(*Notice)(nil),                          // 42: banda.v1.Notice
-	(*SetupStep)(nil),                       // 43: banda.v1.SetupStep
-	(*CreateThreadsRequest)(nil),            // 44: banda.v1.CreateThreadsRequest
-	(*ListThreadsRequest)(nil),              // 45: banda.v1.ListThreadsRequest
-	(*SendMessageRequest)(nil),              // 46: banda.v1.SendMessageRequest
-	(*AgentSettings)(nil),                   // 47: banda.v1.AgentSettings
-	(*UpdateThreadRequest)(nil),             // 48: banda.v1.UpdateThreadRequest
-	(*ResolveTurnRequest)(nil),              // 49: banda.v1.ResolveTurnRequest
-	(*HandoffOfferRequest)(nil),             // 50: banda.v1.HandoffOfferRequest
-	(*HandoffAnswerRequest)(nil),            // 51: banda.v1.HandoffAnswerRequest
-	(*SetViewRequest)(nil),                  // 52: banda.v1.SetViewRequest
-	(*AutoPush)(nil),                        // 53: banda.v1.AutoPush
-	(*TerminalTarget)(nil),                  // 54: banda.v1.TerminalTarget
-	(*OpenTerminalRequest)(nil),             // 55: banda.v1.OpenTerminalRequest
-	(*WriteTerminalRequest)(nil),            // 56: banda.v1.WriteTerminalRequest
-	(*ListFilesResponse)(nil),               // 57: banda.v1.ListFilesResponse
-	(*ReadFileRequest)(nil),                 // 58: banda.v1.ReadFileRequest
-	(*ReadFileResponse)(nil),                // 59: banda.v1.ReadFileResponse
-	(*PreviewPort)(nil),                     // 60: banda.v1.PreviewPort
-	(*PreviewOpenRequest)(nil),              // 61: banda.v1.PreviewOpenRequest
-	(*PreviewOpenResponse)(nil),             // 62: banda.v1.PreviewOpenResponse
-	(*MeResponse)(nil),                      // 63: banda.v1.MeResponse
-	(*AppAuthorizeRequest)(nil),             // 64: banda.v1.AppAuthorizeRequest
-	(*AppAuthorizeResponse)(nil),            // 65: banda.v1.AppAuthorizeResponse
-	(*AppSession)(nil),                      // 66: banda.v1.AppSession
-	(*ListAppSessionsResponse)(nil),         // 67: banda.v1.ListAppSessionsResponse
-	(*RevokeAppSessionRequest)(nil),         // 68: banda.v1.RevokeAppSessionRequest
-	(*HarnessAccount)(nil),                  // 69: banda.v1.HarnessAccount
-	(*SecretInfo)(nil),                      // 70: banda.v1.SecretInfo
-	(*GetSettingsResponse)(nil),             // 71: banda.v1.GetSettingsResponse
-	(*SetAuthMethodRequest)(nil),            // 72: banda.v1.SetAuthMethodRequest
-	(*SetSecretRequest)(nil),                // 73: banda.v1.SetSecretRequest
-	(*DeleteSecretRequest)(nil),             // 74: banda.v1.DeleteSecretRequest
-	(*TeamActivity)(nil),                    // 75: banda.v1.TeamActivity
-	(*BriefResponse)(nil),                   // 76: banda.v1.BriefResponse
-	(*BriefItem)(nil),                       // 77: banda.v1.BriefItem
-	(*BriefSeenRequest)(nil),                // 78: banda.v1.BriefSeenRequest
-	(*WatchThreadsRequest)(nil),             // 79: banda.v1.WatchThreadsRequest
-	(*WatchThreadsResponse)(nil),            // 80: banda.v1.WatchThreadsResponse
-	(*Decisions)(nil),                       // 81: banda.v1.Decisions
-	(*Decision)(nil),                        // 82: banda.v1.Decision
-	(*PushSubscribeRequest)(nil),            // 83: banda.v1.PushSubscribeRequest
-	(*PushEndpoint)(nil),                    // 84: banda.v1.PushEndpoint
-	(*ReportActiveRequest)(nil),             // 85: banda.v1.ReportActiveRequest
-	(*WatchThreadRequest)(nil),              // 86: banda.v1.WatchThreadRequest
-	(*HistoryRequest)(nil),                  // 87: banda.v1.HistoryRequest
-	(*HistoryResponse)(nil),                 // 88: banda.v1.HistoryResponse
-	(*PermissionRequested)(nil),             // 89: banda.v1.PermissionRequested
-	(*PermissionResolved)(nil),              // 90: banda.v1.PermissionResolved
-	(*PermissionAnswerRequest)(nil),         // 91: banda.v1.PermissionAnswerRequest
-	(*PermissionVoteRequest)(nil),           // 92: banda.v1.PermissionVoteRequest
-	(*PermissionVoted)(nil),                 // 93: banda.v1.PermissionVoted
-	(*PermissionRevokeRequest)(nil),         // 94: banda.v1.PermissionRevokeRequest
-	(*PermissionRevoked)(nil),               // 95: banda.v1.PermissionRevoked
-	(*PermissionModeChanged)(nil),           // 96: banda.v1.PermissionModeChanged
-	(*HandoffOffered)(nil),                  // 97: banda.v1.HandoffOffered
-	(*HandoffResolved)(nil),                 // 98: banda.v1.HandoffResolved
-	(*WatchThreadResponse)(nil),             // 99: banda.v1.WatchThreadResponse
-	(*ConnectRequest)(nil),                  // 100: banda.v1.ConnectRequest
-	(*RunnerAuth)(nil),                      // 101: banda.v1.RunnerAuth
-	(*Hello)(nil),                           // 102: banda.v1.Hello
-	(*LoginStatus)(nil),                     // 103: banda.v1.LoginStatus
-	(*Ready)(nil),                           // 104: banda.v1.Ready
-	(*TerminalOutput)(nil),                  // 105: banda.v1.TerminalOutput
-	(*Diff)(nil),                            // 106: banda.v1.Diff
-	(*FileResponse)(nil),                    // 107: banda.v1.FileResponse
-	(*ConnectResponse)(nil),                 // 108: banda.v1.ConnectResponse
-	(*PermissionCommand)(nil),               // 109: banda.v1.PermissionCommand
-	(*Prompt)(nil),                          // 110: banda.v1.Prompt
-	(*AttachmentImage)(nil),                 // 111: banda.v1.AttachmentImage
-	(*Push)(nil),                            // 112: banda.v1.Push
-	(*IdTokens)(nil),                        // 113: banda.v1.IdTokens
-	(*TerminalOpen)(nil),                    // 114: banda.v1.TerminalOpen
-	(*TerminalInput)(nil),                   // 115: banda.v1.TerminalInput
-	(*FileRequest)(nil),                     // 116: banda.v1.FileRequest
-	(*TunnelOpen)(nil),                      // 117: banda.v1.TunnelOpen
-	(*PreviewPorts)(nil),                    // 118: banda.v1.PreviewPorts
-	(*RaceTry)(nil),                         // 119: banda.v1.RaceTry
-	(*ForkRequest)(nil),                     // 120: banda.v1.ForkRequest
-	(*RaceCompareRequest)(nil),              // 121: banda.v1.RaceCompareRequest
-	(*RaceCompareResponse)(nil),             // 122: banda.v1.RaceCompareResponse
-	(*RaceEntry)(nil),                       // 123: banda.v1.RaceEntry
-	(*ForkPatchResponse)(nil),               // 124: banda.v1.ForkPatchResponse
-	(*SearchRequest)(nil),                   // 125: banda.v1.SearchRequest
-	(*SearchResult)(nil),                    // 126: banda.v1.SearchResult
-	(*SearchResponse)(nil),                  // 127: banda.v1.SearchResponse
-	(*PullRequestSummary)(nil),              // 128: banda.v1.PullRequestSummary
-	(*PullRequestCheck)(nil),                // 129: banda.v1.PullRequestCheck
-	(*PullRequestReviewer)(nil),             // 130: banda.v1.PullRequestReviewer
-	(*PullRequestComment)(nil),              // 131: banda.v1.PullRequestComment
-	(*PullRequest)(nil),                     // 132: banda.v1.PullRequest
-	(*PullRequestChanged)(nil),              // 133: banda.v1.PullRequestChanged
-	(*PullRequestGetRequest)(nil),           // 134: banda.v1.PullRequestGetRequest
-	(*PullRequestGetResponse)(nil),          // 135: banda.v1.PullRequestGetResponse
-	(*PullRequestCreateRequest)(nil),        // 136: banda.v1.PullRequestCreateRequest
-	(*PullRequestUpdateRequest)(nil),        // 137: banda.v1.PullRequestUpdateRequest
-	(*PullRequestMergeRequest)(nil),         // 138: banda.v1.PullRequestMergeRequest
-	(*PullRequestCommentRequest)(nil),       // 139: banda.v1.PullRequestCommentRequest
-	(*ListForgeReposRequest)(nil),           // 140: banda.v1.ListForgeReposRequest
-	(*ListForgeReposResponse)(nil),          // 141: banda.v1.ListForgeReposResponse
-	(*ForgeRepo)(nil),                       // 142: banda.v1.ForgeRepo
-	(*PullRequestChoicesResponse)(nil),      // 143: banda.v1.PullRequestChoicesResponse
-	(*PullRequestResolveRequest)(nil),       // 144: banda.v1.PullRequestResolveRequest
-	(*UpdateMeRequest)(nil),                 // 145: banda.v1.UpdateMeRequest
-	(*GitIdentity)(nil),                     // 146: banda.v1.GitIdentity
-	(*ThreadDefaults)(nil),                  // 147: banda.v1.ThreadDefaults
-	(*RepoAdded)(nil),                       // 148: banda.v1.RepoAdded
-	(*ThreadRenamed)(nil),                   // 149: banda.v1.ThreadRenamed
-	(*AddRepositoryRequest)(nil),            // 150: banda.v1.AddRepositoryRequest
-	(*GetWorkloadIdentityResponse)(nil),     // 151: banda.v1.GetWorkloadIdentityResponse
-	(*IdTokenAudience)(nil),                 // 152: banda.v1.IdTokenAudience
-	(*AudienceRef)(nil),                     // 153: banda.v1.AudienceRef
-	(*ForgeHostRef)(nil),                    // 154: banda.v1.ForgeHostRef
-	(*GetForgesResponse)(nil),               // 155: banda.v1.GetForgesResponse
-	(*Forge)(nil),                           // 156: banda.v1.Forge
-	(*ForgeApp)(nil),                        // 157: banda.v1.ForgeApp
-	(*ForgeAppChange)(nil),                  // 158: banda.v1.ForgeAppChange
-	(*ForgeConnection)(nil),                 // 159: banda.v1.ForgeConnection
-	(*GitHubAppRefusal)(nil),                // 160: banda.v1.GitHubAppRefusal
-	(*CreateGitHubAppRequest)(nil),          // 161: banda.v1.CreateGitHubAppRequest
-	(*CreateGitHubAppResponse)(nil),         // 162: banda.v1.CreateGitHubAppResponse
-	(*ListGitHubInstallationsRequest)(nil),  // 163: banda.v1.ListGitHubInstallationsRequest
-	(*ListGitHubInstallationsResponse)(nil), // 164: banda.v1.ListGitHubInstallationsResponse
-	(*GitHubInstallation)(nil),              // 165: banda.v1.GitHubInstallation
-	(*GitCredentialResponse)(nil),           // 166: banda.v1.GitCredentialResponse
-	(*SetGitLabAppRequest)(nil),             // 167: banda.v1.SetGitLabAppRequest
-	nil,                                     // 168: banda.v1.PermissionResolved.AnswersEntry
-	nil,                                     // 169: banda.v1.PermissionAnswerRequest.AnswersEntry
-	nil,                                     // 170: banda.v1.PermissionVoteRequest.AnswersEntry
-	nil,                                     // 171: banda.v1.PermissionVoted.AnswersEntry
-	nil,                                     // 172: banda.v1.PermissionCommand.AnswersEntry
-	nil,                                     // 173: banda.v1.IdTokens.FilesEntry
-	(*timestamppb.Timestamp)(nil),           // 174: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),                   // 175: google.protobuf.Empty
+	(Contract)(0),                           // 0: banda.v1.Contract
+	(Status)(0),                             // 1: banda.v1.Status
+	(Mode)(0),                               // 2: banda.v1.Mode
+	(PermissionMode)(0),                     // 3: banda.v1.PermissionMode
+	(PermissionDecision)(0),                 // 4: banda.v1.PermissionDecision
+	(SetupState)(0),                         // 5: banda.v1.SetupState
+	(AutoPushState)(0),                      // 6: banda.v1.AutoPushState
+	(AuthMethod)(0),                         // 7: banda.v1.AuthMethod
+	(LoginState)(0),                         // 8: banda.v1.LoginState
+	(LoginAction)(0),                        // 9: banda.v1.LoginAction
+	(SearchKind)(0),                         // 10: banda.v1.SearchKind
+	(PullState)(0),                          // 11: banda.v1.PullState
+	(ChecksState)(0),                        // 12: banda.v1.ChecksState
+	(ReviewState)(0),                        // 13: banda.v1.ReviewState
+	(Mergeable)(0),                          // 14: banda.v1.Mergeable
+	(*ThreadRef)(nil),                       // 15: banda.v1.ThreadRef
+	(*ThreadList)(nil),                      // 16: banda.v1.ThreadList
+	(*Thread)(nil),                          // 17: banda.v1.Thread
+	(*Overlap)(nil),                         // 18: banda.v1.Overlap
+	(*ForkOrigin)(nil),                      // 19: banda.v1.ForkOrigin
+	(*User)(nil),                            // 20: banda.v1.User
+	(*Event)(nil),                           // 21: banda.v1.Event
+	(*Live)(nil),                            // 22: banda.v1.Live
+	(*SlashCommands)(nil),                   // 23: banda.v1.SlashCommands
+	(*SlashCommand)(nil),                    // 24: banda.v1.SlashCommand
+	(*AgentRetrying)(nil),                   // 25: banda.v1.AgentRetrying
+	(*PlanChanged)(nil),                     // 26: banda.v1.PlanChanged
+	(*PlanItem)(nil),                        // 27: banda.v1.PlanItem
+	(*ForkNote)(nil),                        // 28: banda.v1.ForkNote
+	(*Message)(nil),                         // 29: banda.v1.Message
+	(*ReviewComment)(nil),                   // 30: banda.v1.ReviewComment
+	(*Attachment)(nil),                      // 31: banda.v1.Attachment
+	(*TurnRequest)(nil),                     // 32: banda.v1.TurnRequest
+	(*TurnRequestResolved)(nil),             // 33: banda.v1.TurnRequestResolved
+	(*LineageUpdate)(nil),                   // 34: banda.v1.LineageUpdate
+	(*AgentText)(nil),                       // 35: banda.v1.AgentText
+	(*AgentTextDelta)(nil),                  // 36: banda.v1.AgentTextDelta
+	(*AgentThinking)(nil),                   // 37: banda.v1.AgentThinking
+	(*ToolCall)(nil),                        // 38: banda.v1.ToolCall
+	(*ToolResult)(nil),                      // 39: banda.v1.ToolResult
+	(*TurnEnded)(nil),                       // 40: banda.v1.TurnEnded
+	(*StatusChanged)(nil),                   // 41: banda.v1.StatusChanged
+	(*ModeChanged)(nil),                     // 42: banda.v1.ModeChanged
+	(*Notice)(nil),                          // 43: banda.v1.Notice
+	(*SetupStep)(nil),                       // 44: banda.v1.SetupStep
+	(*CreateThreadsRequest)(nil),            // 45: banda.v1.CreateThreadsRequest
+	(*ListThreadsRequest)(nil),              // 46: banda.v1.ListThreadsRequest
+	(*SendMessageRequest)(nil),              // 47: banda.v1.SendMessageRequest
+	(*AgentSettings)(nil),                   // 48: banda.v1.AgentSettings
+	(*UpdateThreadRequest)(nil),             // 49: banda.v1.UpdateThreadRequest
+	(*ResolveTurnRequest)(nil),              // 50: banda.v1.ResolveTurnRequest
+	(*HandoffOfferRequest)(nil),             // 51: banda.v1.HandoffOfferRequest
+	(*HandoffAnswerRequest)(nil),            // 52: banda.v1.HandoffAnswerRequest
+	(*SetViewRequest)(nil),                  // 53: banda.v1.SetViewRequest
+	(*AutoPush)(nil),                        // 54: banda.v1.AutoPush
+	(*TerminalTarget)(nil),                  // 55: banda.v1.TerminalTarget
+	(*OpenTerminalRequest)(nil),             // 56: banda.v1.OpenTerminalRequest
+	(*WriteTerminalRequest)(nil),            // 57: banda.v1.WriteTerminalRequest
+	(*ListFilesResponse)(nil),               // 58: banda.v1.ListFilesResponse
+	(*ReadFileRequest)(nil),                 // 59: banda.v1.ReadFileRequest
+	(*ReadFileResponse)(nil),                // 60: banda.v1.ReadFileResponse
+	(*PreviewPort)(nil),                     // 61: banda.v1.PreviewPort
+	(*PreviewOpenRequest)(nil),              // 62: banda.v1.PreviewOpenRequest
+	(*PreviewOpenResponse)(nil),             // 63: banda.v1.PreviewOpenResponse
+	(*MeResponse)(nil),                      // 64: banda.v1.MeResponse
+	(*AppAuthorizeRequest)(nil),             // 65: banda.v1.AppAuthorizeRequest
+	(*AppAuthorizeResponse)(nil),            // 66: banda.v1.AppAuthorizeResponse
+	(*AppSession)(nil),                      // 67: banda.v1.AppSession
+	(*ListAppSessionsResponse)(nil),         // 68: banda.v1.ListAppSessionsResponse
+	(*RevokeAppSessionRequest)(nil),         // 69: banda.v1.RevokeAppSessionRequest
+	(*HarnessAccount)(nil),                  // 70: banda.v1.HarnessAccount
+	(*SecretInfo)(nil),                      // 71: banda.v1.SecretInfo
+	(*GetSettingsResponse)(nil),             // 72: banda.v1.GetSettingsResponse
+	(*SetAuthMethodRequest)(nil),            // 73: banda.v1.SetAuthMethodRequest
+	(*SetSecretRequest)(nil),                // 74: banda.v1.SetSecretRequest
+	(*DeleteSecretRequest)(nil),             // 75: banda.v1.DeleteSecretRequest
+	(*TeamActivity)(nil),                    // 76: banda.v1.TeamActivity
+	(*BriefResponse)(nil),                   // 77: banda.v1.BriefResponse
+	(*BriefItem)(nil),                       // 78: banda.v1.BriefItem
+	(*BriefSeenRequest)(nil),                // 79: banda.v1.BriefSeenRequest
+	(*WatchThreadsRequest)(nil),             // 80: banda.v1.WatchThreadsRequest
+	(*WatchThreadsResponse)(nil),            // 81: banda.v1.WatchThreadsResponse
+	(*Decisions)(nil),                       // 82: banda.v1.Decisions
+	(*Decision)(nil),                        // 83: banda.v1.Decision
+	(*PushSubscribeRequest)(nil),            // 84: banda.v1.PushSubscribeRequest
+	(*PushEndpoint)(nil),                    // 85: banda.v1.PushEndpoint
+	(*ReportActiveRequest)(nil),             // 86: banda.v1.ReportActiveRequest
+	(*WatchThreadRequest)(nil),              // 87: banda.v1.WatchThreadRequest
+	(*HistoryRequest)(nil),                  // 88: banda.v1.HistoryRequest
+	(*HistoryResponse)(nil),                 // 89: banda.v1.HistoryResponse
+	(*PermissionRequested)(nil),             // 90: banda.v1.PermissionRequested
+	(*PermissionResolved)(nil),              // 91: banda.v1.PermissionResolved
+	(*PermissionAnswerRequest)(nil),         // 92: banda.v1.PermissionAnswerRequest
+	(*PermissionVoteRequest)(nil),           // 93: banda.v1.PermissionVoteRequest
+	(*PermissionVoted)(nil),                 // 94: banda.v1.PermissionVoted
+	(*PermissionRevokeRequest)(nil),         // 95: banda.v1.PermissionRevokeRequest
+	(*PermissionRevoked)(nil),               // 96: banda.v1.PermissionRevoked
+	(*PermissionModeChanged)(nil),           // 97: banda.v1.PermissionModeChanged
+	(*HandoffOffered)(nil),                  // 98: banda.v1.HandoffOffered
+	(*HandoffResolved)(nil),                 // 99: banda.v1.HandoffResolved
+	(*WatchThreadResponse)(nil),             // 100: banda.v1.WatchThreadResponse
+	(*ConnectRequest)(nil),                  // 101: banda.v1.ConnectRequest
+	(*RunnerAuth)(nil),                      // 102: banda.v1.RunnerAuth
+	(*Hello)(nil),                           // 103: banda.v1.Hello
+	(*LoginStatus)(nil),                     // 104: banda.v1.LoginStatus
+	(*Ready)(nil),                           // 105: banda.v1.Ready
+	(*TerminalOutput)(nil),                  // 106: banda.v1.TerminalOutput
+	(*Diff)(nil),                            // 107: banda.v1.Diff
+	(*FileResponse)(nil),                    // 108: banda.v1.FileResponse
+	(*ConnectResponse)(nil),                 // 109: banda.v1.ConnectResponse
+	(*PermissionCommand)(nil),               // 110: banda.v1.PermissionCommand
+	(*Prompt)(nil),                          // 111: banda.v1.Prompt
+	(*AttachmentImage)(nil),                 // 112: banda.v1.AttachmentImage
+	(*Push)(nil),                            // 113: banda.v1.Push
+	(*IdTokens)(nil),                        // 114: banda.v1.IdTokens
+	(*TerminalOpen)(nil),                    // 115: banda.v1.TerminalOpen
+	(*TerminalInput)(nil),                   // 116: banda.v1.TerminalInput
+	(*FileRequest)(nil),                     // 117: banda.v1.FileRequest
+	(*TunnelOpen)(nil),                      // 118: banda.v1.TunnelOpen
+	(*PreviewPorts)(nil),                    // 119: banda.v1.PreviewPorts
+	(*RaceTry)(nil),                         // 120: banda.v1.RaceTry
+	(*ForkRequest)(nil),                     // 121: banda.v1.ForkRequest
+	(*RaceCompareRequest)(nil),              // 122: banda.v1.RaceCompareRequest
+	(*RaceCompareResponse)(nil),             // 123: banda.v1.RaceCompareResponse
+	(*RaceEntry)(nil),                       // 124: banda.v1.RaceEntry
+	(*ForkPatchResponse)(nil),               // 125: banda.v1.ForkPatchResponse
+	(*SearchRequest)(nil),                   // 126: banda.v1.SearchRequest
+	(*SearchResult)(nil),                    // 127: banda.v1.SearchResult
+	(*SearchResponse)(nil),                  // 128: banda.v1.SearchResponse
+	(*PullRequestSummary)(nil),              // 129: banda.v1.PullRequestSummary
+	(*PullRequestCheck)(nil),                // 130: banda.v1.PullRequestCheck
+	(*PullRequestReviewer)(nil),             // 131: banda.v1.PullRequestReviewer
+	(*PullRequestComment)(nil),              // 132: banda.v1.PullRequestComment
+	(*PullRequest)(nil),                     // 133: banda.v1.PullRequest
+	(*PullRequestChanged)(nil),              // 134: banda.v1.PullRequestChanged
+	(*PullRequestGetRequest)(nil),           // 135: banda.v1.PullRequestGetRequest
+	(*PullRequestGetResponse)(nil),          // 136: banda.v1.PullRequestGetResponse
+	(*PullRequestCreateRequest)(nil),        // 137: banda.v1.PullRequestCreateRequest
+	(*PullRequestUpdateRequest)(nil),        // 138: banda.v1.PullRequestUpdateRequest
+	(*PullRequestMergeRequest)(nil),         // 139: banda.v1.PullRequestMergeRequest
+	(*PullRequestCommentRequest)(nil),       // 140: banda.v1.PullRequestCommentRequest
+	(*ListForgeReposRequest)(nil),           // 141: banda.v1.ListForgeReposRequest
+	(*ListForgeReposResponse)(nil),          // 142: banda.v1.ListForgeReposResponse
+	(*ForgeRepo)(nil),                       // 143: banda.v1.ForgeRepo
+	(*PullRequestChoicesResponse)(nil),      // 144: banda.v1.PullRequestChoicesResponse
+	(*PullRequestResolveRequest)(nil),       // 145: banda.v1.PullRequestResolveRequest
+	(*UpdateMeRequest)(nil),                 // 146: banda.v1.UpdateMeRequest
+	(*GitIdentity)(nil),                     // 147: banda.v1.GitIdentity
+	(*ThreadDefaults)(nil),                  // 148: banda.v1.ThreadDefaults
+	(*RepoAdded)(nil),                       // 149: banda.v1.RepoAdded
+	(*ThreadRenamed)(nil),                   // 150: banda.v1.ThreadRenamed
+	(*AddRepositoryRequest)(nil),            // 151: banda.v1.AddRepositoryRequest
+	(*GetWorkloadIdentityResponse)(nil),     // 152: banda.v1.GetWorkloadIdentityResponse
+	(*IdTokenAudience)(nil),                 // 153: banda.v1.IdTokenAudience
+	(*AudienceRef)(nil),                     // 154: banda.v1.AudienceRef
+	(*ForgeHostRef)(nil),                    // 155: banda.v1.ForgeHostRef
+	(*GetForgesResponse)(nil),               // 156: banda.v1.GetForgesResponse
+	(*Forge)(nil),                           // 157: banda.v1.Forge
+	(*ForgeApp)(nil),                        // 158: banda.v1.ForgeApp
+	(*ForgeAppChange)(nil),                  // 159: banda.v1.ForgeAppChange
+	(*ForgeConnection)(nil),                 // 160: banda.v1.ForgeConnection
+	(*GitHubAppRefusal)(nil),                // 161: banda.v1.GitHubAppRefusal
+	(*CreateGitHubAppRequest)(nil),          // 162: banda.v1.CreateGitHubAppRequest
+	(*CreateGitHubAppResponse)(nil),         // 163: banda.v1.CreateGitHubAppResponse
+	(*ListGitHubInstallationsRequest)(nil),  // 164: banda.v1.ListGitHubInstallationsRequest
+	(*ListGitHubInstallationsResponse)(nil), // 165: banda.v1.ListGitHubInstallationsResponse
+	(*GitHubInstallation)(nil),              // 166: banda.v1.GitHubInstallation
+	(*GitCredentialResponse)(nil),           // 167: banda.v1.GitCredentialResponse
+	(*SetGitLabAppRequest)(nil),             // 168: banda.v1.SetGitLabAppRequest
+	nil,                                     // 169: banda.v1.PermissionResolved.AnswersEntry
+	nil,                                     // 170: banda.v1.PermissionAnswerRequest.AnswersEntry
+	nil,                                     // 171: banda.v1.PermissionVoteRequest.AnswersEntry
+	nil,                                     // 172: banda.v1.PermissionVoted.AnswersEntry
+	nil,                                     // 173: banda.v1.PermissionCommand.AnswersEntry
+	nil,                                     // 174: banda.v1.IdTokens.FilesEntry
+	(*timestamppb.Timestamp)(nil),           // 175: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),                   // 176: google.protobuf.Empty
 }
 var file_banda_v1_banda_proto_depIdxs = []int32{
-	16,  // 0: banda.v1.ThreadList.threads:type_name -> banda.v1.Thread
-	0,   // 1: banda.v1.Thread.status:type_name -> banda.v1.Status
-	1,   // 2: banda.v1.Thread.mode:type_name -> banda.v1.Mode
-	174, // 3: banda.v1.Thread.created_at:type_name -> google.protobuf.Timestamp
-	174, // 4: banda.v1.Thread.updated_at:type_name -> google.protobuf.Timestamp
-	174, // 5: banda.v1.Thread.snoozed_until:type_name -> google.protobuf.Timestamp
-	75,  // 6: banda.v1.Thread.activity:type_name -> banda.v1.TeamActivity
-	5,   // 7: banda.v1.Thread.auto_push:type_name -> banda.v1.AutoPushState
-	2,   // 8: banda.v1.Thread.permission_mode:type_name -> banda.v1.PermissionMode
-	18,  // 9: banda.v1.Thread.forked_from:type_name -> banda.v1.ForkOrigin
-	17,  // 10: banda.v1.Thread.overlaps:type_name -> banda.v1.Overlap
-	128, // 11: banda.v1.Thread.pull_request:type_name -> banda.v1.PullRequestSummary
-	0,   // 12: banda.v1.Overlap.status:type_name -> banda.v1.Status
-	174, // 13: banda.v1.Event.time:type_name -> google.protobuf.Timestamp
-	28,  // 14: banda.v1.Event.message:type_name -> banda.v1.Message
-	34,  // 15: banda.v1.Event.agent_text:type_name -> banda.v1.AgentText
-	35,  // 16: banda.v1.Event.agent_text_delta:type_name -> banda.v1.AgentTextDelta
-	36,  // 17: banda.v1.Event.agent_thinking:type_name -> banda.v1.AgentThinking
-	37,  // 18: banda.v1.Event.tool_call:type_name -> banda.v1.ToolCall
-	38,  // 19: banda.v1.Event.tool_result:type_name -> banda.v1.ToolResult
-	39,  // 20: banda.v1.Event.turn_ended:type_name -> banda.v1.TurnEnded
-	40,  // 21: banda.v1.Event.status_changed:type_name -> banda.v1.StatusChanged
-	41,  // 22: banda.v1.Event.mode_changed:type_name -> banda.v1.ModeChanged
-	175, // 23: banda.v1.Event.diff_changed:type_name -> google.protobuf.Empty
-	42,  // 24: banda.v1.Event.notice:type_name -> banda.v1.Notice
-	43,  // 25: banda.v1.Event.setup_step:type_name -> banda.v1.SetupStep
-	31,  // 26: banda.v1.Event.turn_request:type_name -> banda.v1.TurnRequest
-	32,  // 27: banda.v1.Event.turn_request_resolved:type_name -> banda.v1.TurnRequestResolved
-	21,  // 28: banda.v1.Event.live:type_name -> banda.v1.Live
-	175, // 29: banda.v1.Event.typing:type_name -> google.protobuf.Empty
-	47,  // 30: banda.v1.Event.agent_settings:type_name -> banda.v1.AgentSettings
-	53,  // 31: banda.v1.Event.auto_push:type_name -> banda.v1.AutoPush
-	89,  // 32: banda.v1.Event.permission_requested:type_name -> banda.v1.PermissionRequested
-	90,  // 33: banda.v1.Event.permission_resolved:type_name -> banda.v1.PermissionResolved
-	27,  // 34: banda.v1.Event.fork_note:type_name -> banda.v1.ForkNote
-	33,  // 35: banda.v1.Event.lineage_update:type_name -> banda.v1.LineageUpdate
-	96,  // 36: banda.v1.Event.permission_mode_changed:type_name -> banda.v1.PermissionModeChanged
-	17,  // 37: banda.v1.Event.overlap:type_name -> banda.v1.Overlap
-	93,  // 38: banda.v1.Event.permission_voted:type_name -> banda.v1.PermissionVoted
-	95,  // 39: banda.v1.Event.permission_revoked:type_name -> banda.v1.PermissionRevoked
-	97,  // 40: banda.v1.Event.handoff_offered:type_name -> banda.v1.HandoffOffered
-	98,  // 41: banda.v1.Event.handoff_resolved:type_name -> banda.v1.HandoffResolved
-	60,  // 42: banda.v1.Event.port_opened:type_name -> banda.v1.PreviewPort
-	133, // 43: banda.v1.Event.pull_request_changed:type_name -> banda.v1.PullRequestChanged
-	148, // 44: banda.v1.Event.repo_added:type_name -> banda.v1.RepoAdded
-	149, // 45: banda.v1.Event.thread_renamed:type_name -> banda.v1.ThreadRenamed
-	25,  // 46: banda.v1.Event.plan_changed:type_name -> banda.v1.PlanChanged
-	24,  // 47: banda.v1.Event.agent_retrying:type_name -> banda.v1.AgentRetrying
-	22,  // 48: banda.v1.Event.slash_commands:type_name -> banda.v1.SlashCommands
-	60,  // 49: banda.v1.Live.ports:type_name -> banda.v1.PreviewPort
-	23,  // 50: banda.v1.SlashCommands.commands:type_name -> banda.v1.SlashCommand
-	26,  // 51: banda.v1.PlanChanged.items:type_name -> banda.v1.PlanItem
-	29,  // 52: banda.v1.Message.review:type_name -> banda.v1.ReviewComment
-	30,  // 53: banda.v1.Message.attachments:type_name -> banda.v1.Attachment
-	28,  // 54: banda.v1.TurnRequest.message:type_name -> banda.v1.Message
-	0,   // 55: banda.v1.LineageUpdate.status:type_name -> banda.v1.Status
-	0,   // 56: banda.v1.StatusChanged.status:type_name -> banda.v1.Status
-	1,   // 57: banda.v1.ModeChanged.mode:type_name -> banda.v1.Mode
-	4,   // 58: banda.v1.SetupStep.state:type_name -> banda.v1.SetupState
-	119, // 59: banda.v1.CreateThreadsRequest.tries:type_name -> banda.v1.RaceTry
-	2,   // 60: banda.v1.CreateThreadsRequest.permission_mode:type_name -> banda.v1.PermissionMode
-	30,  // 61: banda.v1.CreateThreadsRequest.attachments:type_name -> banda.v1.Attachment
-	28,  // 62: banda.v1.SendMessageRequest.message:type_name -> banda.v1.Message
-	1,   // 63: banda.v1.UpdateThreadRequest.mode:type_name -> banda.v1.Mode
-	2,   // 64: banda.v1.UpdateThreadRequest.permission_mode:type_name -> banda.v1.PermissionMode
-	174, // 65: banda.v1.SetViewRequest.snoozed_until:type_name -> google.protobuf.Timestamp
-	5,   // 66: banda.v1.AutoPush.state:type_name -> banda.v1.AutoPushState
-	8,   // 67: banda.v1.TerminalTarget.login:type_name -> banda.v1.LoginAction
-	54,  // 68: banda.v1.OpenTerminalRequest.target:type_name -> banda.v1.TerminalTarget
-	54,  // 69: banda.v1.WriteTerminalRequest.target:type_name -> banda.v1.TerminalTarget
-	115, // 70: banda.v1.WriteTerminalRequest.input:type_name -> banda.v1.TerminalInput
-	19,  // 71: banda.v1.MeResponse.user:type_name -> banda.v1.User
-	174, // 72: banda.v1.AppSession.created:type_name -> google.protobuf.Timestamp
-	174, // 73: banda.v1.AppSession.expires:type_name -> google.protobuf.Timestamp
-	66,  // 74: banda.v1.ListAppSessionsResponse.sessions:type_name -> banda.v1.AppSession
-	6,   // 75: banda.v1.HarnessAccount.auth_method:type_name -> banda.v1.AuthMethod
-	7,   // 76: banda.v1.HarnessAccount.login_state:type_name -> banda.v1.LoginState
-	174, // 77: banda.v1.HarnessAccount.login_checked_at:type_name -> google.protobuf.Timestamp
-	174, // 78: banda.v1.SecretInfo.updated_at:type_name -> google.protobuf.Timestamp
-	69,  // 79: banda.v1.GetSettingsResponse.accounts:type_name -> banda.v1.HarnessAccount
-	70,  // 80: banda.v1.GetSettingsResponse.secrets:type_name -> banda.v1.SecretInfo
-	70,  // 81: banda.v1.GetSettingsResponse.team_secrets:type_name -> banda.v1.SecretInfo
-	146, // 82: banda.v1.GetSettingsResponse.git_identity:type_name -> banda.v1.GitIdentity
-	147, // 83: banda.v1.GetSettingsResponse.thread_defaults:type_name -> banda.v1.ThreadDefaults
-	6,   // 84: banda.v1.SetAuthMethodRequest.auth_method:type_name -> banda.v1.AuthMethod
-	174, // 85: banda.v1.TeamActivity.time:type_name -> google.protobuf.Timestamp
-	174, // 86: banda.v1.BriefResponse.since:type_name -> google.protobuf.Timestamp
-	174, // 87: banda.v1.BriefResponse.until:type_name -> google.protobuf.Timestamp
-	77,  // 88: banda.v1.BriefResponse.finished:type_name -> banda.v1.BriefItem
-	77,  // 89: banda.v1.BriefResponse.waiting:type_name -> banda.v1.BriefItem
-	77,  // 90: banda.v1.BriefResponse.spawned:type_name -> banda.v1.BriefItem
-	77,  // 91: banda.v1.BriefResponse.settled:type_name -> banda.v1.BriefItem
-	174, // 92: banda.v1.BriefItem.time:type_name -> google.protobuf.Timestamp
-	174, // 93: banda.v1.BriefSeenRequest.until:type_name -> google.protobuf.Timestamp
-	16,  // 94: banda.v1.WatchThreadsResponse.threads:type_name -> banda.v1.Thread
-	81,  // 95: banda.v1.WatchThreadsResponse.decisions:type_name -> banda.v1.Decisions
-	19,  // 96: banda.v1.WatchThreadsResponse.users:type_name -> banda.v1.User
-	82,  // 97: banda.v1.Decisions.decisions:type_name -> banda.v1.Decision
-	16,  // 98: banda.v1.Decision.thread:type_name -> banda.v1.Thread
-	20,  // 99: banda.v1.Decision.request:type_name -> banda.v1.Event
-	20,  // 100: banda.v1.HistoryResponse.events:type_name -> banda.v1.Event
-	3,   // 101: banda.v1.PermissionResolved.decision:type_name -> banda.v1.PermissionDecision
-	2,   // 102: banda.v1.PermissionResolved.mode:type_name -> banda.v1.PermissionMode
-	168, // 103: banda.v1.PermissionResolved.answers:type_name -> banda.v1.PermissionResolved.AnswersEntry
-	3,   // 104: banda.v1.PermissionAnswerRequest.decision:type_name -> banda.v1.PermissionDecision
-	2,   // 105: banda.v1.PermissionAnswerRequest.mode:type_name -> banda.v1.PermissionMode
-	169, // 106: banda.v1.PermissionAnswerRequest.answers:type_name -> banda.v1.PermissionAnswerRequest.AnswersEntry
-	170, // 107: banda.v1.PermissionVoteRequest.answers:type_name -> banda.v1.PermissionVoteRequest.AnswersEntry
-	171, // 108: banda.v1.PermissionVoted.answers:type_name -> banda.v1.PermissionVoted.AnswersEntry
-	2,   // 109: banda.v1.PermissionModeChanged.mode:type_name -> banda.v1.PermissionMode
-	20,  // 110: banda.v1.WatchThreadResponse.event:type_name -> banda.v1.Event
-	16,  // 111: banda.v1.WatchThreadResponse.thread:type_name -> banda.v1.Thread
-	102, // 112: banda.v1.ConnectRequest.hello:type_name -> banda.v1.Hello
-	104, // 113: banda.v1.ConnectRequest.ready:type_name -> banda.v1.Ready
-	20,  // 114: banda.v1.ConnectRequest.event:type_name -> banda.v1.Event
-	106, // 115: banda.v1.ConnectRequest.diff:type_name -> banda.v1.Diff
-	105, // 116: banda.v1.ConnectRequest.terminal_output:type_name -> banda.v1.TerminalOutput
-	107, // 117: banda.v1.ConnectRequest.file_response:type_name -> banda.v1.FileResponse
-	103, // 118: banda.v1.ConnectRequest.login_status:type_name -> banda.v1.LoginStatus
-	118, // 119: banda.v1.ConnectRequest.preview_ports:type_name -> banda.v1.PreviewPorts
-	175, // 120: banda.v1.ConnectRequest.pong:type_name -> google.protobuf.Empty
-	53,  // 121: banda.v1.ConnectRequest.pushed:type_name -> banda.v1.AutoPush
-	110, // 122: banda.v1.ConnectResponse.prompt:type_name -> banda.v1.Prompt
-	175, // 123: banda.v1.ConnectResponse.stop:type_name -> google.protobuf.Empty
-	112, // 124: banda.v1.ConnectResponse.push:type_name -> banda.v1.Push
-	114, // 125: banda.v1.ConnectResponse.terminal_open:type_name -> banda.v1.TerminalOpen
-	115, // 126: banda.v1.ConnectResponse.terminal_input:type_name -> banda.v1.TerminalInput
-	175, // 127: banda.v1.ConnectResponse.terminal_close:type_name -> google.protobuf.Empty
-	116, // 128: banda.v1.ConnectResponse.file_request:type_name -> banda.v1.FileRequest
-	47,  // 129: banda.v1.ConnectResponse.agent_settings:type_name -> banda.v1.AgentSettings
-	117, // 130: banda.v1.ConnectResponse.tunnel_open:type_name -> banda.v1.TunnelOpen
-	109, // 131: banda.v1.ConnectResponse.permission:type_name -> banda.v1.PermissionCommand
-	175, // 132: banda.v1.ConnectResponse.ping:type_name -> google.protobuf.Empty
-	113, // 133: banda.v1.ConnectResponse.id_tokens:type_name -> banda.v1.IdTokens
-	3,   // 134: banda.v1.PermissionCommand.decision:type_name -> banda.v1.PermissionDecision
-	2,   // 135: banda.v1.PermissionCommand.mode:type_name -> banda.v1.PermissionMode
-	172, // 136: banda.v1.PermissionCommand.answers:type_name -> banda.v1.PermissionCommand.AnswersEntry
-	111, // 137: banda.v1.Prompt.images:type_name -> banda.v1.AttachmentImage
-	173, // 138: banda.v1.IdTokens.files:type_name -> banda.v1.IdTokens.FilesEntry
-	60,  // 139: banda.v1.PreviewPorts.ports:type_name -> banda.v1.PreviewPort
-	119, // 140: banda.v1.ForkRequest.tries:type_name -> banda.v1.RaceTry
-	123, // 141: banda.v1.RaceCompareResponse.entries:type_name -> banda.v1.RaceEntry
-	16,  // 142: banda.v1.RaceEntry.thread:type_name -> banda.v1.Thread
-	9,   // 143: banda.v1.SearchRequest.kind:type_name -> banda.v1.SearchKind
-	174, // 144: banda.v1.SearchRequest.after:type_name -> google.protobuf.Timestamp
-	174, // 145: banda.v1.SearchRequest.before:type_name -> google.protobuf.Timestamp
-	174, // 146: banda.v1.SearchResult.time:type_name -> google.protobuf.Timestamp
-	9,   // 147: banda.v1.SearchResult.kind:type_name -> banda.v1.SearchKind
-	126, // 148: banda.v1.SearchResponse.results:type_name -> banda.v1.SearchResult
-	10,  // 149: banda.v1.PullRequestSummary.state:type_name -> banda.v1.PullState
-	11,  // 150: banda.v1.PullRequestSummary.checks:type_name -> banda.v1.ChecksState
-	12,  // 151: banda.v1.PullRequestSummary.review:type_name -> banda.v1.ReviewState
-	13,  // 152: banda.v1.PullRequestSummary.mergeable:type_name -> banda.v1.Mergeable
-	11,  // 153: banda.v1.PullRequestCheck.state:type_name -> banda.v1.ChecksState
-	174, // 154: banda.v1.PullRequestCheck.started_at:type_name -> google.protobuf.Timestamp
-	174, // 155: banda.v1.PullRequestCheck.completed_at:type_name -> google.protobuf.Timestamp
-	12,  // 156: banda.v1.PullRequestReviewer.state:type_name -> banda.v1.ReviewState
-	174, // 157: banda.v1.PullRequestComment.created_at:type_name -> google.protobuf.Timestamp
-	12,  // 158: banda.v1.PullRequestComment.review:type_name -> banda.v1.ReviewState
-	128, // 159: banda.v1.PullRequest.summary:type_name -> banda.v1.PullRequestSummary
-	130, // 160: banda.v1.PullRequest.reviewers:type_name -> banda.v1.PullRequestReviewer
-	129, // 161: banda.v1.PullRequest.checks:type_name -> banda.v1.PullRequestCheck
-	131, // 162: banda.v1.PullRequest.comments:type_name -> banda.v1.PullRequestComment
-	174, // 163: banda.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
-	174, // 164: banda.v1.PullRequest.fetched_at:type_name -> google.protobuf.Timestamp
-	128, // 165: banda.v1.PullRequestChanged.pull_request:type_name -> banda.v1.PullRequestSummary
-	132, // 166: banda.v1.PullRequestGetResponse.pull_request:type_name -> banda.v1.PullRequest
-	142, // 167: banda.v1.ListForgeReposResponse.repos:type_name -> banda.v1.ForgeRepo
-	147, // 168: banda.v1.UpdateMeRequest.thread_defaults:type_name -> banda.v1.ThreadDefaults
-	146, // 169: banda.v1.UpdateMeRequest.git_identity:type_name -> banda.v1.GitIdentity
-	2,   // 170: banda.v1.ThreadDefaults.permission_mode:type_name -> banda.v1.PermissionMode
-	152, // 171: banda.v1.GetWorkloadIdentityResponse.audiences:type_name -> banda.v1.IdTokenAudience
-	174, // 172: banda.v1.IdTokenAudience.added_at:type_name -> google.protobuf.Timestamp
-	156, // 173: banda.v1.GetForgesResponse.forges:type_name -> banda.v1.Forge
-	157, // 174: banda.v1.Forge.app:type_name -> banda.v1.ForgeApp
-	159, // 175: banda.v1.Forge.connection:type_name -> banda.v1.ForgeConnection
-	158, // 176: banda.v1.Forge.last_change:type_name -> banda.v1.ForgeAppChange
-	160, // 177: banda.v1.Forge.refusal:type_name -> banda.v1.GitHubAppRefusal
-	174, // 178: banda.v1.ForgeAppChange.at:type_name -> google.protobuf.Timestamp
-	174, // 179: banda.v1.ForgeConnection.connected_at:type_name -> google.protobuf.Timestamp
-	165, // 180: banda.v1.ListGitHubInstallationsResponse.installations:type_name -> banda.v1.GitHubInstallation
-	174, // 181: banda.v1.GitCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
-	44,  // 182: banda.v1.ThreadService.CreateThreads:input_type -> banda.v1.CreateThreadsRequest
-	45,  // 183: banda.v1.ThreadService.ListThreads:input_type -> banda.v1.ListThreadsRequest
-	14,  // 184: banda.v1.ThreadService.GetThread:input_type -> banda.v1.ThreadRef
-	14,  // 185: banda.v1.ThreadService.GetDiff:input_type -> banda.v1.ThreadRef
-	46,  // 186: banda.v1.ThreadService.SendMessage:input_type -> banda.v1.SendMessageRequest
-	14,  // 187: banda.v1.ThreadService.Interrupt:input_type -> banda.v1.ThreadRef
-	48,  // 188: banda.v1.ThreadService.UpdateThread:input_type -> banda.v1.UpdateThreadRequest
-	14,  // 189: banda.v1.ThreadService.Retry:input_type -> banda.v1.ThreadRef
-	49,  // 190: banda.v1.ThreadService.ResolveTurn:input_type -> banda.v1.ResolveTurnRequest
-	86,  // 191: banda.v1.ThreadService.WatchThread:input_type -> banda.v1.WatchThreadRequest
-	87,  // 192: banda.v1.ThreadService.History:input_type -> banda.v1.HistoryRequest
-	52,  // 193: banda.v1.ThreadService.SetView:input_type -> banda.v1.SetViewRequest
-	14,  // 194: banda.v1.ThreadService.Push:input_type -> banda.v1.ThreadRef
-	14,  // 195: banda.v1.ThreadService.Wake:input_type -> banda.v1.ThreadRef
-	55,  // 196: banda.v1.ThreadService.OpenTerminal:input_type -> banda.v1.OpenTerminalRequest
-	56,  // 197: banda.v1.ThreadService.WriteTerminal:input_type -> banda.v1.WriteTerminalRequest
-	14,  // 198: banda.v1.ThreadService.ListFiles:input_type -> banda.v1.ThreadRef
-	58,  // 199: banda.v1.ThreadService.ReadFile:input_type -> banda.v1.ReadFileRequest
-	61,  // 200: banda.v1.ThreadService.PreviewOpen:input_type -> banda.v1.PreviewOpenRequest
-	79,  // 201: banda.v1.ThreadService.WatchThreads:input_type -> banda.v1.WatchThreadsRequest
-	83,  // 202: banda.v1.ThreadService.PushSubscribe:input_type -> banda.v1.PushSubscribeRequest
-	84,  // 203: banda.v1.ThreadService.PushUnsubscribe:input_type -> banda.v1.PushEndpoint
-	84,  // 204: banda.v1.ThreadService.PushTest:input_type -> banda.v1.PushEndpoint
-	85,  // 205: banda.v1.ThreadService.ReportActive:input_type -> banda.v1.ReportActiveRequest
-	14,  // 206: banda.v1.ThreadService.SendTyping:input_type -> banda.v1.ThreadRef
-	175, // 207: banda.v1.ThreadService.Brief:input_type -> google.protobuf.Empty
-	78,  // 208: banda.v1.ThreadService.BriefSeen:input_type -> banda.v1.BriefSeenRequest
-	91,  // 209: banda.v1.ThreadService.PermissionAnswer:input_type -> banda.v1.PermissionAnswerRequest
-	92,  // 210: banda.v1.ThreadService.PermissionVote:input_type -> banda.v1.PermissionVoteRequest
-	94,  // 211: banda.v1.ThreadService.PermissionRevoke:input_type -> banda.v1.PermissionRevokeRequest
-	120, // 212: banda.v1.ThreadService.Fork:input_type -> banda.v1.ForkRequest
-	121, // 213: banda.v1.ThreadService.RaceCompare:input_type -> banda.v1.RaceCompareRequest
-	14,  // 214: banda.v1.ThreadService.RacePick:input_type -> banda.v1.ThreadRef
-	125, // 215: banda.v1.ThreadService.Search:input_type -> banda.v1.SearchRequest
-	50,  // 216: banda.v1.ThreadService.HandoffOffer:input_type -> banda.v1.HandoffOfferRequest
-	51,  // 217: banda.v1.ThreadService.HandoffAnswer:input_type -> banda.v1.HandoffAnswerRequest
-	134, // 218: banda.v1.ThreadService.PullRequestGet:input_type -> banda.v1.PullRequestGetRequest
-	136, // 219: banda.v1.ThreadService.PullRequestCreate:input_type -> banda.v1.PullRequestCreateRequest
-	14,  // 220: banda.v1.ThreadService.PullRequestLink:input_type -> banda.v1.ThreadRef
-	137, // 221: banda.v1.ThreadService.PullRequestUpdate:input_type -> banda.v1.PullRequestUpdateRequest
-	138, // 222: banda.v1.ThreadService.PullRequestMerge:input_type -> banda.v1.PullRequestMergeRequest
-	139, // 223: banda.v1.ThreadService.PullRequestComment:input_type -> banda.v1.PullRequestCommentRequest
-	140, // 224: banda.v1.ThreadService.ListForgeRepos:input_type -> banda.v1.ListForgeReposRequest
-	14,  // 225: banda.v1.ThreadService.PullRequestChoices:input_type -> banda.v1.ThreadRef
-	144, // 226: banda.v1.ThreadService.PullRequestResolve:input_type -> banda.v1.PullRequestResolveRequest
-	150, // 227: banda.v1.ThreadService.AddRepository:input_type -> banda.v1.AddRepositoryRequest
-	175, // 228: banda.v1.UserService.Me:input_type -> google.protobuf.Empty
-	64,  // 229: banda.v1.UserService.AppAuthorize:input_type -> banda.v1.AppAuthorizeRequest
-	175, // 230: banda.v1.UserService.ListAppSessions:input_type -> google.protobuf.Empty
-	68,  // 231: banda.v1.UserService.RevokeAppSession:input_type -> banda.v1.RevokeAppSessionRequest
-	175, // 232: banda.v1.SettingsService.GetSettings:input_type -> google.protobuf.Empty
-	72,  // 233: banda.v1.SettingsService.SetAuthMethod:input_type -> banda.v1.SetAuthMethodRequest
-	73,  // 234: banda.v1.SettingsService.SetSecret:input_type -> banda.v1.SetSecretRequest
-	74,  // 235: banda.v1.SettingsService.DeleteSecret:input_type -> banda.v1.DeleteSecretRequest
-	145, // 236: banda.v1.SettingsService.UpdateMe:input_type -> banda.v1.UpdateMeRequest
-	175, // 237: banda.v1.SettingsService.GetWorkloadIdentity:input_type -> google.protobuf.Empty
-	153, // 238: banda.v1.SettingsService.AddIdTokenAudience:input_type -> banda.v1.AudienceRef
-	153, // 239: banda.v1.SettingsService.RemoveIdTokenAudience:input_type -> banda.v1.AudienceRef
-	175, // 240: banda.v1.SettingsService.GetForges:input_type -> google.protobuf.Empty
-	161, // 241: banda.v1.SettingsService.CreateGitHubApp:input_type -> banda.v1.CreateGitHubAppRequest
-	163, // 242: banda.v1.SettingsService.ListGitHubInstallations:input_type -> banda.v1.ListGitHubInstallationsRequest
-	167, // 243: banda.v1.SettingsService.SetGitLabApp:input_type -> banda.v1.SetGitLabAppRequest
-	154, // 244: banda.v1.SettingsService.RemoveForgeApp:input_type -> banda.v1.ForgeHostRef
-	154, // 245: banda.v1.SettingsService.DisconnectForge:input_type -> banda.v1.ForgeHostRef
-	100, // 246: banda.v1.RunnerService.Connect:input_type -> banda.v1.ConnectRequest
-	101, // 247: banda.v1.RunnerService.ForkPatch:input_type -> banda.v1.RunnerAuth
-	101, // 248: banda.v1.RunnerService.GitCredential:input_type -> banda.v1.RunnerAuth
-	15,  // 249: banda.v1.ThreadService.CreateThreads:output_type -> banda.v1.ThreadList
-	15,  // 250: banda.v1.ThreadService.ListThreads:output_type -> banda.v1.ThreadList
-	16,  // 251: banda.v1.ThreadService.GetThread:output_type -> banda.v1.Thread
-	106, // 252: banda.v1.ThreadService.GetDiff:output_type -> banda.v1.Diff
-	175, // 253: banda.v1.ThreadService.SendMessage:output_type -> google.protobuf.Empty
-	175, // 254: banda.v1.ThreadService.Interrupt:output_type -> google.protobuf.Empty
-	175, // 255: banda.v1.ThreadService.UpdateThread:output_type -> google.protobuf.Empty
-	175, // 256: banda.v1.ThreadService.Retry:output_type -> google.protobuf.Empty
-	175, // 257: banda.v1.ThreadService.ResolveTurn:output_type -> google.protobuf.Empty
-	99,  // 258: banda.v1.ThreadService.WatchThread:output_type -> banda.v1.WatchThreadResponse
-	88,  // 259: banda.v1.ThreadService.History:output_type -> banda.v1.HistoryResponse
-	175, // 260: banda.v1.ThreadService.SetView:output_type -> google.protobuf.Empty
-	175, // 261: banda.v1.ThreadService.Push:output_type -> google.protobuf.Empty
-	175, // 262: banda.v1.ThreadService.Wake:output_type -> google.protobuf.Empty
-	105, // 263: banda.v1.ThreadService.OpenTerminal:output_type -> banda.v1.TerminalOutput
-	175, // 264: banda.v1.ThreadService.WriteTerminal:output_type -> google.protobuf.Empty
-	57,  // 265: banda.v1.ThreadService.ListFiles:output_type -> banda.v1.ListFilesResponse
-	59,  // 266: banda.v1.ThreadService.ReadFile:output_type -> banda.v1.ReadFileResponse
-	62,  // 267: banda.v1.ThreadService.PreviewOpen:output_type -> banda.v1.PreviewOpenResponse
-	80,  // 268: banda.v1.ThreadService.WatchThreads:output_type -> banda.v1.WatchThreadsResponse
-	175, // 269: banda.v1.ThreadService.PushSubscribe:output_type -> google.protobuf.Empty
-	175, // 270: banda.v1.ThreadService.PushUnsubscribe:output_type -> google.protobuf.Empty
-	175, // 271: banda.v1.ThreadService.PushTest:output_type -> google.protobuf.Empty
-	175, // 272: banda.v1.ThreadService.ReportActive:output_type -> google.protobuf.Empty
-	175, // 273: banda.v1.ThreadService.SendTyping:output_type -> google.protobuf.Empty
-	76,  // 274: banda.v1.ThreadService.Brief:output_type -> banda.v1.BriefResponse
-	175, // 275: banda.v1.ThreadService.BriefSeen:output_type -> google.protobuf.Empty
-	175, // 276: banda.v1.ThreadService.PermissionAnswer:output_type -> google.protobuf.Empty
-	175, // 277: banda.v1.ThreadService.PermissionVote:output_type -> google.protobuf.Empty
-	175, // 278: banda.v1.ThreadService.PermissionRevoke:output_type -> google.protobuf.Empty
-	15,  // 279: banda.v1.ThreadService.Fork:output_type -> banda.v1.ThreadList
-	122, // 280: banda.v1.ThreadService.RaceCompare:output_type -> banda.v1.RaceCompareResponse
-	175, // 281: banda.v1.ThreadService.RacePick:output_type -> google.protobuf.Empty
-	127, // 282: banda.v1.ThreadService.Search:output_type -> banda.v1.SearchResponse
-	175, // 283: banda.v1.ThreadService.HandoffOffer:output_type -> google.protobuf.Empty
-	175, // 284: banda.v1.ThreadService.HandoffAnswer:output_type -> google.protobuf.Empty
-	135, // 285: banda.v1.ThreadService.PullRequestGet:output_type -> banda.v1.PullRequestGetResponse
-	132, // 286: banda.v1.ThreadService.PullRequestCreate:output_type -> banda.v1.PullRequest
-	132, // 287: banda.v1.ThreadService.PullRequestLink:output_type -> banda.v1.PullRequest
-	132, // 288: banda.v1.ThreadService.PullRequestUpdate:output_type -> banda.v1.PullRequest
-	132, // 289: banda.v1.ThreadService.PullRequestMerge:output_type -> banda.v1.PullRequest
-	132, // 290: banda.v1.ThreadService.PullRequestComment:output_type -> banda.v1.PullRequest
-	141, // 291: banda.v1.ThreadService.ListForgeRepos:output_type -> banda.v1.ListForgeReposResponse
-	143, // 292: banda.v1.ThreadService.PullRequestChoices:output_type -> banda.v1.PullRequestChoicesResponse
-	132, // 293: banda.v1.ThreadService.PullRequestResolve:output_type -> banda.v1.PullRequest
-	175, // 294: banda.v1.ThreadService.AddRepository:output_type -> google.protobuf.Empty
-	63,  // 295: banda.v1.UserService.Me:output_type -> banda.v1.MeResponse
-	65,  // 296: banda.v1.UserService.AppAuthorize:output_type -> banda.v1.AppAuthorizeResponse
-	67,  // 297: banda.v1.UserService.ListAppSessions:output_type -> banda.v1.ListAppSessionsResponse
-	175, // 298: banda.v1.UserService.RevokeAppSession:output_type -> google.protobuf.Empty
-	71,  // 299: banda.v1.SettingsService.GetSettings:output_type -> banda.v1.GetSettingsResponse
-	175, // 300: banda.v1.SettingsService.SetAuthMethod:output_type -> google.protobuf.Empty
-	175, // 301: banda.v1.SettingsService.SetSecret:output_type -> google.protobuf.Empty
-	175, // 302: banda.v1.SettingsService.DeleteSecret:output_type -> google.protobuf.Empty
-	175, // 303: banda.v1.SettingsService.UpdateMe:output_type -> google.protobuf.Empty
-	151, // 304: banda.v1.SettingsService.GetWorkloadIdentity:output_type -> banda.v1.GetWorkloadIdentityResponse
-	175, // 305: banda.v1.SettingsService.AddIdTokenAudience:output_type -> google.protobuf.Empty
-	175, // 306: banda.v1.SettingsService.RemoveIdTokenAudience:output_type -> google.protobuf.Empty
-	155, // 307: banda.v1.SettingsService.GetForges:output_type -> banda.v1.GetForgesResponse
-	162, // 308: banda.v1.SettingsService.CreateGitHubApp:output_type -> banda.v1.CreateGitHubAppResponse
-	164, // 309: banda.v1.SettingsService.ListGitHubInstallations:output_type -> banda.v1.ListGitHubInstallationsResponse
-	175, // 310: banda.v1.SettingsService.SetGitLabApp:output_type -> google.protobuf.Empty
-	175, // 311: banda.v1.SettingsService.RemoveForgeApp:output_type -> google.protobuf.Empty
-	175, // 312: banda.v1.SettingsService.DisconnectForge:output_type -> google.protobuf.Empty
-	108, // 313: banda.v1.RunnerService.Connect:output_type -> banda.v1.ConnectResponse
-	124, // 314: banda.v1.RunnerService.ForkPatch:output_type -> banda.v1.ForkPatchResponse
-	166, // 315: banda.v1.RunnerService.GitCredential:output_type -> banda.v1.GitCredentialResponse
+	17,  // 0: banda.v1.ThreadList.threads:type_name -> banda.v1.Thread
+	1,   // 1: banda.v1.Thread.status:type_name -> banda.v1.Status
+	2,   // 2: banda.v1.Thread.mode:type_name -> banda.v1.Mode
+	175, // 3: banda.v1.Thread.created_at:type_name -> google.protobuf.Timestamp
+	175, // 4: banda.v1.Thread.updated_at:type_name -> google.protobuf.Timestamp
+	175, // 5: banda.v1.Thread.snoozed_until:type_name -> google.protobuf.Timestamp
+	76,  // 6: banda.v1.Thread.activity:type_name -> banda.v1.TeamActivity
+	6,   // 7: banda.v1.Thread.auto_push:type_name -> banda.v1.AutoPushState
+	3,   // 8: banda.v1.Thread.permission_mode:type_name -> banda.v1.PermissionMode
+	19,  // 9: banda.v1.Thread.forked_from:type_name -> banda.v1.ForkOrigin
+	18,  // 10: banda.v1.Thread.overlaps:type_name -> banda.v1.Overlap
+	129, // 11: banda.v1.Thread.pull_request:type_name -> banda.v1.PullRequestSummary
+	1,   // 12: banda.v1.Overlap.status:type_name -> banda.v1.Status
+	175, // 13: banda.v1.Event.time:type_name -> google.protobuf.Timestamp
+	29,  // 14: banda.v1.Event.message:type_name -> banda.v1.Message
+	35,  // 15: banda.v1.Event.agent_text:type_name -> banda.v1.AgentText
+	36,  // 16: banda.v1.Event.agent_text_delta:type_name -> banda.v1.AgentTextDelta
+	37,  // 17: banda.v1.Event.agent_thinking:type_name -> banda.v1.AgentThinking
+	38,  // 18: banda.v1.Event.tool_call:type_name -> banda.v1.ToolCall
+	39,  // 19: banda.v1.Event.tool_result:type_name -> banda.v1.ToolResult
+	40,  // 20: banda.v1.Event.turn_ended:type_name -> banda.v1.TurnEnded
+	41,  // 21: banda.v1.Event.status_changed:type_name -> banda.v1.StatusChanged
+	42,  // 22: banda.v1.Event.mode_changed:type_name -> banda.v1.ModeChanged
+	176, // 23: banda.v1.Event.diff_changed:type_name -> google.protobuf.Empty
+	43,  // 24: banda.v1.Event.notice:type_name -> banda.v1.Notice
+	44,  // 25: banda.v1.Event.setup_step:type_name -> banda.v1.SetupStep
+	32,  // 26: banda.v1.Event.turn_request:type_name -> banda.v1.TurnRequest
+	33,  // 27: banda.v1.Event.turn_request_resolved:type_name -> banda.v1.TurnRequestResolved
+	22,  // 28: banda.v1.Event.live:type_name -> banda.v1.Live
+	176, // 29: banda.v1.Event.typing:type_name -> google.protobuf.Empty
+	48,  // 30: banda.v1.Event.agent_settings:type_name -> banda.v1.AgentSettings
+	54,  // 31: banda.v1.Event.auto_push:type_name -> banda.v1.AutoPush
+	90,  // 32: banda.v1.Event.permission_requested:type_name -> banda.v1.PermissionRequested
+	91,  // 33: banda.v1.Event.permission_resolved:type_name -> banda.v1.PermissionResolved
+	28,  // 34: banda.v1.Event.fork_note:type_name -> banda.v1.ForkNote
+	34,  // 35: banda.v1.Event.lineage_update:type_name -> banda.v1.LineageUpdate
+	97,  // 36: banda.v1.Event.permission_mode_changed:type_name -> banda.v1.PermissionModeChanged
+	18,  // 37: banda.v1.Event.overlap:type_name -> banda.v1.Overlap
+	94,  // 38: banda.v1.Event.permission_voted:type_name -> banda.v1.PermissionVoted
+	96,  // 39: banda.v1.Event.permission_revoked:type_name -> banda.v1.PermissionRevoked
+	98,  // 40: banda.v1.Event.handoff_offered:type_name -> banda.v1.HandoffOffered
+	99,  // 41: banda.v1.Event.handoff_resolved:type_name -> banda.v1.HandoffResolved
+	61,  // 42: banda.v1.Event.port_opened:type_name -> banda.v1.PreviewPort
+	134, // 43: banda.v1.Event.pull_request_changed:type_name -> banda.v1.PullRequestChanged
+	149, // 44: banda.v1.Event.repo_added:type_name -> banda.v1.RepoAdded
+	150, // 45: banda.v1.Event.thread_renamed:type_name -> banda.v1.ThreadRenamed
+	26,  // 46: banda.v1.Event.plan_changed:type_name -> banda.v1.PlanChanged
+	25,  // 47: banda.v1.Event.agent_retrying:type_name -> banda.v1.AgentRetrying
+	23,  // 48: banda.v1.Event.slash_commands:type_name -> banda.v1.SlashCommands
+	61,  // 49: banda.v1.Live.ports:type_name -> banda.v1.PreviewPort
+	24,  // 50: banda.v1.SlashCommands.commands:type_name -> banda.v1.SlashCommand
+	27,  // 51: banda.v1.PlanChanged.items:type_name -> banda.v1.PlanItem
+	30,  // 52: banda.v1.Message.review:type_name -> banda.v1.ReviewComment
+	31,  // 53: banda.v1.Message.attachments:type_name -> banda.v1.Attachment
+	29,  // 54: banda.v1.TurnRequest.message:type_name -> banda.v1.Message
+	1,   // 55: banda.v1.LineageUpdate.status:type_name -> banda.v1.Status
+	1,   // 56: banda.v1.StatusChanged.status:type_name -> banda.v1.Status
+	2,   // 57: banda.v1.ModeChanged.mode:type_name -> banda.v1.Mode
+	5,   // 58: banda.v1.SetupStep.state:type_name -> banda.v1.SetupState
+	120, // 59: banda.v1.CreateThreadsRequest.tries:type_name -> banda.v1.RaceTry
+	3,   // 60: banda.v1.CreateThreadsRequest.permission_mode:type_name -> banda.v1.PermissionMode
+	31,  // 61: banda.v1.CreateThreadsRequest.attachments:type_name -> banda.v1.Attachment
+	29,  // 62: banda.v1.SendMessageRequest.message:type_name -> banda.v1.Message
+	2,   // 63: banda.v1.UpdateThreadRequest.mode:type_name -> banda.v1.Mode
+	3,   // 64: banda.v1.UpdateThreadRequest.permission_mode:type_name -> banda.v1.PermissionMode
+	175, // 65: banda.v1.SetViewRequest.snoozed_until:type_name -> google.protobuf.Timestamp
+	6,   // 66: banda.v1.AutoPush.state:type_name -> banda.v1.AutoPushState
+	9,   // 67: banda.v1.TerminalTarget.login:type_name -> banda.v1.LoginAction
+	55,  // 68: banda.v1.OpenTerminalRequest.target:type_name -> banda.v1.TerminalTarget
+	55,  // 69: banda.v1.WriteTerminalRequest.target:type_name -> banda.v1.TerminalTarget
+	116, // 70: banda.v1.WriteTerminalRequest.input:type_name -> banda.v1.TerminalInput
+	20,  // 71: banda.v1.MeResponse.user:type_name -> banda.v1.User
+	175, // 72: banda.v1.AppSession.created:type_name -> google.protobuf.Timestamp
+	175, // 73: banda.v1.AppSession.expires:type_name -> google.protobuf.Timestamp
+	67,  // 74: banda.v1.ListAppSessionsResponse.sessions:type_name -> banda.v1.AppSession
+	7,   // 75: banda.v1.HarnessAccount.auth_method:type_name -> banda.v1.AuthMethod
+	8,   // 76: banda.v1.HarnessAccount.login_state:type_name -> banda.v1.LoginState
+	175, // 77: banda.v1.HarnessAccount.login_checked_at:type_name -> google.protobuf.Timestamp
+	175, // 78: banda.v1.SecretInfo.updated_at:type_name -> google.protobuf.Timestamp
+	70,  // 79: banda.v1.GetSettingsResponse.accounts:type_name -> banda.v1.HarnessAccount
+	71,  // 80: banda.v1.GetSettingsResponse.secrets:type_name -> banda.v1.SecretInfo
+	71,  // 81: banda.v1.GetSettingsResponse.team_secrets:type_name -> banda.v1.SecretInfo
+	147, // 82: banda.v1.GetSettingsResponse.git_identity:type_name -> banda.v1.GitIdentity
+	148, // 83: banda.v1.GetSettingsResponse.thread_defaults:type_name -> banda.v1.ThreadDefaults
+	7,   // 84: banda.v1.SetAuthMethodRequest.auth_method:type_name -> banda.v1.AuthMethod
+	175, // 85: banda.v1.TeamActivity.time:type_name -> google.protobuf.Timestamp
+	175, // 86: banda.v1.BriefResponse.since:type_name -> google.protobuf.Timestamp
+	175, // 87: banda.v1.BriefResponse.until:type_name -> google.protobuf.Timestamp
+	78,  // 88: banda.v1.BriefResponse.finished:type_name -> banda.v1.BriefItem
+	78,  // 89: banda.v1.BriefResponse.waiting:type_name -> banda.v1.BriefItem
+	78,  // 90: banda.v1.BriefResponse.spawned:type_name -> banda.v1.BriefItem
+	78,  // 91: banda.v1.BriefResponse.settled:type_name -> banda.v1.BriefItem
+	175, // 92: banda.v1.BriefItem.time:type_name -> google.protobuf.Timestamp
+	175, // 93: banda.v1.BriefSeenRequest.until:type_name -> google.protobuf.Timestamp
+	17,  // 94: banda.v1.WatchThreadsResponse.threads:type_name -> banda.v1.Thread
+	82,  // 95: banda.v1.WatchThreadsResponse.decisions:type_name -> banda.v1.Decisions
+	20,  // 96: banda.v1.WatchThreadsResponse.users:type_name -> banda.v1.User
+	83,  // 97: banda.v1.Decisions.decisions:type_name -> banda.v1.Decision
+	17,  // 98: banda.v1.Decision.thread:type_name -> banda.v1.Thread
+	21,  // 99: banda.v1.Decision.request:type_name -> banda.v1.Event
+	21,  // 100: banda.v1.HistoryResponse.events:type_name -> banda.v1.Event
+	4,   // 101: banda.v1.PermissionResolved.decision:type_name -> banda.v1.PermissionDecision
+	3,   // 102: banda.v1.PermissionResolved.mode:type_name -> banda.v1.PermissionMode
+	169, // 103: banda.v1.PermissionResolved.answers:type_name -> banda.v1.PermissionResolved.AnswersEntry
+	4,   // 104: banda.v1.PermissionAnswerRequest.decision:type_name -> banda.v1.PermissionDecision
+	3,   // 105: banda.v1.PermissionAnswerRequest.mode:type_name -> banda.v1.PermissionMode
+	170, // 106: banda.v1.PermissionAnswerRequest.answers:type_name -> banda.v1.PermissionAnswerRequest.AnswersEntry
+	171, // 107: banda.v1.PermissionVoteRequest.answers:type_name -> banda.v1.PermissionVoteRequest.AnswersEntry
+	172, // 108: banda.v1.PermissionVoted.answers:type_name -> banda.v1.PermissionVoted.AnswersEntry
+	3,   // 109: banda.v1.PermissionModeChanged.mode:type_name -> banda.v1.PermissionMode
+	21,  // 110: banda.v1.WatchThreadResponse.event:type_name -> banda.v1.Event
+	17,  // 111: banda.v1.WatchThreadResponse.thread:type_name -> banda.v1.Thread
+	103, // 112: banda.v1.ConnectRequest.hello:type_name -> banda.v1.Hello
+	105, // 113: banda.v1.ConnectRequest.ready:type_name -> banda.v1.Ready
+	21,  // 114: banda.v1.ConnectRequest.event:type_name -> banda.v1.Event
+	107, // 115: banda.v1.ConnectRequest.diff:type_name -> banda.v1.Diff
+	106, // 116: banda.v1.ConnectRequest.terminal_output:type_name -> banda.v1.TerminalOutput
+	108, // 117: banda.v1.ConnectRequest.file_response:type_name -> banda.v1.FileResponse
+	104, // 118: banda.v1.ConnectRequest.login_status:type_name -> banda.v1.LoginStatus
+	119, // 119: banda.v1.ConnectRequest.preview_ports:type_name -> banda.v1.PreviewPorts
+	176, // 120: banda.v1.ConnectRequest.pong:type_name -> google.protobuf.Empty
+	54,  // 121: banda.v1.ConnectRequest.pushed:type_name -> banda.v1.AutoPush
+	111, // 122: banda.v1.ConnectResponse.prompt:type_name -> banda.v1.Prompt
+	176, // 123: banda.v1.ConnectResponse.stop:type_name -> google.protobuf.Empty
+	113, // 124: banda.v1.ConnectResponse.push:type_name -> banda.v1.Push
+	115, // 125: banda.v1.ConnectResponse.terminal_open:type_name -> banda.v1.TerminalOpen
+	116, // 126: banda.v1.ConnectResponse.terminal_input:type_name -> banda.v1.TerminalInput
+	176, // 127: banda.v1.ConnectResponse.terminal_close:type_name -> google.protobuf.Empty
+	117, // 128: banda.v1.ConnectResponse.file_request:type_name -> banda.v1.FileRequest
+	48,  // 129: banda.v1.ConnectResponse.agent_settings:type_name -> banda.v1.AgentSettings
+	118, // 130: banda.v1.ConnectResponse.tunnel_open:type_name -> banda.v1.TunnelOpen
+	110, // 131: banda.v1.ConnectResponse.permission:type_name -> banda.v1.PermissionCommand
+	176, // 132: banda.v1.ConnectResponse.ping:type_name -> google.protobuf.Empty
+	114, // 133: banda.v1.ConnectResponse.id_tokens:type_name -> banda.v1.IdTokens
+	4,   // 134: banda.v1.PermissionCommand.decision:type_name -> banda.v1.PermissionDecision
+	3,   // 135: banda.v1.PermissionCommand.mode:type_name -> banda.v1.PermissionMode
+	173, // 136: banda.v1.PermissionCommand.answers:type_name -> banda.v1.PermissionCommand.AnswersEntry
+	112, // 137: banda.v1.Prompt.images:type_name -> banda.v1.AttachmentImage
+	174, // 138: banda.v1.IdTokens.files:type_name -> banda.v1.IdTokens.FilesEntry
+	61,  // 139: banda.v1.PreviewPorts.ports:type_name -> banda.v1.PreviewPort
+	120, // 140: banda.v1.ForkRequest.tries:type_name -> banda.v1.RaceTry
+	124, // 141: banda.v1.RaceCompareResponse.entries:type_name -> banda.v1.RaceEntry
+	17,  // 142: banda.v1.RaceEntry.thread:type_name -> banda.v1.Thread
+	10,  // 143: banda.v1.SearchRequest.kind:type_name -> banda.v1.SearchKind
+	175, // 144: banda.v1.SearchRequest.after:type_name -> google.protobuf.Timestamp
+	175, // 145: banda.v1.SearchRequest.before:type_name -> google.protobuf.Timestamp
+	175, // 146: banda.v1.SearchResult.time:type_name -> google.protobuf.Timestamp
+	10,  // 147: banda.v1.SearchResult.kind:type_name -> banda.v1.SearchKind
+	127, // 148: banda.v1.SearchResponse.results:type_name -> banda.v1.SearchResult
+	11,  // 149: banda.v1.PullRequestSummary.state:type_name -> banda.v1.PullState
+	12,  // 150: banda.v1.PullRequestSummary.checks:type_name -> banda.v1.ChecksState
+	13,  // 151: banda.v1.PullRequestSummary.review:type_name -> banda.v1.ReviewState
+	14,  // 152: banda.v1.PullRequestSummary.mergeable:type_name -> banda.v1.Mergeable
+	12,  // 153: banda.v1.PullRequestCheck.state:type_name -> banda.v1.ChecksState
+	175, // 154: banda.v1.PullRequestCheck.started_at:type_name -> google.protobuf.Timestamp
+	175, // 155: banda.v1.PullRequestCheck.completed_at:type_name -> google.protobuf.Timestamp
+	13,  // 156: banda.v1.PullRequestReviewer.state:type_name -> banda.v1.ReviewState
+	175, // 157: banda.v1.PullRequestComment.created_at:type_name -> google.protobuf.Timestamp
+	13,  // 158: banda.v1.PullRequestComment.review:type_name -> banda.v1.ReviewState
+	129, // 159: banda.v1.PullRequest.summary:type_name -> banda.v1.PullRequestSummary
+	131, // 160: banda.v1.PullRequest.reviewers:type_name -> banda.v1.PullRequestReviewer
+	130, // 161: banda.v1.PullRequest.checks:type_name -> banda.v1.PullRequestCheck
+	132, // 162: banda.v1.PullRequest.comments:type_name -> banda.v1.PullRequestComment
+	175, // 163: banda.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
+	175, // 164: banda.v1.PullRequest.fetched_at:type_name -> google.protobuf.Timestamp
+	129, // 165: banda.v1.PullRequestChanged.pull_request:type_name -> banda.v1.PullRequestSummary
+	133, // 166: banda.v1.PullRequestGetResponse.pull_request:type_name -> banda.v1.PullRequest
+	143, // 167: banda.v1.ListForgeReposResponse.repos:type_name -> banda.v1.ForgeRepo
+	148, // 168: banda.v1.UpdateMeRequest.thread_defaults:type_name -> banda.v1.ThreadDefaults
+	147, // 169: banda.v1.UpdateMeRequest.git_identity:type_name -> banda.v1.GitIdentity
+	3,   // 170: banda.v1.ThreadDefaults.permission_mode:type_name -> banda.v1.PermissionMode
+	153, // 171: banda.v1.GetWorkloadIdentityResponse.audiences:type_name -> banda.v1.IdTokenAudience
+	175, // 172: banda.v1.IdTokenAudience.added_at:type_name -> google.protobuf.Timestamp
+	157, // 173: banda.v1.GetForgesResponse.forges:type_name -> banda.v1.Forge
+	158, // 174: banda.v1.Forge.app:type_name -> banda.v1.ForgeApp
+	160, // 175: banda.v1.Forge.connection:type_name -> banda.v1.ForgeConnection
+	159, // 176: banda.v1.Forge.last_change:type_name -> banda.v1.ForgeAppChange
+	161, // 177: banda.v1.Forge.refusal:type_name -> banda.v1.GitHubAppRefusal
+	175, // 178: banda.v1.ForgeAppChange.at:type_name -> google.protobuf.Timestamp
+	175, // 179: banda.v1.ForgeConnection.connected_at:type_name -> google.protobuf.Timestamp
+	166, // 180: banda.v1.ListGitHubInstallationsResponse.installations:type_name -> banda.v1.GitHubInstallation
+	175, // 181: banda.v1.GitCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
+	45,  // 182: banda.v1.ThreadService.CreateThreads:input_type -> banda.v1.CreateThreadsRequest
+	46,  // 183: banda.v1.ThreadService.ListThreads:input_type -> banda.v1.ListThreadsRequest
+	15,  // 184: banda.v1.ThreadService.GetThread:input_type -> banda.v1.ThreadRef
+	15,  // 185: banda.v1.ThreadService.GetDiff:input_type -> banda.v1.ThreadRef
+	47,  // 186: banda.v1.ThreadService.SendMessage:input_type -> banda.v1.SendMessageRequest
+	15,  // 187: banda.v1.ThreadService.Interrupt:input_type -> banda.v1.ThreadRef
+	49,  // 188: banda.v1.ThreadService.UpdateThread:input_type -> banda.v1.UpdateThreadRequest
+	15,  // 189: banda.v1.ThreadService.Retry:input_type -> banda.v1.ThreadRef
+	50,  // 190: banda.v1.ThreadService.ResolveTurn:input_type -> banda.v1.ResolveTurnRequest
+	87,  // 191: banda.v1.ThreadService.WatchThread:input_type -> banda.v1.WatchThreadRequest
+	88,  // 192: banda.v1.ThreadService.History:input_type -> banda.v1.HistoryRequest
+	53,  // 193: banda.v1.ThreadService.SetView:input_type -> banda.v1.SetViewRequest
+	15,  // 194: banda.v1.ThreadService.Push:input_type -> banda.v1.ThreadRef
+	15,  // 195: banda.v1.ThreadService.Wake:input_type -> banda.v1.ThreadRef
+	56,  // 196: banda.v1.ThreadService.OpenTerminal:input_type -> banda.v1.OpenTerminalRequest
+	57,  // 197: banda.v1.ThreadService.WriteTerminal:input_type -> banda.v1.WriteTerminalRequest
+	15,  // 198: banda.v1.ThreadService.ListFiles:input_type -> banda.v1.ThreadRef
+	59,  // 199: banda.v1.ThreadService.ReadFile:input_type -> banda.v1.ReadFileRequest
+	62,  // 200: banda.v1.ThreadService.PreviewOpen:input_type -> banda.v1.PreviewOpenRequest
+	80,  // 201: banda.v1.ThreadService.WatchThreads:input_type -> banda.v1.WatchThreadsRequest
+	84,  // 202: banda.v1.ThreadService.PushSubscribe:input_type -> banda.v1.PushSubscribeRequest
+	85,  // 203: banda.v1.ThreadService.PushUnsubscribe:input_type -> banda.v1.PushEndpoint
+	85,  // 204: banda.v1.ThreadService.PushTest:input_type -> banda.v1.PushEndpoint
+	86,  // 205: banda.v1.ThreadService.ReportActive:input_type -> banda.v1.ReportActiveRequest
+	15,  // 206: banda.v1.ThreadService.SendTyping:input_type -> banda.v1.ThreadRef
+	176, // 207: banda.v1.ThreadService.Brief:input_type -> google.protobuf.Empty
+	79,  // 208: banda.v1.ThreadService.BriefSeen:input_type -> banda.v1.BriefSeenRequest
+	92,  // 209: banda.v1.ThreadService.PermissionAnswer:input_type -> banda.v1.PermissionAnswerRequest
+	93,  // 210: banda.v1.ThreadService.PermissionVote:input_type -> banda.v1.PermissionVoteRequest
+	95,  // 211: banda.v1.ThreadService.PermissionRevoke:input_type -> banda.v1.PermissionRevokeRequest
+	121, // 212: banda.v1.ThreadService.Fork:input_type -> banda.v1.ForkRequest
+	122, // 213: banda.v1.ThreadService.RaceCompare:input_type -> banda.v1.RaceCompareRequest
+	15,  // 214: banda.v1.ThreadService.RacePick:input_type -> banda.v1.ThreadRef
+	126, // 215: banda.v1.ThreadService.Search:input_type -> banda.v1.SearchRequest
+	51,  // 216: banda.v1.ThreadService.HandoffOffer:input_type -> banda.v1.HandoffOfferRequest
+	52,  // 217: banda.v1.ThreadService.HandoffAnswer:input_type -> banda.v1.HandoffAnswerRequest
+	135, // 218: banda.v1.ThreadService.PullRequestGet:input_type -> banda.v1.PullRequestGetRequest
+	137, // 219: banda.v1.ThreadService.PullRequestCreate:input_type -> banda.v1.PullRequestCreateRequest
+	15,  // 220: banda.v1.ThreadService.PullRequestLink:input_type -> banda.v1.ThreadRef
+	138, // 221: banda.v1.ThreadService.PullRequestUpdate:input_type -> banda.v1.PullRequestUpdateRequest
+	139, // 222: banda.v1.ThreadService.PullRequestMerge:input_type -> banda.v1.PullRequestMergeRequest
+	140, // 223: banda.v1.ThreadService.PullRequestComment:input_type -> banda.v1.PullRequestCommentRequest
+	141, // 224: banda.v1.ThreadService.ListForgeRepos:input_type -> banda.v1.ListForgeReposRequest
+	15,  // 225: banda.v1.ThreadService.PullRequestChoices:input_type -> banda.v1.ThreadRef
+	145, // 226: banda.v1.ThreadService.PullRequestResolve:input_type -> banda.v1.PullRequestResolveRequest
+	151, // 227: banda.v1.ThreadService.AddRepository:input_type -> banda.v1.AddRepositoryRequest
+	176, // 228: banda.v1.UserService.Me:input_type -> google.protobuf.Empty
+	65,  // 229: banda.v1.UserService.AppAuthorize:input_type -> banda.v1.AppAuthorizeRequest
+	176, // 230: banda.v1.UserService.ListAppSessions:input_type -> google.protobuf.Empty
+	69,  // 231: banda.v1.UserService.RevokeAppSession:input_type -> banda.v1.RevokeAppSessionRequest
+	176, // 232: banda.v1.SettingsService.GetSettings:input_type -> google.protobuf.Empty
+	73,  // 233: banda.v1.SettingsService.SetAuthMethod:input_type -> banda.v1.SetAuthMethodRequest
+	74,  // 234: banda.v1.SettingsService.SetSecret:input_type -> banda.v1.SetSecretRequest
+	75,  // 235: banda.v1.SettingsService.DeleteSecret:input_type -> banda.v1.DeleteSecretRequest
+	146, // 236: banda.v1.SettingsService.UpdateMe:input_type -> banda.v1.UpdateMeRequest
+	176, // 237: banda.v1.SettingsService.GetWorkloadIdentity:input_type -> google.protobuf.Empty
+	154, // 238: banda.v1.SettingsService.AddIdTokenAudience:input_type -> banda.v1.AudienceRef
+	154, // 239: banda.v1.SettingsService.RemoveIdTokenAudience:input_type -> banda.v1.AudienceRef
+	176, // 240: banda.v1.SettingsService.GetForges:input_type -> google.protobuf.Empty
+	162, // 241: banda.v1.SettingsService.CreateGitHubApp:input_type -> banda.v1.CreateGitHubAppRequest
+	164, // 242: banda.v1.SettingsService.ListGitHubInstallations:input_type -> banda.v1.ListGitHubInstallationsRequest
+	168, // 243: banda.v1.SettingsService.SetGitLabApp:input_type -> banda.v1.SetGitLabAppRequest
+	155, // 244: banda.v1.SettingsService.RemoveForgeApp:input_type -> banda.v1.ForgeHostRef
+	155, // 245: banda.v1.SettingsService.DisconnectForge:input_type -> banda.v1.ForgeHostRef
+	101, // 246: banda.v1.RunnerService.Connect:input_type -> banda.v1.ConnectRequest
+	102, // 247: banda.v1.RunnerService.ForkPatch:input_type -> banda.v1.RunnerAuth
+	102, // 248: banda.v1.RunnerService.GitCredential:input_type -> banda.v1.RunnerAuth
+	16,  // 249: banda.v1.ThreadService.CreateThreads:output_type -> banda.v1.ThreadList
+	16,  // 250: banda.v1.ThreadService.ListThreads:output_type -> banda.v1.ThreadList
+	17,  // 251: banda.v1.ThreadService.GetThread:output_type -> banda.v1.Thread
+	107, // 252: banda.v1.ThreadService.GetDiff:output_type -> banda.v1.Diff
+	176, // 253: banda.v1.ThreadService.SendMessage:output_type -> google.protobuf.Empty
+	176, // 254: banda.v1.ThreadService.Interrupt:output_type -> google.protobuf.Empty
+	176, // 255: banda.v1.ThreadService.UpdateThread:output_type -> google.protobuf.Empty
+	176, // 256: banda.v1.ThreadService.Retry:output_type -> google.protobuf.Empty
+	176, // 257: banda.v1.ThreadService.ResolveTurn:output_type -> google.protobuf.Empty
+	100, // 258: banda.v1.ThreadService.WatchThread:output_type -> banda.v1.WatchThreadResponse
+	89,  // 259: banda.v1.ThreadService.History:output_type -> banda.v1.HistoryResponse
+	176, // 260: banda.v1.ThreadService.SetView:output_type -> google.protobuf.Empty
+	176, // 261: banda.v1.ThreadService.Push:output_type -> google.protobuf.Empty
+	176, // 262: banda.v1.ThreadService.Wake:output_type -> google.protobuf.Empty
+	106, // 263: banda.v1.ThreadService.OpenTerminal:output_type -> banda.v1.TerminalOutput
+	176, // 264: banda.v1.ThreadService.WriteTerminal:output_type -> google.protobuf.Empty
+	58,  // 265: banda.v1.ThreadService.ListFiles:output_type -> banda.v1.ListFilesResponse
+	60,  // 266: banda.v1.ThreadService.ReadFile:output_type -> banda.v1.ReadFileResponse
+	63,  // 267: banda.v1.ThreadService.PreviewOpen:output_type -> banda.v1.PreviewOpenResponse
+	81,  // 268: banda.v1.ThreadService.WatchThreads:output_type -> banda.v1.WatchThreadsResponse
+	176, // 269: banda.v1.ThreadService.PushSubscribe:output_type -> google.protobuf.Empty
+	176, // 270: banda.v1.ThreadService.PushUnsubscribe:output_type -> google.protobuf.Empty
+	176, // 271: banda.v1.ThreadService.PushTest:output_type -> google.protobuf.Empty
+	176, // 272: banda.v1.ThreadService.ReportActive:output_type -> google.protobuf.Empty
+	176, // 273: banda.v1.ThreadService.SendTyping:output_type -> google.protobuf.Empty
+	77,  // 274: banda.v1.ThreadService.Brief:output_type -> banda.v1.BriefResponse
+	176, // 275: banda.v1.ThreadService.BriefSeen:output_type -> google.protobuf.Empty
+	176, // 276: banda.v1.ThreadService.PermissionAnswer:output_type -> google.protobuf.Empty
+	176, // 277: banda.v1.ThreadService.PermissionVote:output_type -> google.protobuf.Empty
+	176, // 278: banda.v1.ThreadService.PermissionRevoke:output_type -> google.protobuf.Empty
+	16,  // 279: banda.v1.ThreadService.Fork:output_type -> banda.v1.ThreadList
+	123, // 280: banda.v1.ThreadService.RaceCompare:output_type -> banda.v1.RaceCompareResponse
+	176, // 281: banda.v1.ThreadService.RacePick:output_type -> google.protobuf.Empty
+	128, // 282: banda.v1.ThreadService.Search:output_type -> banda.v1.SearchResponse
+	176, // 283: banda.v1.ThreadService.HandoffOffer:output_type -> google.protobuf.Empty
+	176, // 284: banda.v1.ThreadService.HandoffAnswer:output_type -> google.protobuf.Empty
+	136, // 285: banda.v1.ThreadService.PullRequestGet:output_type -> banda.v1.PullRequestGetResponse
+	133, // 286: banda.v1.ThreadService.PullRequestCreate:output_type -> banda.v1.PullRequest
+	133, // 287: banda.v1.ThreadService.PullRequestLink:output_type -> banda.v1.PullRequest
+	133, // 288: banda.v1.ThreadService.PullRequestUpdate:output_type -> banda.v1.PullRequest
+	133, // 289: banda.v1.ThreadService.PullRequestMerge:output_type -> banda.v1.PullRequest
+	133, // 290: banda.v1.ThreadService.PullRequestComment:output_type -> banda.v1.PullRequest
+	142, // 291: banda.v1.ThreadService.ListForgeRepos:output_type -> banda.v1.ListForgeReposResponse
+	144, // 292: banda.v1.ThreadService.PullRequestChoices:output_type -> banda.v1.PullRequestChoicesResponse
+	133, // 293: banda.v1.ThreadService.PullRequestResolve:output_type -> banda.v1.PullRequest
+	176, // 294: banda.v1.ThreadService.AddRepository:output_type -> google.protobuf.Empty
+	64,  // 295: banda.v1.UserService.Me:output_type -> banda.v1.MeResponse
+	66,  // 296: banda.v1.UserService.AppAuthorize:output_type -> banda.v1.AppAuthorizeResponse
+	68,  // 297: banda.v1.UserService.ListAppSessions:output_type -> banda.v1.ListAppSessionsResponse
+	176, // 298: banda.v1.UserService.RevokeAppSession:output_type -> google.protobuf.Empty
+	72,  // 299: banda.v1.SettingsService.GetSettings:output_type -> banda.v1.GetSettingsResponse
+	176, // 300: banda.v1.SettingsService.SetAuthMethod:output_type -> google.protobuf.Empty
+	176, // 301: banda.v1.SettingsService.SetSecret:output_type -> google.protobuf.Empty
+	176, // 302: banda.v1.SettingsService.DeleteSecret:output_type -> google.protobuf.Empty
+	176, // 303: banda.v1.SettingsService.UpdateMe:output_type -> google.protobuf.Empty
+	152, // 304: banda.v1.SettingsService.GetWorkloadIdentity:output_type -> banda.v1.GetWorkloadIdentityResponse
+	176, // 305: banda.v1.SettingsService.AddIdTokenAudience:output_type -> google.protobuf.Empty
+	176, // 306: banda.v1.SettingsService.RemoveIdTokenAudience:output_type -> google.protobuf.Empty
+	156, // 307: banda.v1.SettingsService.GetForges:output_type -> banda.v1.GetForgesResponse
+	163, // 308: banda.v1.SettingsService.CreateGitHubApp:output_type -> banda.v1.CreateGitHubAppResponse
+	165, // 309: banda.v1.SettingsService.ListGitHubInstallations:output_type -> banda.v1.ListGitHubInstallationsResponse
+	176, // 310: banda.v1.SettingsService.SetGitLabApp:output_type -> google.protobuf.Empty
+	176, // 311: banda.v1.SettingsService.RemoveForgeApp:output_type -> google.protobuf.Empty
+	176, // 312: banda.v1.SettingsService.DisconnectForge:output_type -> google.protobuf.Empty
+	109, // 313: banda.v1.RunnerService.Connect:output_type -> banda.v1.ConnectResponse
+	125, // 314: banda.v1.RunnerService.ForkPatch:output_type -> banda.v1.ForkPatchResponse
+	167, // 315: banda.v1.RunnerService.GitCredential:output_type -> banda.v1.GitCredentialResponse
 	249, // [249:316] is the sub-list for method output_type
 	182, // [182:249] is the sub-list for method input_type
 	182, // [182:182] is the sub-list for extension type_name
@@ -13693,7 +13746,7 @@ func file_banda_v1_banda_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_banda_v1_banda_proto_rawDesc), len(file_banda_v1_banda_proto_rawDesc)),
-			NumEnums:      14,
+			NumEnums:      15,
 			NumMessages:   160,
 			NumExtensions: 0,
 			NumServices:   4,
