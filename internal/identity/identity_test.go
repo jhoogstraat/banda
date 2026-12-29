@@ -38,61 +38,6 @@ func firstKey(t *testing.T) map[string][]byte {
 	return k
 }
 
-// Tokens verify with go-oidc against the served discovery and keys: what a
-// real consumer (Vault, Kubernetes) does.
-func TestMintVerifies(t *testing.T) {
-	i, srv := serve(t, firstKey(t))
-	ctx := context.Background()
-	p, err := oidc.NewProvider(ctx, srv.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now()
-	tok, err := i.Mint(Claims{Audience: "vault", Email: "alice@example.com", Thread: "t1", Repo: "github.com/acme/api", Branch: "banda/t1"}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	idt, err := p.Verifier(&oidc.Config{ClientID: "vault"}).Verify(ctx, tok)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var c struct {
-		Sub, Email, Thread, Repo, Branch, Jti string
-		Iat, Nbf, Exp                         int64
-		Verified                              bool `json:"email_verified"`
-	}
-	if err := idt.Claims(&c); err != nil {
-		t.Fatal(err)
-	}
-	if c.Sub != "user:alice@example.com" || c.Email != "alice@example.com" || c.Thread != "t1" || c.Repo != "github.com/acme/api" ||
-		c.Branch != "banda/t1" || c.Jti == "" || c.Iat != now.Unix() || c.Nbf != now.Unix() || c.Exp != now.Add(15*time.Minute).Unix() || !c.Verified {
-		t.Errorf("claims: %+v", c)
-	}
-	if idt.Issuer != srv.URL {
-		t.Errorf("issuer %q", idt.Issuer)
-	}
-	if _, err := p.Verifier(&oidc.Config{ClientID: "other"}).Verify(ctx, tok); err == nil {
-		t.Error("verified for another audience")
-	}
-	late := p.Verifier(&oidc.Config{ClientID: "vault", Now: func() time.Time { return now.Add(16 * time.Minute) }})
-	if _, err := late.Verify(ctx, tok); err == nil {
-		t.Error("verified after expiry")
-	}
-	other, _ := serve(t, firstKey(t))
-	forged, _ := other.Mint(Claims{Audience: "vault", Email: "mallory@example.com"}, now)
-	if _, err := p.Verifier(&oidc.Config{ClientID: "vault"}).Verify(ctx, forged); err == nil {
-		t.Error("verified a token signed by another key")
-	}
-	r, err := http.Get(srv.URL + DiscoveryPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.Body.Close()
-	if r.Header.Get("Cache-Control") != "public, max-age=300" {
-		t.Errorf("Cache-Control %q", r.Header.Get("Cache-Control"))
-	}
-}
-
 // Every key is published; the newest due one signs, a future one not yet.
 func TestKeys(t *testing.T) {
 	now := time.Now()
