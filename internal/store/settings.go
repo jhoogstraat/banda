@@ -95,10 +95,11 @@ func (s *Store) Defaults(ctx context.Context, userID string) (Defaults, error) {
 	return d, err
 }
 
+// SetDefaults changes what d sets; the rest stays.
 func (s *Store) SetDefaults(ctx context.Context, userID string, d Defaults) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO users (id, name, default_profile, default_model, default_effort, default_permission_mode) VALUES ($1, $1, $2, $3, $4, $5)
-		ON CONFLICT (id) DO UPDATE SET default_profile = excluded.default_profile, default_model = excluded.default_model,
-		default_effort = excluded.default_effort, default_permission_mode = excluded.default_permission_mode`, userID, d.Profile, d.Model, d.Effort, d.PermissionMode)
+	_, err := s.db.Exec(ctx, `INSERT INTO users (id, name, default_profile, default_model, default_effort, default_permission_mode) VALUES ($1, $1, coalesce(nullif($2, ''), 'engineer'), $3, $4, $5)
+		ON CONFLICT (id) DO UPDATE SET default_profile = coalesce(nullif($2, ''), users.default_profile), default_model = coalesce(nullif($3, ''), users.default_model),
+		default_effort = coalesce(nullif($4, ''), users.default_effort), default_permission_mode = coalesce(nullif($5, ''), users.default_permission_mode)`, userID, d.Profile, d.Model, d.Effort, d.PermissionMode)
 	return err
 }
 

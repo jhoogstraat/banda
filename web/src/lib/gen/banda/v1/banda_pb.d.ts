@@ -4748,6 +4748,8 @@ export declare const PullRequestResolveRequestSchema: GenMessage<PullRequestReso
  */
 export declare type UpdateMeRequest = Message$1<"banda.v1.UpdateMeRequest"> & {
   /**
+   * Only what it sets changes: a page that shows older values can't bring them back.
+   *
    * @generated from field: banda.v1.ThreadDefaults thread_defaults = 1;
    */
   threadDefaults?: ThreadDefaults | undefined;
@@ -4824,7 +4826,7 @@ export declare type ThreadDefaults = Message$1<"banda.v1.ThreadDefaults"> & {
   permissionMode: PermissionMode;
 
   /**
-   * Always set.
+   * Always set in GetSettings.
    *
    * @generated from field: string profile = 4;
    */

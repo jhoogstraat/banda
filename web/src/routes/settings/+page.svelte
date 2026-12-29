@@ -74,7 +74,7 @@
 	const shown = $derived(picked ?? defaultsOf(settings.value?.threadDefaults));
 	async function setDefaults(change: Partial<Defaults>) {
 		const d = (picked = { ...shown, ...change });
-		await act('defaults', settingsApi.updateMe({ threadDefaults: { ...d, permissionMode: permissionModes[d.permissions] } }));
+		await act('defaults', settingsApi.updateMe({ threadDefaults: { ...change, permissionMode: change.permissions ? permissionModes[change.permissions] : undefined } }));
 		if (picked === d) picked = undefined; // saved and reloaded, or failed: the server's again
 	}
 

@@ -10652,9 +10652,10 @@ func (x *PullRequestResolveRequest) GetResolved() bool {
 }
 
 type UpdateMeRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ThreadDefaults *ThreadDefaults        `protobuf:"bytes,1,opt,name=thread_defaults,json=threadDefaults,proto3" json:"thread_defaults,omitempty"`
-	GitIdentity    *GitIdentity           `protobuf:"bytes,2,opt,name=git_identity,json=gitIdentity,proto3" json:"git_identity,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Only what it sets changes: a page that shows older values can't bring them back.
+	ThreadDefaults *ThreadDefaults `protobuf:"bytes,1,opt,name=thread_defaults,json=threadDefaults,proto3" json:"thread_defaults,omitempty"`
+	GitIdentity    *GitIdentity    `protobuf:"bytes,2,opt,name=git_identity,json=gitIdentity,proto3" json:"git_identity,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -10782,7 +10783,7 @@ type ThreadDefaults struct {
 	Model          string                 `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
 	Effort         string                 `protobuf:"bytes,2,opt,name=effort,proto3" json:"effort,omitempty"`
 	PermissionMode PermissionMode         `protobuf:"varint,3,opt,name=permission_mode,json=permissionMode,proto3,enum=banda.v1.PermissionMode" json:"permission_mode,omitempty"`
-	// Always set.
+	// Always set in GetSettings.
 	Profile       string `protobuf:"bytes,4,opt,name=profile,proto3" json:"profile,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

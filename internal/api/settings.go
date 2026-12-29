@@ -196,8 +196,10 @@ func (s *Service) UpdateMe(ctx context.Context, req *bandav1.UpdateMeRequest) (*
 		return nil, err
 	}
 	if d != nil {
-		if err := checkProfile(d.Profile); err != nil {
-			return nil, err
+		if d.Profile != "" {
+			if err := checkProfile(d.Profile); err != nil {
+				return nil, err
+			}
 		}
 		if len(d.Model) > 100 || len(d.Effort) > 100 {
 			return nil, connect.NewError(connect.CodeInvalidArgument, "the model or effort is too long")

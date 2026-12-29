@@ -123,7 +123,7 @@ export function DefaultsScreen() {
 	async function set(change: Partial<Defaults>) {
 		const d = { ...shown, ...change };
 		setPicked(d);
-		await run(() => settingsApi.updateMe({ threadDefaults: { ...d, permissionMode: permissionModes[d.permissions] } }), { always: true });
+		await run(() => settingsApi.updateMe({ threadDefaults: { ...change, permissionMode: change.permissions ? permissionModes[change.permissions] : undefined } }), { always: true });
 		setPicked((p) => (p === d ? undefined : p)); // saved and reloaded, or failed: the server's again
 	}
 	const current = profiles.find((p) => p.name === shown.profile) ?? profiles[0];

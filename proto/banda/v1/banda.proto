@@ -1618,6 +1618,7 @@ message PullRequestResolveRequest {
 }
 
 message UpdateMeRequest {
+  // Only what it sets changes: a page that shows older values can't bring them back.
   ThreadDefaults thread_defaults = 1;
   GitIdentity git_identity = 2;
 }
@@ -1639,7 +1640,7 @@ message ThreadDefaults {
   string model = 1;
   string effort = 2;
   PermissionMode permission_mode = 3;
-  // Always set.
+  // Always set in GetSettings.
   string profile = 4;
 }
 

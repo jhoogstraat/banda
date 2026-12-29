@@ -183,13 +183,20 @@ func TestUpdateMe(t *testing.T) {
 	if _, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{ThreadDefaults: &bandav1.ThreadDefaults{Profile: "spec"}}); err != nil {
 		t.Fatal(err)
 	}
+	// One default at a time: the others stay.
+	if _, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{ThreadDefaults: &bandav1.ThreadDefaults{Model: "m", PermissionMode: bandav1.PermissionMode_PERMISSION_MODE_PLAN}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{ThreadDefaults: &bandav1.ThreadDefaults{Effort: "low"}}); err != nil {
+		t.Fatal(err)
+	}
 	_, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{ThreadDefaults: &bandav1.ThreadDefaults{Profile: "devops"}, GitIdentity: &bandav1.GitIdentity{Email: "no-at-sign"}})
 	wantCode(t, "one part refused", err, connect.CodeInvalidArgument)
 	got, err := s.GetSettings(ctx, &emptypb.Empty{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.GitIdentity.Name != "Al" || got.ThreadDefaults.Profile != "spec" {
+	if d := got.ThreadDefaults; got.GitIdentity.Name != "Al" || d.Profile != "spec" || d.Model != "m" || d.Effort != "low" || d.PermissionMode != bandav1.PermissionMode_PERMISSION_MODE_PLAN {
 		t.Errorf("got %v, %v", got.GitIdentity, got.ThreadDefaults)
 	}
 }
