@@ -5,19 +5,15 @@
 	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import Fold from '#lib/ui/fold.svelte';
-	import type { Step, Tool } from '#lib/events.js';
-	import { describe, plural } from '#lib/tools.js';
+	import type { Step } from '#lib/events.js';
+	import { summary } from '#lib/tools.js';
 	import ToolCall from './tool-call.svelte';
 
 	// What the agent did between two texts. More than one step folds into a "Used N tools" row
 	// that shows the latest action while closed.
 	let { steps }: { steps: Step[] } = $props();
 
-	const tools = $derived(steps.filter((s): s is Tool => s.kind === 'tool'));
-	const running = $derived(tools.some((t) => !t.result));
-	const errors = $derived(tools.filter((t) => t.result?.isError).length);
-	const last = $derived(tools.at(-1));
-	const now = $derived(last && describe(last));
+	const all = $derived(summary(steps));
 </script>
 
 {#snippet step(s: Step)}
@@ -37,14 +33,10 @@
 	<Fold class="text-muted-foreground" body="ml-4 border-l pl-1">
 		{#snippet head(open)}
 			<ChevronRightIcon class="size-3.5 shrink-0 transition-transform {open ? 'rotate-90' : ''}" />
-			<span class="shrink-0 font-medium text-foreground">{tools.length ? `Used ${plural(tools.length, 'tool')}` : 'Thought'}</span>
-			{#if errors}<span class="flex shrink-0 items-center gap-1 text-destructive"><XCircleIcon class="size-3.5" />{errors}</span>{/if}
-			{#if now}
-				<span class="min-w-0 flex-1 truncate font-mono {open ? 'invisible' : ''}">{`${now.label} ${now.detail}`.trim()}</span>
-			{:else}
-				<span class="flex-1"></span>
-			{/if}
-			{#if running}<LoaderIcon class="size-3 shrink-0 animate-spin" />{/if}
+			<span class="shrink-0 font-medium text-foreground">{all.title}</span>
+			{#if all.failed}<span class="flex shrink-0 items-center gap-1 text-destructive"><XCircleIcon class="size-3.5" />{all.failed}</span>{/if}
+			<span class="min-w-0 flex-1 truncate font-mono {open ? 'invisible' : ''}">{all.latest}</span>
+			{#if all.running}<LoaderIcon class="size-3 shrink-0 animate-spin" />{/if}
 		{/snippet}
 		<div class="text-foreground">{#each steps as s, i (i)}{@render step(s)}{/each}</div>
 	</Fold>

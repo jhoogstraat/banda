@@ -39,6 +39,7 @@
 	import type { Item, ItemOf } from '#lib/events.js';
 	import { forgeAction } from '#lib/forge.js';
 	import { AutoPushState, SetupState, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { mayAnswer } from '#lib/permissions.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
 
@@ -68,6 +69,8 @@
 		// Puts a proposal into the owner's composer. Without it (no composer) proposals have no "Use as draft".
 		ondraft?: (m: ItemOf<'message'>) => void;
 	} = $props();
+
+	const may = $derived(!!thread && item.kind === 'permission' && mayAnswer(thread, threads.me?.id, item.req.toolName));
 
 	// The owner's optional note when declining a turn request, behind its note button.
 	let note = $state('');
@@ -196,7 +199,7 @@
 		{/if}
 	</div>
 {:else if item.kind === 'permission' && item.req.toolName === 'AskUserQuestion'}
-	<QuestionCard {item} {threadId} can={owner || !!thread?.trusted} ownerName={userName(thread?.ownerId ?? '')} {act} />
+	<QuestionCard {item} {threadId} can={may} ownerName={userName(thread?.ownerId ?? '')} {act} />
 {:else if item.kind === 'handoff'}
 	{@const from = userName(item.actor)}
 	{@const to = userName(item.offer.toUserId)}
@@ -233,7 +236,7 @@
 		{/if}
 	</div>
 {:else if item.kind === 'permission'}
-	<PermissionCard {item} {threadId} {owner} trusted={!!thread?.trusted} ownerName={userName(thread?.ownerId ?? '')} {act} />
+	<PermissionCard {item} {threadId} {owner} can={may} ownerName={userName(thread?.ownerId ?? '')} {act} />
 {:else if item.kind === 'text'}
 	<div class="group/reply">
 		<Markdown text={item.text} class="font-prose text-sm" />

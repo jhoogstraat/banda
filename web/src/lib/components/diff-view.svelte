@@ -10,10 +10,9 @@
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import Textarea from '#lib/ui/textarea.svelte';
-	import { endsAt, locate, parseDiff, tone, type Comment } from '#lib/diff.js';
+	import { endsAt, locate, notesOf, readDiff, sharedWith, startsOpen, tone, type Comment, type DiffFile, type Note } from '#lib/diff.js';
 	import type { Overlap } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
-	import { titleOf } from '#lib/projects.js';
 
 	// A unified diff to review: click a line number (drag or shift-click for a range) to comment.
 	// Comments collect in `pending` until the review is sent; `posted` (from the chat) show where they still apply.
@@ -36,34 +35,13 @@
 		onsend: (summary: string) => Promise<boolean>;
 	} = $props();
 
-	// Big files start collapsed, so a large diff stays fast.
-	const BIG = 400;
-	const files = $derived(parseDiff(diff));
+	const { files, cut, error } = $derived(readDiff(diff));
 	let open = $state<Record<string, boolean>>({});
-	const isOpen = (f: { path: string; lines: unknown[] }) => open[f.path] ?? f.lines.length <= BIG;
+	const isOpen = (f: DiffFile) => open[f.path] ?? startsOpen(f);
 	let listOpen = $state(false);
-	// Per file, what the threads that also change it are called.
-	const shared = $derived.by(() => {
-		const by = new Map<string, string[]>();
-		for (const o of overlaps) for (const p of o.paths) by.set(p, [...(by.get(p) ?? []), titleOf(o)]);
-		return by;
-	});
 	let scroller = $state<HTMLElement>();
 
-	// Comments by file and the index of the line they end at.
-	const notes = $derived.by(() => {
-		const at = new Map<string, Map<number, { c: Comment; by?: string; pending?: number }[]>>();
-		const add = (c: Comment, n: { c: Comment; by?: string; pending?: number }) => {
-			const f = files.find((f) => f.path === c.path);
-			const i = f?.lines.findIndex((l) => endsAt(c, l)) ?? -1;
-			if (i < 0) return;
-			const m = at.get(c.path) ?? at.set(c.path, new Map()).get(c.path)!;
-			m.set(i, [...(m.get(i) ?? []), n]);
-		};
-		posted.forEach((c) => add(c, { c, by: c.by }));
-		pending.forEach((c, i) => add(c, { c, pending: i }));
-		return at;
-	});
+	const notes = $derived<Note[]>([...posted.map((c) => ({ c, by: c.by })), ...pending.map((c, index) => ({ c, index }))]);
 
 	// The line range being selected (dragging) or commented on.
 	let sel = $state<{ path: string; from: number; to: number; anchor: number; drag: boolean }>();
@@ -120,14 +98,15 @@
 <svelte:window onpointerup={() => sel && (sel.drag = false)} />
 
 {#snippet overlapMark(path: string)}
-	{#if shared.has(path)}
-		<span role="img" class="shrink-0 text-warning-foreground" aria-label="Also changed in {shared.get(path)!.join(', ')}" title="Also changed in {shared.get(path)!.join(', ')}">
+	{@const others = sharedWith(path, overlaps)}
+	{#if others.length}
+		<span role="img" class="shrink-0 text-warning-foreground" aria-label="Also changed in {others.join(', ')}" title="Also changed in {others.join(', ')}">
 			<GitMergeConflictIcon class="size-3" />
 		</span>
 	{/if}
 {/snippet}
 
-{#snippet note(c: Comment, by: string | undefined, index: number | undefined)}
+{#snippet note({ c, by, index }: Note)}
 	<div class="my-1 ml-[4.5rem] mr-2 rounded-md border bg-card px-3 py-2 font-sans text-sm {index === undefined ? '' : 'border-warning/50'}">
 		<div class="mb-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
 			<MessageSquareIcon class="size-3" />
@@ -174,7 +153,7 @@
 				</ul>
 			{/if}
 			{#each files as f (f.path)}
-				{@const fileNotes = notes.get(f.path)}
+				{@const fileNotes = notesOf(f, notes)}
 				<section data-file={f.path} class="border-t [content-visibility:auto] [contain-intrinsic-size:auto_2.5rem]">
 					<button
 						class="sticky top-0 z-10 flex w-full items-center gap-2 bg-card px-3 py-1.5 text-left text-xs hover:bg-muted"
@@ -182,7 +161,7 @@
 					>
 						<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform {isOpen(f) ? 'rotate-90' : ''}" />
 						<span class="min-w-0 flex-1 truncate font-mono" title={f.path}>{f.path}</span>
-						{#if fileNotes?.size}<MessageSquareIcon class="size-3 shrink-0 text-muted-foreground" />{/if}
+						{#if fileNotes.size}<MessageSquareIcon class="size-3 shrink-0 text-muted-foreground" />{/if}
 						{@render overlapMark(f.path)}
 						<span class="shrink-0 font-mono text-diff-add-foreground">+{f.add}</span>
 						<span class="shrink-0 font-mono text-diff-del-foreground">−{f.del}</span>
@@ -211,7 +190,7 @@
 									{/if}
 									<span class="min-w-0 flex-1 pr-3 break-all whitespace-pre-wrap">{l.text || ' '}</span>
 								</div>
-								{#each fileNotes?.get(i) ?? [] as x}{@render note(x.c, x.by, x.pending)}{/each}
+								{#each fileNotes.get(i) ?? [] as n}{@render note(n)}{/each}
 								{#if sel && !sel.drag && sel.path === f.path && sel.to === i}
 									<div class="my-1 ml-[4.5rem] mr-2 space-y-2 rounded-md border bg-card p-2 font-sans">
 										<!-- svelte-ignore a11y_autofocus -->
@@ -236,6 +215,9 @@
 					{/if}
 				</section>
 			{/each}
+			{#if cut}<p class="border-t px-3 py-2 text-xs text-muted-foreground">{cut[0].toUpperCase()}{cut.slice(1)}. The rest is in the thread’s files.</p>{/if}
+		{:else if error}
+			<p class="p-4 text-sm text-destructive">The changes couldn’t be read: {error}</p>
 		{:else}
 			<div class="flex flex-col items-center gap-2 p-10 text-sm text-muted-foreground">
 				<GitCompareIcon class="size-6" />

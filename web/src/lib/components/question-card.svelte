@@ -5,7 +5,7 @@
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import { api } from '#lib/api.js';
-	import { answerOf, freeVotes, permissionOutcome, questionsOf, voters, type Question } from '#lib/chat-text.js';
+	import { answerOf, draftOf, freeVotes, permissionOutcome, pick, questionsOf, typeOther, voters, type Draft } from '#lib/chat-text.js';
 	import type { ItemOf } from '#lib/events.js';
 	import { PermissionDecision } from '#lib/gen/banda/v1/banda_pb.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
@@ -28,20 +28,14 @@
 
 	const questions = $derived(questionsOf(item.req.inputJson));
 
-	let picks = $state<Record<string, string[]>>({});
-	let other = $state<Record<string, string>>({});
+	const mine = $derived(item.votes[threads.me?.id ?? '']);
+	// What is picked and typed, by question: my vote until I change it.
+	let changed = $state<Record<string, Draft>>({});
+	const drafts = $derived(questions.map((q) => changed[q.question] ?? draftOf(q, mine)));
+	const answers = $derived(Object.fromEntries(questions.map((q, i) => [q.question, answerOf(q, drafts[i].picks, drafts[i].other)])));
+	const complete = $derived(questions.length > 0 && questions.every((q) => answers[q.question]));
 	let reason = $state('');
 	let busy = $state(false);
-
-	const answers = $derived(Object.fromEntries(questions.map((q) => [q.question, answerOf(q, picks[q.question], other[q.question])])));
-	const complete = $derived(questions.length > 0 && questions.every((q) => answers[q.question]));
-	const mine = $derived(item.votes[threads.me?.id ?? '']);
-
-	function pick(q: Question, label: string, on: boolean) {
-		const cur = picks[q.question] ?? [];
-		picks[q.question] = q.multiSelect ? (on ? [...cur, label] : cur.filter((l) => l !== label)) : [label];
-		if (!q.multiSelect) other[q.question] = '';
-	}
 
 	async function send(call: Promise<unknown>) {
 		busy = true;
@@ -59,7 +53,7 @@
 		<span class="min-w-0 flex-1">The agent asks {questions.length > 1 ? `${questions.length} questions` : 'a question'}</span>
 	</div>
 
-	{#each questions as q (q.question)}
+	{#each questions as q, i (q.question)}
 		<fieldset class="space-y-1.5" disabled={!!item.resolved || busy}>
 			<legend class="mb-1.5 flex items-baseline gap-2">
 				{#if q.header}<span class="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{q.header}</span>{/if}
@@ -75,8 +69,8 @@
 							type={q.multiSelect ? 'checkbox' : 'radio'}
 							name="{item.req.id}:{q.question}"
 							class="mt-0.5 accent-info"
-							checked={picks[q.question]?.includes(o.label) ?? false}
-							onchange={(e) => pick(q, o.label, e.currentTarget.checked)}
+							checked={drafts[i].picks.includes(o.label)}
+							onchange={() => (changed[q.question] = pick(q, drafts[i], o.label))}
 						/>
 						<span class="min-w-0 flex-1">
 							<span class="block">{o.label}</span>
@@ -86,11 +80,7 @@
 					</label>
 				{/each}
 				<Input
-					value={other[q.question] ?? ''}
-					oninput={(e) => {
-						other[q.question] = e.currentTarget.value;
-						if (!q.multiSelect && e.currentTarget.value) picks[q.question] = [];
-					}}
+					bind:value={() => drafts[i].other, (other) => (changed[q.question] = typeOther(q, drafts[i], other))}
 					placeholder="Other…"
 					aria-label="Other answer: {q.header || q.question}"
 				/>

@@ -13,7 +13,7 @@
 	import { permissionOutcome } from '#lib/chat-text.js';
 	import type { ItemOf } from '#lib/events.js';
 	import { PermissionDecision, PermissionMode } from '#lib/gen/banda/v1/banda_pb.js';
-	import { narrowRule, ruleLabel } from '#lib/permissions.js';
+	import { changedInput, editable, narrowRule, ruleLabel } from '#lib/permissions.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import { asked, diff, input, rel, text } from '#lib/tools.js';
 
@@ -24,14 +24,14 @@
 		item,
 		threadId,
 		owner,
-		trusted,
+		can,
 		ownerName,
 		act
 	}: {
 		item: ItemOf<'permission'>;
 		threadId: string;
 		owner: boolean;
-		trusted: boolean;
+		can: boolean;
 		ownerName: string;
 		act: (call: Promise<unknown>) => Promise<boolean>;
 	} = $props();
@@ -42,10 +42,8 @@
 	const plan = $derived(name === 'ExitPlanMode');
 	const args = $derived(input(tool));
 	const edits = $derived(diff(tool));
-	const can = $derived(owner || (trusted && !plan));
 	const rule = $derived(narrowRule(name, args));
-	// The field the owner may change before allowing: the command, or the new text of an edit.
-	const field = $derived(name === 'Bash' ? 'command' : name === 'Edit' ? 'new_string' : name === 'Write' ? 'content' : '');
+	const field = $derived(editable[name]);
 	let reason = $state('');
 	let busy = $state(false);
 	let editing = $state(false);
@@ -53,9 +51,7 @@
 
 	async function answer(decision: PermissionDecision, mode = PermissionMode.UNSPECIFIED, rule = '') {
 		busy = true;
-		let updatedInputJson = '';
-		if (editing && decision !== PermissionDecision.DENY && draft !== args[field])
-			updatedInputJson = JSON.stringify({ ...JSON.parse(item.req.inputJson || '{}'), [field]: draft });
+		const updatedInputJson = editing && decision !== PermissionDecision.DENY ? changedInput(name, item.req.inputJson, draft) : '';
 		await act(api.permissionAnswer({ threadId, requestId: item.req.id, decision, message: reason.trim(), mode, rule, updatedInputJson }));
 		busy = false;
 	}
