@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, type ColorValue } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack, type Href } from 'expo-router';
-import { Button, Form, Host, HStack, Image, LabeledContent, Picker, ProgressView, Section, SecureField, Spacer, Text, TextField, Toggle, useNativeState, VStack } from '@expo/ui/swift-ui';
+import { Button, Form, Host, HStack, Image, LabeledContent, ProgressView, Section, SecureField, Spacer, Text, TextField, Toggle, useNativeState, VStack } from '@expo/ui/swift-ui';
 import {
-	accessibilityHidden, accessibilityLabel, autocorrectionDisabled, background, buttonStyle, contentShape, disabled as disabledIf, font, foregroundStyle, frame, keyboardType, labelsHidden, lineLimit, listRowBackground,
-	multilineTextAlignment, onSubmit as whenSubmitted, pickerStyle, scrollContentBackground, scrollDismissesKeyboard, shapes, tag, textContentType, textInputAutocapitalization, tint, truncationMode
+	accessibilityHidden, accessibilityLabel, autocorrectionDisabled, background, buttonStyle, contentShape, disabled as disabledIf, font, foregroundStyle, frame, keyboardType, lineLimit, listRowBackground,
+	multilineTextAlignment, onSubmit as whenSubmitted, scrollContentBackground, scrollDismissesKeyboard, shapes, textContentType, textInputAutocapitalization, tint, truncationMode
 } from '@expo/ui/swift-ui/modifiers';
 import { haptic } from './haptics';
 import type { SFSymbol } from './icon';
+import { Choices, type Choice } from './menu';
 import { color } from './theme';
 
 // Settings pages and a thread's sheets are the system's own forms (SwiftUI): these are their parts, in Banda's colors.
@@ -230,23 +231,8 @@ export const Prose = ({ value, placeholder, lines = [3, 10], ...props }: { value
 	<TextRow bare label={placeholder} placeholder={placeholder} start={value} lines={lines} capitals="sentences" {...props} />
 );
 
-type Option = readonly [value: string, label: string];
-
 /** One of a few, in the system's menu, or all in view with `inline`. */
-export function PickRow({ label, value, options, inline, onPick }: { label: string; value: string; options: readonly (string | Option)[]; inline?: boolean; onPick: (v: string) => void }) {
-	const all = options.map((o): Option => (typeof o === 'string' ? [o, o] : o));
-	// A thread may run on a model that is no longer offered.
-	if (!all.some(([v]) => v === value)) all.unshift([value, value]);
-	return (
-		<Picker label={label} selection={value} onSelectionChange={(v: string) => v !== value && (haptic.pick(), onPick(v))} modifiers={inline ? [pickerStyle('inline'), labelsHidden()] : [pickerStyle('menu')]}>
-			{all.map(([v, text]) => (
-				<Text key={v} modifiers={[tag(v)]}>
-					{text}
-				</Text>
-			))}
-		</Picker>
-	);
-}
+export const PickRow = ({ inline, ...choice }: Choice & { inline?: boolean }) => <Choices {...choice} look={inline ? 'inline' : 'menu'} />;
 
 /** On or off, in the system's green: the page's own tint is black, which hides a switch's state in the dark. */
 export const SwitchRow = ({ title, note, on, onChange }: { title: string; note?: string; on: boolean; onChange: (on: boolean) => void }) => (

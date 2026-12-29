@@ -10,7 +10,7 @@ import { attachFrom, removeFile, retryUpload } from '@/state/attach';
 import { composeOf } from '@/state/compose';
 import { openInstead, openTab } from '@/state/links';
 import { useStore } from '@/state/store';
-import { AttachMenu, Attachments, Button, Chip, color, ErrorText, gutter, haptic, IconButton, Note, space, Text, type, useCall } from '@/ui';
+import { AttachMenu, Attachments, Button, Chip, ChoiceMenu, color, ErrorText, gutter, haptic, IconButton, Note, Row, space, Text, type, useCall } from '@/ui';
 import { leaveFor } from '@/ui/form';
 import { PermissionMode } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models, raceTries, tryOptions } from '@web/options.ts';
@@ -18,7 +18,6 @@ import { permissionModes } from '@web/permissions.ts';
 import { profileLabels, profileName } from '@web/profiles.ts';
 import { noRepo, projectName } from '@web/projects.ts';
 import { choices, remember, startOver, useChoices } from './choices';
-import { OptionMenu } from './option-menu';
 
 /** A new thread is an empty chat: the first message creates it. */
 export function NewThreadScreen() {
@@ -76,10 +75,10 @@ export function NewThreadScreen() {
 				<Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
 			</Stack.Toolbar>
 			{!!c.connect && (
-				<View style={styles.connect}>
+				<Row style={styles.connect}>
 					<Note icon="powerplug" text="Connect Claude Code to start a thread." style={styles.fill} />
 					<Button small title={c.connect === 'key' ? 'Add an API key' : 'Connect'} onPress={() => openInstead('/settings/claude')} />
-				</View>
+				</Row>
 			)}
 			<TextInput
 				ref={input}
@@ -115,17 +114,17 @@ export function NewThreadScreen() {
 						style={styles.chip}
 					/>
 					{c.repoUrl !== noRepo && <Chip icon="arrow.triangle.branch" label={c.baseBranch} onPress={branch} accessibilityLabel={`Base branch: ${c.baseBranch}`} style={styles.chip} />}
-					<OptionMenu label="Model" icon="cpu" value={c.model} options={models} onChange={(model) => set({ model })} short={(m) => m.replace(/^claude-/, '')} />
-					<OptionMenu label="Effort" icon="brain" value={c.effort} options={efforts} onChange={(effort) => set({ effort })} />
-					<OptionMenu label="Profile" icon="person.text.rectangle" value={c.profile} options={profileLabels} onChange={(profile) => set({ profile })} />
-					<OptionMenu label="Permissions" icon="shield" value={c.permissions} options={Object.keys(permissionModes)} onChange={(permissions) => set({ permissions })} />
-					<OptionMenu label="Try N ways" icon="flag.checkered" value={c.tries} options={tryOptions} onChange={(tries) => set({ tries })} />
+					<ChoiceMenu label="Model" icon="cpu" value={c.model} options={models} onPick={(model) => set({ model })} short={(m) => m.replace(/^claude-/, '')} />
+					<ChoiceMenu label="Effort" icon="brain" value={c.effort} options={efforts} onPick={(effort) => set({ effort })} />
+					<ChoiceMenu label="Profile" icon="person.text.rectangle" value={c.profile} options={profileLabels} onPick={(profile) => set({ profile })} />
+					<ChoiceMenu label="Permissions" icon="shield" value={c.permissions} options={Object.keys(permissionModes)} onPick={(permissions) => set({ permissions })} />
+					<ChoiceMenu label="Try N ways" icon="flag.checkered" value={c.tries} options={tryOptions} onPick={(tries) => set({ tries })} />
 				</ScrollView>
-				<View style={styles.row}>
+				<Row style={styles.row}>
 					<AttachMenu disabled={busy} onPick={async (source) => setError(await attachFrom(box, source))} />
 					<View style={styles.fill} />
 					<IconButton icon="arrow.up" label="Start the thread" look="filled" size={17} busy={busy} disabled={!text.trim() || uploading} onPress={start} />
-				</View>
+				</Row>
 			</View>
 		</Animated.View>
 	);
@@ -134,13 +133,13 @@ export function NewThreadScreen() {
 const styles = StyleSheet.create({
 	page: { flex: 1 },
 	fill: { flex: 1 },
-	connect: { flexDirection: 'row', alignItems: 'center', gap: space.s, marginHorizontal: gutter, marginTop: space.s, paddingLeft: space.m, padding: space.s, borderRadius: 14, borderCurve: 'continuous', backgroundColor: color.muted },
+	connect: { marginHorizontal: gutter, marginTop: space.s, paddingLeft: space.m, padding: space.s, borderRadius: 14, borderCurve: 'continuous', backgroundColor: color.muted },
 	input: { ...type.body, lineHeight: undefined, color: color.fg, marginHorizontal: gutter, marginTop: space.m, marginBottom: space.s, paddingTop: 0, paddingBottom: 0, flexShrink: 1 }, // margins: padding scrolls away with the text
 	note: { paddingHorizontal: gutter, flexShrink: 1 },
 	bar: { marginTop: 'auto', paddingTop: space.s, gap: space.xs },
 	error: { paddingHorizontal: gutter },
 	fix: { alignSelf: 'flex-start', marginHorizontal: gutter, marginBottom: space.s },
-	row: { flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.m },
+	row: { paddingHorizontal: space.m },
 	options: { flexGrow: 0, maxHeight: 150 },
 	chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, paddingHorizontal: space.m },
 	chip: { alignSelf: 'center', maxWidth: '100%' }

@@ -6,19 +6,20 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { locate, type DiffFile } from '@web/diff.ts';
+import { locate, range, readDiff, startsOpen, type DiffFile } from '@web/diff.ts';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { diffStats } from '@web/race.ts';
 import { api } from '@/api/client';
 import { composeOf } from '@/state/compose';
 import { prefs } from '@/state/prefs';
 import { createStore, useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
-import { useThread, type OpenThread } from '@/state/thread';
-import { Button, color, Empty, Glass, gutter as edge, haptic, LoadState, Note, space, Text } from '@/ui';
+import { itemsOf, useThread, type OpenThread } from '@/state/thread';
+import { Button, color, Empty, Glass, gutter as edge, haptic, LoadState, Note, Row, space, Text } from '@/ui';
 import { Sideways, useCodeSize } from '@/ui/code-lines';
 import { ThreadGate } from '@/ui/thread-gate';
 import { FileHeader, gutterOf, linesOf, LineRow, NoteRow, unmarked, wideOf, type Marked } from './parts';
-import { diffRows, range, readDiff, startsOpen, type Row } from './rows';
+import { diffRows, type Row as DiffRow } from './rows';
 
 /** A branch's changes. `?file=` opens at a file, with `&line=` at its line there, or with `&old=1` at the base's. */
 export function DiffScreen() {
@@ -50,7 +51,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 	const { id } = thread;
 	const compose = composeOf(id);
 	const pending = useStore(compose, (c) => c.review);
-	const posted = useStore(open.state, (s) => s.rows.flatMap(({ item: i }) => (i.kind === 'message' || i.kind === 'request' ? i.review.map((c) => ({ c, by: i.actor })) : [])).length);
+	const reviews = useStore(open.state, (s) => itemsOf(s).filter((i) => (i.kind === 'message' || i.kind === 'request') && !!i.review.length));
 	const [marks] = useState(() => createStore<Marked>(unmarked));
 	const [folds, setFolds] = useState<Record<string, boolean>>({});
 	const [target, setTarget] = useState<{ key: string; line: boolean }>();
@@ -61,11 +62,8 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 	const header = useHeaderHeight(); // the header floats over the page: file headers stick below it
 	const [bar, setBar] = useState(0);
 
-	// Read when their number changes: a posted comment never does.
-	const notes = [
-		...(posted ? open.state.get().rows.flatMap(({ item: i }) => (i.kind === 'message' || i.kind === 'request' ? i.review.map((c) => ({ c, by: i.actor })) : [])) : []),
-		...pending.map((c, index) => ({ c, index }))
-	];
+	const posted = reviews.flatMap((i) => ('review' in i ? i.review.map((c) => ({ c, by: i.actor })) : []));
+	const notes = [...posted, ...pending.map((c, index) => ({ c, index }))];
 	const rows = diffRows(files, folds, notes, thread.overlaps);
 	const shown = files.filter((f) => folds[f.path] ?? startsOpen(f));
 	const gutter = gutterOf(files, char);
@@ -152,10 +150,10 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 	const fold = (f: DiffFile) => setFolds((x) => ({ ...x, [f.path]: !(x[f.path] ?? startsOpen(f)) }));
 	const foldAll = (to: boolean) => setFolds(Object.fromEntries(files.map((f) => [f.path, to])));
 	const tap = (f: DiffFile, i: number) => comment(f, i);
-	const [add, del] = [files.reduce((n, f) => n + f.add, 0), files.reduce((n, f) => n + f.del, 0)];
+	const { add, del } = diffStats(files);
 	const count = `${files.length} file${files.length > 1 ? 's' : ''} changed`;
 
-	const render = ({ item }: { item: Row }) =>
+	const render = ({ item }: { item: DiffRow }) =>
 		item.type === 'file' ? (
 			<FileHeader file={item.file} open={item.open} notes={item.notes} shared={item.shared} onPress={fold} />
 		) : item.type === 'line' ? (
@@ -207,10 +205,12 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 			</Sideways>
 			{pending.length > 0 && (
 				<Glass style={[styles.bar, { bottom: insets.bottom || space.m }]} onLayout={(e) => setBar(e.nativeEvent.layout.height)}>
-					<Text kind="sub" weight="600" style={styles.grow}>
-						{pending.length} pending comment{pending.length > 1 ? 's' : ''}
-					</Text>
-					<Button small look="filled" title="Send review" onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, review: '1' } })} />
+					<Row gap={space.m}>
+						<Text kind="sub" weight="600" fill>
+							{pending.length} pending comment{pending.length > 1 ? 's' : ''}
+						</Text>
+						<Button small look="filled" title="Send review" onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, review: '1' } })} />
+					</Row>
 				</Glass>
 			)}
 		</View>
@@ -230,6 +230,5 @@ const styles = StyleSheet.create({
 	page: { flex: 1, backgroundColor: color.bg },
 	title: { alignItems: 'center' },
 	cut: { padding: edge },
-	bar: { position: 'absolute', left: space.m, right: space.m, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.s },
-	grow: { flex: 1 }
+	bar: { position: 'absolute', left: space.m, right: space.m, paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.s }
 });

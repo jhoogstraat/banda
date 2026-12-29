@@ -102,8 +102,7 @@ function Title({ open }: { open: OpenThread }) {
 
 /** Opens the diff; how much it changes, once it does. */
 function Changes({ open }: { open: OpenThread }) {
-	const add = useStore(open.state, (s) => s.thread?.additions ?? 0);
-	const del = useStore(open.state, (s) => s.thread?.deletions ?? 0);
+	const { add, del } = useStore(open.state, (s) => ({ add: s.thread?.additions ?? 0, del: s.thread?.deletions ?? 0 }));
 	return (
 		<Tap
 			label={add + del ? `Changes, ${add} added, ${del} removed` : 'Changes'}

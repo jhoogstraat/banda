@@ -1,11 +1,11 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { DiffFile } from '@web/diff.ts';
+import type { DiffFile, Note } from '@web/diff.ts';
 import { usePeople } from '@/state/inbox';
 import { useStore, type Store } from '@/state/store';
-import { color, gutter as edge, hairline, Icon, IconButton, languageOf, radius, space, Text, touch, type } from '@/ui';
+import { color, gutter as edge, hairline, Icon, IconButton, languageOf, radius, Row, space, Text, touch, type } from '@/ui';
 import { CodeLine, codeLines, useCodeSize, type Lines } from '@/ui/code-lines';
-import type { Note, Row } from './rows';
+import type { Row as DiffRow } from './rows';
 
 /** The lines being picked for a comment, or shown after a jump. */
 export type Marked = { path: string; from: number; to: number };
@@ -22,9 +22,9 @@ export function linesOf(file: DiffFile): Lines {
 const counts = (f: DiffFile) => `${f.add} added, ${f.del} removed`;
 
 /** "+17 −1", in the diff's colors. */
-export function Counts({ add, del }: { add: number; del: number }) {
+function Counts({ add, del }: { add: number; del: number }) {
 	return (
-		<Text kind="foot" maxFontSizeMultiplier={1.6} style={styles.counts}>
+		<Text kind="foot" maxFontSizeMultiplier={1.6} digits>
 			{add > 0 && <Text kind="foot" style={{ color: color.diffAddFg }}>+{add}</Text>}
 			{add > 0 && del > 0 && ' '}
 			{del > 0 && <Text kind="foot" style={{ color: color.diffDelFg }}>−{del}</Text>}
@@ -32,7 +32,7 @@ export function Counts({ add, del }: { add: number; del: number }) {
 	);
 }
 
-export const FileHeader = memo(function FileHeader({ file, open, notes, shared, onPress }: Omit<Extract<Row, { type: 'file' }>, 'type' | 'key'> & { onPress: (f: DiffFile) => void }) {
+export const FileHeader = memo(function FileHeader({ file, open, notes, shared, onPress }: Omit<Extract<DiffRow, { type: 'file' }>, 'type' | 'key'> & { onPress: (f: DiffFile) => void }) {
 	const name = file.path.slice(file.path.lastIndexOf('/') + 1);
 	const also = shared.length ? `Also changed in ${shared.join(', ')}` : '';
 	return (
@@ -111,9 +111,9 @@ export function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit: (index
 	const { index, by = '' } = note;
 	return (
 		<View style={styles.note}>
-			<View style={styles.noteHead}>
+			<Row gap={6} style={styles.noteHead}>
 				<Icon name="text.bubble" size={13} tone={index === undefined ? 'muted' : 'warning'} />
-				<Text kind="foot" weight="600" tone={index === undefined ? 'default' : 'warning'} style={styles.path}>
+				<Text kind="foot" weight="600" tone={index === undefined ? 'default' : 'warning'} fill>
 					{index === undefined ? name(by) : 'Pending'}
 				</Text>
 				{index !== undefined && (
@@ -122,7 +122,7 @@ export function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit: (index
 						<IconButton icon="xmark" label="Remove the comment" size={14} tone="muted" onPress={() => onRemove(index)} />
 					</>
 				)}
-			</View>
+			</Row>
 			<Text kind="sub">{note.c.body}</Text>
 		</View>
 	);
@@ -132,11 +132,10 @@ const styles = StyleSheet.create({
 	file: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: touch, paddingLeft: space.m, paddingRight: edge, paddingVertical: 6, backgroundColor: color.card, borderTopWidth: hairline, borderBottomWidth: hairline, borderColor: color.border },
 	chevron: { width: 16, alignItems: 'center' },
 	path: { flex: 1 },
-	counts: { fontVariant: ['tabular-nums'] },
 	hunk: { justifyContent: 'center', paddingRight: edge },
 	line: { flexDirection: 'row' },
 	bar: { width: BAR },
 	number: { ...type.code, textAlign: 'right', paddingRight: space.s, fontVariant: ['tabular-nums'] },
 	note: { marginHorizontal: space.m, marginVertical: space.s, padding: space.m, paddingTop: space.s, gap: 2, borderRadius: radius.m, borderCurve: 'continuous', borderWidth: hairline, borderColor: color.border, backgroundColor: color.card },
-	noteHead: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 }
+	noteHead: { minHeight: 32 }
 });

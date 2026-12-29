@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { where, type Comment } from '@web/diff.ts';
 import { composeOf, useDraft } from '@/state/compose';
 import { useStore } from '@/state/store';
-import { color, Field, gutter, radius, space, Text } from '@/ui';
+import { EditLines } from '@/features/cards';
+import { color, Field, gutter, space, Text } from '@/ui';
 import { ReviewSheet } from './review';
 
 /**
@@ -34,6 +35,8 @@ function linesOf(at = ''): Comment | undefined {
 		return undefined;
 	}
 }
+
+const SHOWN = 6;
 
 function Edit({ id, at, index }: { id: string; at?: string; index?: number }) {
 	const compose = composeOf(id);
@@ -66,7 +69,8 @@ function Edit({ id, at, index }: { id: string; at?: string; index?: number }) {
 			<Text kind="foot" tone="muted" numberOfLines={2} ellipsizeMode="head">
 				{where(comment)}
 			</Text>
-			<Excerpt lines={lines} />
+			{/* The last ones: the field and the keyboard need the room. */}
+			<EditLines lines={lines.length > SHOWN ? ['@@', ...lines.slice(-SHOWN)] : lines} />
 			<Field multiline autoFocus value={body} onChangeText={setBody} placeholder={`Comment on ${lines.length === 1 ? 'this line' : `${lines.length} lines`}`} accessibilityLabel="Comment" style={styles.field} />
 			{index === undefined && lines.length === 1 && (
 				<Text kind="foot" tone="muted">
@@ -77,35 +81,7 @@ function Edit({ id, at, index }: { id: string; at?: string; index?: number }) {
 	);
 }
 
-const SHOWN = 6;
-
-/** The commented lines, colored as in the diff; the last ones of many. */
-export function Excerpt({ lines }: { lines: string[] }) {
-	return (
-		<View style={styles.code}>
-			{lines.length > SHOWN && (
-				<Text kind="foot" tone="muted" style={styles.line}>
-					{lines.length - SHOWN} more line{lines.length - SHOWN > 1 ? 's' : ''} above
-				</Text>
-			)}
-			{lines.slice(-SHOWN).map((l, i) => (
-				<Text
-					key={i}
-					kind="code"
-					numberOfLines={1}
-					maxFontSizeMultiplier={1.6}
-					style={[styles.line, l[0] === '+' && { backgroundColor: color.diffAdd, color: color.diffAddFg }, l[0] === '-' && { backgroundColor: color.diffDel, color: color.diffDelFg }]}
-				>
-					{l.replace(/\t/g, '  ')}
-				</Text>
-			))}
-		</View>
-	);
-}
-
 const styles = StyleSheet.create({
 	page: { padding: gutter, gap: space.m },
-	field: { backgroundColor: color.card },
-	code: { borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: color.card, paddingVertical: space.xs },
-	line: { paddingHorizontal: space.m }
+	field: { backgroundColor: color.card }
 });

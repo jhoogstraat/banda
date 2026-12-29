@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { message, reviewText } from '@web/compose.ts';
-import { where } from '@web/diff.ts';
 import { api } from '@/api/client';
+import { ReviewComment } from '@/features/cards';
 import { composeOf, useDraft } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { isOwner, useThread } from '@/state/thread';
-import { Button, color, confirm, Empty, ErrorText, Field, gutter, IconButton, radius, Separator, space, Text, touch, useCall } from '@/ui';
+import { Button, color, confirm, Empty, ErrorText, Field, gutter, radius, Row, space, Text, touch, useCall } from '@/ui';
 
 /** The pending comments and what to say with them, posted as one message. */
 export function ReviewSheet({ id }: { id: string }) {
@@ -48,26 +48,13 @@ export function ReviewSheet({ id }: { id: string }) {
 			</Stack.Toolbar>
 			<ErrorText text={error} />
 			<Field multiline value={summary} onChangeText={setSummary} placeholder="Summary (optional)" accessibilityLabel="Summary" style={styles.summary} />
-			<View style={styles.ask}>
-				<Text style={styles.grow}>Ask @agent</Text>
+			<Row style={styles.ask}>
+				<Text fill>Ask @agent</Text>
 				<Switch value={ask} onValueChange={setAsks} accessibilityLabel="Ask @agent" />
-			</View>
-			<View style={styles.list}>
-				{pending.map((c, i) => (
-					<View key={i}>
-						{i > 0 && <Separator inset={space.m} />}
-						<View style={styles.item}>
-							<Pressable accessibilityRole="button" accessibilityHint="Edits the comment" style={styles.grow} onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, index: String(i) } })}>
-								<Text kind="foot" tone="muted" numberOfLines={1} ellipsizeMode="head">
-									{where(c)}
-								</Text>
-								<Text kind="sub">{c.body}</Text>
-							</Pressable>
-							<IconButton icon="xmark" label="Remove the comment" size={14} tone="muted" onPress={() => compose.set({ review: pending.filter((_, j) => j !== i) })} />
-						</View>
-					</View>
-				))}
-			</View>
+			</Row>
+			{pending.map((c, i) => (
+				<ReviewComment key={i} comment={c} hint="Edits the comment" href={{ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, index: String(i) } }} onRemove={() => compose.set({ review: pending.filter((_, j) => j !== i) })} />
+			))}
 			<Button look="plain" tone="destructive" title="Discard" onPress={discard} disabled={busy} />
 		</ScrollView>
 	);
@@ -76,8 +63,5 @@ export function ReviewSheet({ id }: { id: string }) {
 const styles = StyleSheet.create({
 	page: { padding: gutter, gap: space.m },
 	summary: { backgroundColor: color.card },
-	ask: { flexDirection: 'row', alignItems: 'center', minHeight: touch, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.card },
-	list: { borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.card },
-	item: { flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, paddingRight: space.s },
-	grow: { flex: 1 }
+	ask: { minHeight: touch, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.card }
 });

@@ -24,9 +24,7 @@ export function Labels({ labels, choices, editable, disabled, onAdd, onRemove }:
 					editable ? <Chip key={l} label={l} trailing="xmark" disabled={disabled} accessibilityLabel={`Remove label ${l}`} onPress={() => onRemove(l)} /> : <Chip key={l} label={l} />
 				)}
 				{editable && !!left.length && (
-					<ChoiceMenu key={left.length} value="" options={left.map((l) => [l, l])} onPick={onAdd} accessibilityLabel="Add label">
-						<Chip label="Add label" icon="plus" />
-					</ChoiceMenu>
+					<ChoiceMenu key={left.length} label="Add label" icon="plus" value="" options={left} onPick={onAdd} />
 				)}
 			</View>
 		</>
@@ -65,9 +63,7 @@ export function Reviewers({ pr, choices, editable, disabled, onAsk }: ReviewersP
 			{editable && (
 				<View style={styles.chips}>
 					{left.length ? (
-						<ChoiceMenu key={left.length} value="" options={[...left.map((l): [string, string] => [l, l]), [typed, 'Type a login…']]} onPick={(l) => (l === typed ? type() : onAsk([l]))} accessibilityLabel="Ask for review">
-							<Chip label="Ask for review" icon="plus" disabled={disabled} />
-						</ChoiceMenu>
+						<ChoiceMenu key={left.length} label="Ask for review" icon="plus" value="" options={[...left, [typed, 'Type a login…']]} onPick={(l) => (l === typed ? type() : onAsk([l]))} />
 					) : (
 						<Chip label="Ask for review" icon="plus" disabled={disabled} onPress={type} />
 					)}
