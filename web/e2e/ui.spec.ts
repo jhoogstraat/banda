@@ -196,8 +196,8 @@ test('a long thread opens at what is new, or at the linked message, and stays th
 	await page.goto(`/t/${t.id}`);
 	await stays(page.getByRole('separator').filter({ hasText: 'New since you last looked' }));
 	await page.goto('/');
-	await page.goto(`/t/${t.id}#61`);
-	await stays(page.getByText('Part 61.', { exact: true }));
+	await page.goto(`/t/${t.id}#63`);
+	await stays(page.getByText('Part 63.', { exact: true }));
 });
 
 test('menus and dialogs work by keyboard alone', async ({ as }) => {

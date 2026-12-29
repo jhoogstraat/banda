@@ -269,7 +269,7 @@ test('a picture or link in agent text: nothing is asked of another site until th
 	await expect(page.getByRole('button', { name: /^the plan/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: /^as HTML/ })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'a script' })).toHaveCount(0);
-	await expect(page.getByRole('paragraph').filter({ hasText: 'signs out' })).toBeVisible(); // no picture: loading it would do that
+	await expect(page.getByText('signs out', { exact: true })).toBeVisible(); // no picture: loading it would do that
 	await page.getByRole('link', { name: 'a link' }).click();
 	const ask = page.getByRole('dialog', { name: 'Open external link?' });
 	await expect(ask).toContainText('https://pictures.invalid/c');

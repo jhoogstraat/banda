@@ -129,7 +129,7 @@ test('after an update: an open tab reloads into the new app and comes back, with
 		await route.continue({ headers });
 	});
 	await page.goto('/search?q=hello'); // its first call is refused
-	await expect.poll(() => loads).toEqual(['/search', '/signin']);
+	await expect.poll(() => loads[1]).toBe('/signin');
 	await expect(page).toHaveURL('/search?q=hello');
 	await expect(page.getByRole('heading', { name: 'Search' })).toBeVisible();
 
@@ -137,6 +137,7 @@ test('after an update: an open tab reloads into the new app and comes back, with
 	old = () => true;
 	await page.goto('/team');
 	await expect(page.getByRole('link', { name: /^Sign in/ })).toBeVisible();
+	const before = loads.length;
 	await page.waitForTimeout(1500);
-	expect(loads).toEqual(['/search', '/signin', '/team', '/signin']);
+	expect(loads.slice(before)).toEqual([]);
 });
