@@ -15,8 +15,9 @@ import (
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
-// The remote turned the push down for good, not just this once.
-var refused = regexp.MustCompile(`(?i)\b403\b|permission|denied|authentication failed|could not read username|read-only|not allowed`)
+// refused: the remote turned the push down for good, not just this once. Only
+// git's and the remote's lines say so: a pre-push hook prints anything.
+var refused = regexp.MustCompile(`(?m)^(?:fatal|error|remote|ERROR| ! \[).*(?i:\b403\b|permission|denied|authentication failed|could not read username|read-only|not allowed)`)
 
 // pusher pushes the thread branch and reports where the work lives, when
 // that changed.
@@ -64,7 +65,7 @@ func pushBranch(ctx context.Context, turnEnd bool) *bandav1.AutoPush {
 		// nothing new
 	} else if out, err := git("push", "-u", "origin", branch); err != nil {
 		state := bandav1.AutoPushState_AUTO_PUSH_STATE_UNPUSHED
-		if refused.MatchString(out) {
+		if refused.MatchString(strings.ReplaceAll(out, os.Getenv("BANDA_REPO_URL"), "")) {
 			state = bandav1.AutoPushState_AUTO_PUSH_STATE_UNAVAILABLE
 		}
 		return &bandav1.AutoPush{State: state, Detail: "Push failed: " + out}

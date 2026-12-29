@@ -46,6 +46,21 @@ func TestPushBlocked(t *testing.T) {
 	}
 }
 
+func TestRefused(t *testing.T) {
+	for out, want := range map[string]bool{
+		"remote: Permission to o/r.git denied to ana.\nfatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403": true,
+		"fatal: remote error: access denied or repository not exported: /readonly.git":                                                               true,
+		"fatal: could not read Username for 'https://github.com': terminal prompts disabled":                                                         true,
+		" ! [remote rejected] banda/x -> banda/x (push to a read-only mirror)":                                                                       true,
+		"fatal: unable to access 'https://github.com/o/r.git/': Could not resolve host: github.com":                                                  false,
+		"FAIL permissions.test.ts: access denied for bob\nError: permission denied\nerror: failed to push some refs to 'https://github.com/o/r.git'": false, // a pre-push hook
+	} {
+		if refused.MatchString(out) != want {
+			t.Errorf("refused(%q) = %v", out, !want)
+		}
+	}
+}
+
 // checkoutOf makes an origin with one commit on main and a checkout of it on
 // branch banda/x, and points the runner at that. git runs git in the checkout.
 func checkoutOf(t *testing.T) (origin string, git func(args ...string) string) {
