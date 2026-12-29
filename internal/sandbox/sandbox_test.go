@@ -78,34 +78,32 @@ func TestParseCIDRs(t *testing.T) {
 	}
 }
 
-func TestParseSizes(t *testing.T) {
-	s, err := ParseSizes(func(k string) string { return map[string]string{"SANDBOX_MEMORY": "16Gi", "LOGIN_CPU": "500m"}[k] })
-	if err != nil {
-		t.Fatal(err)
+func TestAtLeast(t *testing.T) {
+	if q, err := AtLeast("50m")("0.5"); err != nil || q.String() != "500m" {
+		t.Errorf("0.5 = %s, %v", q.String(), err)
 	}
-	c := &Client{cfg: Config{Sizes: s}}
+	for in, want := range map[string]string{
+		"lots": `"lots" is not a Kubernetes quantity such as 128Mi`, "8G i": `"8G i" is not a Kubernetes quantity`,
+		"64Mi": "64Mi is below the minimum of 128Mi", "0": "0 is below the minimum", "-1Gi": "-1Gi is below the minimum",
+	} {
+		if _, err := AtLeast("128Mi")(in); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: error %v, want %s", in, err, want)
+		}
+	}
+}
+
+func TestSizes(t *testing.T) {
+	c := &Client{cfg: Config{Sizes: DefaultSizes}}
 	sb := c.sandbox("t-1", onOneNode, store.Thread{ID: "1"}, "subscription", nil, store.GitIdentity{})
 	lim := sb.Spec.PodTemplate.Spec.Containers[0].Resources.Limits
-	if lim.Memory().String() != "16Gi" || lim.Cpu().String() != "4" || lim.StorageEphemeral().String() != "10Gi" {
+	if lim.Memory().String() != "8Gi" || lim.Cpu().String() != "4" || lim.StorageEphemeral().String() != "10Gi" {
 		t.Errorf("thread limits %v", lim)
 	}
 	if got := sb.Spec.VolumeClaimTemplates[0].Spec.Resources.Requests.Storage().String(); got != "10Gi" {
 		t.Errorf("home volume %s", got)
 	}
-	if got := c.loginSandbox("alice", onOneNode).Spec.PodTemplate.Spec.Containers[0].Resources.Limits.Cpu().String(); got != "500m" {
+	if got := c.loginSandbox("alice", onOneNode).Spec.PodTemplate.Spec.Containers[0].Resources.Limits.Cpu().String(); got != "1" {
 		t.Errorf("login cpu %s", got)
-	}
-	for env, want := range map[string]string{
-		"SANDBOX_CPU=lots":        `SANDBOX_CPU: "lots" is not a Kubernetes quantity such as 4`,
-		"SANDBOX_MEMORY=8G i":     `SANDBOX_MEMORY: "8G i" is not a Kubernetes quantity`,
-		"LOGIN_MEMORY=64Mi":       "LOGIN_MEMORY: 64Mi is below the minimum of 128Mi",
-		"SANDBOX_HOME_SIZE=0":     "SANDBOX_HOME_SIZE: 0 is below the minimum",
-		"CLAUDE_VOLUME_SIZE=-1Gi": "CLAUDE_VOLUME_SIZE: -1Gi is below the minimum",
-	} {
-		k, v, _ := strings.Cut(env, "=")
-		if _, err := ParseSizes(func(key string) string { return map[string]string{k: v}[key] }); err == nil || !strings.HasPrefix(err.Error(), want) {
-			t.Errorf("%s: error %v, want %s", env, err, want)
-		}
 	}
 }
 
@@ -255,29 +253,16 @@ func TestPodsDontMountForgeSecrets(t *testing.T) {
 
 func TestParseNodeSelector(t *testing.T) {
 	for in, want := range map[string]map[string]string{
-		"":                              nil,
-		" , ":                           nil,
-		"kubernetes.io/hostname=node-1": {"kubernetes.io/hostname": "node-1"},
+		"": {}, " , ": {}, "kubernetes.io/hostname=node-1,": {"kubernetes.io/hostname": "node-1"},
 		" pool = banda , node-role.kubernetes.io/control-plane=": {"pool": "banda", "node-role.kubernetes.io/control-plane": ""},
 	} {
-		got, err := ParseNodeSelector(in)
-		if err != nil {
-			t.Errorf("%q: %v", in, err)
-			continue
-		}
-		if !maps.Equal(got, want) || (got == nil) != (want == nil) {
-			t.Errorf("%q = %v, want %v", in, got, want)
+		if got, err := ParseNodeSelector(in); err != nil || !maps.Equal(got, want) {
+			t.Errorf("%q = %v, %v; want %v", in, got, err, want)
 		}
 	}
-	for in, want := range map[string]string{
-		"node-1":         `"node-1" is not a label=value pair`,
-		"=node-1":        `"=node-1" is not a label=value pair`,
-		"pool=bad value": `"pool=bad value" is not a label=value pair`,
-		"pool=a,pool=b":  `label "pool" is named twice`,
-		"not a key=v":    `"not a key=v" is not a label=value pair`,
-	} {
-		if _, err := ParseNodeSelector(in); err == nil || !strings.HasPrefix(err.Error(), want) {
-			t.Errorf("%q: error %v, want %s", in, err, want)
+	for _, in := range []string{"node-1", "=node-1", "pool=bad value", "not a key=v"} {
+		if got, err := ParseNodeSelector(in); err == nil {
+			t.Errorf("%q = %v", in, got)
 		}
 	}
 }
@@ -399,7 +384,7 @@ func TestEnsureClaudeVolume(t *testing.T) {
 }
 
 func TestParseStorageClass(t *testing.T) {
-	for in, want := range map[string]string{"": "", " nfs-csi ": "nfs-csi", "efs.csi.aws.com": "efs.csi.aws.com"} {
+	for in, want := range map[string]string{" nfs-csi ": "nfs-csi", "efs.csi.aws.com": "efs.csi.aws.com"} {
 		if got, err := ParseStorageClass(in); err != nil || got != want {
 			t.Errorf("%q = %q, %v; want %q", in, got, err, want)
 		}

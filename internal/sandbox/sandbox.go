@@ -26,6 +26,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
@@ -95,37 +96,26 @@ type Sizes struct {
 	ClaudeVolume                        resource.Quantity
 }
 
-// ParseSizes reads the sizes from getenv (SANDBOX_CPU and the rest), with
-// defaults. A limit must cover the pod's request (see limits).
-func ParseSizes(getenv func(string) string) (Sizes, error) {
-	var s Sizes
-	for _, f := range []struct {
-		key, def, min string
-		q             *resource.Quantity
-	}{
-		{"SANDBOX_CPU", "4", "50m", &s.CPU},
-		{"SANDBOX_MEMORY", "8Gi", "128Mi", &s.Memory},
-		{"SANDBOX_SCRATCH", "10Gi", "128Mi", &s.Scratch},
-		{"SANDBOX_HOME_SIZE", "10Gi", "1Mi", &s.Home},
-		{"LOGIN_CPU", "1", "50m", &s.LoginCPU},
-		{"LOGIN_MEMORY", "1Gi", "128Mi", &s.LoginMemory},
-		{"LOGIN_SCRATCH", "1Gi", "128Mi", &s.LoginScratch},
-		{"CLAUDE_VOLUME_SIZE", "1Gi", "1Mi", &s.ClaudeVolume},
-	} {
-		v := getenv(f.key)
-		if v == "" {
-			v = f.def
-		}
-		q, err := resource.ParseQuantity(v)
+// DefaultSizes hold unless a setting says otherwise.
+var DefaultSizes = Sizes{
+	CPU: resource.MustParse("4"), Memory: resource.MustParse("8Gi"), Scratch: resource.MustParse("10Gi"), Home: resource.MustParse("10Gi"),
+	LoginCPU: resource.MustParse("1"), LoginMemory: resource.MustParse("1Gi"), LoginScratch: resource.MustParse("1Gi"),
+	ClaudeVolume: resource.MustParse("1Gi"),
+}
+
+// AtLeast parses a quantity of at least min: a limit must cover the pod's
+// request (see limits).
+func AtLeast(min string) func(string) (resource.Quantity, error) {
+	return func(s string) (resource.Quantity, error) {
+		q, err := resource.ParseQuantity(s)
 		if err != nil {
-			return s, fmt.Errorf("%s: %q is not a Kubernetes quantity such as %s", f.key, v, f.def)
+			return q, fmt.Errorf("%q is not a Kubernetes quantity such as %s", s, min)
 		}
-		if q.Cmp(resource.MustParse(f.min)) < 0 {
-			return s, fmt.Errorf("%s: %s is below the minimum of %s", f.key, v, f.min)
+		if q.Cmp(resource.MustParse(min)) < 0 {
+			return q, fmt.Errorf("%s is below the minimum of %s", s, min)
 		}
-		*f.q = q
+		return q, nil
 	}
-	return s, nil
 }
 
 type Client struct {
@@ -333,34 +323,14 @@ func ParseCIDRs(s string) ([]netip.Prefix, error) {
 // pairs a node needs to run environments, such as
 // kubernetes.io/hostname=node-1. Empty, any node.
 func ParseNodeSelector(s string) (map[string]string, error) {
-	sel := map[string]string{}
-	for f := range strings.SplitSeq(s, ",") {
-		f = strings.TrimSpace(f)
-		if f == "" {
-			continue
-		}
-		k, v, ok := strings.Cut(f, "=")
-		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
-		if !ok || len(validation.IsQualifiedName(k)) > 0 || len(validation.IsValidLabelValue(v)) > 0 {
-			return nil, fmt.Errorf("%q is not a label=value pair such as kubernetes.io/hostname=node-1", f)
-		}
-		if _, dup := sel[k]; dup {
-			return nil, fmt.Errorf("label %q is named twice", k)
-		}
-		sel[k] = v
-	}
-	if len(sel) == 0 {
-		return nil, nil
-	}
-	return sel, nil
+	return labels.ConvertSelectorToLabelsMap(strings.Trim(s, ", "))
 }
 
-// ParseStorageClass reads CLAUDE_VOLUME_STORAGE_CLASS, the name of a
-// StorageClass or empty. Whether the cluster has it shows only when a volume
-// is made: the API may read nothing outside its namespace.
+// ParseStorageClass reads CLAUDE_VOLUME_STORAGE_CLASS. Whether the cluster has
+// the class shows only when a volume is made: the API may read nothing outside
+// its namespace.
 func ParseStorageClass(s string) (string, error) {
-	s = strings.TrimSpace(s)
-	if s != "" && len(validation.IsDNS1123Subdomain(s)) > 0 {
+	if s = strings.TrimSpace(s); len(validation.IsDNS1123Subdomain(s)) > 0 {
 		return "", fmt.Errorf("%q is not the name of a StorageClass (kubectl get storageclass)", s)
 	}
 	return s, nil
