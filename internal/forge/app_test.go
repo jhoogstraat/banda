@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"golang.org/x/oauth2"
 )
 
@@ -130,7 +131,7 @@ func TestRefresh(t *testing.T) {
 			status, body = c.status, c.body
 			_, err := a.Refresh(ctx, "r")
 			var fe *Error
-			if errors.Is(err, ErrRevoked) != (c.want == "revoked") || c.want != "revoked" && (!errors.As(err, &fe) || fe.Code != Unavailable) {
+			if errors.Is(err, ErrRevoked) != (c.want == "revoked") || c.want != "revoked" && (!errors.As(err, &fe) || fe.Code != connect.CodeUnavailable) {
 				t.Errorf("%d %s: %v", c.status, c.body, err)
 			}
 			if a.Misconfigured() != (c.want == "attention") {
@@ -233,7 +234,7 @@ func TestRevoke(t *testing.T) {
 	}
 	gl.clientSecret = "wrong"
 	var fe *Error
-	if err := gl.Verify(ctx); !errors.As(err, &fe) || fe.Code != Refused {
+	if err := gl.Verify(ctx); !errors.As(err, &fe) || fe.Code != connect.CodeFailedPrecondition {
 		t.Errorf("verify a wrong secret: %v", err)
 	}
 }

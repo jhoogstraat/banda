@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -72,7 +73,7 @@ func (c client) do(ctx context.Context, method, path string, in, out any) error 
 	if err != nil {
 		var ue *url.Error // names the address, which may be internal
 		if errors.As(err, &ue) && !errors.Is(err, context.Canceled) {
-			return &Error{Code: Unavailable, Msg: c.name + " couldn't be reached"}
+			return &Error{Code: connect.CodeUnavailable, Msg: c.name + " couldn't be reached"}
 		}
 		return err
 	}
@@ -87,7 +88,7 @@ func (c client) do(ctx context.Context, method, path string, in, out any) error 
 		return nil
 	}
 	if err := json.NewDecoder(res.Body).Decode(out); err != nil {
-		return &Error{Code: Unavailable, Msg: c.name + " answered something Banda can't read"}
+		return &Error{Code: connect.CodeUnavailable, Msg: c.name + " answered something Banda can't read"}
 	}
 	return nil
 }
@@ -97,28 +98,19 @@ var httpTimeout = 30 * time.Second
 
 func httpClient() *http.Client { return &http.Client{Timeout: httpTimeout} }
 
-// Error is a forge's answer that clients may see; anything else is internal.
+// Error is a forge's answer, made safe for clients, with the code they get;
+// anything else is internal.
 type Error struct {
-	Code Code
+	Code connect.Code
 	Msg  string
 	// Status is the HTTP status, 0 if there was none.
 	Status int
 }
 
-type Code int
-
-const (
-	// The token was refused, or may not do this.
-	Unauthorized Code = iota + 1
-	NotFound
-	// The forge refused the request, e.g. not mergeable, a pull request exists.
-	Refused
-	RateLimited
-	// The forge couldn't be reached or failed.
-	Unavailable
-)
-
 func (e *Error) Error() string { return e.Msg }
+
+// Unwrap is what Connect answers the client with.
+func (e *Error) Unwrap() error { return connect.NewError(e.Code, e.Msg) }
 
 // Status is the HTTP status a forge refused a request with, 0 if err isn't that.
 func Status(err error) int {
@@ -160,17 +152,17 @@ func (c client) refusal(status int, msg string) error {
 	}
 	switch {
 	case status == http.StatusUnauthorized:
-		return &Error{Unauthorized, c.name + " refused the token: " + c.fix, status}
+		return &Error{connect.CodeFailedPrecondition, c.name + " refused the token: " + c.fix, status}
 	case status == http.StatusTooManyRequests:
-		return &Error{RateLimited, c.name + "'s rate limit is used up; Banda tries again later", status}
+		return &Error{connect.CodeResourceExhausted, c.name + "'s rate limit is used up; Banda tries again later", status}
 	case status == http.StatusForbidden:
-		return &Error{Unauthorized, c.name + " doesn't let this token do that: " + msg, status}
+		return &Error{connect.CodeFailedPrecondition, c.name + " doesn't let this token do that: " + msg, status}
 	case status == http.StatusNotFound:
-		return &Error{NotFound, c.name + " has no such pull request, or the token can't see it", status}
+		return &Error{connect.CodeNotFound, c.name + " has no such pull request, or the token can't see it", status}
 	case status < 500:
-		return &Error{Refused, c.name + ": " + msg, status}
+		return &Error{connect.CodeFailedPrecondition, c.name + ": " + msg, status}
 	}
-	return &Error{Unavailable, fmt.Sprintf("%s answered %d", c.name, status), status}
+	return &Error{connect.CodeUnavailable, fmt.Sprintf("%s answered %d", c.name, status), status}
 }
 
 // words is a forge's error message, whichever shape it has: text, a list,

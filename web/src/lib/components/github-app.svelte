@@ -20,7 +20,7 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { settingsApi } from '#lib/api.js';
 	import type { GitHubInstallation } from '#lib/gen/banda/v1/banda_pb.js';
-	import { connected, personalText, removedText } from '#lib/forge.js';
+	import { connected, personalText, reach, removedText } from '#lib/forge.js';
 	import { end, forges, loadForges } from '#lib/forges.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import { initials } from '#lib/utils.js';
@@ -92,8 +92,6 @@
 	async function remove() {
 		error = (await end('remove', res!)) ?? error;
 	}
-
-	const repos = (i: GitHubInstallation) => (i.allRepositories ? 'All repositories' : i.repositories === 1 ? '1 repository' : `${i.repositories} repositories`);
 </script>
 
 {#snippet form(submit: string)}
@@ -208,7 +206,7 @@
 										<Avatar.Fallback class="text-[10px]">{initials(inst.account)}</Avatar.Fallback>
 									</Avatar.Root>
 									<span class="min-w-0 truncate font-medium">{inst.account}</span>
-									<span class="shrink-0 text-muted-foreground">{repos(inst)}</span>
+									<span class="shrink-0 text-muted-foreground">{reach(inst)}</span>
 									<a href={inst.manageUrl} target="_blank" rel="noreferrer" class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" aria-label="Manage on GitHub: {inst.account}">
 										Manage <ExternalLinkIcon class="size-3" />
 									</a>

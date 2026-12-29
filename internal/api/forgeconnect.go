@@ -38,12 +38,17 @@ import (
 // the new access token is used: losing it would disconnect them.
 // ponytail: locks in one API; several replicas would need a lock in Kubernetes or Postgres.
 type tokenKeeper struct {
-	load   func(ctx context.Context, user, host string) (map[string][]byte, error)
-	save   func(ctx context.Context, user, host string, data map[string][]byte) error
-	delete func(ctx context.Context, user, host string) error
+	secrets secrets
 
 	mu    sync.Mutex
 	conns map[string]*userConn // user, host
+}
+
+// secrets are Kubernetes' (*sandbox.Client).
+type secrets interface {
+	Secret(ctx context.Context, name string) (map[string][]byte, error)
+	PutSecret(ctx context.Context, name, component string, data map[string][]byte) error
+	DeleteSecret(ctx context.Context, name string) error
 }
 
 // userConn is a user's connection to a host: a token per grant (forge.App.Grants).
@@ -58,17 +63,13 @@ type userConn struct {
 	dead bool
 }
 
-func newTokenKeeper(sb *sandbox.Client) *tokenKeeper {
-	return &tokenKeeper{conns: map[string]*userConn{},
-		load: func(ctx context.Context, user, host string) (map[string][]byte, error) {
-			return sb.Secret(ctx, sandbox.ForgeSecret(user, host))
-		},
-		save: func(ctx context.Context, user, host string, data map[string][]byte) error {
-			return sb.PutSecret(ctx, sandbox.ForgeSecret(user, host), "forge-connection", data)
-		},
-		delete: func(ctx context.Context, user, host string) error {
-			return sb.DeleteSecret(ctx, sandbox.ForgeSecret(user, host))
-		}}
+func newTokenKeeper(s secrets) *tokenKeeper {
+	return &tokenKeeper{secrets: s, conns: map[string]*userConn{}}
+}
+
+// save keeps the user's tokens in their Secret.
+func (k *tokenKeeper) save(ctx context.Context, user, host string, grants []*oauth2.Token) error {
+	return k.secrets.PutSecret(ctx, sandbox.ForgeSecret(user, host), "forge-connection", encodeTokens(grants))
 }
 
 // refreshBefore is how long before expiry a token is refreshed.
@@ -87,7 +88,7 @@ func (k *tokenKeeper) lock(ctx context.Context, a *forge.App, user string) (*use
 	if c.loaded || c.dead {
 		return c, nil
 	}
-	data, err := k.load(ctx, user, a.Host)
+	data, err := k.secrets.Secret(ctx, sandbox.ForgeSecret(user, a.Host))
 	if err != nil {
 		c.mu.Unlock()
 		return nil, err
@@ -110,7 +111,7 @@ func (k *tokenKeeper) token(ctx context.Context, a *forge.App, user string, gran
 		return &oauth2.Token{}, nil
 	}
 	save := func() error {
-		err := k.save(ctx, user, a.Host, encodeTokens(c.grants))
+		err := k.save(ctx, user, a.Host, c.grants)
 		c.unsaved = err != nil
 		return err
 	}
@@ -164,7 +165,7 @@ func (k *tokenKeeper) put(ctx context.Context, a *forge.App, user string, grants
 	if c.dead {
 		return errors.New("the connection ended meanwhile")
 	}
-	if err := k.save(ctx, user, a.Host, encodeTokens(grants)); err != nil {
+	if err := k.save(ctx, user, a.Host, grants); err != nil {
 		return err
 	}
 	c.grants, c.unsaved = grants, false
@@ -183,7 +184,7 @@ func (k *tokenKeeper) forget(ctx context.Context, user, host string) error {
 		c.dead, c.grants = true, nil
 		c.mu.Unlock()
 	}
-	return k.delete(ctx, user, host)
+	return k.secrets.DeleteSecret(ctx, sandbox.ForgeSecret(user, host))
 }
 
 // refused makes the next use of an access token the forge refused refresh it,
@@ -365,7 +366,7 @@ func (s *Service) DisconnectForge(ctx context.Context, req *bandav1.ForgeHostRef
 	}
 	if a := s.appFor(ctx, host); a != nil {
 		if err := s.revoke(ctx, a, user(ctx)); err != nil {
-			return nil, forgeError(err)
+			return nil, err
 		}
 	}
 	return &emptypb.Empty{}, s.forgetConnection(ctx, user(ctx), host)
@@ -438,7 +439,7 @@ func (s *Service) gitCredential(ctx context.Context, t store.Thread) (*bandav1.G
 	if errors.Is(err, errNotConnected) {
 		return nil, refuse("connect " + name + " in Settings, so Banda can push as you")
 	}
-	return res, forgeError(err)
+	return res, err
 }
 
 // gitHubCredential is an installation token for the thread's repository:

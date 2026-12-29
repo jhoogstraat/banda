@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -106,10 +107,7 @@ func (c Config) Repo(repoURL string) (Repo, bool) {
 		}
 	}
 	host = strings.ToLower(host)
-	kind := c.Hosts[host]
-	if kind == "" && !strings.Contains(host, ":") { // another port is another server: only FORGE_HOSTS names one
-		kind = map[string]string{"github.com": GitHub, "gitlab.com": GitLab}[host]
-	}
+	kind := c.Known()[host] // with its port: another port is another server, which only FORGE_HOSTS names
 	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
 	if kind == "" || strings.Count(path, "/") < 1 || (kind == GitHub && strings.Count(path, "/") != 1) {
 		return Repo{}, false
@@ -166,6 +164,53 @@ func (c Config) Known() map[string]string {
 	hosts := map[string]string{"github.com": GitHub, "gitlab.com": GitLab}
 	maps.Copy(hosts, c.Hosts)
 	return hosts
+}
+
+// account is a user or organization, as either forge's REST API has it.
+type account struct {
+	ID              int64
+	Login, Username string // GitHub's, GitLab's
+	Type            string // GitHub's: User or Organization
+	AvatarURL       string `json:"avatar_url"`
+}
+
+// choices are a repository's members, who may be asked for a review, and its labels.
+// ponytail: the first 100 of each.
+func choices(ctx context.Context, api client, repo, members string) (*bandav1.PullRequestChoicesResponse, error) {
+	var users []account
+	var labels []struct{ Name string }
+	err := together(
+		func() error { return api.do(ctx, http.MethodGet, repo+members+"?per_page=100", nil, &users) },
+		func() error { return api.do(ctx, http.MethodGet, repo+"/labels?per_page=100", nil, &labels) })
+	if err != nil {
+		return nil, err
+	}
+	out := &bandav1.PullRequestChoicesResponse{}
+	for _, u := range users {
+		out.Reviewers = append(out.Reviewers, u.Login+u.Username)
+	}
+	for _, l := range labels {
+		out.Labels = append(out.Labels, l.Name)
+	}
+	return out, nil
+}
+
+// pullState is a pull request's state, by what both forges call merged and closed.
+func pullState(state string, draft bool) bandav1.PullState {
+	switch {
+	case strings.EqualFold(state, "merged"):
+		return bandav1.PullState_PULL_STATE_MERGED
+	case strings.EqualFold(state, "closed"):
+		return bandav1.PullState_PULL_STATE_CLOSED
+	case draft:
+		return bandav1.PullState_PULL_STATE_DRAFT
+	}
+	return bandav1.PullState_PULL_STATE_OPEN
+}
+
+// isOpen: whether it can be merged is only a question then.
+func isOpen(s bandav1.PullState) bool {
+	return s == bandav1.PullState_PULL_STATE_OPEN || s == bandav1.PullState_PULL_STATE_DRAFT
 }
 
 // Rollup is the state of a set of checks: failing if any fails, else pending

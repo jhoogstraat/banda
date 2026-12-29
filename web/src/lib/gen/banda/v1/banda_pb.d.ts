@@ -4332,11 +4332,6 @@ export declare type PullRequest = Message$1<"banda.v1.PullRequest"> & {
   changedFiles: number;
 
   /**
-   * @generated from field: google.protobuf.Timestamp created_at = 15;
-   */
-  createdAt?: Timestamp | undefined;
-
-  /**
    * @generated from field: google.protobuf.Timestamp merged_at = 16;
    */
   mergedAt?: Timestamp | undefined;
@@ -4491,29 +4486,6 @@ export declare type PullRequestCreateRequest = Message$1<"banda.v1.PullRequestCr
  * Use `create(PullRequestCreateRequestSchema)` to create a new message.
  */
 export declare const PullRequestCreateRequestSchema: GenMessage<PullRequestCreateRequest>;
-
-/**
- * @generated from message banda.v1.PullRequestLinkRequest
- */
-export declare type PullRequestLinkRequest = Message$1<"banda.v1.PullRequestLinkRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * 0: the open one whose head is the thread's branch.
-   *
-   * @generated from field: int32 number = 2;
-   */
-  number: number;
-};
-
-/**
- * Describes the message banda.v1.PullRequestLinkRequest.
- * Use `create(PullRequestLinkRequestSchema)` to create a new message.
- */
-export declare const PullRequestLinkRequestSchema: GenMessage<PullRequestLinkRequest>;
 
 /**
  * @generated from message banda.v1.PullRequestUpdateRequest
@@ -4690,13 +4662,6 @@ export declare type ForgeRepo = Message$1<"banda.v1.ForgeRepo"> & {
    * @generated from field: string description = 3;
    */
   description: string;
-
-  /**
-   * "github" or "gitlab".
-   *
-   * @generated from field: string forge = 4;
-   */
-  forge: string;
 };
 
 /**
@@ -6497,7 +6462,7 @@ export declare const ThreadService: GenService<{
    */
   pullRequestLink: {
     methodKind: "unary";
-    input: typeof PullRequestLinkRequestSchema;
+    input: typeof ThreadRefSchema;
     output: typeof PullRequestSchema;
   },
   /**

@@ -2,12 +2,8 @@ package forge
 
 import (
 	"context"
-	"crypto"
-	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -18,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
@@ -169,29 +168,23 @@ func (a *App) SettingsURL(owner string, personal bool) string {
 // JWT authenticates as the app: RS256, issued 60 s ago against clock drift,
 // valid for 10 minutes from then, GitHub's maximum.
 func (a *App) JWT(now time.Time) (string, error) {
-	enc := base64.RawURLEncoding
-	claims, err := json.Marshal(map[string]any{"iat": now.Add(-time.Minute).Unix(), "exp": now.Add(9 * time.Minute).Unix(), "iss": a.clientID})
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: a.key}, (&jose.SignerOptions{}).WithType("JWT"))
 	if err != nil {
 		return "", err
 	}
-	msg := enc.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." + enc.EncodeToString(claims)
-	sum := sha256.Sum256([]byte(msg))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, a.key, crypto.SHA256, sum[:])
-	if err != nil {
-		return "", err
-	}
-	return msg + "." + enc.EncodeToString(sig), nil
+	return jwt.Signed(signer).Claims(jwt.Claims{Issuer: a.clientID, IssuedAt: jwt.NewNumericDate(now.Add(-time.Minute)),
+		Expiry: jwt.NewNumericDate(now.Add(9 * time.Minute))}).Serialize()
 }
 
 const appFix = "check the GitHub App in Settings"
 
 // asApp calls GitHub's API as the app.
 func (a *App) asApp(ctx context.Context, method, path string, in, out any) error {
-	jwt, err := a.JWT(time.Now())
+	token, err := a.JWT(time.Now())
 	if err != nil {
 		return err
 	}
-	return newClient(GitHub, a.base, Token{Value: jwt, Fix: appFix}).do(ctx, method, path, in, out)
+	return newClient(GitHub, a.base, Token{Value: token, Fix: appFix}).do(ctx, method, path, in, out)
 }
 
 // ErrNotInstalled: the app isn't installed on the repository's owner, or not for that repository.
@@ -271,11 +264,8 @@ func (a *App) Installations(ctx context.Context, fresh bool) ([]*bandav1.GitHubI
 // ponytail: the first 100; counting a selection mints a token per installation.
 func (a *App) listInstallations(ctx context.Context) ([]*bandav1.GitHubInstallation, error) {
 	var list []struct {
-		ID      int64
-		Account struct {
-			Login     string
-			AvatarURL string `json:"avatar_url"`
-		}
+		ID        int64
+		Account   account
 		Selection string `json:"repository_selection"`
 		HTMLURL   string `json:"html_url"`
 	}

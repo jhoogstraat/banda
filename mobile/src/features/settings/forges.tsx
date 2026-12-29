@@ -6,10 +6,10 @@ import { openHref, openWeb } from '@/state/links';
 import { forges } from '@/state/settings';
 import { useLoad, useResource } from '@/state/use-load';
 import {
-	accounts, appHistory, appProblem, ask, attentionText, connected, connectNote, connectUrl, endedText, forgeName, gitLabAppsUrl, personalText, removedText, shortId, unavailableText, unconnected
+	accounts, appHistory, appProblem, ask, attentionText, connected, connectNote, connectUrl, endedText, forgeName, gitLabAppsUrl, nudgeText, personalText, reach, removedText, shortId, unavailableText, unconnected
 } from '@web/forge.ts';
 import { since } from '@web/format.ts';
-import type { Forge, GitHubInstallation } from '@web/gen/banda/v1/banda_pb.js';
+import type { Forge } from '@web/gen/banda/v1/banda_pb.js';
 import { color, confirm, useCall } from '@/ui';
 import { ActRow, CopyRow, FormPage, GoRow, Group, Hint, Line, Loading, PickRow, Problem, TextRow } from '@/ui/form';
 
@@ -87,8 +87,6 @@ export function AccountsScreen() {
 	);
 }
 
-const repos = (i: GitHubInstallation) => (i.allRepositories ? 'All repositories' : i.repositories === 1 ? '1 repository' : `${i.repositories} repositories`);
-
 /** What is wrong with the app: unusable, or refused by its forge. */
 function Trouble({ f }: { f: Forge }) {
 	return (
@@ -102,7 +100,7 @@ function Trouble({ f }: { f: Forge }) {
 function Nudge({ f, on = '' }: { f: Forge; on?: string }) {
 	return (
 		<Group>
-			<Hint>{`Everyone connects their own ${forgeName(f.kind)} account once, under Accounts. You haven’t yet${on}.`}</Hint>
+			<Hint>{nudgeText(f.kind, on)}</Hint>
 			<GoRow title="Accounts" onPress={() => router.push('/settings/accounts')} />
 		</Group>
 	);
@@ -166,7 +164,7 @@ export function GitHubScreen() {
 					</Group>
 					<Group title="Installed on" note={installs && !installs.length ? 'Pick the accounts and repositories threads work on. Until then pushes and pull requests use personal tokens.' : undefined}>
 						{installsError ? <Problem text={installsError} /> : !installs ? <Loading /> : null}
-						{installs?.map((i) => <GoRow key={i.account} title={i.account} note={repos(i)} end="site" onPress={() => openHref(i.manageUrl)} />)}
+						{installs?.map((i) => <GoRow key={i.account} title={i.account} note={reach(i)} end="site" onPress={() => openHref(i.manageUrl)} />)}
 						{installs && !installs.length && <Line title="Not installed yet" dot={color.attention} />}
 						{installs && <GoRow title={installs.length ? 'Install on another account' : 'Install on GitHub'} end="site" onPress={() => openHref(app.installUrl)} />}
 					</Group>

@@ -660,7 +660,7 @@ type ThreadServiceClient interface {
 	PullRequestCreate(context.Context, *v1.PullRequestCreateRequest) (*v1.PullRequest, error)
 	// Links an existing pull request: by number, or the open one whose head is
 	// the thread's branch (owner only).
-	PullRequestLink(context.Context, *v1.PullRequestLinkRequest) (*v1.PullRequest, error)
+	PullRequestLink(context.Context, *v1.ThreadRef) (*v1.PullRequest, error)
 	// Edits the title or description, marks it draft or ready, requests
 	// reviewers (owner only).
 	PullRequestUpdate(context.Context, *v1.PullRequestUpdateRequest) (*v1.PullRequest, error)
@@ -908,7 +908,7 @@ type ThreadServiceHandler interface {
 	PullRequestCreate(context.Context, *v1.PullRequestCreateRequest) (*v1.PullRequest, error)
 	// Links an existing pull request: by number, or the open one whose head is
 	// the thread's branch (owner only).
-	PullRequestLink(context.Context, *v1.PullRequestLinkRequest) (*v1.PullRequest, error)
+	PullRequestLink(context.Context, *v1.ThreadRef) (*v1.PullRequest, error)
 	// Edits the title or description, marks it draft or ready, requests
 	// reviewers (owner only).
 	PullRequestUpdate(context.Context, *v1.PullRequestUpdateRequest) (*v1.PullRequest, error)
@@ -1230,7 +1230,7 @@ func (UnimplementedThreadServiceHandler) PullRequestCreate(context.Context, *v1.
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PullRequestCreate is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) PullRequestLink(context.Context, *v1.PullRequestLinkRequest) (*v1.PullRequest, error) {
+func (UnimplementedThreadServiceHandler) PullRequestLink(context.Context, *v1.ThreadRef) (*v1.PullRequest, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PullRequestLink is not implemented")
 }
 
@@ -1586,7 +1586,7 @@ func (c *threadServiceClient) PullRequestCreate(ctx context.Context, req *v1.Pul
 	return &res, nil
 }
 
-func (c *threadServiceClient) PullRequestLink(ctx context.Context, req *v1.PullRequestLinkRequest) (*v1.PullRequest, error) {
+func (c *threadServiceClient) PullRequestLink(ctx context.Context, req *v1.ThreadRef) (*v1.PullRequest, error) {
 	var res v1.PullRequest
 	if err := c.client.CallUnary(ctx, threadServicePullRequestLinkSpec(), req, &res); err != nil {
 		return nil, err
@@ -2113,7 +2113,7 @@ func (h threadServiceHandler) pullRequestCreate(ctx context.Context, _ connect.S
 }
 
 func (h threadServiceHandler) pullRequestLink(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.PullRequestLinkRequest
+	var req v1.ThreadRef
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}

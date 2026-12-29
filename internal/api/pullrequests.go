@@ -116,7 +116,7 @@ func (s *Service) openForge(ctx context.Context, t store.Thread, userID string) 
 	}
 	token, err := s.forgeToken(ctx, userID, repo.Kind, repo.Host)
 	if err != nil {
-		return nil, forgeError(err)
+		return nil, err
 	}
 	if token.Value == "" {
 		return nil, s.noToken(ctx, userID, repo)
@@ -150,12 +150,6 @@ func (s *Service) noToken(ctx context.Context, userID string, repo forge.Repo) e
 		who = "You have"
 	}
 	return refuse(fmt.Sprintf("%s no token for %s: add %s in Settings", who, repo.Host, strings.Join(tokenNames[repo.Kind], " or ")))
-}
-
-// forgeErrors are the codes of forge.Error's codes; their messages are the forge's answer, made safe.
-var forgeErrors = map[forge.Code]connect.Code{
-	forge.Unauthorized: connect.CodeFailedPrecondition, forge.NotFound: connect.CodeNotFound, forge.Refused: connect.CodeFailedPrecondition,
-	forge.RateLimited: connect.CodeResourceExhausted, forge.Unavailable: connect.CodeUnavailable,
 }
 
 // forgeReady says whether the thread's owner has a token for its forge.
@@ -290,7 +284,7 @@ func (s *Service) refresh(ctx context.Context, t store.Thread, actor string) (*b
 	if err != nil {
 		stale := proto.CloneOf(old)
 		var ce *connect.Error
-		errors.As(publicError(ctx, "forge", forgeError(err)), &ce)
+		errors.As(publicError(ctx, "forge", err), &ce)
 		stale.Error = ce.Message()
 		if serr := s.storePullRequest(ctx, t, old, stale, actor, ""); serr != nil {
 			return nil, serr
@@ -298,15 +292,6 @@ func (s *Service) refresh(ctx context.Context, t store.Thread, actor string) (*b
 		return stale, err
 	}
 	return cur, s.storePullRequest(ctx, t, old, cur, actor, "")
-}
-
-// forgeError turns a forge.Error into what clients see.
-func forgeError(err error) error {
-	var fe *forge.Error
-	if errors.As(err, &fe) {
-		return connect.NewError(forgeErrors[fe.Code], fe.Msg)
-	}
-	return err
 }
 
 func (s *Service) PullRequestGet(ctx context.Context, req *bandav1.PullRequestGetRequest) (*bandav1.PullRequestGetResponse, error) {
@@ -325,7 +310,7 @@ func (s *Service) PullRequestGet(ctx context.Context, req *bandav1.PullRequestGe
 	if repo, ok := Forges.Repo(t.RepoURL); ok {
 		token, err := s.forgeToken(ctx, user(ctx), repo.Kind, repo.Host)
 		if err != nil {
-			return nil, forgeError(err)
+			return nil, err
 		}
 		res.CanComment = token.Value != ""
 	}
@@ -355,7 +340,7 @@ func (s *Service) ownerForge(ctx context.Context, id string) (store.Thread, *ban
 func (s *Service) link(ctx context.Context, t store.Thread, f forge.Forge, n int, actor, change string) (*bandav1.PullRequest, error) {
 	pr, err := f.Get(ctx, n)
 	if err != nil {
-		return nil, forgeError(err)
+		return nil, err
 	}
 	return pr, s.storePullRequest(ctx, t, nil, pr, actor, change)
 }
@@ -380,7 +365,7 @@ func (s *Service) PullRequestCreate(ctx context.Context, req *bandav1.PullReques
 	}
 	n, err := f.Create(ctx, forge.New{Title: req.Title, Body: req.Body, Head: t.Branch, Base: t.BaseBranch, Draft: req.Draft})
 	if err != nil {
-		return nil, forgeError(err)
+		return nil, err
 	}
 	// The forges open it first, then ask for reviews and add labels; a refusal there leaves it opened and linked.
 	var editErr error
@@ -390,16 +375,14 @@ func (s *Service) PullRequestCreate(ctx context.Context, req *bandav1.PullReques
 	}
 	pr, err = s.link(ctx, t, f, n, user(ctx), "opened")
 	if err == nil && editErr != nil {
-		msg, ce := editErr.Error(), (*connect.Error)(nil)
-		if editErr = forgeError(editErr); errors.As(editErr, &ce) {
-			msg = ce.Message()
-		}
-		err = connect.NewError(connect.CodeOf(editErr), fmt.Sprintf("#%d was opened, but reviewers or labels weren't added: %s", n, msg))
+		var ce *connect.Error
+		errors.As(publicError(ctx, "forge", editErr), &ce)
+		err = connect.NewError(ce.Code(), fmt.Sprintf("#%d was opened, but reviewers or labels weren't added: %s", n, ce.Message()))
 	}
 	return pr, err
 }
 
-func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.PullRequestLinkRequest) (*bandav1.PullRequest, error) {
+func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.PullRequest, error) {
 	mu := pullLock(req.ThreadId)
 	mu.Lock()
 	defer mu.Unlock()
@@ -407,17 +390,15 @@ func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.PullRequestL
 	if err != nil {
 		return nil, err
 	}
-	if pr != nil && pr.Summary.State != bandav1.PullState_PULL_STATE_CLOSED && pr.Summary.Number != req.Number {
+	if pr != nil && pr.Summary.State != bandav1.PullState_PULL_STATE_CLOSED {
 		return nil, alreadyLinked(pr)
 	}
-	n := int(req.Number)
+	n, err := f.Find(ctx, t.Branch)
+	if err != nil {
+		return nil, err
+	}
 	if n == 0 {
-		if n, err = f.Find(ctx, t.Branch); err != nil {
-			return nil, forgeError(err)
-		}
-		if n == 0 {
-			return nil, connect.NewError(connect.CodeNotFound, "no open pull request has "+t.Branch+" as its branch")
-		}
+		return nil, connect.NewError(connect.CodeNotFound, "no open pull request has "+t.Branch+" as its branch")
 	}
 	return s.link(ctx, t, f, n, user(ctx), "linked")
 }
@@ -441,10 +422,9 @@ func (s *Service) PullRequestUpdate(ctx context.Context, req *bandav1.PullReques
 	}
 	if err := f.Update(ctx, pr, forge.Edit{Title: req.Title, Body: req.Body, Draft: req.Draft, Reviewers: req.AddReviewers,
 		AddLabels: req.AddLabels, RemoveLabels: req.RemoveLabels}); err != nil {
-		return nil, forgeError(err)
+		return nil, err
 	}
-	pr, err = s.refresh(ctx, t, user(ctx))
-	return pr, forgeError(err)
+	return s.refresh(ctx, t, user(ctx))
 }
 
 func (s *Service) PullRequestMerge(ctx context.Context, req *bandav1.PullRequestMergeRequest) (*bandav1.PullRequest, error) {
@@ -453,10 +433,9 @@ func (s *Service) PullRequestMerge(ctx context.Context, req *bandav1.PullRequest
 		return nil, err
 	}
 	if err := f.Merge(ctx, int(pr.Summary.Number), req.Method); err != nil {
-		return nil, forgeError(err)
+		return nil, err
 	}
-	pr, err = s.refresh(ctx, t, user(ctx))
-	return pr, forgeError(err)
+	return s.refresh(ctx, t, user(ctx))
 }
 
 func (s *Service) PullRequestComment(ctx context.Context, req *bandav1.PullRequestCommentRequest) (*bandav1.PullRequest, error) {
@@ -496,7 +475,7 @@ func (s *Service) asCaller(ctx context.Context, id string, do func(f forge.Forge
 		return nil, err
 	}
 	if err := do(f, pr); err != nil {
-		return nil, forgeError(err)
+		return nil, err
 	}
 	pr, _ = s.refresh(ctx, t, "system") // a failure is in pr.Error; it is done
 	return pr, nil
@@ -508,7 +487,7 @@ func (s *Service) PullRequestChoices(ctx context.Context, req *bandav1.ThreadRef
 		return nil, err
 	}
 	res, err := f.Choices(ctx)
-	return res, forgeError(err)
+	return res, err
 }
 
 // spot links the open pull request of the thread's branch when the thread has
@@ -653,8 +632,7 @@ func (s *Service) poll(ctx context.Context, owner, id string) {
 		return
 	}
 	_, err = s.refresh(ctx, t, "system") // a failure is kept with the snapshot
-	var fe *forge.Error
-	if errors.As(err, &fe) && fe.Code == forge.RateLimited {
+	if connect.CodeOf(err) == connect.CodeResourceExhausted {
 		s.tokens.mu.Lock()
 		s.tokens.backoff[owner] = time.Now().Add(5 * time.Minute)
 		s.tokens.mu.Unlock()

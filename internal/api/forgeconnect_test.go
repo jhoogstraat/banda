@@ -97,35 +97,41 @@ func newFakeForge(t *testing.T) *fakeForge {
 	return f
 }
 
-// secret is a user's Secret in memory; saving to it fails while fail is set.
+// secret is a user's Secret in memory; saving to it fails while fail is set,
+// and calls saving first, if set.
 type secret struct {
-	mu   sync.Mutex
-	data map[string][]byte
-	fail bool
+	mu     sync.Mutex
+	data   map[string][]byte
+	fail   bool
+	saving func()
 }
 
-func (s *secret) keeper() *tokenKeeper {
-	return &tokenKeeper{conns: map[string]*userConn{},
-		load: func(context.Context, string, string) (map[string][]byte, error) {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			return maps.Clone(s.data), nil
-		},
-		save: func(_ context.Context, _, _ string, data map[string][]byte) error {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			if s.fail {
-				return errors.New("kubernetes is down")
-			}
-			s.data = data
-			return nil
-		},
-		delete: func(context.Context, string, string) error {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			s.data = nil
-			return nil
-		}}
+func (s *secret) keeper() *tokenKeeper { return newTokenKeeper(s) }
+
+func (s *secret) Secret(context.Context, string) (map[string][]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.data), nil
+}
+
+func (s *secret) PutSecret(_ context.Context, _, _ string, data map[string][]byte) error {
+	if s.saving != nil {
+		s.saving()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fail {
+		return errors.New("kubernetes is down")
+	}
+	s.data = data
+	return nil
+}
+
+func (s *secret) DeleteSecret(context.Context, string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data = nil
+	return nil
 }
 
 func (s *secret) String() string {
@@ -237,11 +243,10 @@ func TestRefreshOutlivesCaller(t *testing.T) {
 func TestForgetDuringRefresh(t *testing.T) {
 	f, stored, ctx := newFakeForge(t), expiring(), context.Background()
 	k := stored.keeper()
-	saving, release, save := make(chan struct{}), make(chan struct{}), k.save
-	k.save = func(ctx context.Context, user, host string, data map[string][]byte) error {
+	saving, release := make(chan struct{}), make(chan struct{})
+	stored.saving = func() {
 		saving <- struct{}{}
 		<-release
-		return save(ctx, user, host, data)
 	}
 	refreshed, forgotten := make(chan struct{}), make(chan struct{})
 	go func() {

@@ -1,7 +1,7 @@
 // Forges (GitHub, GitLab): the team's app on each, the caller's connection, what is said about both, and what a
 // forge's errors ask of a person. Shared with the mobile app.
 import { since } from './format.ts';
-import type { Forge } from './gen/banda/v1/banda_pb.js';
+import type { Forge, GitHubInstallation } from './gen/banda/v1/banda_pb.js';
 
 export const forgeName = (kind: string) => (kind === 'gitlab' ? 'GitLab' : 'GitHub');
 const appName = (kind: string) => (kind === 'gitlab' ? 'GitLab application' : 'GitHub App');
@@ -110,6 +110,12 @@ export function attentionText({ kind, app }: Forge) {
 	const what = kind === 'gitlab' ? 'application' : 'app';
 	return `${forgeName(kind)} refused this ${what}’s ID or secret when renewing a connection: someone renewed the secret or deleted the ${what} on ${forgeName(kind)}. ${app.byHand ? 'Update its Secret' : 'Replace it with the current ones'}; connections keep their tokens meanwhile.`;
 }
+
+/** The app is there, and I haven't connected to it; on: " on <host>", when there are several. */
+export const nudgeText = (kind: string, on = '') => `Everyone connects their own ${forgeName(kind)} account once, under Accounts. You haven’t yet${on}.`;
+
+/** How much of an account the GitHub App reaches. */
+export const reach = (i: GitHubInstallation) => (i.allRepositories ? 'All repositories' : i.repositories === 1 ? '1 repository' : `${i.repositories} repositories`);
 
 export const personalText = (owner: string) =>
 	`Owned by ${owner}’s personal account: they reach every repository it’s installed on, whatever their own access. For an organization’s repositories, create it in the organization.`;

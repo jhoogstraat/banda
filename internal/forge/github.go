@@ -21,10 +21,6 @@ type gitHub struct {
 	app               bool   // the token is from the GitHub App's OAuth flow
 }
 
-type account struct {
-	Login, Type string
-}
-
 func (g *gitHub) Find(ctx context.Context, branch string) (int, error) {
 	var pulls []struct{ Number int }
 	err := g.api.do(ctx, http.MethodGet, g.repo+"/pulls?"+url.Values{"state": {"open"}, "head": {g.owner + ":" + branch}}.Encode(), nil, &pulls)
@@ -48,7 +44,7 @@ const pullQuery = `query($owner: String!, $name: String!, $number: Int!) { repos
 	mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
 	pullRequest(number: $number) {
 		id url title body state isDraft mergeStateStatus author { ...who } headRefName baseRefName
-		additions deletions changedFiles createdAt mergedAt mergedBy { ...who }
+		additions deletions changedFiles mergedAt mergedBy { ...who }
 		labels(first: 100) { nodes { name } }
 		reviewRequests(first: 100) { nodes { requestedReviewer { ... on Actor { ...who } } } }
 		reviews(first: 100) { nodes { id author { ...who } state body submittedAt url } }
@@ -92,7 +88,7 @@ type (
 		IsDraft                                       bool
 		Author, MergedBy                              actor
 		Additions, Deletions, ChangedFiles            int32
-		CreatedAt, MergedAt                           *time.Time
+		MergedAt                                      *time.Time
 		Labels                                        nodes[struct{ Name string }]
 		ReviewRequests                                nodes[struct{ RequestedReviewer actor }]
 		Reviews, Comments                             nodes[pullComment]
@@ -130,35 +126,30 @@ func (g *gitHub) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 	}
 	p := data.Repository.PullRequest
 	out := &bandav1.PullRequest{
-		Summary: &bandav1.PullRequestSummary{Forge: GitHub, Number: int32(number), Url: p.URL, Title: p.Title, State: bandav1.PullState_PULL_STATE_OPEN},
+		Summary: &bandav1.PullRequestSummary{Forge: GitHub, Number: int32(number), Url: p.URL, Title: p.Title, State: pullState(p.State, p.IsDraft)},
 		Body:    p.Body, Author: p.Author.name(), HeadBranch: p.HeadRefName, BaseBranch: p.BaseRefName, NodeId: p.ID,
 		Additions: p.Additions, Deletions: p.Deletions, ChangedFiles: p.ChangedFiles,
-		CreatedAt: stamp(p.CreatedAt), MergedAt: stamp(p.MergedAt), MergedBy: p.MergedBy.name(),
+		MergedAt: stamp(p.MergedAt), MergedBy: p.MergedBy.name(),
 	}
 	s := out.Summary
-	switch {
-	case p.State == "MERGED":
-		s.State = bandav1.PullState_PULL_STATE_MERGED
-	case p.State == "CLOSED":
-		s.State = bandav1.PullState_PULL_STATE_CLOSED
-	case p.IsDraft:
-		s.State = bandav1.PullState_PULL_STATE_DRAFT
-	}
 	for _, l := range p.Labels.Nodes {
 		out.Labels = append(out.Labels, l.Name)
 	}
-	if s.State == bandav1.PullState_PULL_STATE_OPEN || s.State == bandav1.PullState_PULL_STATE_DRAFT {
+	if isOpen(s.State) {
 		switch p.MergeStateStatus {
 		case "DIRTY":
 			s.Mergeable = bandav1.Mergeable_MERGEABLE_CONFLICTS
 		case "CLEAN", "UNSTABLE", "HAS_HOOKS":
 			s.Mergeable = bandav1.Mergeable_MERGEABLE_CLEAN
 		case "BLOCKED":
-			s.Mergeable, out.MergeDetail = bandav1.Mergeable_MERGEABLE_BLOCKED, "Blocked by the branch's rules (required checks or reviews)"
+			out.MergeDetail = "Blocked by the branch's rules (required checks or reviews)"
 		case "BEHIND":
-			s.Mergeable, out.MergeDetail = bandav1.Mergeable_MERGEABLE_BLOCKED, "Behind "+out.BaseBranch+": the branch must be updated first"
+			out.MergeDetail = "Behind " + out.BaseBranch + ": the branch must be updated first"
 		case "DRAFT":
-			s.Mergeable, out.MergeDetail = bandav1.Mergeable_MERGEABLE_BLOCKED, "A draft: mark it ready for review first"
+			out.MergeDetail = "A draft: mark it ready for review first"
+		}
+		if out.MergeDetail != "" {
+			s.Mergeable = bandav1.Mergeable_MERGEABLE_BLOCKED
 		}
 	}
 	for _, m := range []struct {
@@ -283,23 +274,20 @@ func (g *gitHub) Update(ctx context.Context, pr *bandav1.PullRequest, e Edit) er
 	issue := fmt.Sprintf("%s/issues/%d", g.repo, pr.Summary.Number)
 	pull := fmt.Sprintf("%s/pulls/%d", g.repo, pr.Summary.Number)
 	if e.Title != nil || e.Body != nil {
-		edit := map[string]*string{}
-		if e.Title != nil {
-			edit["title"] = e.Title
-		}
-		if e.Body != nil {
-			edit["body"] = e.Body
-		}
+		edit := struct {
+			Title *string `json:"title,omitempty"`
+			Body  *string `json:"body,omitempty"`
+		}{e.Title, e.Body}
 		if err := g.api.do(ctx, http.MethodPatch, pull, edit, nil); err != nil {
 			return err
 		}
 	}
 	if e.Draft != nil && *e.Draft != (pr.Summary.State == bandav1.PullState_PULL_STATE_DRAFT) {
-		mutation := "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { clientMutationId } }"
+		mutation := "markPullRequestReadyForReview"
 		if *e.Draft {
-			mutation = "mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id}) { clientMutationId } }"
+			mutation = "convertPullRequestToDraft"
 		}
-		if err := g.graphQL(ctx, mutation, map[string]any{"id": pr.NodeId}, nil); err != nil {
+		if err := g.mutate(ctx, mutation, "pullRequestId", pr.NodeId); err != nil {
 			return err
 		}
 	}
@@ -335,31 +323,20 @@ func (g *gitHub) Comment(ctx context.Context, number int, body, thread string) e
 }
 
 func (g *gitHub) Resolve(ctx context.Context, _ int, thread string, resolved bool) error {
-	mutation := "mutation($id: ID!) { unresolveReviewThread(input: {threadId: $id}) { clientMutationId } }"
+	mutation := "unresolveReviewThread"
 	if resolved {
-		mutation = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { clientMutationId } }"
+		mutation = "resolveReviewThread"
 	}
-	return g.graphQL(ctx, mutation, map[string]any{"id": thread}, nil)
+	return g.mutate(ctx, mutation, "threadId", thread)
 }
 
-// ponytail: the first 100 collaborators and labels.
+// mutate runs a GraphQL mutation REST doesn't have, on the node of that id.
+func (g *gitHub) mutate(ctx context.Context, mutation, input, id string) error {
+	return g.graphQL(ctx, "mutation($id: ID!) { "+mutation+"(input: {"+input+": $id}) { clientMutationId } }", map[string]any{"id": id}, nil)
+}
+
 func (g *gitHub) Choices(ctx context.Context) (*bandav1.PullRequestChoicesResponse, error) {
-	var users []account
-	var labels []struct{ Name string }
-	err := together(
-		func() error { return g.api.do(ctx, http.MethodGet, g.repo+"/collaborators?per_page=100", nil, &users) },
-		func() error { return g.api.do(ctx, http.MethodGet, g.repo+"/labels?per_page=100", nil, &labels) })
-	if err != nil {
-		return nil, err
-	}
-	out := &bandav1.PullRequestChoicesResponse{}
-	for _, u := range users {
-		out.Reviewers = append(out.Reviewers, u.Login)
-	}
-	for _, l := range labels {
-		out.Labels = append(out.Labels, l.Name)
-	}
-	return out, nil
+	return choices(ctx, g.api, g.repo, "/collaborators")
 }
 
 type gitHubRepo struct {
@@ -379,7 +356,7 @@ func (g *gitHub) Repos(ctx context.Context, query string) ([]*bandav1.ForgeRepo,
 	}
 	var out []*bandav1.ForgeRepo
 	for _, r := range repos {
-		out = append(out, &bandav1.ForgeRepo{Url: "https://" + g.host + "/" + r.FullName + ".git", Name: r.FullName, Description: r.Description, Forge: GitHub})
+		out = append(out, &bandav1.ForgeRepo{Url: "https://" + g.host + "/" + r.FullName + ".git", Name: r.FullName, Description: r.Description})
 	}
 	return out, nil
 }

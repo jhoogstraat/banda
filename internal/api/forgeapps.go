@@ -270,7 +270,7 @@ func (s *Service) SetGitLabApp(ctx context.Context, req *bandav1.SetGitLabAppReq
 		return nil, err
 	}
 	if err := a.Verify(ctx); err != nil {
-		return nil, forgeError(err)
+		return nil, err
 	}
 	return &emptypb.Empty{}, s.setApp(ctx, forge.GitLab, host, was, a, data, store.ForgeAppChange{})
 }
@@ -359,7 +359,7 @@ func (s *Service) ListGitHubInstallations(ctx context.Context, req *bandav1.List
 	}
 	installations, err := a.Installations(ctx, req.Fresh)
 	if err != nil {
-		return nil, forgeError(err)
+		return nil, err
 	}
 	// Asked here too, where Settings asks GitHub anyway: a transfer to an organization shows.
 	if owner, personal, err := a.Owner(ctx); err != nil {

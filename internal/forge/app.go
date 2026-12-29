@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"golang.org/x/oauth2"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -243,12 +244,12 @@ func (a *App) Refresh(ctx context.Context, refresh string) (*oauth2.Token, error
 				slog.Error(name+" refused the app's id or secret: check its Secret", "host", a.Host, "app", a.Name(), "error", re.ErrorCode)
 			}
 			if a.Kind == GitLab {
-				return nil, &Error{Code: Unavailable, Msg: "the team's GitLab application for " + a.Host + " needs attention, so your connection can't be renewed: see GitLab in Settings"}
+				return nil, &Error{Code: connect.CodeUnavailable, Msg: "the team's GitLab application for " + a.Host + " needs attention, so your connection can't be renewed: see GitLab in Settings"}
 			}
-			return nil, &Error{Code: Unavailable, Msg: "GitHub refused the team's GitHub App, so your connection can't be renewed: check the app in Settings"}
+			return nil, &Error{Code: connect.CodeUnavailable, Msg: "GitHub refused the team's GitHub App, so your connection can't be renewed: check the app in Settings"}
 		}
 	}
-	return nil, &Error{Code: Unavailable, Msg: name + " couldn't renew your connection just now: try again in a minute"}
+	return nil, &Error{Code: connect.CodeUnavailable, Msg: name + " couldn't renew your connection just now: try again in a minute"}
 }
 
 // api calls the forge's API with a user's token.
@@ -264,11 +265,7 @@ type Account struct {
 
 // Account is who a user's (API) token belongs to.
 func (a *App) Account(ctx context.Context, access string) (Account, error) {
-	var u struct {
-		ID              int64
-		Login, Username string // GitHub's, GitLab's
-		AvatarURL       string `json:"avatar_url"`
-	}
+	var u account
 	err := a.api(access).do(ctx, http.MethodGet, "/user", nil, &u)
 	return Account{u.ID, u.Login + u.Username, u.AvatarURL}, err
 }
@@ -316,7 +313,7 @@ func (a *App) revokeGitLab(ctx context.Context, token string) error {
 func (a *App) Verify(ctx context.Context) error {
 	err := a.revokeGitLab(ctx, "banda-verify-"+rand.Text())
 	if s := Status(err); s == http.StatusUnauthorized || s == http.StatusForbidden {
-		return &Error{Code: Refused, Msg: "GitLab doesn't know that Application ID and Secret on " + a.Host + ": copy both again from the application's page."}
+		return &Error{Code: connect.CodeFailedPrecondition, Msg: "GitLab doesn't know that Application ID and Secret on " + a.Host + ": copy both again from the application's page."}
 	}
 	return err
 }

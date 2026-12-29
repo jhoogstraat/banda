@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect/v2"
+
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
@@ -21,11 +23,6 @@ type gitLab struct {
 }
 
 type (
-	gitLabUser struct {
-		ID        int64
-		Username  string
-		AvatarURL string `json:"avatar_url"`
-	}
 	mergeRequest struct {
 		IID                 int
 		Title               string
@@ -39,10 +36,9 @@ type (
 		HasConflicts        bool   `json:"has_conflicts"`
 		ChangesCount        string `json:"changes_count"` // "1000+" beyond that
 		Labels              []string
-		Author              gitLabUser
-		MergeUser           gitLabUser `json:"merge_user"`
-		Reviewers           []gitLabUser
-		CreatedAt           *time.Time         `json:"created_at"`
+		Author              account
+		MergeUser           account `json:"merge_user"`
+		Reviewers           []account
 		MergedAt            *time.Time         `json:"merged_at"`
 		HeadPipeline        struct{ ID int64 } `json:"head_pipeline"`
 	}
@@ -59,7 +55,7 @@ type (
 		Notes          []struct {
 			ID                           int64
 			Body                         string
-			Author                       gitLabUser
+			Author                       account
 			System, Resolvable, Resolved bool
 			CreatedAt                    *time.Time `json:"created_at"`
 			Position                     struct {
@@ -118,11 +114,11 @@ func (g *gitLab) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 	var (
 		jobs      []job
 		approvals struct {
-			ApprovedBy []struct{ User gitLabUser } `json:"approved_by"`
+			ApprovedBy []struct{ User account } `json:"approved_by"`
 		}
 		// Only this list says who requested changes; the merge request's doesn't.
 		asked []struct {
-			User  gitLabUser
+			User  account
 			State string
 		}
 		discussions []discussion
@@ -143,24 +139,15 @@ func (g *gitLab) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 		return nil, err
 	}
 	out := &bandav1.PullRequest{
-		Summary: &bandav1.PullRequestSummary{Forge: GitLab, Number: int32(number), Url: mr.WebURL, Title: mr.Title,
-			State: bandav1.PullState_PULL_STATE_OPEN},
-		Body: mr.Description, Author: mr.Author.Username, HeadBranch: mr.SourceBranch, BaseBranch: mr.TargetBranch, Labels: mr.Labels,
-		CreatedAt: stamp(mr.CreatedAt), MergedAt: stamp(mr.MergedAt), MergedBy: mr.MergeUser.Username, MergeMethods: []string{"merge", "squash"},
+		Summary: &bandav1.PullRequestSummary{Forge: GitLab, Number: int32(number), Url: mr.WebURL, Title: mr.Title, State: pullState(mr.State, mr.Draft)},
+		Body:    mr.Description, Author: mr.Author.Username, HeadBranch: mr.SourceBranch, BaseBranch: mr.TargetBranch, Labels: mr.Labels,
+		MergedAt: stamp(mr.MergedAt), MergedBy: mr.MergeUser.Username, MergeMethods: []string{"merge", "squash"},
 	}
 	if n, err := strconv.Atoi(strings.TrimSuffix(mr.ChangesCount, "+")); err == nil {
 		out.ChangedFiles = int32(n)
 	}
 	s := out.Summary
-	switch {
-	case mr.State == "merged":
-		s.State = bandav1.PullState_PULL_STATE_MERGED
-	case mr.State == "closed":
-		s.State = bandav1.PullState_PULL_STATE_CLOSED
-	case mr.Draft:
-		s.State = bandav1.PullState_PULL_STATE_DRAFT
-	}
-	if s.State == bandav1.PullState_PULL_STATE_OPEN || s.State == bandav1.PullState_PULL_STATE_DRAFT {
+	if isOpen(s.State) {
 		switch st := mr.DetailedMergeStatus; {
 		case mr.HasConflicts || st == "conflict" || st == "broken_status":
 			s.Mergeable = bandav1.Mergeable_MERGEABLE_CONFLICTS
@@ -248,12 +235,12 @@ func (g *gitLab) Update(ctx context.Context, pr *bandav1.PullRequest, e Edit) er
 			ids = append(ids, r.ID)
 		}
 		for _, name := range e.Reviewers {
-			var users []gitLabUser
+			var users []account
 			if err := g.api.do(ctx, http.MethodGet, "/users?"+url.Values{"username": {name}}.Encode(), nil, &users); err != nil {
 				return err
 			}
 			if len(users) == 0 {
-				return &Error{Code: NotFound, Msg: "GitLab has no user " + name}
+				return &Error{Code: connect.CodeNotFound, Msg: "GitLab has no user " + name}
 			}
 			ids = append(ids, users[0].ID)
 		}
@@ -270,11 +257,11 @@ func (g *gitLab) Update(ctx context.Context, pr *bandav1.PullRequest, e Edit) er
 
 func (g *gitLab) Merge(ctx context.Context, number int, method string) error {
 	if method != "merge" && method != "squash" {
-		return &Error{Code: Refused, Msg: "GitLab merges with merge or squash"}
+		return &Error{Code: connect.CodeFailedPrecondition, Msg: "GitLab merges with merge or squash"}
 	}
 	err := g.api.do(ctx, http.MethodPut, g.mr(number)+"/merge", map[string]bool{"squash": method == "squash"}, nil)
 	if Status(err) == http.StatusMethodNotAllowed { // all GitLab says for anything blocking a merge
-		return &Error{Code: Refused, Msg: "GitLab won't merge this yet: see what blocks it above"}
+		return &Error{Code: connect.CodeFailedPrecondition, Msg: "GitLab won't merge this yet: see what blocks it above"}
 	}
 	return err
 }
@@ -291,26 +278,8 @@ func (g *gitLab) Resolve(ctx context.Context, number int, thread string, resolve
 	return g.api.do(ctx, http.MethodPut, g.mr(number)+"/discussions/"+url.PathEscape(thread), map[string]bool{"resolved": resolved}, nil)
 }
 
-// ponytail: the first 100 members and labels.
 func (g *gitLab) Choices(ctx context.Context) (*bandav1.PullRequestChoicesResponse, error) {
-	var members []gitLabUser
-	var labels []struct{ Name string }
-	err := together(
-		func() error {
-			return g.api.do(ctx, http.MethodGet, g.project+"/members/all?per_page=100", nil, &members)
-		},
-		func() error { return g.api.do(ctx, http.MethodGet, g.project+"/labels?per_page=100", nil, &labels) })
-	if err != nil {
-		return nil, err
-	}
-	out := &bandav1.PullRequestChoicesResponse{}
-	for _, m := range members {
-		out.Reviewers = append(out.Reviewers, m.Username)
-	}
-	for _, l := range labels {
-		out.Labels = append(out.Labels, l.Name)
-	}
-	return out, nil
+	return choices(ctx, g.api, g.project, "/members/all")
 }
 
 func (g *gitLab) Repos(ctx context.Context, query string) ([]*bandav1.ForgeRepo, error) {
@@ -327,7 +296,7 @@ func (g *gitLab) Repos(ctx context.Context, query string) ([]*bandav1.ForgeRepo,
 	}
 	var out []*bandav1.ForgeRepo
 	for _, p := range projects {
-		out = append(out, &bandav1.ForgeRepo{Url: "https://" + g.host + "/" + p.Path + ".git", Name: p.Path, Description: p.Description, Forge: GitLab})
+		out = append(out, &bandav1.ForgeRepo{Url: "https://" + g.host + "/" + p.Path + ".git", Name: p.Path, Description: p.Description})
 	}
 	return out, nil
 }

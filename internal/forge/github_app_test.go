@@ -2,10 +2,6 @@ package forge
 
 import (
 	"context"
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -13,29 +9,28 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 )
 
 // The JWT is RS256 by the app's key, issued a minute ago against clock drift
 // and valid at most 10 minutes from then.
 func TestAppJWT(t *testing.T) {
 	now := time.Now()
-	jwt, err := testApp(t, GitHub, "").JWT(now)
+	token, err := testApp(t, GitHub, "").JWT(now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts := strings.Split(jwt, ".")
-	sig, _ := base64.RawURLEncoding.DecodeString(parts[2])
-	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if err := rsa.VerifyPKCS1v15(&testKey.PublicKey, crypto.SHA256, sum[:], sig); err != nil {
+	signed, err := jwt.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims jwt.Claims
+	if err := signed.Claims(&testKey.PublicKey, &claims); err != nil {
 		t.Fatalf("signature: %v", err)
 	}
-	var claims struct {
-		Iat, Exp int64
-		Iss      string
-	}
-	raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
-	json.Unmarshal(raw, &claims)
-	if claims.Iss != "Iv1.abc" || claims.Iat != now.Unix()-60 || claims.Exp-claims.Iat > 600 || claims.Exp <= now.Unix() {
+	if issued, until := claims.IssuedAt.Time(), claims.Expiry.Time(); claims.Issuer != "Iv1.abc" || issued.Unix() != now.Unix()-60 || until.Sub(issued) > 10*time.Minute || until.Before(now) {
 		t.Errorf("claims %+v", claims)
 	}
 }

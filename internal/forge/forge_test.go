@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 
+	"connectrpc.com/connect/v2"
+
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
@@ -101,7 +103,7 @@ const gh = "/api/v3/repos/o/r"
 const pullAnswer = `{"data": {"repository": {"mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": true, "pullRequest": {
 	"id": "PR_1", "url": "https://x/pull/8", "title": "T", "body": "B", "state": "OPEN", "isDraft": false, "mergeStateStatus": "BLOCKED",
 	"author": {"__typename": "User", "login": "alice"}, "headRefName": "banda/x", "baseRefName": "main", "additions": 5, "deletions": 2, "changedFiles": 1,
-	"createdAt": "2026-01-01T08:00:00Z", "mergedAt": null, "mergedBy": null, "labels": {"nodes": [{"name": "bug"}]},
+	"mergedAt": null, "mergedBy": null, "labels": {"nodes": [{"name": "bug"}]},
 	"reviewRequests": {"nodes": [{"requestedReviewer": null}, {"requestedReviewer": {"__typename": "User", "login": "carol"}}]},
 	"reviews": {"nodes": [
 		{"id": "R1", "author": {"__typename": "User", "login": "bob"}, "state": "CHANGES_REQUESTED", "body": "fix it", "submittedAt": "2026-01-01T10:00:00Z"},
@@ -206,7 +208,7 @@ func TestGitHub(t *testing.T) {
 		t.Fatalf("merge: %v %v", err, f.posted)
 	}
 	var fe *Error
-	if err := g.Merge(ctx, 9, "squash"); !errors.As(err, &fe) || fe.Code != Refused || !strings.Contains(fe.Msg, "not mergeable") {
+	if err := g.Merge(ctx, 9, "squash"); !errors.As(err, &fe) || fe.Code != connect.CodeFailedPrecondition || !strings.Contains(fe.Msg, "not mergeable") {
 		t.Errorf("merge refused: %v", err)
 	}
 }
@@ -217,17 +219,17 @@ func TestGitHubErrors(t *testing.T) {
 	for name, c := range map[string]struct {
 		status       int
 		header, body string
-		want         Code
+		want         connect.Code
 		says         string
 	}{
-		"missing":          {200, "", `{"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a PullRequest with the number of 1."}]}`, NotFound, "no such pull request"},
-		"graphql limit":    {200, "", `{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user ID 1."}]}`, RateLimited, "rate limit"},
-		"other":            {200, "", `{"errors":[{"type":"UNPROCESSABLE","message":"Nope"}]}`, Refused, "GitHub: Nope"},
-		"bad token":        {401, "", `{"message":"Bad credentials"}`, Unauthorized, "check GIT_TOKEN in Settings"},
-		"primary limit":    {403, "X-RateLimit-Remaining", `{"message":"API rate limit exceeded"}`, RateLimited, "rate limit"},
-		"forbidden":        {403, "", `{"message":"Resource protected by organization SAML enforcement."}`, Unauthorized, "SAML"},
-		"an outage's page": {502, "", `<html>`, Unavailable, "GitHub answered 502"},
-		"not JSON":         {200, "", `<html>`, Unavailable, "can't read"},
+		"missing":          {200, "", `{"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a PullRequest with the number of 1."}]}`, connect.CodeNotFound, "no such pull request"},
+		"graphql limit":    {200, "", `{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user ID 1."}]}`, connect.CodeResourceExhausted, "rate limit"},
+		"other":            {200, "", `{"errors":[{"type":"UNPROCESSABLE","message":"Nope"}]}`, connect.CodeFailedPrecondition, "GitHub: Nope"},
+		"bad token":        {401, "", `{"message":"Bad credentials"}`, connect.CodeFailedPrecondition, "check GIT_TOKEN in Settings"},
+		"primary limit":    {403, "X-RateLimit-Remaining", `{"message":"API rate limit exceeded"}`, connect.CodeResourceExhausted, "rate limit"},
+		"forbidden":        {403, "", `{"message":"Resource protected by organization SAML enforcement."}`, connect.CodeFailedPrecondition, "SAML"},
+		"an outage's page": {502, "", `<html>`, connect.CodeUnavailable, "GitHub answered 502"},
+		"not JSON":         {200, "", `<html>`, connect.CodeUnavailable, "can't read"},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if c.header != "" {
@@ -243,7 +245,7 @@ func TestGitHubErrors(t *testing.T) {
 		srv.Close()
 	}
 	var fe *Error
-	if _, err := open(t, GitHub, "http://127.0.0.1:1").Get(context.Background(), 1); !errors.As(err, &fe) || fe.Code != Unavailable || strings.Contains(fe.Msg, "127.0.0.1") {
+	if _, err := open(t, GitHub, "http://127.0.0.1:1").Get(context.Background(), 1); !errors.As(err, &fe) || fe.Code != connect.CodeUnavailable || strings.Contains(fe.Msg, "127.0.0.1") {
 		t.Errorf("unreachable: %v", err)
 	}
 }
@@ -342,7 +344,7 @@ func TestGitLab(t *testing.T) {
 		t.Fatalf("merge: %v", err)
 	}
 	var fe *Error
-	if err := g.Merge(ctx, 6, "merge"); !errors.As(err, &fe) || fe.Code != Refused || fe.Msg != "GitLab won't merge this yet: see what blocks it above" {
+	if err := g.Merge(ctx, 6, "merge"); !errors.As(err, &fe) || fe.Code != connect.CodeFailedPrecondition || fe.Msg != "GitLab won't merge this yet: see what blocks it above" {
 		t.Errorf("merge refused: %v", err)
 	}
 	if err := g.Merge(ctx, 7, "merge"); !errors.As(err, &fe) || fe.Msg != "GitLab: Another open merge request already exists" {
