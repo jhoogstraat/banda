@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import * as PromptInput from '#lib/components/ai-elements/prompt-input/index.js';
+	import Chip from '#lib/chat/chip.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 
 	// A composer toolbar chip that picks one of a few values (model, effort).
@@ -15,7 +15,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<PromptInput.Button {...props} size="sm" aria-label="{label}: {value}"><Icon /> {value}</PromptInput.Button>
+			<Chip {...props} aria-label="{label}: {value}"><Icon /> {value}</Chip>
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="start" class="w-48">

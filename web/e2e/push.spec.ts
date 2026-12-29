@@ -349,6 +349,23 @@ async function browser(u: User, device: Device, permission: 'default' | 'granted
 	return page;
 }
 
+test('push: a browser that allows notifications before the API’s key is here still starts without finishes', async ({ startApi, as }) => {
+	const { push, api } = await setup(startApi);
+	const alice = as('alice', api);
+	const device = push.device();
+	const page = await browser(alice, device, 'default');
+	let release!: () => void;
+	const held = new Promise<void>((r) => (release = r));
+	await page.route('**/banda.v1.UserService/Me', async (route) => (await held, route.continue()));
+	await page.goto('/settings#notifications');
+	const section = page.getByRole('region', { name: 'Notifications' });
+	await section.getByRole('button', { name: 'Enable' }).click();
+	await expect(section.getByRole('checkbox', { name: /My agent finishes/ })).not.toBeChecked();
+	release();
+	await expect.poll(() => sql(`select kinds from push_subscriptions where endpoint = '${device.endpoint}'`, api.db)).toBe('{asks,mention,login}');
+	push.stop();
+});
+
 test('push: the browser subscribes with the API’s key once allowed, a test notification arrives, sign-out unsubscribes', async ({ startApi, as }) => {
 	const { push, api } = await setup(startApi);
 	const alice = as('alice', api);

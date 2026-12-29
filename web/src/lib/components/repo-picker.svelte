@@ -4,7 +4,7 @@
 	import ForgeMark from '#lib/components/forge-mark.svelte';
 	import FolderGit2Icon from '@lucide/svelte/icons/folder-git-2';
 	import GitBranchIcon from '@lucide/svelte/icons/git-branch';
-	import * as PromptInput from '#lib/components/ai-elements/prompt-input/index.js';
+	import Chip from '#lib/chat/chip.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -62,14 +62,14 @@
 <DropdownMenu.Root bind:open>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<PromptInput.Button {...props} size="sm" class="min-w-0 max-sm:max-w-56" title={repoUrl === noRepo ? 'The agent works in an empty folder' : repoUrl}>
+			<Chip {...props} class="min-w-0 max-sm:max-w-56" title={repoUrl === noRepo ? 'The agent works in an empty folder' : repoUrl}>
 				<Icon />
 				<span class="truncate">{repoUrl ? projectName(repoUrl) : 'Choose repository'}</span>
 				{#if repoUrl !== noRepo}
 					<GitBranchIcon class="ml-1" />
 					{baseBranch}
 				{/if}
-			</PromptInput.Button>
+			</Chip>
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="start" class="w-80">

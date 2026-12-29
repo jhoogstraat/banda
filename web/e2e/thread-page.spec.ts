@@ -557,3 +557,51 @@ test('the README: a finished thread with its diff, a teammate in it and a thread
 	await page.evaluate(() => document.fonts.ready);
 	if (process.env.E2E_SCREENSHOTS) await page.screenshot({ path: '../docs/screenshots/thread.png' });
 });
+
+test('a message whose send is slow goes once, however often Enter is pressed; what is written meanwhile stays, or goes next', async ({ as }) => {
+	const t = await as('alice').create();
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	const page = await t.user.page();
+	await page.goto(`/t/${t.id}`);
+	const box = page.locator('textarea[name=message]');
+	const posted = async () => (await t.of('message')).slice(1).map((m) => m.text);
+	let release!: () => void;
+	const held = new Promise<void>((r) => (release = r));
+	await page.route('**/banda.v1.ThreadService/SendMessage', async (route) => (await held, route.continue()));
+
+	await box.fill('e2e-noop e2e: once');
+	await box.press('Enter');
+	await box.press('Enter');
+	await box.pressSequentially(' and more');
+	release();
+	await expect(box).toHaveValue(' and more');
+	expect(await posted()).toEqual(['e2e-noop e2e: once']);
+
+	// Sent while the one before is still going: it follows, in order.
+	await box.fill('e2e-noop e2e: two');
+	await box.press('Enter');
+	await box.fill('e2e-noop e2e: three');
+	await box.press('Enter');
+	await expect(box).toHaveValue('');
+	expect(await posted()).toEqual(['e2e-noop e2e: once', 'e2e-noop e2e: two', 'e2e-noop e2e: three']);
+});
+
+test('a message that could not be sent stays in the box with its files, and says why', async ({ as }) => {
+	const t = await as('alice').create();
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	const page = await t.user.page();
+	await page.goto(`/t/${t.id}`);
+	const box = page.locator('textarea[name=message]');
+	const form = page.locator('form').filter({ has: box });
+	await page.route('**/banda.v1.ThreadService/SendMessage', (route) => route.abort());
+	await page.locator('input[type=file]').setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# e2e') });
+	await box.fill('e2e-echo e2e: with notes');
+	await box.press('Enter');
+	await expect(page.getByRole('alert')).toBeVisible();
+	await expect(box).toHaveValue('e2e-echo e2e: with notes');
+	await expect(form.getByText('notes.md')).toBeVisible();
+	await page.unrouteAll();
+	await t.turn(() => box.press('Enter'));
+	await expect(form.getByText('notes.md')).toHaveCount(0);
+	expect((await t.of('message')).at(-1)!.attachments.map((a) => a.name)).toEqual(['notes.md']);
+});

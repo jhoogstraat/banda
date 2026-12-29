@@ -1,41 +1,28 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import ContactRoundIcon from '@lucide/svelte/icons/contact-round';
-	import * as PromptInput from '#lib/components/ai-elements/prompt-input/index.js';
-	import type { PromptInputMessage } from '#lib/components/ai-elements/prompt-input/index.js';
-	import AttachButton, { attachLimits } from '#lib/components/attach-button.svelte';
+	import { Draft } from '#lib/chat/draft.svelte.js';
+	import MessageBox from '#lib/chat/message-box.svelte';
 	import OptionMenu from '#lib/components/option-menu.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { api, upload } from '#lib/api.js';
-	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { api } from '#lib/api.js';
+	import type { Attachment, Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { profileLabel, profileLabels, profileName } from '#lib/profiles.js';
 	import { threads } from '#lib/threads.svelte.js';
 
 	let { open = $bindable(false), thread }: { open: boolean; thread: Thread } = $props();
 
-	let prompt = $state('');
+	const draft = new Draft();
 	// Starts at the parent's, as in the API.
 	let profile = $derived(thread.profile);
 	let error = $state('');
 	let busy = $state(false);
 
 	// Attachments go with the first message and prompt, as on the new-thread page.
-	async function spawn({ text, attachments: files }: PromptInputMessage) {
-		if (!text.trim() || busy) return;
-		busy = true;
-		try {
-			const attachments = await Promise.all(files.map((f) => upload(f.file)));
-			const { threads: [child] } = await api.createThreads({ parentId: thread.id, prompt: text, profile, attachments });
-			open = false;
-			error = '';
-			goto(`/t/${child.id}`);
-		} catch (err) {
-			error = (err as Error).message;
-			throw err; // keeps the typed prompt and the files
-		} finally {
-			busy = false;
-		}
+	async function spawn(prompt: string, attachments: Attachment[]) {
+		const { threads: [child] } = await api.createThreads({ parentId: thread.id, prompt, profile, attachments });
+		open = false;
+		goto(`/t/${child.id}`);
 	}
 </script>
 
@@ -54,22 +41,10 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if error}<p class="text-sm text-destructive">{error}</p>{/if}
-		<PromptInput.Root onSubmit={spawn} {...attachLimits} onError={(e) => (error = e.message)}>
-			<fieldset disabled={busy} class="contents">
-				<PromptInput.Attachments class="px-2">
-					{#snippet children(a)}<PromptInput.Attachment data={a} />{/snippet}
-				</PromptInput.Attachments>
-				<PromptInput.Body>
-					<PromptInput.Textarea bind:value={prompt} placeholder="What should it work on?" class="min-h-28" />
-				</PromptInput.Body>
-				<PromptInput.Toolbar>
-					<PromptInput.Tools>
-						<AttachButton />
-						<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => profileLabel(profile), (v) => (profile = profileName(v))} options={profileLabels} />
-					</PromptInput.Tools>
-					<Button type="submit" size="sm" disabled={!prompt.trim() || busy}>Spawn</Button>
-				</PromptInput.Toolbar>
-			</fieldset>
-		</PromptInput.Root>
+		<MessageBox {draft} send={spawn} bind:error bind:busy disabled={busy} wants="text" submit="Spawn" placeholder="What should it work on?" inputClass="min-h-28">
+			{#snippet chips()}
+				<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => profileLabel(profile), (v) => (profile = profileName(v))} options={profileLabels} />
+			{/snippet}
+		</MessageBox>
 	</Dialog.Content>
 </Dialog.Root>

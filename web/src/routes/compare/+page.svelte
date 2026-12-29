@@ -18,6 +18,7 @@
 	import { parseDiff, type Comment } from '#lib/diff.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { Status, type RaceEntry, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { message, reviewText } from '#lib/compose.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/utils.js';
 
@@ -106,10 +107,8 @@
 
 	async function review(id: string, summary: string) {
 		const r = reviews[id];
-		let text = summary.trim();
-		if (r.ask && !/@agent\b/.test(text)) text = `@agent ${text || 'please address these review comments.'}`;
 		try {
-			await api.sendMessage({ threadId: id, message: { text, review: r.pending, mentionsAgent: /@agent\b/.test(text) } });
+			await api.sendMessage({ threadId: id, message: message(reviewText(summary, r.ask), r.pending, threads.users, threads.me?.id) });
 			r.pending = [];
 			return true;
 		} catch (e) {

@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
-	import { create } from '@bufbuild/protobuf';
 	import { Code, ConnectError } from '@connectrpc/connect';
 	import ArchiveIcon from '@lucide/svelte/icons/archive';
 	import BellOffIcon from '@lucide/svelte/icons/bell-off';
@@ -31,10 +30,9 @@
 		ConversationScrollButton
 	} from '#lib/components/ai-elements/conversation/index.js';
 	import { Loader } from '#lib/components/ai-elements/loader/index.js';
-	import type { PromptInputMessage } from '#lib/components/ai-elements/prompt-input/index.js';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import ChatItem from '#lib/components/chat-item.svelte';
-	import Composer, { useAsDraft } from '#lib/components/composer.svelte';
+	import Composer from '#lib/components/composer.svelte';
 	import ForkDialog from '#lib/components/fork-dialog.svelte';
 	import HandoffDialog from '#lib/components/handoff-dialog.svelte';
 	import RenameDialog from '#lib/components/rename-dialog.svelte';
@@ -53,11 +51,11 @@
 	import ThreadPane from '#lib/components/thread-pane.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import { api, upload } from '#lib/api.js';
+	import { api } from '#lib/api.js';
 	import { message, reviewText } from '#lib/compose.js';
 	import type { Comment } from '#lib/diff.js';
 	import { apply, itemAt, newChat, prepend, typingNow, type Chat, type Item } from '#lib/events.js';
-	import { AttachmentSchema, Mode, SetupState, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { Mode, SetupState, Status, type Attachment, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { threadKeys, ui, visited, type Command } from '#lib/shortcuts.svelte.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
@@ -392,26 +390,18 @@
 
 	const post = (text: string, review: Comment[]) => message(text, review, threads.users, threads.me?.id);
 
+	let composer = $state<Composer>();
 	// Use as draft: the proposal's text and files go into the composer, its comments join the pending review there, as copies to edit.
 	function draft({ text, review, attachments }: Extract<Item, { kind: 'message' }>) {
 		const comments = review.map(({ path, startLine, endLine, old, code, body }) => ({ path, startLine, endLine, old, code, body }));
 		pending = [...pending, ...comments.filter((c) => !pending.some((p) => JSON.stringify(p) === JSON.stringify(c)))];
-		useAsDraft(id, text, attachments);
+		composer?.useAsDraft(text, attachments);
 	}
 
-	async function send({ text, attachments: files }: PromptInputMessage) {
+	async function send(text: string, attachments: Attachment[]) {
 		const review = $state.snapshot(pending);
-		if (!text.trim() && !files.length && !review.length) return;
-		const threadId = id; // the thread it was sent from, even if another opens during the upload
-		let attachments;
-		try {
-			attachments = await Promise.all(files.map((f) => (f.remoteUrl ? create(AttachmentSchema, { id: f.id }) : upload(f.file))));
-		} catch (e) {
-			error = (e as Error).message;
-			throw e;
-		}
-		// Throwing keeps the text and files in the prompt box so they can be retried.
-		if (!(await act(api.sendMessage({ threadId, message: { ...post(review.length ? reviewText(text, ask) : text, review), attachments } })))) throw new Error(error);
+		await api.sendMessage({ threadId: id, message: { ...post(review.length ? reviewText(text, ask) : text, review), attachments } });
+		refresh();
 		typedAt = 0;
 		if (review.length) {
 			pending = [];
@@ -507,7 +497,7 @@
 			<ConversationScrollButton />
 		</Conversation>
 
-		<Composer {thread} {owner} {chat} {typing} bind:error {act} {send} {typed} {setAgent} {toggleMode} {interrupt} bind:pending bind:ask />
+		<Composer bind:this={composer} {id} {thread} {owner} {chat} {typing} bind:error {act} {send} {typed} {setAgent} {toggleMode} {interrupt} bind:pending bind:ask />
 	{/if}
 </div>
 

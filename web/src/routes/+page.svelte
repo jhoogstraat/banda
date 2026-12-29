@@ -9,18 +9,18 @@
 	import PlugIcon from '@lucide/svelte/icons/plug';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import SplitIcon from '@lucide/svelte/icons/split';
-	import * as PromptInput from '#lib/components/ai-elements/prompt-input/index.js';
-	import type { PromptInputMessage } from '#lib/components/ai-elements/prompt-input/index.js';
-	import AttachButton, { attachLimits } from '#lib/components/attach-button.svelte';
+	import Chip from '#lib/chat/chip.svelte';
+	import { draftOf } from '#lib/chat/draft.svelte.js';
+	import MessageBox from '#lib/chat/message-box.svelte';
 	import LoginDialog from '#lib/components/login-dialog.svelte';
 	import OptionMenu from '#lib/components/option-menu.svelte';
 	import { efforts, models, raceTries, tryOptions } from '#lib/options.js';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import RepoPicker from '#lib/components/repo-picker.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { api, settingsApi, upload } from '#lib/api.js';
+	import { api, settingsApi } from '#lib/api.js';
 	import ShieldIcon from '@lucide/svelte/icons/shield';
-	import { AuthMethod, LoginState, PermissionMode } from '#lib/gen/banda/v1/banda_pb.js';
+	import { AuthMethod, LoginState, PermissionMode, type Attachment } from '#lib/gen/banda/v1/banda_pb.js';
 	import { permissionLabel, permissionModes } from '#lib/permissions.js';
 	import { profileLabel, profileLabels, profileName } from '#lib/profiles.js';
 	import { noRepo, projects, threads } from '#lib/threads.svelte.js';
@@ -50,9 +50,6 @@
 			.filter(Boolean)
 			.join(', ')
 	);
-	// What was being typed survives a reload, like the last choices.
-	let prompt = $state(saved('prompt', ''));
-	$effect(() => localStorage.setItem('banda.prompt', prompt));
 	// Without a remembered choice, default to the most recently active repository once the sidebar has loaded.
 	$effect(() => {
 		if (!repoUrl) repoUrl = projects()[0] ?? '';
@@ -90,27 +87,19 @@
 	let busy = $state(false);
 	let error = $state('');
 
-	async function submit({ text, attachments: files }: PromptInputMessage) {
-		if (!text.trim()) return;
-		if (!repoUrl) {
-			error = 'Choose a repository first.';
-			throw new Error(error); // keeps the typed prompt in the box
-		}
-		busy = true;
-		error = '';
+	async function start(prompt: string, attachments: Attachment[]) {
+		if (!repoUrl) throw new Error('Choose a repository first.');
 		for (const [k, v] of Object.entries({ repoUrl, baseBranch })) localStorage.setItem(`banda.${k}`, v);
-		const repo = repoUrl === noRepo ? '' : repoUrl;
-		try {
-			const attachments = await Promise.all(files.map((f) => upload(f.file)));
-			const permissionMode = permissionModes[permissions] ?? PermissionMode.BYPASS;
-			const { threads } = await api.createThreads({ repoUrl: repo, baseBranch, prompt: text, tries: raceTries(tries, model, effort), permissionMode, profile, attachments });
-			prompt = '';
-			await goto(threads.length > 1 ? `/compare?race=${threads[0].raceId}` : `/t/${threads[0].id}`);
-		} catch (err) {
-			error = (err as Error).message;
-			busy = false;
-			throw err;
-		}
+		const { threads } = await api.createThreads({
+			repoUrl: repoUrl === noRepo ? '' : repoUrl,
+			baseBranch,
+			prompt,
+			tries: raceTries(tries, model, effort),
+			permissionMode: permissionModes[permissions] ?? PermissionMode.BYPASS,
+			profile,
+			attachments
+		});
+		await goto(threads.length > 1 ? `/compare?race=${threads[0].raceId}` : `/t/${threads[0].id}`);
 	}
 </script>
 
@@ -143,42 +132,30 @@
 				<ForgeAction message={error} />
 			</div>
 		{/if}
-		<PromptInput.Root onSubmit={submit} {...attachLimits} onError={(e) => (error = e.message)}>
-			<fieldset disabled={busy} class="contents">
-				<PromptInput.Attachments class="px-2">
-					{#snippet children(a)}<PromptInput.Attachment data={a} />{/snippet}
-				</PromptInput.Attachments>
-				<PromptInput.Body>
-					<PromptInput.Textarea bind:value={prompt} placeholder="Describe the task. Enter sends, Shift+Enter adds a line." />
-				</PromptInput.Body>
-				<PromptInput.Toolbar class="items-end">
-					<PromptInput.Tools class="min-w-0 py-0.5 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] sm:flex-wrap">
-						<AttachButton />
-						<RepoPicker bind:repoUrl bind:baseBranch />
-						<Popover.Root>
-							<Popover.Trigger>
-								{#snippet child({ props })}
-									<PromptInput.Button {...props} size="sm" class="min-w-0" aria-label={changed ? `Options: ${changed}` : 'Options'}>
-										<SlidersHorizontalIcon />
-										<span class="max-w-56 truncate">Options{changed ? ` · ${changed}` : ''}</span>
-									</PromptInput.Button>
-								{/snippet}
-							</Popover.Trigger>
-							<Popover.Portal>
-								<Popover.Content align="start" sideOffset={4} class="z-50 flex flex-col items-start gap-1 rounded-md border bg-popover p-1.5 text-popover-foreground shadow-md">
-									<OptionMenu label="Model" icon={CpuIcon} bind:value={model} options={models} />
-									<OptionMenu label="Effort" icon={BrainIcon} bind:value={effort} options={efforts} />
-									<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => profileLabel(profile), (v) => (profile = profileName(v))} options={profileLabels} />
-									<OptionMenu label="Permissions" icon={ShieldIcon} bind:value={permissions} options={Object.keys(permissionModes)} />
-									<OptionMenu label="Try N ways" icon={SplitIcon} bind:value={tries} options={tryOptions} />
-								</Popover.Content>
-							</Popover.Portal>
-						</Popover.Root>
-					</PromptInput.Tools>
-					<PromptInput.Submit status={busy ? 'submitted' : undefined} />
-				</PromptInput.Toolbar>
-			</fieldset>
-		</PromptInput.Root>
+		<MessageBox draft={draftOf('new')} send={start} bind:error bind:busy disabled={busy} wants="text" placeholder="Describe the task. Enter sends, Shift+Enter adds a line.">
+			{#snippet chips()}
+				<RepoPicker bind:repoUrl bind:baseBranch />
+				<Popover.Root>
+					<Popover.Trigger>
+						{#snippet child({ props })}
+							<Chip {...props} class="min-w-0" aria-label={changed ? `Options: ${changed}` : 'Options'}>
+								<SlidersHorizontalIcon />
+								<span class="max-w-56 truncate">Options{changed ? ` · ${changed}` : ''}</span>
+							</Chip>
+						{/snippet}
+					</Popover.Trigger>
+					<Popover.Portal>
+						<Popover.Content align="start" sideOffset={4} class="z-50 flex flex-col items-start gap-1 rounded-md border bg-popover p-1.5 text-popover-foreground shadow-md">
+							<OptionMenu label="Model" icon={CpuIcon} bind:value={model} options={models} />
+							<OptionMenu label="Effort" icon={BrainIcon} bind:value={effort} options={efforts} />
+							<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => profileLabel(profile), (v) => (profile = profileName(v))} options={profileLabels} />
+							<OptionMenu label="Permissions" icon={ShieldIcon} bind:value={permissions} options={Object.keys(permissionModes)} />
+							<OptionMenu label="Try N ways" icon={SplitIcon} bind:value={tries} options={tryOptions} />
+						</Popover.Content>
+					</Popover.Portal>
+				</Popover.Root>
+			{/snippet}
+		</MessageBox>
 	</div>
 </div>
 

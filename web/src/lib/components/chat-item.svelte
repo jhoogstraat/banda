@@ -23,7 +23,7 @@
 	import ForgeAction from '#lib/components/forge-action.svelte';
 	import IconButton from '#lib/components/icon-button.svelte';
 	import MentionText from '#lib/components/mention-text.svelte';
-	import MessageAttachments from '#lib/components/message-attachments.svelte';
+	import Files from '#lib/chat/files.svelte';
 	import PermissionCard from '#lib/components/permission-card.svelte';
 	import QuestionCard from '#lib/components/question-card.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
@@ -145,7 +145,7 @@
 					</div>
 				</div>
 			{/if}
-			{#if item.attachments.length}<MessageAttachments attachments={item.attachments} />{/if}
+			{#if item.attachments.length}<Files files={item.attachments.map(({ id, name, mediaType, size }) => ({ url: `/files/${id}`, name, type: mediaType, size }))} />{/if}
 			{@render reviewCards(item.review)}
 		</div>
 	</div>
@@ -182,7 +182,7 @@
 			{/if}
 		</div>
 		{#if item.text}<p class="whitespace-pre-wrap"><MentionText text={item.text} /></p>{/if}
-		{#if item.attachments.length}<MessageAttachments attachments={item.attachments} />{/if}
+		{#if item.attachments.length}<Files files={item.attachments.map(({ id, name, mediaType, size }) => ({ url: `/files/${id}`, name, type: mediaType, size }))} />{/if}
 		{@render reviewCards(item.review)}
 		{#if noting && owner && !item.resolved}
 			<!-- svelte-ignore a11y_autofocus -->

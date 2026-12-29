@@ -101,12 +101,18 @@ async function notify({ href, title, body, kind }: Alert) {
 export async function askNotify() {
 	const before = threads.notify;
 	threads.notify = await Notification.requestPermission();
-	await subscribePush(before !== 'granted');
+	// A browser that just allowed notifications doesn't buzz for every finished turn: news, not a demand. Decided here, as
+	// subscribing may wait for the API's key. One that had them before push existed keeps what it had.
+	if (before !== 'granted' && threads.notify === 'granted' && !localStorage.getItem(kindsKey)) {
+		notifyKinds.done = false;
+		localStorage.setItem(kindsKey, JSON.stringify(notifyKinds));
+	}
+	await subscribePush();
 }
 
 // Subscribes this browser to web push and tells the API (again on each load, with this browser's kinds), so alerts
 // reach it while Banda isn't open. A browser without a push service (Brave by default) still notifies while open.
-export async function subscribePush(newDevice = false) {
+export async function subscribePush() {
 	if (threads.notify !== 'granted' || !pushKey || !('PushManager' in window)) return;
 	try {
 		const reg = await navigator.serviceWorker.ready;
@@ -117,12 +123,6 @@ export async function subscribePush(newDevice = false) {
 			sub = null;
 		}
 		sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey as Uint8Array<ArrayBuffer> });
-		// A device that just allowed notifications doesn't buzz for every finished turn: news, not a demand. One that had
-		// them before push existed keeps what it had.
-		if (newDevice && !localStorage.getItem(kindsKey)) {
-			notifyKinds.done = false;
-			localStorage.setItem(kindsKey, JSON.stringify(notifyKinds));
-		}
 		await api.pushSubscribe({
 			endpoint: sub.endpoint,
 			p256dh: new Uint8Array(sub.getKey('p256dh')!),

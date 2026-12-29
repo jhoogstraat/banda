@@ -49,6 +49,21 @@ test('a new thread’s and a race’s first message take attachments: images wai
 	await refused(bob.create({ attachments: [image] }), 'unknown attachment'); // only the poster’s own uploads
 });
 
+test('browser: a file that is too large is named and the others attach, on plain http too', async ({ as }) => {
+	const page = await as('alice').page();
+	await page.addInitScript(() => delete (Crypto.prototype as Partial<Crypto>).randomUUID); // browsers have it on https and localhost only
+	await page.goto('/');
+	const form = page.locator('form').filter({ has: page.locator('textarea[name=message]') });
+	await page.locator('input[type=file]').setInputFiles([
+		{ name: 'dot.png', mimeType: 'image/png', buffer: png },
+		{ name: 'huge.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1) }
+	]);
+	await expect(form.getByRole('img', { name: 'dot.png' })).toBeVisible();
+	await expect(page.getByText('huge.png: files can be at most 5 MB.')).toBeVisible();
+	await form.getByRole('button', { name: 'Remove image' }).click();
+	await expect(form.getByRole('img', { name: 'dot.png' })).toHaveCount(0);
+});
+
 test('browser: the new-thread composer takes attachments like the thread composer', async ({ as }) => {
 	const alice = as('alice');
 	const page = await alice.page();

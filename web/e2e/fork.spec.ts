@@ -40,3 +40,19 @@ test('a race of 2 runs both tries on their models; compare shows them; picking o
 	expect((await a.get()).settled).toBe(false);
 	for (const t of [a, b]) expect((await t.of('forkNote')).filter((n) => n.picked && n.threadId === a.id)).toHaveLength(1);
 });
+
+test('a review sent from compare reaches the teammate it mentions', async ({ as }) => {
+	const [alice, bob] = [as('alice'), as('bob')];
+	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', tries: [{}, {}] });
+	const [a, b] = threads.map((t) => alice.thread(t.id));
+	await Promise.all([a.waitForStatus(Status.AWAITING_INPUT), b.waitForStatus(Status.AWAITING_INPUT)]);
+	const page = await alice.page();
+	await page.goto(`/compare?race=${threads[0].raceId}`);
+	await page.locator('[data-file="hello1.txt"]').first().getByRole('button', { name: 'Comment on line 1' }).click();
+	await page.getByPlaceholder('Comment on this line').fill(`@${bob.id} e2e: what do you think?`);
+	await page.getByRole('button', { name: 'Add to review' }).click();
+	const ask = page.getByRole('checkbox', { name: 'Ask @agent' }).first();
+	if (await ask.isChecked()) await ask.uncheck();
+	await page.getByRole('button', { name: 'Send review' }).first().click();
+	await expect.poll(async () => (await bob.threads.listMentioned({})).threads.map((t) => t.id)).toContain(a.id);
+});
