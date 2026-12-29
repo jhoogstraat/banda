@@ -938,7 +938,7 @@ enum LoginAction {
 message TeamActivity {
   // User id, "agent" or "system", as in Event.
   string actor = 1;
-  // E.g. "Edit src/x.ts", "errored: Setup failed: tools", a message's first line.
+  // E.g. "Edit src/x.ts", "Setup failed: tools", a message's first line.
   string text = 2;
   google.protobuf.Timestamp time = 3;
 }

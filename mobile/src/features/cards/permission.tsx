@@ -44,9 +44,9 @@ export function PermissionCard({ item, thread }: { item: Permission; thread: Thr
 		run(() => api.permissionAnswer({ threadId: thread.id, requestId: req.id, decision, updatedInputJson: decision === DENY ? '' : changedInput(name, req.inputJson, draft), ...more }), { stay: true });
 
 	return (
-		<Card waiting={can} role="group" aria-label={plan ? 'Plan' : `Permission for ${name}`}>
+		<Card role="group" aria-label={plan ? 'Plan' : `Permission for ${name}`}>
 			<Ask icon={plan ? 'list.clipboard' : 'hand.raised'}>
-				{plan ? 'The agent has a plan and asks to start working' : <>The agent asks to use <Text kind="callout" weight="700">{name}</Text></>}
+				{plan ? 'The agent has a plan and asks to start working' : `The agent asks to use ${name}`}
 			</Ask>
 			{!!req.reason && !plan && (
 				<Text kind="sub" tone="muted">

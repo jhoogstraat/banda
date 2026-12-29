@@ -96,11 +96,11 @@
 	{@const edits = diff(tool)}
 	{#if name === 'Bash'}
 		{@const out = lines(result?.output)}
-		<div class="my-1 overflow-hidden rounded-md bg-zinc-950 font-mono text-xs text-zinc-200">
-			<pre class="overflow-x-auto p-3 whitespace-pre-wrap"><span class="text-success-foreground">$</span> {input(tool).command}{#if out.length}{'\n'}{(full ? out : out.slice(0, FOLD)).join('\n')}{/if}</pre>
+		<div class="my-1 overflow-hidden rounded-md bg-muted/50 font-mono text-xs">
+			<pre class="overflow-x-auto p-3 whitespace-pre-wrap"><span class="text-muted-foreground">$</span> {input(tool).command}{#if out.length}{'\n'}{(full ? out : out.slice(0, FOLD)).join('\n')}{/if}</pre>
 			{@render more(out.length)}
 			{#if code !== undefined}
-				<div class="border-t border-zinc-800 px-3 py-1 {code ? 'text-red-400' : 'text-zinc-500'}">exit {code}</div>
+				<div class="border-t px-3 py-1 {code ? 'text-destructive' : 'text-muted-foreground'}">exit {code}</div>
 			{/if}
 		</div>
 	{:else if edits}
@@ -121,7 +121,7 @@
 	{:else}
 		<Parameters input={input(tool)} />
 		{#if result && (failed || result.output)}
-			<h4 class="mt-3 mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{failed ? 'Error' : 'Result'}</h4>
+			<h4 class="mt-3 mb-1 text-xs font-medium text-muted-foreground">{failed ? 'Error' : 'Result'}</h4>
 			{#if failed}
 				<div class="overflow-x-auto rounded-md bg-destructive/10 p-3 text-xs text-destructive">{result.output || 'Error'}</div>
 			{:else}

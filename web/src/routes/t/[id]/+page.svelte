@@ -21,10 +21,10 @@
 	import PullRequestDialog from '#lib/components/pull-request-dialog.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import SpawnDialog from '#lib/components/spawn-dialog.svelte';
-	import SubThreads from '#lib/components/sub-threads.svelte';
 	import ThreadError from '#lib/components/thread-error.svelte';
 	import ThreadHeader from '#lib/components/thread-header.svelte';
 	import ThreadPane from '#lib/components/thread-pane.svelte';
+	import ThreadStrip from '#lib/components/thread-strip.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import { api, why } from '#lib/api.js';
 	import { repoFixable } from '#lib/chat-text.js';
@@ -329,13 +329,13 @@
 <div class="@container flex min-w-0 flex-1 flex-col">
 	{#if missing}
 		<PageHeader />
-		<LoadState title="Thread not found" description="It doesn't exist, it was deleted, or the link is wrong." />
+		<LoadState title="Thread not found" description="It doesn’t exist, it was deleted, or the link is wrong." />
 	{:else if failed}
 		<PageHeader />
-		<LoadState title="Couldn't load this thread" description={loadError} retry={() => restart()} />
+		<LoadState title="Couldn’t load this thread" description={loadError} retry={() => restart()} />
 	{:else}
 		<ThreadHeader {thread} {owner} {offline} {here} {actions} {act} {ask} {show} {togglePane} {paneOpen} />
-		<SubThreads threadId={id} version={lineage} />
+		{#if thread}<ThreadStrip {thread} version={lineage} />{/if}
 		<Overlaps overlaps={thread?.overlaps ?? []} />
 
 		<Scroller bind:this={list} bind:ref={scroller} onscroll={onScroll}>

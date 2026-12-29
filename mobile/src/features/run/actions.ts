@@ -54,7 +54,7 @@ export function threadActions(t: Thread, me: string | undefined, where: 'list' |
 		{ id: 'fork', title: 'Fork: try another way', icon: 'arrow.triangle.branch', run: page('fork') },
 		{ id: 'spawn', title: 'Spawn a sub-thread', icon: 'plus.square.on.square', run: page('spawn') },
 		owner && { id: 'rename', title: 'Rename', icon: 'pencil', run: () => rename(t, where) },
-		owner && !t.handoffTo && { id: 'handoff', title: 'Hand off to a teammate', icon: 'person.line.dotted.person', run: page('handoff') },
+		owner && !t.handoffTo && { id: 'handoff', title: 'Hand off to a teammate', icon: 'arrow.left.arrow.right', run: page('handoff') },
 		owner && (!t.repoUrl || (!!open && fixable(open.state.get()))) && { id: 'repo', title: t.repoUrl ? 'Change the repository' : 'Add a repository', icon: 'folder.badge.plus', run: page('repo') }
 	];
 	const away: (Action | false)[] = [

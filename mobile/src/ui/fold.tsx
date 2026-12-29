@@ -5,7 +5,7 @@ import { Icon } from './icon';
 import { Row } from './stack';
 import { Tap, type TapProps } from './tap';
 import { Text } from './text';
-import { gutter, touch } from './theme';
+import { gutter, space, touch } from './theme';
 
 /** Call it before something opens on a tap: the chat, which else follows its end, then leaves what was tapped where it is. */
 export const Hold = createContext(() => {});
@@ -63,7 +63,7 @@ export function Fold({ label, head, id = '', start = false, style, children }: P
 
 /** A quiet line of a list that folds what it counts: "Snoozed 3". The list has what it opens. */
 export const Shelf = ({ title, count, inset = gutter, ...props }: Omit<LineProps, 'children'> & { title: string; count?: number; inset?: number }) => (
-	<FoldLine {...props} fills label={count === undefined ? title : `${title}, ${count}`} style={{ paddingHorizontal: inset, paddingVertical: 3 }}>
+	<FoldLine {...props} fills label={count === undefined ? title : `${title}, ${count}`} style={{ paddingHorizontal: inset, paddingVertical: space.xs }}>
 		<Text kind="sub" tone="muted" weight="500" fill>
 			{title}
 		</Text>

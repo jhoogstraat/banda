@@ -8,7 +8,7 @@ import { useStore } from '@/state/store';
 import { families, size, type Family } from '@web/inbox.ts';
 import { matches, noRepo, projectName, projectsOf } from '@web/projects.ts';
 import type { SearchResult } from '@web/gen/banda/v1/banda_pb.js';
-import { Button, color, Empty, gutter, Icon, LoadState, ListRow, SectionTitle, Separator, Shelf, Text } from '@/ui';
+import { Button, color, Empty, gutter, Icon, LoadState, ListRow, SectionTitle, Separator, Shelf, space, Text } from '@/ui';
 import { projectMenu } from '@/ui/project-menu';
 import { ThreadRow, type RowProps } from './thread-row';
 
@@ -96,7 +96,7 @@ export function ThreadsScreen() {
 				keyboardShouldPersistTaps="handled"
 				contentContainerStyle={styles.list}
 				ListHeaderComponent={offline && ready ? <Text kind="foot" tone="muted" style={styles.offline}>Reconnecting…</Text> : undefined}
-				ItemSeparatorComponent={({ leadingItem }: { leadingItem: Line }) => (leadingItem.type === 'thread' || leadingItem.type === 'hit' ? <Separator inset={gutter + ('depth' in leadingItem ? leadingItem.depth * 16 : 0)} /> : null)}
+				ItemSeparatorComponent={({ leadingItem }: { leadingItem: Line }) => (leadingItem.type === 'thread' || leadingItem.type === 'hit' ? <Separator inset={gutter + ('depth' in leadingItem ? (leadingItem.depth + 1) * space.l : 0)} /> : null)}
 				ListEmptyComponent={
 					!ready ? (
 						<LoadState error={error && `${error} Trying again…`} />
@@ -115,11 +115,11 @@ export function ThreadsScreen() {
 				renderItem={({ item: l }) => {
 					switch (l.type) {
 						case 'title':
-							return <SectionTitle title={l.title} trailing={<Text kind="sub" tone="muted">{l.count}</Text>} />;
+							return <SectionTitle title={l.title} trailing={<Text kind="sub" tone={l.title === 'Needs input' ? 'attention' : 'muted'}>{l.count}</Text>} />;
 						case 'shelf':
 							return <Shelf title={l.title} count={l.count} open={l.open} onToggle={() => toggleShelf(l.id)} />;
 						case 'login':
-							return <ListRow title="Log in to Claude" subtitle="Your agents can’t run until you do." leading={<Icon name="key" size={18} tone="attention" />} chevron href="/settings/claude" />;
+							return <ListRow title={<Text tone="attention" oneLine>Log in to Claude</Text>} label="Log in to Claude" subtitle="Your agents can’t run until you do." leading={<Icon name="key" size={18} tone="attention" />} chevron href="/settings/claude" />;
 						case 'hit':
 							return <SearchHit hit={l.hit} />;
 						case 'more':
@@ -136,6 +136,6 @@ export function ThreadsScreen() {
 }
 
 const styles = StyleSheet.create({
-	list: { paddingBottom: 24, backgroundColor: color.bg },
-	offline: { paddingHorizontal: gutter, paddingTop: 4 }
+	list: { paddingBottom: space.xl, backgroundColor: color.bg },
+	offline: { paddingHorizontal: gutter, paddingTop: space.xs }
 });

@@ -21,11 +21,11 @@ export function TurnCard({ item, thread }: { item: Extract<Item, { kind: 'reques
 	const mine = thread.ownerId === me?.id;
 	const resolve = (how: { approve?: boolean; note?: string }) => run(() => api.resolveTurn({ threadId, requestSeq: item.seq, ...how }), { stay: true });
 	return (
-		<Card waiting={mine} role="group" aria-label={`${who} asks the agent`}>
+		<Card role="group" aria-label={`${who} asks the agent`}>
 			<Row>
 				<Avatar name={who} size={24} />
-				<Text kind="callout" fill>
-					<Text kind="callout" weight="600">{who}</Text> asks the agent
+				<Text kind="callout" tone="attention" fill>
+					{who} asks the agent
 				</Text>
 				<Text kind="foot" tone="muted">
 					{clock(item.time)}
@@ -44,7 +44,7 @@ export function TurnCard({ item, thread }: { item: Extract<Item, { kind: 'reques
 						<Button title="Approve" icon="checkmark" look="attention" wide busy={busy} onPress={() => resolve({ approve: true })} />
 					</Answer>
 					<Text kind="foot" tone="muted">
-						Runs on your API key, in this thread's environment.
+						Runs on your API key, in this thread’s environment.
 					</Text>
 				</>
 			) : (

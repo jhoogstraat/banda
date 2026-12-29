@@ -3,7 +3,7 @@
 	// through the team's GitHub App, GitLab through its application per host). Pull requests, comments and pushes
 	// from their threads then go out as them; the tokens stay in the API. A forge the team doesn't use isn't shown.
 	import ForgeMark from '#lib/components/forge-mark.svelte';
-	import SettingsHeading from '#lib/components/settings-heading.svelte';
+	import SettingsSection from '#lib/components/settings-section.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { accounts, connectFailure, connectNote, connectUrl, endedText, forgeName, unavailableText } from '#lib/forge.js';
 	import { end, forges, loadForges, outcomes } from '#lib/forges.svelte.js';
@@ -76,8 +76,7 @@
 	</div>
 {/snippet}
 
-<section id="accounts" aria-label="Accounts">
-	<SettingsHeading title="Accounts" note="connect once, so your threads open pull requests and push as you" error={forges.error} />
+<SettingsSection id="accounts" error={forges.error}>
 	{#if notice}<p class="mb-3 text-sm text-warning-foreground" role="status">{notice}</p>{/if}
 	<div class="divide-y rounded-lg border">
 		{#if !forges.res}
@@ -122,4 +121,4 @@
 			{/each}
 		{/if}
 	</div>
-</section>
+</SettingsSection>

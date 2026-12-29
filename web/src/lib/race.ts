@@ -3,6 +3,7 @@
 import type { DiffFile } from './diff';
 import type { Client } from '@connectrpc/connect';
 import type { RaceEntry, Thread, ThreadService } from './gen/banda/v1/banda_pb.js';
+import { shortModel } from './options.ts';
 import type { keepOpen } from './stream';
 
 export const seconds = (ms: bigint) => {
@@ -70,7 +71,7 @@ export function watchTries(ids: string[], { api, open, changed, writing }: Watch
 
 // A try is told apart by its model and effort; the same settings get a number.
 export function tryLabels(entries: RaceEntry[]) {
-	const plain = entries.map((e) => `${e.thread!.model.replace(/^claude-/, '')} · ${e.thread!.effort}`);
+	const plain = entries.map((e) => `${shortModel(e.thread!.model)} · ${e.thread!.effort}`);
 	return plain.map((l, i) => (plain.filter((o) => o === l).length > 1 ? `${l} #${i + 1}` : l));
 }
 

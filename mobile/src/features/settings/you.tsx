@@ -11,6 +11,7 @@ import { AuthMethod, GitIdentitySchema, LoginAction, LoginState, type AppSession
 import { efforts, models } from '@web/options.ts';
 import { permissionModes } from '@web/permissions.ts';
 import { profileOptions, profiles } from '@web/profiles.ts';
+import { sections } from '@web/sections.ts';
 import { accountState, commitsBy, defaultsOf, type Defaults } from '@web/settings.ts';
 import { color, confirm, useCall } from '@/ui';
 import { ActRow, FormPage, Group, Hint, Line, PickRow, Problem, TextRow } from '@/ui/form';
@@ -64,7 +65,7 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 
 	return (
 		<>
-			<Group title={named ? name : undefined} note="Applies to environments started afterwards.">
+			<Group title={named ? name : undefined} note={sections.claude.note}>
 				<Line title={state.text} dot={dots[state.is]} note={subscription && a.loginCheckedAt ? `Checked ${since(a.loginCheckedAt)}` : undefined} />
 				<PickRow
 					label="Sign in with"
@@ -133,7 +134,7 @@ export function DefaultsScreen() {
 		<FormPage error={res ? '' : loadError}>
 			{res && (
 				<>
-					<Group note="What the new-thread page starts with; change them per thread there.">
+					<Group note={sections.defaults.note}>
 						<PickRow label="Model" value={shown.model} options={models} onPick={(model) => set({ model })} />
 						<PickRow label="Effort" value={shown.effort} options={efforts} onPick={(effort) => set({ effort })} />
 						<PickRow label="Permissions" value={shown.permissions} options={Object.keys(permissionModes)} onPick={(permissions) => set({ permissions })} />
@@ -154,7 +155,7 @@ export function SecretsScreen() {
 	return (
 		<SecretsForm
 			title="Secrets"
-			note="Passed to all your threads as environment variables."
+			note={sections.secrets.note}
 			start={name}
 			secrets={res?.secrets}
 			loadError={error}

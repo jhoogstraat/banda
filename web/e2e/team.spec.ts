@@ -44,13 +44,14 @@ test('team board: alice’s threads grouped by what needs her, paused ones folde
 	await expect(group('Done recently').getByRole('link', { name: /done today/ })).toBeVisible();
 	await expect(col.getByRole('link', { name: /done last week/ })).toBeHidden();
 	await expect(col.getByRole('heading', { level: 2 })).toContainText('1 waiting · 1 working · 1 done');
-	await col.getByRole('button', { name: '1 paused earlier' }).click();
+	await col.getByRole('button', { name: 'Paused earlier 1' }).click();
 	await expect(group('Paused earlier').getByRole('link', { name: /done last week/ })).toBeVisible();
 
 	await expect(person(page, carol)).toBeHidden();
-	await page.getByRole('button', { name: /^Show \d+ quiet$/ }).click();
+	const quiet = page.getByRole('button', { name: /^Quiet this week \d+$/ });
+	await quiet.click();
 	await expect(person(page, carol).getByText('Nothing this week.')).toBeVisible();
-	await page.getByRole('button', { name: 'Hide quiet' }).click();
+	await quiet.click();
 	await expect(person(page, carol)).toBeHidden();
 });
 

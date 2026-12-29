@@ -11,6 +11,7 @@ import { NoThread } from '@/ui/thread-gate';
 import { Feed } from './feed';
 import { Header } from './header';
 import { Open } from './open';
+import { Plan } from './plan';
 import { Strip } from './strip';
 
 /** A thread's page: its chat, with the composer over the bottom. `?seq=` opens it at that event. */
@@ -45,7 +46,9 @@ export function ThreadScreen() {
 						covered.value = height;
 						setBottom(height);
 					}}
-				/>
+				>
+					<Plan />
+				</Composer>
 			</View>
 		</Open>
 	);

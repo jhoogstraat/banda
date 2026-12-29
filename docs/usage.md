@@ -60,7 +60,7 @@ Git hooks and every other file in the checkout stay, and run with the new owner'
 
 ### The team
 
-The **Team** page shows everyone's threads of the last week, a column per person: what needs them, what works, what was done in the last day. People with nothing current are hidden behind **Show quiet**. On top, the brief says what happened since your last visit. A person's name opens their page, with all their threads.
+The **Team** page shows everyone's threads of the last week, a column per person: what needs them, what works, what was done in the last day. People with nothing current are folded under **Quiet this week**. On top, the brief says what happened since your last visit. A person's name opens their page, with all their threads.
 
 When two threads change the same files of one repository and base branch, both say so (**Overlaps with …**), and so do the diff and the board.
 
@@ -154,7 +154,7 @@ From then on pull requests, comments and merges go out as you. Git in your threa
 
 ### GitLab
 
-Settings → **GitLab application**, once per GitLab host:
+Settings → **GitLab**, once per GitLab host:
 
 1. **Create an application on GitLab.** Pick the host and who owns it: a group with few Owners (only they can open that page; anyone else gets a 404), or on a self-hosted GitLab the instance (an administrator makes it, and can mark it trusted to skip the consent screens). Not a person's account: whoever can edit the application can get every connected teammate's tokens ([risk 5](../PLAN.md#open-risks)). Settings shows what to fill in: a name, the Redirect URI, Confidential ticked, and only the scopes `api` and `write_repository`.
 2. **Paste its Application ID and Secret.** GitLab shows the secret only once; **Renew secret** there makes a new one.
@@ -189,15 +189,19 @@ Banda manages git's credentials. At every start it removes credential helpers an
 - **Accounts**: your GitHub and GitLab connections.
 - **Git identity**: who your threads' commits are by; by default your sign-in's name and email.
 - **New threads**: the model, effort, permission mode and profile new threads start with.
-- **Notifications**, per browser: when the agent asks or fails, finishes, someone mentions you, a login is needed. Once allowed they also come while Banda is closed. Never for the page you are on: that one waits a minute, and comes if you did nothing meanwhile. "My agent finishes" starts turned off. **Send a test notification** checks the whole way. On an iPhone or iPad, add Banda to the Home Screen first (Share → Add to Home Screen), open it from there and sign in: iOS delivers only to installed web apps, over https.
+- **Secrets**: environment variables in all your threads, redacted from what they report. A personal one beats a team one of the same name.
 - **Phones**: where you are signed in with the [phone app](mobile.md). A sign-in lasts 30 days; **Sign out** ends it at once.
-- **Appearance**, per browser: the theme (Highlighter, Logbook, Common room) and light or dark.
-- **Secrets & variables**: environment variables in all your threads, redacted from what they report. A personal one beats a team one of the same name.
 
 **Team**, where a change applies to everyone and anyone can make it:
 
-- **GitHub App** and **GitLab application**: [above](#github-and-gitlab).
+- **GitHub App** and **GitLab**: [above](#github-and-gitlab).
 - **Team secrets**: in every thread of every teammate, so shared credentials need no setup. Every agent can use them: prefer read-only ones.
 - **Workload identity**: lets a secret manager or cloud trust Banda, so agents fetch what they need instead of getting pasted credentials. Settings has the steps for OpenBao/Vault, Infisical, AWS, Google Cloud and Kubernetes, filled in for your Banda ([how it works](configuration.md#workload-identity)).
+
+**This browser**, kept where you set it:
+
+- **Notifications**: when the agent asks or fails, finishes, someone mentions you, a login is needed. Once allowed they also come while Banda is closed. Never for the page you are on: that one waits a minute, and comes if you did nothing meanwhile. "My agent finishes" starts turned off. **Send a test notification** checks the whole way. On an iPhone or iPad, add Banda to the Home Screen first (Share → Add to Home Screen), open it from there and sign in: iOS delivers only to installed web apps, over https.
+- **Appearance**: the theme (Highlighter, Logbook, Common room) and light or dark.
+- **Keyboard shortcuts**: the list of them.
 
 Changes to secrets, logins and the git identity apply when an environment next starts.

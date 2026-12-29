@@ -52,7 +52,7 @@ test('settings: a teammate replaces the team’s secret and shows as the last to
 	await page.goto('/settings');
 	const team = page.getByRole('region', { name: 'Team secrets' });
 	await expect(team.getByText(`set by ${alice.id} · `)).toBeVisible();
-	await expect(page.getByRole('region', { name: 'Secrets & variables' }).getByText(name)).toBeHidden(); // not one of Bob's own
+	await expect(page.getByRole('region', { name: 'Secrets', exact: true }).getByText(name)).toBeHidden(); // not one of Bob's own
 
 	await team.getByRole('button', { name: `Replace ${name}` }).click();
 	await team.getByLabel(`New value of ${name}`).fill('e2e-bob');

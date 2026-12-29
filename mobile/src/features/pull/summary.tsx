@@ -11,7 +11,7 @@ import { ForgeAction } from './forge-action';
 /** What it is: its state, title, branches and description, and a way to its changes. */
 export function Summary({ pr, s, threadId, owner }: { pr: PullRequest; s: PullRequestSummary; threadId: string; owner: boolean }) {
 	useStore(inbox, (i) => i.now); // ages move on
-	const files = pr.changedFiles ? `${pr.changedFiles} file${pr.changedFiles === 1 ? '' : 's'}` : 'Changes';
+	const files = pr.changedFiles ? `${pr.changedFiles} file${pr.changedFiles === 1 ? '' : 's'}` : 'Diff';
 	return (
 		<>
 			<View style={styles.head}>

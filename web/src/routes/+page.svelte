@@ -7,7 +7,7 @@
 	import CpuIcon from '@lucide/svelte/icons/cpu';
 	import PlugIcon from '@lucide/svelte/icons/plug';
 	import SlidersHorizontalIcon from '@lucide/svelte/icons/sliders-horizontal';
-	import SplitIcon from '@lucide/svelte/icons/split';
+	import FlagIcon from '@lucide/svelte/icons/flag';
 	import Chip from '#lib/chat/chip.svelte';
 	import { draftOf } from '#lib/chat/draft.svelte.js';
 	import MessageBox from '#lib/chat/message-box.svelte';
@@ -64,7 +64,7 @@
 	const checkAccount = () =>
 		settingsApi.getSettings({}).then(
 			({ accounts, threadDefaults }) => ([connect, defaults] = [connectHint(accounts), defaultsOf(threadDefaults)]),
-			(e) => (error = `Couldn't load your defaults, so these are Banda's: ${why(e)}`)
+			(e) => (error = `Couldn’t load your defaults, so these are Banda's: ${why(e)}`)
 		);
 	let busy = $state(false);
 	let error = $state('');
@@ -129,7 +129,7 @@
 					<OptionMenu label="Effort" icon={BrainIcon} bind:value={() => chosen.effort, (effort) => (picked.effort = effort)} options={efforts} />
 					<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => chosen.profile, (profile) => (picked.profile = profile)} options={profileOptions} />
 					<OptionMenu label="Permissions" icon={ShieldIcon} bind:value={() => chosen.permissions, (permissions) => (picked.permissions = permissions)} options={Object.keys(permissionModes)} />
-					<OptionMenu label="Try N ways" icon={SplitIcon} bind:value={tries} options={tryOptions} />
+					<OptionMenu label="Try N ways" icon={FlagIcon} bind:value={tries} options={tryOptions} />
 				</Popover>
 			{/snippet}
 		</MessageBox>

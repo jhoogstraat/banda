@@ -3,15 +3,15 @@ import { describe, live, ref } from '@web/pullrequests.ts';
 import { Icon, type SFSymbol } from './icon';
 import { Row } from './stack';
 import { Text } from './text';
-import { pullColors, type Tone } from './theme';
+import { pullColors, space, type Tone } from './theme';
 
 /** How a pull request's state looks: the forges' colors. */
 export const pullIcons: Record<PullState, SFSymbol> = {
 	[PullState.UNSPECIFIED]: 'arrow.triangle.pull',
 	[PullState.OPEN]: 'arrow.triangle.pull',
-	[PullState.DRAFT]: 'arrow.triangle.pull',
+	[PullState.DRAFT]: 'square.dashed',
 	[PullState.MERGED]: 'arrow.triangle.merge',
-	[PullState.CLOSED]: 'xmark.circle'
+	[PullState.CLOSED]: 'xmark.square'
 };
 export const checkLooks: Record<ChecksState, { icon: SFSymbol; tone: Tone }> = {
 	[ChecksState.UNSPECIFIED]: { icon: 'circle.dashed', tone: 'muted' },
@@ -26,7 +26,7 @@ export function PullChip({ pr }: { pr: PullRequestSummary }) {
 	const open = live(pr);
 	const checks = open && pr.checks !== ChecksState.UNSPECIFIED ? checkLooks[pr.checks] : undefined;
 	return (
-		<Row gap={3} accessible accessibilityLabel={describe(pr)}>
+		<Row gap={space.xs} accessible accessibilityLabel={describe(pr)}>
 			<Icon name={pullIcons[pr.state]} size={12} color={pullColors[pr.state]} />
 			<Text kind="foot" tone="muted" digits>
 				{ref(pr)}

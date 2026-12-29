@@ -23,11 +23,11 @@ export function Handoff({ item: { actor, offer, resolved, time } }: { item: Extr
 		<Button title={title} icon="xmark" wide disabled={busy} busy={running === 'decline'} onPress={() => run(() => api.handoffAnswer({ threadId }), { key: 'decline', stay: true })} />
 	);
 	return (
-		<Card waiting={mine} role="group" aria-label={`Handoff to ${to}`}>
+		<Card role="group" aria-label={`Handoff to ${to}`}>
 			<Row top>
-				<Icon name="person.2" size={16} tone="muted" style={styles.icon} />
-				<Text kind="callout" fill>
-					<Text kind="callout" weight="600">{from}</Text> handed this thread to <Text kind="callout" weight="600">{to}</Text>
+				<Icon name="arrow.left.arrow.right" size={16} tone="muted" style={styles.icon} />
+				<Text kind="callout" tone={pending ? 'attention' : 'default'} fill>
+					{from} handed this thread to {to}
 				</Text>
 				<Text kind="foot" tone="muted">
 					{clock(time)}

@@ -1,28 +1,11 @@
 // Where the web's paths lead in the app. Plain, checked by pages.check.ts; links.ts opens them.
 import type { Href } from 'expo-router';
-import type { SFSymbol } from 'expo-symbols';
+// By its path: plain node runs the check, and knows no `@web`.
+import { sections } from '../../../web/src/lib/sections.ts';
 
-type Page = { title: string; icon?: SFSymbol; group?: 'You' | 'Team' | 'This phone' };
-
-/** The settings pages. Each is called what its section of the web's Settings, one long page there, has as its anchor. Without a group it isn't in the list. */
-export const settings = {
-	claude: { title: 'Claude Code', icon: 'sparkle', group: 'You' },
-	accounts: { title: 'Accounts', icon: 'person.badge.key', group: 'You' },
-	git: { title: 'Git identity', icon: 'signature', group: 'You' },
-	defaults: { title: 'New threads', icon: 'square.and.pencil', group: 'You' },
-	secrets: { title: 'Secrets', icon: 'key', group: 'You' },
-	phones: { title: 'Phones', icon: 'iphone', group: 'You' },
-	'github-app': { title: 'GitHub App', icon: 'app.connected.to.app.below.fill', group: 'Team' },
-	'gitlab-app': { title: 'GitLab', icon: 'app.connected.to.app.below.fill', group: 'Team' },
-	'team-secrets': { title: 'Team secrets', icon: 'key.horizontal', group: 'Team' },
-	'workload-identity': { title: 'Workload identity', icon: 'person.text.rectangle', group: 'Team' },
-	notifications: { title: 'Notifications', icon: 'bell', group: 'This phone' },
-	appearance: { title: 'Appearance', icon: 'circle.lefthalf.filled', group: 'This phone' },
-	login: { title: 'Log in' },
-	recipes: { title: 'Recipes' }
-} satisfies Record<string, Page>;
+/** The settings pages: the sections of the web's Settings, one long page there, and two they lead to. */
+export const settings = { ...sections, login: { title: 'Log in' }, recipes: { title: 'Recipes' } };
 export type SettingsPage = keyof typeof settings;
-export const settingsPages = Object.entries(settings) as [SettingsPage, Page][];
 
 /** A thread's pages that open as a sheet over where I was, with their titles. */
 export const sheets = {

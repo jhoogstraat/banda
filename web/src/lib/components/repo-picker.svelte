@@ -67,7 +67,7 @@
 				<ForgeMark kind={mine.connectForge} class="size-3.5" /> Connect {forgeName(mine.connectForge)} to list your repositories on {mine.connectHost}
 			</MenuItem>
 		{/if}
-		{#if failed}<p class="px-2 py-1 text-xs text-destructive">Couldn't list your repositories. A URL still works.</p>{/if}
+		{#if failed}<p class="px-2 py-1 text-xs text-destructive">Couldn’t list your repositories. A URL still works.</p>{/if}
 		<form
 			class="flex gap-1 p-1"
 			onsubmit={(e) => {

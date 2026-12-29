@@ -198,7 +198,7 @@ test('settings: secrets are added, replaced and deleted, never shown; the accoun
 	await page.goto('/settings');
 
 	await test.step('secrets', async () => {
-		const secrets = page.getByRole('region', { name: 'Secrets & variables' }); // not the team's
+		const secrets = page.getByRole('region', { name: 'Secrets', exact: true }); // not the team's
 		await secrets.getByRole('textbox', { name: 'Name' }).fill('lower-case');
 		await secrets.getByLabel('Value', { exact: true }).fill('x');
 		await secrets.getByRole('button', { name: 'Add', exact: true }).click();

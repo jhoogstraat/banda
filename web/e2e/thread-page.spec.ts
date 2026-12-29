@@ -51,6 +51,7 @@ test('permission and plan cards: the owner allows a call asked before it streame
 		await expect(card.getByRole('textbox', { name: 'Command' })).toHaveValue(command);
 		await card.getByRole('button', { name: 'Allow with changes' }).click();
 		await t.waitForStatus(Status.AWAITING_INPUT);
+		await card.getByRole('button', { name: /^Allowed once/ }).click(); // answered, it is a line that opens
 		await expect(card.getByText('echo the-end >> permitted.txt')).toBeVisible();
 	});
 
@@ -88,7 +89,7 @@ test('question, edit and rule cards: bob votes and alice answers; alice edits a 
 		await card.getByRole('textbox', { name: 'Other answer: Extras' }).fill('Queues');
 		await card.getByRole('button', { name: 'Send answers' }).click();
 		await expect(page.getByText('Answers: {"Which database?":"SQLite","Which extras?":"Search, Queues"}')).toBeVisible();
-		await expect(bobCard.getByText(`Answered by ${alice.id}`)).toBeVisible();
+		await bobCard.getByRole('button', { name: `Answered by ${alice.id}` }).click();
 		await expect(bobCard.getByText('Search, Queues')).toBeVisible();
 	});
 
@@ -100,7 +101,7 @@ test('question, edit and rule cards: bob votes and alice answers; alice edits a 
 		await card.getByRole('button', { name: 'Edit' }).click();
 		await card.getByRole('textbox', { name: 'Command' }).fill('echo e2e-edited >> permitted.txt');
 		await card.getByRole('button', { name: 'Allow with changes' }).click();
-		await expect(bobPage.getByText(`Allowed once by ${alice.id}, with changes`)).toBeVisible();
+		await bobPage.getByRole('button', { name: `Allowed once by ${alice.id}, with changes` }).click();
 		await expect(bobPage.getByText('$ echo e2e-edited >> permitted.txt')).toBeVisible();
 	});
 
@@ -173,18 +174,16 @@ test('turn requests: bob asks the agent and waits; alice approves one, which run
 	await post(bobPage, '@agent e2e: from bob');
 	await expect(bobPage.getByText(`Waiting for ${alice.id} to approve`)).toBeVisible();
 	await expect(page.getByText('asks the agent')).toBeVisible();
-	// The card is compact: the API key note is behind an info button, the decline note behind its own.
-	await expect(page.getByRole('button', { name: 'Runs on your API key' })).toBeVisible();
-	await expect(page.getByText(/in this thread's environment/)).toBeHidden();
-	await expect(page.getByRole('textbox', { name: 'Decline note' })).toBeHidden();
+	await expect(page.getByText('Runs on your API key, in this thread’s environment.')).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'Reason' })).toBeHidden();
 	await expect(page.getByRole('button', { name: /^Approve all/ })).toBeHidden();
 	await page.getByRole('button', { name: 'Approve', exact: true }).click();
 	await expect(bobPage.getByText(`Approved by ${alice.id}`)).toBeVisible();
 	await expect(bobPage.getByText('Created hello2.txt')).toBeVisible({ timeout: 60_000 });
 
 	await post(bobPage, '@agent not this one');
-	await page.getByRole('button', { name: 'Add a note to the decline' }).click();
-	await page.getByRole('textbox', { name: 'Decline note' }).fill('not now');
+	await page.getByRole('button', { name: /^Add a note/ }).click();
+	await page.getByRole('textbox', { name: 'Reason' }).fill('not now');
 	await page.getByRole('button', { name: 'Decline', exact: true }).click();
 	await expect(bobPage.getByText(`Declined by ${alice.id}: not now`)).toBeVisible();
 	expect(await t.of('turnEnded')).toHaveLength(2);
@@ -209,6 +208,10 @@ test('review: alice comments on a line of the diff and sends the review; the cha
 	await page.getByPlaceholder('Comment on this line').fill('e2e: say hello back');
 	await page.getByRole('button', { name: 'Add to review' }).click();
 	const pending = page.getByRole('tabpanel', { name: 'Diff' }).getByText('1 pending comment');
+	await expect(pending).toBeVisible();
+	await page.getByRole('button', { name: 'Discard' }).click(); // asked first: what is typed can't come back
+	const ask = page.getByRole('dialog', { name: 'Discard the review?' });
+	await ask.getByRole('button', { name: 'Cancel' }).click();
 	await expect(pending).toBeVisible();
 	await page.getByRole('button', { name: 'Send review' }).click();
 	await expect(pending).toBeHidden();
@@ -247,15 +250,15 @@ test('the right pane stays closed until asked for, resizes by its divider (remem
 		await expect(tab('Diff')).toBeHidden();
 	});
 
-	await test.step('a dev server starting opens the Browser tab on it; the chat links it and the diff', async () => {
+	await test.step('a dev server starting opens the Preview tab on it; the chat links it and the diff', async () => {
 		await t.send('start the preview');
-		await expect(tab('Browser')).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+		await expect(tab('Preview')).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
 		await expect(page.frameLocator('iframe[title="Preview of port 5173"]').getByText('e2e-preview-page')).toBeVisible();
 		await expect(page.getByText('http.server is listening on :5173')).toBeVisible();
 		await page.getByRole('button', { name: 'View diff' }).click();
 		await expect(tab('Diff')).toHaveAttribute('aria-selected', 'true');
 		await page.getByRole('button', { name: 'Open preview' }).click();
-		await expect(tab('Browser')).toHaveAttribute('aria-selected', 'true');
+		await expect(tab('Preview')).toHaveAttribute('aria-selected', 'true');
 	});
 
 	await test.step('files', async () => {
@@ -373,7 +376,7 @@ test('a thread that doesn’t exist says so, with no composer to post into (B21)
 	await page.goto('/t/nosuchthread');
 	await expect(page.getByRole('heading', { name: 'Thread not found' })).toBeVisible();
 	await expect(composer(page)).toHaveCount(0);
-	await expect(page.getByText('reconnecting…')).toBeHidden();
+	await expect(page.getByText('Reconnecting…')).toBeHidden();
 	await expect(page.getByText('Untitled thread')).toBeHidden();
 	await expect(page.getByText('No messages yet')).toBeHidden();
 	await expect(page.getByText(/not_found/)).toBeHidden();
@@ -389,7 +392,7 @@ test('a thread that fails to load says why and loads on Try again', async ({ as 
 	const watchThread = /\/banda\.v1\.ThreadService\/WatchThread$/;
 	await page.route(watchThread, (route) => route.fulfill({ status: 503, body: 'down' }));
 	await page.goto(`/t/${t.id}`);
-	await expect(page.getByRole('heading', { name: "Couldn't load this thread" })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Couldn’t load this thread' })).toBeVisible();
 	await expect(composer(page)).toHaveCount(0);
 	await page.unroute(watchThread);
 	// The page also tries again by itself every second, and on a slow machine that can come first and take the button away.
@@ -429,7 +432,7 @@ test('a thread that can’t push tells only its owner, compactly, with a link to
 	await expect(bobPage.getByText(/GIT_TOKEN/)).toHaveCount(0);
 	await add.click();
 	await expect(page).toHaveURL(/\/settings\?secret=GIT_TOKEN#secrets$/);
-	await expect(page.getByRole('region', { name: 'Secrets & variables' }).getByRole('textbox', { name: 'Name' })).toHaveValue('GIT_TOKEN');
+	await expect(page.getByRole('region', { name: 'Secrets', exact: true }).getByRole('textbox', { name: 'Name' })).toHaveValue('GIT_TOKEN');
 });
 
 test('phone: the sidebar is a drawer that lists the thread and closes once one is opened', async ({ as }) => {

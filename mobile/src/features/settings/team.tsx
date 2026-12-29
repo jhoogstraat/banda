@@ -1,6 +1,7 @@
 import { settingsApi } from '@/api/client';
 import { settings } from '@/state/settings';
 import { useResource } from '@/state/use-load';
+import { sections } from '@web/sections.ts';
 import { SecretsForm } from './secrets';
 
 /** In every thread of every teammate; anyone may replace or delete them. */
@@ -9,7 +10,7 @@ export function TeamSecretsScreen() {
 	return (
 		<SecretsForm
 			title="Team secrets"
-			note="In every teammate’s threads; a personal secret of the same name wins."
+			note={sections['team-secrets'].note}
 			secrets={data?.teamSecrets}
 			loadError={error}
 			reload={reload}

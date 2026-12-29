@@ -10,6 +10,7 @@ import {
 } from '@web/forge.ts';
 import { since } from '@web/format.ts';
 import type { Forge } from '@web/gen/banda/v1/banda_pb.js';
+import { sections } from '@web/sections.ts';
 import { color, confirm, useCall } from '@/ui';
 import { ActRow, CopyRow, FormPage, GoRow, Group, Hint, Line, Loading, PickRow, Problem, TextRow } from '@/ui/form';
 
@@ -56,7 +57,7 @@ export function AccountsScreen() {
 	return (
 		<FormPage>
 			<Group>
-				<Hint>Connect once, so your threads open pull requests and push as you.</Hint>
+				<Hint>{sections.accounts.note}</Hint>
 				{!res && !error && <Loading />}
 				<Problem text={error} />
 			</Group>
@@ -132,7 +133,7 @@ export function GitHubScreen() {
 	return (
 		<FormPage>
 			<Group>
-				<Hint>Lets threads push and open pull requests with hour-long tokens for their own repository.</Hint>
+				<Hint>{sections['github-app'].note}</Hint>
 				{!res && !loadError && <Loading />}
 				<Problem text={error || loadError} />
 			</Group>
@@ -202,7 +203,7 @@ export function GitLabScreen() {
 	return (
 		<FormPage>
 			<Group>
-				<Hint>Lets threads push and open merge requests with two-hour, git-only tokens. One application per host.</Hint>
+				<Hint>{sections['gitlab-app'].note}</Hint>
 				{!data && !loadError && <Loading />}
 				<Problem text={error || loadError} />
 				{data && !hosts.length && <Hint>Banda knows no GitLab host: name self-hosted ones in FORGE_HOSTS.</Hint>}

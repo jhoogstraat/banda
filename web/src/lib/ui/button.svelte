@@ -1,6 +1,8 @@
 <script lang="ts" module>
 	const variants = {
 		default: 'bg-primary text-primary-foreground hover:bg-primary/80',
+		/** What a card that waits on me is there for. */
+		attention: 'bg-primary text-primary-foreground hover:bg-primary/80 highlighter:bg-attention-surface highlighter:text-attention-foreground highlighter:hover:bg-attention-surface/80',
 		outline:
 			'border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
 		secondary: 'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]',

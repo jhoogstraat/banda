@@ -7,7 +7,7 @@
 	import ForgeApp from '#lib/components/forge-app.svelte';
 	import ForgeMark from '#lib/components/forge-mark.svelte';
 	import ForgeNudge from '#lib/components/forge-nudge.svelte';
-	import SettingsHeading from '#lib/components/settings-heading.svelte';
+	import SettingsSection from '#lib/components/settings-section.svelte';
 	import SetupSteps from '#lib/components/setup-steps.svelte';
 	import Warning from '#lib/components/warning.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
@@ -131,8 +131,7 @@
 	</form>
 {/snippet}
 
-<section id="github-app" aria-label="GitHub App">
-	<SettingsHeading title="GitHub App" note="lets threads push and open pull requests with hour-long tokens for their own repository" {error} />
+<SettingsSection id="github-app" {error}>
 	{#if res?.refusal}
 		<p class="mb-3 text-sm text-destructive" role="alert">
 			GitHub made {res.refusal.slug} other than Banda asked for ({res.refusal.reason}), so Banda didn’t keep it.
@@ -231,4 +230,4 @@
 			<Button size="xs" variant="ghost" class="text-muted-foreground hover:text-destructive" onclick={remove}>Remove from Banda</Button>
 		</div>
 	{/if}
-</section>
+</SettingsSection>

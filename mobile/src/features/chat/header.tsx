@@ -3,14 +3,13 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Button as Item, Host, Menu, RNHostView, Section } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { titleOf } from '@web/projects.ts';
+import { standing, titleOf } from '@web/projects.ts';
 import { noun } from '@web/pullrequests.ts';
-import { isSnoozed } from '@web/snooze.ts';
 import { threadActions } from '@/features/run';
 import { usePeople, useWaiting } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import type { OpenThread } from '@/state/thread';
-import { color, haptic, Icon, Row, space, StatusDot, statusWord, Tap, Text, touch } from '@/ui';
+import { color, haptic, Icon, Row, space, StatusDot, Tap, Text, touch } from '@/ui';
 
 /** The thread's header: its title opens the thread's menu, the buttons on the right what belongs to its work. */
 export function Header({ open }: { open: OpenThread }) {
@@ -25,7 +24,7 @@ export function Header({ open }: { open: OpenThread }) {
 			<Stack.Toolbar placement="right">
 				{repo && (
 					<Stack.Toolbar.View>
-						<Changes open={open} />
+						<Diff open={open} />
 					</Stack.Toolbar.View>
 				)}
 				<Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Files and tools">
@@ -67,19 +66,19 @@ function Title({ open }: { open: OpenThread }) {
 	const waiting = useWaiting(thread);
 	if (!thread) return null;
 	const groups = threadActions(thread, me?.id, 'thread');
-	const state = offline ? 'Reconnecting…' : waiting || [thread.ownerId !== me?.id && name(thread.ownerId), thread.settled ? 'Settled' : isSnoozed(thread) ? 'Snoozed' : statusWord(thread.status)].filter(Boolean).join(' · ');
+	const state = offline ? 'Reconnecting…' : standing(thread, me?.id, name);
 	const title = titleOf(thread);
 	const label = (
 		<View style={[styles.title, { width: width - (thread.repoUrl ? 190 : 140) }]} accessible accessibilityRole={groups.length ? 'button' : 'header'} accessibilityLabel={`${title}, ${state}`} accessibilityHint={groups.length ? 'Opens the thread’s menu' : undefined}>
-			<Row gap={5}>
+			<Row gap={space.xs}>
 				<Text kind="callout" weight="600" numberOfLines={1} maxFontSizeMultiplier={1.3} shrink>
 					{title}
 				</Text>
 				{groups.length > 0 && <Icon name="chevron.down" size={10} tone="muted" weight="bold" />}
 			</Row>
-			<Row gap={5}>
+			<Row gap={space.xs}>
 				<StatusDot status={thread.status} waiting={!!waiting} size={6} />
-				<Text kind="caption" tone={waiting && !offline ? 'attention' : 'muted'} weight={waiting ? '600' : undefined} numberOfLines={1} maxFontSizeMultiplier={1.3} shrink>
+				<Text kind="caption" tone={waiting && !offline ? 'attention' : 'muted'} numberOfLines={1} maxFontSizeMultiplier={1.3} shrink>
 					{state}
 				</Text>
 			</Row>
@@ -102,17 +101,17 @@ function Title({ open }: { open: OpenThread }) {
 }
 
 /** Opens the diff; how much it changes, once it does. */
-function Changes({ open }: { open: OpenThread }) {
+function Diff({ open }: { open: OpenThread }) {
 	const { add, del } = useStore(open.state, (s) => ({ add: s.thread?.additions ?? 0, del: s.thread?.deletions ?? 0 }));
 	return (
 		<Tap
-			label={add + del ? `Changes, ${add} added, ${del} removed` : 'Changes'}
+			label={add + del ? `Diff, ${add} added, ${del} removed` : 'Diff'}
 			hitSlop={6}
 			onPress={() => {
 				haptic.pick();
 				router.push({ pathname: '/t/[id]/diff', params: { id: open.id } });
 			}}
-			style={styles.changes}
+			style={styles.diff}
 		>
 			{add + del ? (
 				<View>
@@ -134,6 +133,6 @@ const short = (n: number) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 1
 
 const styles = StyleSheet.create({
 	title: { minHeight: touch, justifyContent: 'center' },
-	changes: { minWidth: 36, height: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs },
+	diff: { minWidth: 36, height: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs },
 	count: { lineHeight: 14 }
 });

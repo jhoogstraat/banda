@@ -6,6 +6,7 @@
 	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 	import XIcon from '@lucide/svelte/icons/x';
 	import IconButton from '#lib/ui/icon-button.svelte';
+	import { confirmAction } from '#lib/components/confirm-dialog.svelte';
 	import MentionText from '#lib/components/mention-text.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
@@ -75,6 +76,11 @@
 		sending = false;
 	}
 
+	async function discard() {
+		const n = pending.length;
+		if (await confirmAction({ title: 'Discard the review?', body: `${n} comment${n > 1 ? 's' : ''} will be deleted.`, action: 'Discard' })) pending = [];
+	}
+
 	async function show(path: string, line?: number) {
 		open[path] = true;
 		await tick();
@@ -125,7 +131,7 @@
 			<span class="font-medium">{pending.length} pending comment{pending.length > 1 ? 's' : ''}</span>
 			<Input bind:value={summary} placeholder="Summary (optional)" class="h-7 min-w-32 flex-1" />
 			<label class="flex items-center gap-1.5 text-muted-foreground"><input type="checkbox" bind:checked={ask} class="accent-primary" /> Ask @agent</label>
-			<Button size="sm" variant="ghost" onclick={() => (pending = [])}>Discard</Button>
+			<Button size="sm" variant="ghost" onclick={discard}>Discard</Button>
 			<Button size="sm" disabled={sending} onclick={send}>Send review</Button>
 		</div>
 	{/if}

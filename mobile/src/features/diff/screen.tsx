@@ -216,8 +216,8 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 }
 
 const Title = ({ count, add, del }: { count: string; add: number; del: number }) => (
-	<View style={styles.title} accessible accessibilityRole="header" accessibilityLabel={`Changes, ${count}, ${add} added, ${del} removed`}>
-		<Text kind="heading" maxFontSizeMultiplier={1.2}>Changes</Text>
+	<View style={styles.title} accessible accessibilityRole="header" accessibilityLabel={`Diff, ${count}, ${add} added, ${del} removed`}>
+		<Text kind="heading" maxFontSizeMultiplier={1.2}>Diff</Text>
 		<Text kind="caption" tone="muted" maxFontSizeMultiplier={1.2}>
 			+{add} · −{del}
 		</Text>

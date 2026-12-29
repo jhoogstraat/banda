@@ -56,7 +56,7 @@ export const SectionTitle = ({ title, trailing, style }: { title: string; traili
 );
 
 const styles = StyleSheet.create({
-	row: { minHeight: touch, paddingHorizontal: gutter, paddingVertical: 10 },
+	row: { minHeight: touch, paddingHorizontal: gutter, paddingVertical: space.s },
 	icon: { width: 26, alignItems: 'center' },
 	trailing: { maxWidth: '45%' },
 	separator: { height: hairline, backgroundColor: color.border },

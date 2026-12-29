@@ -5692,7 +5692,7 @@ type TeamActivity struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// User id, "agent" or "system", as in Event.
 	Actor string `protobuf:"bytes,1,opt,name=actor,proto3" json:"actor,omitempty"`
-	// E.g. "Edit src/x.ts", "errored: Setup failed: tools", a message's first line.
+	// E.g. "Edit src/x.ts", "Setup failed: tools", a message's first line.
 	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	Time          *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=time,proto3" json:"time,omitempty"`
 	unknownFields protoimpl.UnknownFields

@@ -2378,7 +2378,7 @@ export declare type TeamActivity = Message$1<"banda.v1.TeamActivity"> & {
   actor: string;
 
   /**
-   * E.g. "Edit src/x.ts", "errored: Setup failed: tools", a message's first line.
+   * E.g. "Edit src/x.ts", "Setup failed: tools", a message's first line.
    *
    * @generated from field: string text = 2;
    */

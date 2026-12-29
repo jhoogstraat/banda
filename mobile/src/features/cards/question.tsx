@@ -41,7 +41,7 @@ export function QuestionCard({ item, thread }: { item: Extract<Item, { kind: 'pe
 	const complete = questions.length > 0 && Object.values(answers).every(Boolean);
 
 	return (
-		<Card waiting={can} role="group" aria-label="Question">
+		<Card role="group" aria-label="Question">
 			<Ask icon="questionmark.bubble">The agent asks {questions.length > 1 ? `${questions.length} questions` : 'a question'}</Ask>
 			{questions.map((q, i) => (
 				<Ballot key={q.question} question={q} votes={item.votes} draft={drafts[i]} disabled={busy} onChange={(d) => setDrafts(drafts.map((was, j) => (j === i ? d : was)))} />
@@ -120,7 +120,7 @@ function Ballot({ question: q, votes, draft, disabled, onChange }: BallotProps) 
 }
 
 const styles = StyleSheet.create({
-	option: { flexDirection: 'row', gap: space.m, minHeight: touch, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.m, borderCurve: 'continuous', borderWidth: 1, borderColor: color.border },
+	option: { flexDirection: 'row', gap: space.m, minHeight: touch, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.m, borderCurve: 'continuous', borderWidth: 1, borderColor: color.border },
 	on: { borderColor: color.fg, backgroundColor: color.muted },
 	mark: { paddingTop: 1 }
 });

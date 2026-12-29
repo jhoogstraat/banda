@@ -29,10 +29,10 @@ test('a thread page catches up after losing the API: no duplicates, no gaps, pre
 
 	await bobPage.context().setOffline(true);
 	await api.restart();
-	await expect(bobPage.getByText('reconnecting…')).toBeVisible();
+	await expect(bobPage.getByText('Reconnecting…')).toBeVisible();
 	await t.turn(() => t.send('e2e: while bob was away'), 180_000);
 	await bobPage.context().setOffline(false);
-	await expect(bobPage.getByText('reconnecting…')).toBeHidden();
+	await expect(bobPage.getByText('Reconnecting…')).toBeHidden();
 	await expect(bobPage.getByText('e2e: while bob was away').first()).toBeVisible();
 	await expect(bobPage.getByText('Created hello2.txt')).toBeVisible();
 	await expect(here(alicePage, bob)).toBeVisible();
@@ -55,11 +55,11 @@ test('the sidebar’s inbox and the team board catch up after losing the API', a
 
 	await page.context().setOffline(true);
 	await api.restart();
-	await expect(page.getByText('reconnecting…')).toBeVisible();
+	await expect(page.getByText('Reconnecting…')).toBeVisible();
 	await alice.seed({ prompt: 'e2e: the second' });
 	await t.send(`@${bob.id} look`, { mentionedUserIds: [bob.id] });
 	await page.context().setOffline(false);
-	await expect(page.getByText('reconnecting…')).toBeHidden();
+	await expect(page.getByText('Reconnecting…')).toBeHidden();
 	await expect(board.getByRole('link', { name: /e2e: the second/ })).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Mentioned' }).getByRole('link', { name: /e2e: the first/ })).toBeVisible();
 });

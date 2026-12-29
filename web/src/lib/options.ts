@@ -2,6 +2,8 @@
 
 // The first is the default, as in the API. Threads and saved defaults may name one that is no longer here.
 export const models = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'];
+/** A model's name where there is little room. */
+export const shortModel = (m: string) => m.replace(/^claude-/, '');
 export const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
 type Option<T> = readonly [value: T, label: string];
 /** The options as [value, text]. A value that is no longer offered, as an old model, stays the one picked. */

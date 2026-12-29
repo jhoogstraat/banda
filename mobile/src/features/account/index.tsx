@@ -5,7 +5,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { session, signIn } from '@/api/session';
 import { useStore } from '@/state/store';
-import { Button, Column, ErrorText, Field, Note, space, Text, useCall } from '@/ui';
+import { Button, Column, ErrorText, Field, Note, radius, space, Text, useCall } from '@/ui';
 
 export function SignInScreen() {
 	const { lastServer, ended } = useStore(session, (s) => s);
@@ -50,5 +50,5 @@ export function SignInScreen() {
 
 const styles = StyleSheet.create({
 	page: { flexGrow: 1, paddingHorizontal: space.xl, gap: space.xl },
-	logo: { width: 64, height: 64, borderRadius: 15 }
+	logo: { width: 64, height: 64, borderRadius: radius.m }
 });

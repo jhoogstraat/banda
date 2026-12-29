@@ -26,7 +26,7 @@
 	const tail = $derived(step?.output.trimEnd().split('\n').slice(-12).join('\n') ?? '');
 </script>
 
-<div role="alert" class="space-y-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+<div role="alert" class="space-y-3 rounded-lg border bg-card px-4 py-3 text-sm">
 	<div class="flex items-start gap-3">
 		<CircleAlertIcon class="mt-0.5 size-4 shrink-0 text-destructive" />
 		<div class="min-w-0 flex-1">
@@ -43,15 +43,15 @@
 				{/if}
 			</p>
 		</div>
-		{#if owner}
-			<div class="flex shrink-0 gap-1.5">
-				{#if onrepo}<Button size="sm" variant="outline" onclick={onrepo}><FolderGit2Icon /> Change the repository</Button>{/if}
-				{#if step}<Button size="sm" variant="outline" onclick={onterminal}><SquareTerminalIcon /> Open terminal</Button>{/if}
-				<Button size="sm" onclick={retry}><RotateCcwIcon /> Retry</Button>
-			</div>
-		{/if}
 	</div>
 	{#if tail}
-		<pre aria-label="Output of {step?.title}" class="max-h-48 overflow-auto rounded-md bg-background/60 p-2 font-mono text-xs whitespace-pre-wrap">{tail}</pre>
+		<pre aria-label="Output of {step?.title}" class="max-h-48 overflow-auto rounded-md bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap">{tail}</pre>
+	{/if}
+	{#if owner}
+		<div class="flex flex-wrap gap-2">
+			{#if onrepo}<Button size="sm" onclick={onrepo}><FolderGit2Icon /> Change the repository</Button>{/if}
+			<Button size="sm" variant={onrepo ? 'outline' : 'default'} onclick={retry}><RotateCcwIcon /> Retry</Button>
+			{#if step}<Button size="sm" variant="outline" onclick={onterminal}><SquareTerminalIcon /> Open terminal</Button>{/if}
+		</div>
 	{/if}
 </div>

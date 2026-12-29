@@ -27,7 +27,7 @@ In dev, Dex has the users `alice`, `bob` and `carol` (`@example.com`), password 
 |---|---|---|
 | `DATABASE_URL` | the dev Postgres | Your own Postgres instead of the chart's ([deployment](deployment.md#postgres)). |
 | `ADDR` | `:8787` | Where the API and the runners' stream are served. |
-| `PREVIEW_ADDR` | `:8788` | Where the Browser tab's origin is served. |
+| `PREVIEW_ADDR` | `:8788` | Where the Preview tab's origin is served. |
 | `PREVIEW_URL` | Banda's host with that port | What browsers use for it (chart: `previewUrl`, or from `ingress.previewHost`). Keep it on Banda's site, another port or a sibling subdomain such as `preview.banda.example.com`: it signs in with a SameSite cookie. Previewed apps run code from the sandboxes, so outside a trusted LAN use https and a sibling subdomain ([risk 6](../PLAN.md#open-risks)). |
 | `METRICS_ADDR` | none; the chart's `:9090` | Prometheus metrics at `/metrics` ([monitoring](deployment.md#monitoring)). |
 | `WEB_DIR` | none; set in the image | Serves this web build. |

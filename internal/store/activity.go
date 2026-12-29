@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"encoding/json"
 	"path"
 	"strings"
@@ -39,7 +40,7 @@ func Activity(e *bandav1.Event) *bandav1.TeamActivity {
 		if k.StatusChanged.Status != bandav1.Status_STATUS_ERRORED {
 			return nil
 		}
-		text, actor = strings.TrimSuffix("errored: "+k.StatusChanged.Reason, ": "), "system"
+		text, actor = cmp.Or(k.StatusChanged.Reason, "failed"), "system"
 	case *bandav1.Event_SetupStep:
 		actor = "system" // the runner reports setup, not the agent
 		switch k.SetupStep.State {

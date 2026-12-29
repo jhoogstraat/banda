@@ -23,7 +23,7 @@ test('a teammate’s page: bob follows alice’s name there, sees her thread wor
 		await t.release('person');
 		await expect(group('Done recently').getByRole('link', { name: /e2e-hold:person/ })).toContainText(`Ready for ${alice.id}`);
 		await expect(page.getByRole('link', { name: /settled by alice/ })).toBeHidden();
-		await page.getByRole('button', { name: '1 settled or older' }).click();
+		await page.getByRole('button', { name: 'Settled or older 1' }).click();
 		await expect(group('Settled or older').getByRole('link', { name: /settled by alice/ })).toBeVisible();
 	});
 

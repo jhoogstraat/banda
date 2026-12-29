@@ -4,7 +4,7 @@
 	import BellIcon from '@lucide/svelte/icons/bell';
 	import Chevron from '#lib/ui/chevron.svelte';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
-	import InboxIcon from '@lucide/svelte/icons/inbox';
+	import HandIcon from '@lucide/svelte/icons/hand';
 	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
@@ -28,6 +28,7 @@
 	import { ui } from '#lib/shortcuts.svelte.js';
 	import { askNotify, signOut, matches, projects, sidebarSections, threads, unfolded, unread, userName, waiting } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/format.js';
+	import { titleOf } from '#lib/projects.js';
 
 	const sections = $derived.by(sidebarSections);
 	const name = $derived(threads.me?.name ?? '');
@@ -47,7 +48,7 @@
 	{@const wait = waiting(t)}
 	<a
 		href={race ? `/compare?race=${race.race}` : `/t/${t.id}`}
-			title={race ? raceTitle(t) : t.title || undefined}
+		title={race ? raceTitle(t) : t.title || undefined}
 		class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-sidebar-accent/50 {!race && page.params.id === t.id
 			? 'bg-sidebar-accent font-medium hover:bg-sidebar-accent'
 			: ''}"
@@ -59,7 +60,7 @@
 		</span>
 		{#if !byline}<span class="contents common-room:hidden"><StatusDot status={t.status} waiting={wait} /></span>{/if}
 		<span class="truncate {fresh ? 'font-semibold text-sidebar-foreground' : ''}">
-			<span class={wait ? 'marker' : ''}>{race ? `${raceTitle(t)} · ${race.children.length} tries` : t.title || t.repoUrl.split('/').pop() || t.id}</span>
+			<span class={wait ? 'marker inline-block max-w-full truncate align-bottom' : ''}>{race ? `${raceTitle(t)} · ${race.children.length} tries` : titleOf(t)}</span>
 			{#if t.envWaiting && !race}<span class="block truncate text-xs font-normal text-muted-foreground" title={t.envWaiting}>{t.envWaiting}</span>{/if}
 		</span>
 		{#if wait && !byline}
@@ -97,15 +98,8 @@
 
 {#snippet section(text: string, list: Family[], fold = false, byline = false)}
 	{@const n = list.reduce((n, f) => n + size(f), 0)}
-	{#if text === 'Needs input' && threads.loginNeeded}
-		<section class="space-y-0.5" aria-label={text}>
-			<h2 class="flex items-center px-2 py-1 text-xs font-medium text-muted-foreground">{@render title(text, n + 1)}</h2>
-			<a href="/settings" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold hover:bg-sidebar-accent/50">
-				<KeyRoundIcon class="size-3.5 text-attention-text" /> Log in to Claude
-			</a>
-			{#each list as f (f.race ?? f.thread.id)}{@render family(f, byline)}{/each}
-		</section>
-	{:else if list.length && fold}
+	{@const login = text === 'Needs input' && threads.loginNeeded}
+	{#if list.length && fold}
 		<details class="group space-y-0.5" aria-label={text}>
 			<summary class="flex cursor-pointer list-none items-center gap-1 px-2 py-1 text-xs font-medium text-muted-foreground">
 				<Chevron class="size-3" />
@@ -113,9 +107,14 @@
 			</summary>
 			{#each list as f (f.race ?? f.thread.id)}{@render family(f)}{/each}
 		</details>
-	{:else if list.length}
+	{:else if list.length || login}
 		<section class="space-y-0.5" aria-label={text}>
-			<h2 class="flex items-center px-2 py-1 text-xs font-medium text-muted-foreground">{@render title(text, n)}</h2>
+			<h2 class="flex items-center px-2 py-1 text-xs font-medium text-muted-foreground">{@render title(text, n + Number(login))}</h2>
+			{#if login}
+				<a href="/settings" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-semibold hover:bg-sidebar-accent/50">
+					<KeyRoundIcon class="size-3.5 text-attention-text" /> <span class="marker">Log in to Claude</span>
+				</a>
+			{/if}
 			{#each list as f (f.race ?? f.thread.id)}{@render family(f, byline)}{/each}
 		</section>
 	{/if}
@@ -141,13 +140,19 @@
 				? 'bg-sidebar-accent font-medium hover:bg-sidebar-accent'
 				: ''}"
 		>
-			<InboxIcon class="size-4 text-muted-foreground" /> Decisions
+			<HandIcon class="size-4 text-muted-foreground" /> Decisions
 			{#if threads.decisions.length}
 				<span class="ml-auto rounded-full bg-attention-surface px-1.5 text-[10px] font-semibold text-attention-foreground tabular-nums" aria-label="{threads.decisions.length} pending">
 					{threads.decisions.length}
 				</span>
 			{/if}
 		</a>
+		{#if threads.loaded && !threads.list.length && !threads.mentioned.length}
+			<div class="space-y-1 px-4 py-8 text-center text-xs text-muted-foreground">
+				<p class="text-sm font-medium text-sidebar-foreground">No threads yet</p>
+				<p>Describe a task and an agent starts working on it in its own environment.</p>
+			</div>
+		{/if}
 		{@render section('Mentioned', threads.mentioned.filter(matches).map((thread) => ({ thread, children: [] })), false, true)}
 		{@render section('Needs input', sections.needs)}
 		{@render section('Ready', sections.ready)}

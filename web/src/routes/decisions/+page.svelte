@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import HandIcon from '@lucide/svelte/icons/hand';
 	import ChatItem from '#lib/components/chat-item.svelte';
+	import LoadState from '#lib/components/load-state.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
-	import Button from '#lib/ui/button.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { api, why } from '#lib/api.js';
 	import { apply, newChat } from '#lib/events.js';
@@ -68,11 +69,11 @@
 		else if (!d) return;
 		else if (e.key === 'y' || e.key === 'a') answer(d, e.key === 'a');
 		else if (e.key === 'n') {
-			// A turn request's note sits behind a toggle; the input focuses itself when it appears.
+			// The note sits behind its button; the input focuses itself when it appears.
 			const c = card(sel);
-			const input = c?.querySelector<HTMLInputElement>('input[aria-label="Reason"], input[aria-label="Decline note"]');
+			const input = c?.querySelector<HTMLElement>('input[aria-label="Reason"]');
 			if (input) input.focus();
-			else c?.querySelector<HTMLButtonElement>('button[aria-label="Add a note to the decline"]')?.click();
+			else c?.querySelector<HTMLElement>('button[aria-label^="Add a note"]')?.click();
 		}
 		else if (e.key === 'o') goto(href(d));
 		else return;
@@ -109,21 +110,16 @@
 					class="space-y-2 rounded-xl border p-2 transition-shadow md:p-3 {n === sel ? 'ring-2 ring-primary/50' : ''}"
 					onclick={() => (at = n)}
 				>
-					<header class="flex min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
+					<header class="flex min-w-0 items-center gap-x-2 px-1 text-xs text-muted-foreground max-sm:flex-wrap">
 						{#if !mine}<UserAvatar name={userName(t.ownerId)} class="size-4" />{/if}
-						<a href={href(d)} class="min-w-0 truncate font-medium text-foreground hover:underline">{titleOf(t)}</a>
-						<span class="hidden shrink-0 sm:inline">{projectName(t.repoUrl)}</span>
-						{#if !mine}<span class="shrink-0">{userName(t.ownerId)}’s thread</span>{/if}
+						<a href={href(d)} class="min-w-0 truncate font-medium text-foreground hover:underline max-sm:flex-1">{titleOf(t)}</a>
+						<span class="truncate max-sm:order-last max-sm:basis-full sm:max-w-3/5 sm:shrink-0">{mine ? '' : `${userName(t.ownerId)}’s thread · `}{projectName(t.repoUrl)}</span>
 						<span class="ml-auto shrink-0 tabular-nums">{ago(d.request!.time, threads.now)}</span>
 					</header>
 					<ChatItem {item} threadId={t.id} thread={t} owner={mine} act={(c) => act(key(d), c)} onreveal={() => goto(href(d))} onlogin={() => goto('/settings')} />
 				</article>
 			{:else}
-				<div class="py-16 text-center text-sm text-muted-foreground">
-					<p class="font-medium text-foreground">Nothing to decide</p>
-					<p class="mt-1">Permission requests, plans and teammates’ turn requests show up here as they come.</p>
-					<Button size="sm" variant="outline" href="/" class="mt-4">Go to your threads</Button>
-				</div>
+				<LoadState icon={HandIcon} title="Nothing to decide" description="Permission requests, plans and teammates’ turn requests show up here as they come." />
 			{/each}
 		</div>
 	</div>

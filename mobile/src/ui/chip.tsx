@@ -23,7 +23,7 @@ type Props = {
 export function Chip({ label, icon, trailing, tone = 'default', selected, onPress, disabled, accessibilityLabel, style }: Props) {
 	const ink = selected ? color.onPrimary : tones[tone];
 	const inner = (
-		<Row gap={5} style={[styles.chip, { backgroundColor: selected ? color.primary : softs[tone] }]}>
+		<Row gap={space.xs} style={[styles.chip, { backgroundColor: selected ? color.primary : softs[tone] }]}>
 			{icon && <Icon name={icon} size={13} color={ink} />}
 			<Text kind="sub" weight="500" numberOfLines={1} shrink style={{ color: ink }}>
 				{label}
@@ -41,5 +41,5 @@ export function Chip({ label, icon, trailing, tone = 'default', selected, onPres
 
 const styles = StyleSheet.create({
 	around: { alignSelf: 'flex-start' },
-	chip: { minHeight: 32, paddingHorizontal: space.m, paddingVertical: 4, borderRadius: radius.full }
+	chip: { minHeight: 32, paddingHorizontal: space.m, paddingVertical: space.xs, borderRadius: radius.full }
 });

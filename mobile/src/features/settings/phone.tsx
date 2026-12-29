@@ -6,6 +6,7 @@ import { notify, setKinds, turnOff, turnOn } from '@/state/notify';
 import { prefs, type Prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
 import { alertKinds } from '@web/inbox.ts';
+import { sections } from '@web/sections.ts';
 import { useCall } from '@/ui';
 import { ActRow, FormPage, Group, Hint, PickRow, Problem, SwitchRow } from '@/ui/form';
 
@@ -22,7 +23,7 @@ export function NotificationsScreen() {
 		: `Only while Banda is open. ${pushError || (expoPush ? 'To get them while it is closed, this app needs an EAS project (docs/mobile.md).' : 'To get them while it is closed, turn on EXPO_PUSH on the server (docs/mobile.md).')}`;
 	return (
 		<FormPage>
-			<Group note={shown ? closed : 'On this phone, never for the page on screen.'}>
+			<Group note={shown ? closed : sections.notifications.note}>
 				<SwitchRow title="Notifications" on={shown} onChange={(v) => void run<unknown>(v ? turnOn : turnOff)} />
 				{permission === 'denied' && (
 					<>

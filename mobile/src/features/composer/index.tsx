@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { KeyboardController, KeyboardStickyView } from 'react-native-keyboard-controller';
@@ -9,9 +9,10 @@ import { composeOf, onWrite, take } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { isOwner, type OpenThread } from '@/state/thread';
-import { AttachMenu, Attachments, Chip, color, ErrorText, Glass, hairline, haptic, IconButton, Row, space, Text, touch, type } from '@/ui';
+import { AttachMenu, Attachments, Chip, color, ErrorText, Glass, gutter, hairline, haptic, IconButton, Row, space, Text, touch, type } from '@/ui';
 import { complete, message, outcome, placeholder, putBack, reviewText, suggest, type Suggestion } from '@web/compose.ts';
 import { Mode, Status } from '@web/gen/banda/v1/banda_pb.js';
+import { shortModel } from '@web/options.ts';
 import { Review } from './review';
 import { Suggestions } from './suggestions';
 import { Typing } from './typing';
@@ -23,7 +24,7 @@ const calm = 600;
  * The composer over the bottom of a thread's chat. It places itself: absolute at the bottom, above the home indicator,
  * following the keyboard. `onHeight` says how much of the chat it covers without the keyboard.
  */
-export function Composer({ open, onHeight }: { open: OpenThread; onHeight: (height: number) => void }) {
+export function Composer({ open, onHeight, children }: { open: OpenThread; onHeight: (height: number) => void; /** Sits on top of it. */ children?: ReactNode }) {
 	const insets = useSafeAreaInsets();
 	const { height, fontScale } = useWindowDimensions();
 	const { me, users, name } = usePeople();
@@ -101,6 +102,7 @@ export function Composer({ open, onHeight }: { open: OpenThread; onHeight: (heig
 		<KeyboardStickyView style={styles.dock} pointerEvents="box-none" offset={{ closed: 0, opened: Math.max(insets.bottom, space.m) - space.s }}>
 			<Suggestions list={suggestions} onPick={choose} />
 			<View style={[styles.margin, { paddingBottom: Math.max(insets.bottom, space.m) }]} pointerEvents="box-none" onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
+				{children}
 				<Typing open={open} />
 				<Glass style={styles.pill}>
 					{!!error && (
@@ -147,7 +149,7 @@ export function Composer({ open, onHeight }: { open: OpenThread; onHeight: (heig
 							<View style={styles.fill} pointerEvents="none" />
 							{thread && (
 								<Chip
-									label={tall && !large ? thread.model.replace(/^claude-/, '') : ''}
+									label={tall && !large ? shortModel(thread.model) : ''}
 									icon="cpu"
 									trailing="chevron.down"
 									onPress={() => router.push(`/t/${open.id}/run`)}
@@ -170,7 +172,7 @@ export function Composer({ open, onHeight }: { open: OpenThread; onHeight: (heig
 
 const styles = StyleSheet.create({
 	dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-	margin: { paddingHorizontal: space.m, gap: space.s },
+	margin: { paddingHorizontal: gutter, gap: space.s },
 	pill: { overflow: 'hidden', borderWidth: hairline, borderColor: color.border },
 	error: { paddingLeft: space.l, paddingRight: space.xs, paddingTop: space.s },
 	fill: { flex: 1 },

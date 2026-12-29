@@ -20,11 +20,11 @@ export const Settled = ({ good, text, children }: { good: boolean; text: string;
 	</Fold>
 );
 
-/** What the card asks, behind its icon. */
+/** What the card asks, on the marker behind its icon. */
 export const Ask = ({ icon, children }: { icon: SFSymbol; children: ReactNode }) => (
 	<Row top>
 		<Icon name={icon} size={18} style={styles.icon} />
-		<Text kind="callout" fill>
+		<Text kind="callout" tone="attention" fill>
 			{children}
 		</Text>
 	</Row>

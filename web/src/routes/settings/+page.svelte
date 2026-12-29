@@ -18,19 +18,19 @@
 		AuthMethod,
 		LoginAction,
 		LoginState,
-		PermissionMode,
 		type HarnessAccount
 	} from '#lib/gen/banda/v1/banda_pb.js';
 	import { profiles } from '#lib/profiles.js';
 	import { efforts, models } from '#lib/options.js';
 	import Select from '#lib/ui/select.svelte';
-	import { permissionLabel, permissionModes } from '#lib/permissions.js';
+	import { permissionModes } from '#lib/permissions.js';
 	import { shortcuts } from '#lib/shortcuts.svelte.js';
 	import { askNotify, notifyKinds, setNotifyKind, threads } from '#lib/threads.svelte.js';
 	import { alertKinds } from '#lib/inbox.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
 	import { exactly, since } from '#lib/format.js';
 	import { look, setLook } from '#lib/look.svelte.js';
+	import { sections, sectionsOf, teamNote } from '#lib/sections.js';
 	import { accountState, commitsBy, defaultsOf, type Defaults } from '#lib/settings.js';
 	import { themeOf, themes } from '#lib/themes.js';
 
@@ -111,35 +111,13 @@
 		}
 	}
 
-	// Two groups: what is yours (applies to you only), and what the team shares (applies to everyone).
-	const groups: [string, string, [string, string][]][] = [
-		[
-			'You',
-			'',
-			[
-				['claude', 'Claude Code'],
-				['accounts', 'Accounts'],
-				['git', 'Git identity'],
-				['defaults', 'New threads'],
-				['notifications', 'Notifications'],
-				['phones', 'Phones'],
-				['appearance', 'Appearance'],
-				['secrets', 'Secrets'],
-				['shortcuts', 'Keyboard shortcuts']
-			]
-		],
-		[
-			'Team',
-			'Shared by everyone: a change here applies to every teammate.',
-			[
-				['github-app', 'GitHub App'],
-				['gitlab-app', 'GitLab'],
-				['team-secrets', 'Team secrets'],
-				['workload-identity', 'Workload identity']
-			]
-		]
-	];
-	const sections = groups.flatMap(([, , s]) => s);
+	// What is yours, what the team shares, and what this browser keeps to itself.
+	const groups = [
+		['You', sectionsOf('You')],
+		['Team', sectionsOf('Team')],
+		['This browser', [...sectionsOf('Here'), 'shortcuts']]
+	] as const;
+	const ids = groups.flatMap(([, ids]) => ids);
 	// What waits on me, marked in the nav: Claude Code to log in, an account to connect to a forge the team set up.
 	const attention = $derived({
 		claude: accounts.some((a) => accountState(a).is === 'missing'),
@@ -151,9 +129,9 @@
 	function spy() {
 		if (!scroller) return;
 		const top = scroller.getBoundingClientRect().top + 32;
-		let at = sections[0][0];
-		for (const [id] of sections) if ((document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= top) at = id;
-		if (scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) at = sections.at(-1)![0];
+		let at: string = ids[0];
+		for (const id of ids) if ((document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= top) at = id;
+		if (scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) at = ids.at(-1)!;
 		current = at;
 	}
 	$effect(spy);
@@ -166,6 +144,15 @@
 	</div>
 {/snippet}
 
+{#snippet radios(legend: string, options: [string, string][], value: string, onpick: (value: string) => void)}
+	<fieldset class="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border px-4 py-3 text-sm not-first:mt-2">
+		<legend class="sr-only">{legend}</legend>
+		{#each options as [v, text] (v)}
+			<label class="flex items-center gap-1.5"><input type="radio" name={legend} class="accent-primary" checked={v === value} onchange={() => onpick(v)} />{text}</label>
+		{/each}
+	</fieldset>
+{/snippet}
+
 <div class="flex min-w-0 flex-1 flex-col">
 	<PageHeader><h1 class="text-sm font-medium">Settings</h1></PageHeader>
 
@@ -173,17 +160,17 @@
 		<!-- The section nav: a sticky column on desktop, a row of links above the sections on a phone. -->
 		<div class="mx-auto w-full max-w-5xl p-4 md:flex md:gap-8">
 			<nav aria-label="Settings sections" class="mb-6 md:sticky md:top-4 md:mb-0 md:w-44 md:shrink-0 md:self-start">
-				{#each groups as [name, , items] (name)}
-					<p class="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground first:pt-0 max-md:pt-1" id="nav-{name}">{name}</p>
-					<ul class="flex flex-wrap gap-1 md:flex-col max-md:mb-1" aria-labelledby="nav-{name}">
-						{#each items as [id, label] (id)}
+				{#each groups as [name, ids] (name)}
+					<p class="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground first:pt-0 max-md:pt-1">{name}</p>
+					<ul class="flex flex-wrap gap-1 md:flex-col max-md:mb-1" aria-label={name}>
+						{#each ids as id (id)}
 							<li>
 								<a
 									href="#{id}"
 									aria-current={current === id ? 'location' : undefined}
 									class="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground aria-[current=location]:bg-accent aria-[current=location]:font-medium aria-[current=location]:text-foreground"
 								>
-									{label}
+									{id === 'shortcuts' ? 'Keyboard shortcuts' : sections[id].title}
 									{#if attention[id]}<span class="size-1.5 shrink-0 rounded-full attention-dot" aria-hidden="true"></span><span class="sr-only">(needs you)</span>{/if}
 								</a>
 							</li>
@@ -194,7 +181,7 @@
 			<div class="flex min-w-0 flex-1 flex-col gap-10 [&>section]:scroll-mt-4">
 			{@render group('You', '')}
 
-			<SettingsSection id="claude" title="Claude Code" note="applies to environments started afterwards" error={errorOf('claude')}>
+			<SettingsSection id="claude" error={errorOf('claude')}>
 				<div class="divide-y rounded-lg border">
 					{#each accounts as a (a.harness)}
 						{@const state = accountState(a)}
@@ -261,7 +248,7 @@
 
 			<ForgeAccounts />
 
-			<SettingsSection id="git" title="Git identity" note="who your commits are by; applies to environments started afterwards" error={errorOf('git')}>
+			<SettingsSection id="git" error={errorOf('git')}>
 				<form class="space-y-3 rounded-lg border p-4" onsubmit={saveGit}>
 					<div class="flex flex-wrap gap-2">
 						<Input class="w-48 flex-auto" aria-label="Name" placeholder={gitIdentity?.signInName || 'Name'} autocomplete="off" bind:value={() => git.name, (name) => (typed.name = name)} />
@@ -274,7 +261,7 @@
 				</form>
 			</SettingsSection>
 
-			<SettingsSection id="defaults" title="New threads" note="what the new-thread composer starts with; change them per thread there" error={errorOf('defaults')}>
+			<SettingsSection id="defaults" error={errorOf('defaults')}>
 				<div class="divide-y rounded-lg border">
 					<div class="flex flex-wrap gap-x-6 gap-y-3 p-4 text-sm">
 						<label class="flex items-center gap-2">
@@ -303,7 +290,27 @@
 				</div>
 			</SettingsSection>
 
-			<SettingsSection id="notifications" title="Notifications" note="in this browser, never for the page on screen">
+			<SettingsSection id="secrets" error={errorOf('secrets')}>
+				<SecretList secrets={settings.value?.secrets ?? []} act={(change) => act('secrets', change)} name={page.url.searchParams.get('secret') ?? ''} />
+			</SettingsSection>
+
+			<Phones />
+
+			{@render group('Team', teamNote)}
+
+			<GitHubApp />
+
+			<GitLabApp />
+
+			<SettingsSection id="team-secrets" error={errorOf('team-secrets')}>
+				<SecretList team secrets={settings.value?.teamSecrets ?? []} act={(change) => act('team-secrets', change)} />
+			</SettingsSection>
+
+			<WorkloadIdentity />
+
+			{@render group('This browser', '')}
+
+			<SettingsSection id="notifications">
 				<div class="divide-y rounded-lg border">
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
 						<span>{permission}</span>
@@ -334,34 +341,12 @@
 				</div>
 			</SettingsSection>
 
-			<Phones />
-
-			<SettingsSection id="appearance" title="Appearance" note="in this browser">
-				<fieldset class="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border px-4 py-3 text-sm">
-					<legend class="sr-only">Mode</legend>
-					{#each [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const as [m, text] (m)}
-						<label class="flex items-center gap-1.5">
-							<input type="radio" name="mode" class="accent-primary" checked={look.mode === m} onchange={() => setLook({ mode: m })} />
-							{text}
-						</label>
-					{/each}
-				</fieldset>
-				<fieldset class="mt-2 flex flex-wrap gap-x-6 gap-y-2 rounded-lg border px-4 py-3 text-sm">
-					<legend class="sr-only">Theme</legend>
-					{#each themes as t (t.id)}
-						<label class="flex items-center gap-1.5">
-							<input type="radio" name="theme" class="accent-primary" checked={themeOf(look.theme) === t} onchange={() => setLook({ theme: t.id })} />
-							{t.label}
-						</label>
-					{/each}
-				</fieldset>
+			<SettingsSection id="appearance">
+				{@render radios('Mode', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], look.mode, (mode) => setLook({ mode: mode as typeof look.mode }))}
+				{@render radios('Theme', themes.map((t) => [t.id, t.label]), themeOf(look.theme).id, (theme) => setLook({ theme }))}
 			</SettingsSection>
 
-			<SettingsSection id="secrets" title="Secrets & variables" note="passed to all your threads as environment variables" error={errorOf('secrets')}>
-				<SecretList secrets={settings.value?.secrets ?? []} act={(change) => act('secrets', change)} name={page.url.searchParams.get('secret') ?? ''} />
-			</SettingsSection>
-
-			<SettingsSection id="shortcuts" title="Keyboard shortcuts" note="never while typing; ? shows them anywhere">
+			<SettingsSection id="shortcuts">
 				<dl class="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-lg border p-4 text-sm">
 					{#each shortcuts as [keys, what] (keys)}
 						<dt><kbd class="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">{keys}</kbd></dt>
@@ -369,19 +354,6 @@
 					{/each}
 				</dl>
 			</SettingsSection>
-
-			{@render group('Team', groups[1][1])}
-
-			<GitHubApp />
-
-			<GitLabApp />
-
-			<SettingsSection id="team-secrets" title="Team secrets" note="in every teammate’s threads; a personal secret of the same name wins" error={errorOf('team-secrets')}>
-				<SecretList team secrets={settings.value?.teamSecrets ?? []} act={(change) => act('team-secrets', change)} />
-			</SettingsSection>
-
-			<WorkloadIdentity />
-
 			</div>
 		</div>
 	</div>

@@ -29,4 +29,4 @@ export function Typing({ open }: { open: OpenThread }) {
 	);
 }
 
-const styles = StyleSheet.create({ pill: { alignSelf: 'flex-start', paddingHorizontal: space.m, paddingVertical: 5 } });
+const styles = StyleSheet.create({ pill: { alignSelf: 'flex-start', paddingHorizontal: space.m, paddingVertical: space.xs } });

@@ -13,4 +13,4 @@ export const Quiet = ({ text, strong, code, fill }: { text: string; strong?: boo
 	</Text>
 );
 
-const styles = StyleSheet.create({ body: { marginLeft: 8, paddingLeft: space.m, borderLeftWidth: hairline, borderLeftColor: color.border, gap: space.xs, paddingBottom: space.s } });
+const styles = StyleSheet.create({ body: { marginLeft: space.s, paddingLeft: space.m, borderLeftWidth: hairline, borderLeftColor: color.border, gap: space.xs, paddingBottom: space.s } });

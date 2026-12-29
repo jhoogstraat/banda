@@ -5,8 +5,9 @@
 	import ListTodoIcon from '@lucide/svelte/icons/list-todo';
 	import Fold from '#lib/ui/fold.svelte';
 	import type { PlanItem } from '#lib/gen/banda/v1/banda_pb.js';
+	import { phone } from '#lib/phone.js';
 
-	// The agent's latest task list, pinned above the composer while something is left to do.
+	// The agent's latest task list, pinned above the composer while something is left to do. On a phone it starts as its one line.
 	let { plan }: { plan: PlanItem[] } = $props();
 
 	const done = $derived(plan.filter((t) => t.status === 'completed').length);
@@ -14,7 +15,7 @@
 </script>
 
 {#if done < plan.length}
-	<Fold open class="mb-2 rounded-lg border bg-muted/40 text-xs" line="flex w-full items-center gap-2 px-3 py-1.5" body="">
+	<Fold open={!phone.current} class="mb-2 rounded-lg border bg-muted/40 text-xs" line="flex w-full items-center gap-2 px-3 py-1.5" body="">
 		{#snippet head(open)}
 			<ListTodoIcon class="size-3.5 shrink-0 text-muted-foreground" />
 			<span class="shrink-0 font-medium">Plan</span>
@@ -32,7 +33,7 @@
 							: ''}"
 				>
 					{#if t.status === 'completed'}
-						<CheckIcon class="size-3.5 shrink-0 text-success-foreground" />
+						<CheckIcon class="size-3.5 shrink-0" />
 					{:else}
 						<CircleIcon class="size-3.5 shrink-0 {t.status === 'in_progress' ? 'animate-pulse fill-primary text-primary' : 'text-muted-foreground'}" />
 					{/if}

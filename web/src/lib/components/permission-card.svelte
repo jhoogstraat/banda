@@ -1,13 +1,13 @@
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import ClipboardListIcon from '@lucide/svelte/icons/clipboard-list';
+	import HandIcon from '@lucide/svelte/icons/hand';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
-	import ShieldQuestionIcon from '@lucide/svelte/icons/shield-question';
-	import XIcon from '@lucide/svelte/icons/x';
-	import LoaderIcon from '@lucide/svelte/icons/loader';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import Parameters from '#lib/components/parameters.svelte';
+	import Refuse from '#lib/components/refuse.svelte';
+	import RequestCard from '#lib/components/request-card.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import Input from '#lib/ui/input.svelte';
 	import Textarea from '#lib/ui/textarea.svelte';
 	import { api } from '#lib/api.js';
 	import { permissionOutcome } from '#lib/chat-text.js';
@@ -44,26 +44,21 @@
 	const edits = $derived(diff(tool));
 	const rule = $derived(narrowRule(name, args));
 	const field = $derived(editable[name]);
-	let reason = $state('');
+	const good = $derived(item.resolved?.decision === PermissionDecision.ALLOW || item.resolved?.decision === PermissionDecision.ALLOW_ALWAYS);
 	let busy = $state(false);
 	let editing = $state(false);
 	let draft = $state('');
 
-	async function answer(decision: PermissionDecision, mode = PermissionMode.UNSPECIFIED, rule = '') {
+	async function answer(decision: PermissionDecision, mode = PermissionMode.UNSPECIFIED, rule = '', message = '') {
 		busy = true;
 		const updatedInputJson = editing && decision !== PermissionDecision.DENY ? changedInput(name, item.req.inputJson, draft) : '';
-		await act(api.permissionAnswer({ threadId, requestId: item.req.id, decision, message: reason.trim(), mode, rule, updatedInputJson }));
+		await act(api.permissionAnswer({ threadId, requestId: item.req.id, decision, message, mode, rule, updatedInputJson }));
 		busy = false;
 	}
 </script>
 
-<div role="group" aria-label={plan ? 'Plan' : `Permission for ${name}`} class="space-y-2 rounded-lg border px-4 py-3 text-sm {item.resolved ? 'bg-muted/20' : 'border-attention/40 bg-attention/5 highlighter:border-border highlighter:bg-card'}">
-	<div class="flex items-center gap-2">
-		<ShieldQuestionIcon class="size-4 shrink-0 {item.resolved ? 'text-muted-foreground' : 'text-attention-text'}" />
-		<span class="min-w-0 flex-1">
-			<span class={item.resolved ? '' : 'marker'}>{#if plan}The agent has a plan and asks to start working{:else}The agent asks to use <span class="font-medium highlighter:font-bold">{name}</span>{/if}</span>
-		</span>
-	</div>
+<RequestCard label={plan ? 'Plan' : `Permission for ${name}`} icon={plan ? ClipboardListIcon : HandIcon} waitsFor={can ? '' : `${ownerName} to answer`} outcome={item.resolved && permissionOutcome(name, item.resolved, userName)} {good}>
+	{#snippet title()}{#if plan}The agent has a plan and asks to start working{:else}The agent asks to use {name}{/if}{/snippet}
 	{#if item.req.reason && !plan}<p class="text-xs text-muted-foreground">{item.req.reason}</p>{/if}
 
 	{#if plan}
@@ -74,7 +69,7 @@
 		{#if field !== 'command'}<p class="font-mono text-xs text-muted-foreground">{rel(args.file_path)}</p>{/if}
 		<Textarea bind:value={draft} aria-label={field === 'command' ? 'Command' : 'New text'} class="min-h-20 font-mono" />
 	{:else if name === 'Bash'}
-		<pre class="overflow-x-auto rounded-md bg-zinc-950 p-3 font-mono text-xs whitespace-pre-wrap text-zinc-200"><span class="text-emerald-400">$</span> {text(args.command)}</pre>
+		<pre class="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap"><span class="text-muted-foreground">$</span> {text(args.command)}</pre>
 	{:else if edits}
 		<p class="font-mono text-xs text-muted-foreground">{rel(args.file_path)}</p>
 		<pre class="max-h-72 overflow-auto rounded-md bg-muted/30 py-1 font-mono text-xs leading-5">{#each edits as line, i (i)}<div
@@ -83,36 +78,21 @@
 		<Parameters input={args} />
 	{/if}
 
-	{#if item.resolved}
-		<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-			{#if item.resolved.decision === PermissionDecision.ALLOW || item.resolved.decision === PermissionDecision.ALLOW_ALWAYS}<CheckIcon class="size-3.5 text-success-foreground" />{:else}<XIcon class="size-3.5" />{/if}
-			{permissionOutcome(name, item.resolved, userName)}
-		</p>
-	{:else if can}
+	{#if !item.resolved && can}
 		<div class="flex flex-wrap items-center gap-2">
 			{#if plan}
-				<Button size="sm" class="highlighter:bg-attention-surface highlighter:text-attention-foreground highlighter:hover:bg-attention-surface/80" disabled={busy} onclick={() => answer(PermissionDecision.ALLOW, PermissionMode.ACCEPT_EDITS)}><CheckIcon /> Approve, accept edits</Button>
+				<Button size="sm" variant="attention" disabled={busy} onclick={() => answer(PermissionDecision.ALLOW, PermissionMode.ACCEPT_EDITS)}><CheckIcon /> Approve, accept edits</Button>
 				<Button size="sm" variant="outline" disabled={busy} onclick={() => answer(PermissionDecision.ALLOW, PermissionMode.ASK)}>Approve, ask before each edit</Button>
 			{:else}
-				<Button size="sm" class="highlighter:bg-attention-surface highlighter:text-attention-foreground highlighter:hover:bg-attention-surface/80" disabled={busy} onclick={() => answer(PermissionDecision.ALLOW)}><CheckIcon /> {editing ? 'Allow with changes' : 'Allow once'}</Button>
+				<Button size="sm" variant="attention" disabled={busy} onclick={() => answer(PermissionDecision.ALLOW)}><CheckIcon /> {editing ? 'Allow with changes' : 'Allow once'}</Button>
 				{#if rule}<Button size="sm" variant="outline" disabled={busy} onclick={() => answer(PermissionDecision.ALLOW_ALWAYS, undefined, rule)}>Always allow {ruleLabel(rule)}</Button>{/if}
 				<Button size="sm" variant="outline" disabled={busy} onclick={() => answer(PermissionDecision.ALLOW_ALWAYS)}>Always allow {name} in this thread</Button>
+			{/if}
+			<Refuse no={plan ? 'Keep planning' : 'Deny'} hint={plan ? 'What to change (optional)' : 'Reason (optional)'} {busy} onno={(note) => answer(PermissionDecision.DENY, undefined, undefined, note)}>
 				{#if owner && field && !editing}
 					<Button size="sm" variant="ghost" disabled={busy} onclick={() => ((draft = text(args[field])), (editing = true))}><PencilIcon /> Edit</Button>
 				{/if}
-			{/if}
+			</Refuse>
 		</div>
-		<div class="flex items-center gap-2">
-			<Input
-				bind:value={reason}
-				placeholder={plan ? 'What to change (optional)' : 'Reason (optional)'}
-				class="flex-1"
-				aria-label="Reason"
-				onkeydown={(e) => e.key === 'Enter' && !busy && answer(PermissionDecision.DENY)}
-			/>
-			<Button size="sm" variant="outline" disabled={busy} onclick={() => answer(PermissionDecision.DENY)}><XIcon /> {plan ? 'Keep planning' : 'Deny'}</Button>
-		</div>
-	{:else}
-		<p class="flex items-center gap-2 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> Waiting for {ownerName} to answer</p>
 	{/if}
-</div>
+</RequestCard>

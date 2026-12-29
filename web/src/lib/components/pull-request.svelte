@@ -7,6 +7,7 @@
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import Markdown from '#lib/chat/markdown.svelte';
+	import { confirmAction } from '#lib/components/confirm-dialog.svelte';
 	import ForgeAction from '#lib/components/forge-action.svelte';
 	import { forgeName } from '#lib/forge.js';
 	import IconButton from '#lib/ui/icon-button.svelte';
@@ -85,7 +86,10 @@
 	const s = $derived(pr?.summary);
 	const look = $derived(s ? pullStates[s.state] : undefined);
 	const what = $derived(noun(thread.forge));
-	const merge = () => act(api.pullRequestMerge({ threadId, method }));
+	async function merge() {
+		const ask = { title: `Merge ${what} ${ref(s!)}?`, body: `${methodLabels[method] ?? method}, into ${pr!.baseBranch}.`, action: 'Merge', safe: true };
+		if (await confirmAction(ask)) act(api.pullRequestMerge({ threadId, method }));
+	}
 	const setDraft = (draft: boolean) => act(api.pullRequestUpdate({ threadId, draft }));
 	async function save() {
 		if (await act(api.pullRequestUpdate({ threadId, title, body }))) editing = false;
@@ -122,9 +126,9 @@
 			{#if c.review}
 				<span class={reviewTone[c.review] ?? 'text-muted-foreground'}>{reviewLabels[c.review].toLowerCase()}</span>
 			{:else if c.path && !nested}
-				<span class="text-muted-foreground">commented on</span>
+				<span class="text-muted-foreground">commented</span>
 			{/if}
-			{#if c.resolved}<span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">resolved</span>{/if}
+			{#if c.resolved}<span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">Resolved</span>{/if}
 			{@render when(c)}
 			{#if c.url}<a href={c.url} target="_blank" rel="noreferrer" class="ml-auto text-muted-foreground hover:text-foreground" aria-label="Open on the forge"><ExternalLinkIcon class="size-3" /></a>{/if}
 		</header>
@@ -139,7 +143,7 @@
 {/snippet}
 
 {#if pull.error && !pull.value}
-	<LoadState title="Couldn't load the {what}" description={pull.error} retry={pull.load} />
+	<LoadState title="Couldn’t load the {what}" description={pull.error} retry={pull.load} />
 {:else if pr && s && look}
 	<div class="space-y-5 p-4 text-sm">
 		<section class="space-y-2" aria-label="Summary">
@@ -180,6 +184,20 @@
 			</p>
 		</section>
 
+		<section class="space-y-2" aria-label="Description">
+			{#if editing}
+				<Textarea bind:value={body} rows={10} class="font-mono text-xs" aria-label="Description" />
+				<div class="flex gap-2">
+					<Button size="sm" disabled={busy || !title.trim()} onclick={save}>Save</Button>
+					<Button size="sm" variant="ghost" onclick={() => (editing = false)}>Cancel</Button>
+				</div>
+			{:else if pr.body}
+				<Markdown text={pr.body} class="text-sm" />
+			{:else}
+				<p class="text-xs text-muted-foreground italic">No description.</p>
+			{/if}
+		</section>
+
 		{#if live(s)}
 			<section class="space-y-2 rounded-lg border p-3" aria-label="Merge">
 				<p class="flex items-center gap-1.5 text-xs {s.mergeable === Mergeable.CONFLICTS ? 'text-destructive' : 'text-muted-foreground'}">{mergeText(pr)}</p>
@@ -206,20 +224,6 @@
 				<ForgeAction message={pull.error} {thread} />
 			</div>
 		{/if}
-
-		<section class="space-y-2" aria-label="Description">
-			{#if editing}
-				<Textarea bind:value={body} rows={10} class="font-mono text-xs" aria-label="Description" />
-				<div class="flex gap-2">
-					<Button size="sm" disabled={busy || !title.trim()} onclick={save}>Save</Button>
-					<Button size="sm" variant="ghost" onclick={() => (editing = false)}>Cancel</Button>
-				</div>
-			{:else if pr.body}
-				<Markdown text={pr.body} class="text-sm" />
-			{:else}
-				<p class="text-xs text-muted-foreground italic">No description.</p>
-			{/if}
-		</section>
 
 		<PullRequestLabels
 			labels={pr.labels}

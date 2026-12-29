@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet } from 'react-native';
 import { router, type Href } from 'expo-router';
 import type { Overlap } from '@web/gen/banda/v1/banda_pb.js';
-import { titleOf } from '@web/projects.ts';
+import { statusWords, titleOf, waitingFor } from '@web/projects.ts';
 import { api } from '@/api/client';
 import { inbox, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
@@ -22,6 +22,7 @@ export function Strip() {
 		race: t?.raceId,
 		overlaps: t?.overlaps ?? none
 	}));
+	const { me, name } = usePeople();
 	const children = useChildren(open.id);
 	const [overlapping, setOverlapping] = useState(false);
 	if (!parentId && !from && !race && !overlaps.length && !children.length) return null;
@@ -29,21 +30,21 @@ export function Strip() {
 		<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip} style={styles.bar}>
 			{!!parentId && <Pill icon="arrow.turn.left.up" text={`From ${parentTitle || 'its parent'}`} onPress={() => router.push(`/t/${parentId}`)} />}
 			{!!from && <Pill icon="arrow.triangle.branch" text={`Forked from ${from.title || 'another thread'} after turn ${from.turn}`} onPress={() => router.push(`/t/${from.threadId}`)} />}
-			{!!race && <Pill icon="rectangle.split.2x1" text="Compare tries" onPress={() => router.push(`/compare?race=${race}`)} />}
+			{!!race && <Pill icon="flag.checkered" text="Compare tries" onPress={() => router.push(`/compare?race=${race}`)} />}
 			{overlaps.length > 0 && <Pill icon="exclamationmark.triangle" tone="warning" text={`Overlaps with ${overlaps.length} thread${overlaps.length > 1 ? 's' : ''}`} onPress={() => setOverlapping(true)} />}
 			{children.map((c) => (
-				<Pill key={c.id} mark={<StatusDot status={c.status} waiting={c.permissionPending} />} text={titleOf(c)} bold={c.unread} onPress={() => router.push(`/t/${c.id}`)} />
+				<Pill key={c.id} mark={<StatusDot status={c.status} waiting={!!waitingFor(c, me?.id, name)} />} text={titleOf(c)} says={waitingFor(c, me?.id, name) || statusWords[c.status]} bold={c.unread} onPress={() => router.push(`/t/${c.id}`)} />
 			))}
 			{overlapping && <Overlaps list={overlaps} onClose={() => setOverlapping(false)} />}
 		</ScrollView>
 	);
 }
 
-function Pill({ icon, mark, text, tone = 'default', bold, onPress }: { icon?: SFSymbol; mark?: ReactNode; text: string; tone?: Tone; bold?: boolean; onPress: () => void }) {
+function Pill({ icon, mark, text, says, tone = 'default', bold, onPress }: { icon?: SFSymbol; mark?: ReactNode; text: string; /** What the mark shows, for VoiceOver. */ says?: string; tone?: Tone; bold?: boolean; onPress: () => void }) {
 	return (
 		<Glass interactive style={styles.glass}>
-			<Tap label={bold ? `${text}, unread` : text} onPress={onPress} hitSlop={6}>
-				<Row gap={6} style={styles.pill}>
+			<Tap label={[text, says, bold && 'unread'].filter(Boolean).join(', ')} onPress={onPress} hitSlop={6}>
+				<Row style={styles.pill}>
 					{icon ? <Icon name={icon} size={13} tone={tone} /> : mark}
 					<Text kind="foot" tone={tone} weight={bold ? '700' : '500'} numberOfLines={1} shrink>
 						{text}

@@ -1,8 +1,9 @@
 <script lang="ts">
-	import BotIcon from '@lucide/svelte/icons/bot';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import BrainIcon from '@lucide/svelte/icons/brain';
 	import ContactRoundIcon from '@lucide/svelte/icons/contact-round';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
+	import HandIcon from '@lucide/svelte/icons/hand';
 	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import ShieldIcon from '@lucide/svelte/icons/shield';
@@ -14,9 +15,8 @@
 	import MessageBox from '#lib/chat/message-box.svelte';
 	import IconButton from '#lib/ui/icon-button.svelte';
 	import OptionMenu from '#lib/components/option-menu.svelte';
-	import { efforts, models } from '#lib/options.js';
+	import { efforts, models, shortModel } from '#lib/options.js';
 	import Plan from '#lib/components/plan.svelte';
-	import ThreadBanners from '#lib/components/thread-banners.svelte';
 	import Textarea from '#lib/ui/textarea.svelte';
 	import { switchMode } from '#lib/actions.js';
 	import { api } from '#lib/api.js';
@@ -82,13 +82,14 @@
 	<span class="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border px-2 text-xs whitespace-nowrap text-muted-foreground"><Icon class="size-3" /> {text}</span>
 {/snippet}
 
-<div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
+<!-- As wide as the messages above: their max-w-3xl and this padding. -->
+<div class="mx-auto w-full max-w-200 shrink-0 px-4 pb-4">
 	<!-- One line of context: who is producing something right now (the agent while it works, people typing) and the mode.
 	     Always takes its line, so the composer doesn't jump. -->
 	<div class="flex h-7 items-center gap-2 text-xs text-muted-foreground">
 		<div class="flex min-w-0 flex-1 items-center gap-2" aria-live="polite">
 			{#if thread?.permissionPending}
-				<ShieldIcon class="size-3 text-attention-text" /><span>Agent is waiting for an answer</span>
+				<HandIcon class="size-3 text-attention-text" /><span>Agent is waiting for an answer</span>
 			{:else if thread?.status === Status.WORKING && chat.retry}
 				<LoaderIcon class="size-3 shrink-0 animate-spin" /><span>{retryText(chat.retry)}</span>
 			{:else if thread?.status === Status.WORKING}
@@ -110,13 +111,12 @@
 				title={owner ? `Switch to ${chatMode ? 'agent mode: your posts go to the agent' : 'chat mode: only @agent starts a turn'}` : undefined}
 				onclick={() => act(switchMode(thread))}
 			>
-				{#if chatMode}<MessagesSquareIcon class="size-3" />{:else}<BotIcon class="size-3" />{/if}
+				{#if chatMode}<MessagesSquareIcon class="size-3" />{:else}<SparklesIcon class="size-3" />{/if}
 				{label}
 			</button>
 		{/if}
 	</div>
 	{#if error}<p role="alert" class="mb-2 text-sm text-destructive">{error}</p>{/if}
-	{#if thread}<ThreadBanners {thread} />{/if}
 	<Plan plan={chat.plan} />
 	<MessageBox
 		bind:this={box}
@@ -152,7 +152,7 @@
 		{#snippet chips()}
 			{#if thread && owner}
 				<!-- A running agent switches model, effort and profile once its turns have ended, permissions at once. -->
-				<OptionMenu label="Model" icon={CpuIcon} bind:value={() => thread!.model, (model) => setAgent({ model })} options={models} />
+				<OptionMenu label="Model" icon={CpuIcon} bind:value={() => thread!.model, (model) => setAgent({ model })} options={models} short={shortModel} />
 				<OptionMenu label="Effort" icon={BrainIcon} bind:value={() => thread!.effort, (effort) => setAgent({ effort })} options={efforts} />
 				<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => thread!.profile || profiles[0].name, (profile) => setAgent({ profile })} options={profileOptions} />
 				<OptionMenu
@@ -162,7 +162,7 @@
 					bind:value={() => permissionLabel(thread!.permissionMode), (v) => act(api.updateThread({ threadId: thread!.id, permissionMode: permissionModes[v] }))}
 				/>
 			{:else if thread}
-				{@render fixed(CpuIcon, thread.model)}
+				{@render fixed(CpuIcon, shortModel(thread.model))}
 				{@render fixed(BrainIcon, thread.effort)}
 				{@render fixed(ContactRoundIcon, profileLabel(thread.profile))}
 				{@render fixed(ShieldIcon, permissionLabel(thread.permissionMode))}

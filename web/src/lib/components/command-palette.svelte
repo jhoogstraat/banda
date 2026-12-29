@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { timestampMs } from '@bufbuild/protobuf/wkt';
-	import InboxIcon from '@lucide/svelte/icons/inbox';
+	import HandIcon from '@lucide/svelte/icons/hand';
 	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -54,7 +54,7 @@
 
 	const general: Command[] = [
 		{ label: 'New thread', icon: SquarePenIcon, keys: 'C', run: newThread },
-		{ label: 'Go to Decisions', icon: InboxIcon, keys: 'G D', run: () => goto('/decisions') },
+		{ label: 'Go to Decisions', icon: HandIcon, keys: 'G D', run: () => goto('/decisions') },
 		{ label: 'Go to Team', icon: UsersIcon, keys: 'G T', run: () => goto('/team') },
 		{ label: 'Search messages', icon: SearchIcon, run: () => goto('/search') },
 		{ label: 'Go to Settings', icon: SettingsIcon, keys: 'G S', run: () => goto('/settings') },

@@ -9,7 +9,7 @@
 	import ForgeApp from '#lib/components/forge-app.svelte';
 	import ForgeMark from '#lib/components/forge-mark.svelte';
 	import ForgeNudge from '#lib/components/forge-nudge.svelte';
-	import SettingsHeading from '#lib/components/settings-heading.svelte';
+	import SettingsSection from '#lib/components/settings-section.svelte';
 	import SetupSteps from '#lib/components/setup-steps.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
@@ -96,8 +96,7 @@
 	</div>
 {/snippet}
 
-<section id="gitlab-app" aria-label="GitLab application">
-	<SettingsHeading title="GitLab application" note="the same for GitLab: two-hour, git-only tokens, one application per host" {error} />
+<SettingsSection id="gitlab-app" label="GitLab application" {error}>
 	{#if !forges.res}
 		<p class="rounded-lg border p-4 text-sm text-muted-foreground">{forges.error ? 'Couldn’t load.' : 'Loading…'}</p>
 	{:else if !hosts.length}
@@ -249,4 +248,4 @@
 			{/if}
 		</div>
 	{/if}
-</section>
+</SettingsSection>

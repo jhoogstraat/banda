@@ -28,6 +28,8 @@ export const color = {
 	/** Only for what waits on a person. */
 	attention: pair('#F1E61F', '#F1E61F'),
 	onAttention: pair('#0F0F0F', '#0F0F0F'),
+	/** Around the dot of what waits: yellow barely shows on a light page. */
+	attentionRing: pair('#0F0F0F', '#F1E61F4D'),
 	attentionText: pair('#564B00', '#F1E61F'),
 	attentionSoft: pair('#F1E61F40', '#F1E61F24'),
 	/** The tab bar's count: iOS writes it in white, which yellow can't carry. */

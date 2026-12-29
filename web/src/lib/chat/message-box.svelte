@@ -126,9 +126,9 @@
 		</div>
 		{@render above?.()}
 		<SuggestInput bind:value={draft.text} bind:ref={input} {suggest} {placeholder} class={inputClass} />
-		<div class="flex items-end justify-between p-1">
+		<div class="flex items-end gap-1 p-1">
 			<!-- The chips scroll sideways on a phone, so the box stays small. -->
-			<div class="flex min-w-0 items-center gap-1.5 py-0.5 pl-1 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] sm:flex-wrap">
+			<div class="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 pl-1 max-sm:overflow-x-auto max-sm:[scrollbar-width:none] sm:flex-wrap">
 				<input
 					bind:this={picker}
 					type="file"

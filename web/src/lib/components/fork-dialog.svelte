@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import BrainIcon from '@lucide/svelte/icons/brain';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
-	import SplitIcon from '@lucide/svelte/icons/split';
+	import FlagIcon from '@lucide/svelte/icons/flag';
 	import { api } from '#lib/api.js';
 	import { draftOf } from '#lib/chat/draft.svelte.js';
 	import OptionMenu from '#lib/components/option-menu.svelte';
@@ -43,7 +43,7 @@
 		<div class="flex max-sm:order-1 flex-1 flex-wrap items-center gap-1">
 			<OptionMenu label="Model" icon={CpuIcon} bind:value={model} options={models} />
 			<OptionMenu label="Effort" icon={BrainIcon} bind:value={effort} options={efforts} />
-			<OptionMenu label="Try N ways" icon={SplitIcon} bind:value={tries} options={tryOptions} />
+			<OptionMenu label="Try N ways" icon={FlagIcon} bind:value={tries} options={tryOptions} />
 		</div>
 	{/snippet}
 </FormDialog>

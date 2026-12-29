@@ -11,6 +11,7 @@ import { identity } from '@/state/settings';
 import { useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
 import { jwksToPem, recipes, type Step } from '@web/identity-recipes.ts';
+import { sections } from '@web/sections.ts';
 import { Alone, Button, choose, ChoiceMenu, Code, color, Column, confirm, Empty, gutter, LoadState, Note, Page, Row, Shelf, space, Text, useCall } from '@/ui';
 import { ActRow, CopyRow, FormPage, GoRow, Group, Hint, Problem, TextRow } from '@/ui/form';
 
@@ -33,7 +34,7 @@ export function WorkloadIdentityScreen() {
 			{wi && (
 				<>
 					<Group>
-						<Hint>Short-lived tokens naming each thread’s owner, for secret managers and clouds to trust.</Hint>
+						<Hint>{sections['workload-identity'].note}</Hint>
 						{!wi.issuer.startsWith('https://') && (
 							<Hint tone="warning">The issuer isn’t https: cloud providers require https and a valid certificate. Set PUBLIC_URL to Banda’s https address. A vault on your network can still trust its keys directly.</Hint>
 						)}

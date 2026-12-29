@@ -2,6 +2,7 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { SearchKind, Status, type BriefItem, type BriefResponse, type Thread } from './gen/banda/v1/banda_pb.js';
 import { asking, asks } from './inbox.ts';
+import { isSnoozed } from './snooze.ts';
 
 // The project of threads without a repository, where a project is a repo URL and '' means all of them.
 export const noRepo = 'none';
@@ -60,6 +61,19 @@ export function waitingFor(t: Thread, me: string | undefined, name: (id: string)
 	return `Waiting for ${mine ? 'you' : name(t.ownerId)} · ${asking(list)}`;
 }
 
+/** A thread's state in a word, beside its dot. */
+export const statusWords: Partial<Record<Status, string>> = {
+	[Status.STARTING]: 'Starting',
+	[Status.WORKING]: 'Working',
+	[Status.AWAITING_INPUT]: 'Ready',
+	[Status.ERRORED]: 'Failed',
+	[Status.SUSPENDED]: 'Paused'
+};
+
+/** What the thread's header says under its title: what it waits for, else whose it is (a teammate's) and its state. */
+export const standing = (t: Thread, me: string | undefined, name: (id: string) => string) =>
+	waitingFor(t, me, name) || [t.ownerId !== me && name(t.ownerId), t.settled ? 'Settled' : isSnoozed(t) ? 'Snoozed' : statusWords[t.status]].filter(Boolean).join(' · ');
+
 // A person's board threads by what matters, as the sidebar sorts them: blocked on them (a request or a failure), the
 // agent working, finished (Ready, or paused in the last day), and paused before (only counted).
 export type BoardGroups = { needs: Thread[]; working: Thread[]; done: Thread[]; older: Thread[] };
@@ -95,9 +109,9 @@ export function doing(t: Thread, me: string | undefined, name: (id: string) => s
 	if (wait) return wait;
 	if (t.envWaiting) return t.envWaiting;
 	if (t.status === Status.AWAITING_INPUT) return `Ready for ${t.ownerId === me ? 'you' : name(t.ownerId)}`;
-	if (t.status === Status.SUSPENDED) return 'Paused';
+	if (t.status === Status.SUSPENDED) return statusWords[t.status]!;
 	const a = t.activity;
-	if (!a?.text) return t.status === Status.ERRORED ? 'Errored' : '';
+	if (!a?.text) return t.status === Status.ERRORED ? statusWords[t.status]! : '';
 	return a.actor === 'agent' ? `Agent: ${a.text}` : a.actor === 'system' ? a.text : `${name(a.actor)}: ${a.text}`;
 }
 

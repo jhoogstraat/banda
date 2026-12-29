@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import BotIcon from '@lucide/svelte/icons/bot';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import { complete, type Suggestion } from '#lib/compose.js';
 
 	// A message's text. Enter sends the form it is in, Shift+Enter adds a line. `suggest` completes the word before the caret.
@@ -88,7 +88,7 @@
 					{#if o.slash.argumentHint}<span class="shrink-0 font-mono text-xs text-muted-foreground">{o.slash.argumentHint}</span>{/if}
 					<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.slash.description}</span>
 				{:else}
-					{#if !o.id}<BotIcon class="size-4" />{/if}{o.name}
+					{#if !o.id}<SparklesIcon class="size-4" />{/if}{o.name}
 				{/if}
 			</li>
 		{/each}

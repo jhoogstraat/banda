@@ -47,7 +47,7 @@ export function PersonScreen() {
 						</Text>
 						{here && (
 							<Tap href={`/t/${here.id}`} label={`Here now in ${titleOf(here)}`}>
-								<Row gap={6} top>
+								<Row top>
 									<View style={styles.dot} />
 									<Text kind="sub" numberOfLines={2} fill>
 										Here now in <Text kind="sub" style={styles.link}>{titleOf(here)}</Text>

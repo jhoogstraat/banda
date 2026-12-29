@@ -3,7 +3,7 @@ import { usePeople } from '@/state/inbox';
 import { ago } from '@web/format.ts';
 import { SearchKind, type SearchResult } from '@web/gen/banda/v1/banda_pb.js';
 import { projectName, titleOf } from '@web/projects.ts';
-import { Avatar, color, Column, gutter, Icon, Row, Tap, Text } from '@/ui';
+import { Avatar, color, Column, gutter, Icon, Row, space, Tap, Text } from '@/ui';
 
 /** One search result: who, where and when, then the passage with the matched words marked. Opens the thread at it. */
 export function SearchHit({ hit, project }: { hit: SearchResult; project?: boolean }) {
@@ -13,8 +13,8 @@ export function SearchHit({ hit, project }: { hit: SearchResult; project?: boole
 	const where = `in ${titleOf({ title: hit.threadTitle })}${project ? ` · ${projectName(hit.repoUrl)}` : ''}`;
 	return (
 		<Tap href={`/t/${hit.threadId}?seq=${hit.seq}`} label={`${who} ${where}, ${ago(hit.time)}. ${hit.snippet.join('')}`} fills>
-			<Column gap={3} style={styles.hit}>
-				<Row gap={6}>
+			<Column gap={space.xs} style={styles.hit}>
+				<Row>
 					{hit.kind === SearchKind.CODE ? <Icon name="terminal" size={15} tone="muted" /> : agent ? <Icon name="sparkle" size={15} tone="muted" /> : <Avatar name={who} size={18} />}
 					<Text kind="foot" weight="600">
 						{who}
@@ -43,6 +43,6 @@ export function SearchHit({ hit, project }: { hit: SearchResult; project?: boole
 }
 
 const styles = StyleSheet.create({
-	hit: { paddingHorizontal: gutter, paddingVertical: 10 },
+	hit: { paddingHorizontal: gutter, paddingVertical: space.s },
 	mark: { backgroundColor: color.warningSoft }
 });

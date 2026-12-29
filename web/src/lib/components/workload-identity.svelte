@@ -40,7 +40,7 @@
 	const https = $derived(wi?.issuer.startsWith('https://') ?? true);
 </script>
 
-<SettingsSection id="workload-identity" title="Workload identity" note="short-lived tokens naming each thread’s owner, for secret managers and clouds to trust" error={identity.error}>
+<SettingsSection id="workload-identity" error={identity.error}>
 	{#if wi}
 		<div class="space-y-4">
 			{#if !https}

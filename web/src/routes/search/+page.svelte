@@ -61,7 +61,7 @@
 				<!-- svelte-ignore a11y_autofocus -->
 				<Input bind:value={f.q} autofocus placeholder="Search messages, agent replies, commands and files" class="h-10 pl-9" aria-label="Search" />
 			</div>
-			<div class="flex flex-wrap items-center gap-2 text-sm">
+			<div class="flex items-center gap-2 text-sm *:shrink-0 max-md:-mx-4 max-md:overflow-x-auto max-md:px-4 max-md:[scrollbar-width:none] md:flex-wrap">
 				<Select small bind:value={f.actor} aria-label="Person" options={[['', 'Anyone'], ['agent', 'Agents'], ...threads.users.map((u) => [u.id, u.name] as const)]} />
 				<Select small bind:value={f.kind} aria-label="Kind" options={searchKinds.map(([k, text]) => [k, text] as const)} />
 				<Select small bind:value={f.repo} aria-label="Project" options={[['', 'All projects'], ...[...new Set([...projects(), ...(f.repo ? [f.repo] : [])])].map((url) => [url, projectName(url)] as const)]} />

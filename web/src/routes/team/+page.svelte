@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FlagIcon from '@lucide/svelte/icons/flag';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import ThreadGroup from '#lib/components/thread-group.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
@@ -6,6 +7,7 @@
 	import { boardCounts, boardPeople, projectOf, projectsOf } from '#lib/projects.js';
 	import { threads, userName, teamBoard } from '#lib/threads.svelte.js';
 	import Chevron from '#lib/ui/chevron.svelte';
+	import IconButton from '#lib/ui/icon-button.svelte';
 	import Brief from '#lib/components/brief.svelte';
 
 	// Everyone's recent, unsettled threads, live.
@@ -28,17 +30,9 @@
 <div class="flex min-w-0 flex-1 flex-col">
 	<PageHeader>
 		<h1 class="text-sm font-medium">Team</h1>
-		{#if board.offline}<span class="text-xs text-muted-foreground">reconnecting…</span>{/if}
+		{#if board.offline}<span class="text-xs text-muted-foreground">Reconnecting…</span>{/if}
 		<div class="ml-auto flex items-center gap-1">
-			{#if quiet}
-				<button
-					class="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-					aria-pressed={everyone}
-					onclick={() => (everyone = !everyone)}
-				>
-					{everyone ? 'Hide quiet' : `Show ${quiet} quiet`}
-				</button>
-			{/if}
+			<IconButton icon={FlagIcon} label="Races" href="/compare" />
 			<ProjectFilter {projects} />
 		</div>
 	</PageHeader>
@@ -49,14 +43,14 @@
 			{#each people.filter((p) => everyone || !p.quiet) as p (p.id)}
 				{@const unfolded = open[p.id] ?? (wide || p.id === me)}
 				<section class="flex shrink-0 flex-col gap-2 md:w-72 md:snap-start">
-					<!-- The row folds the column (its button covers the row); the name on top opens the person's page. -->
-					<h2 class="relative flex items-center gap-2 rounded-md px-1 py-0.5 text-sm font-medium hover:bg-accent/50">
+					<!-- The row folds the column (its button covers the row); the name on top opens the person's page. The numbers go under a name, as on the phone. -->
+					<h2 class="relative flex flex-wrap items-center gap-x-2 rounded-md px-1 py-0.5 text-sm font-medium hover:bg-accent/50">
 						<Chevron open={unfolded} class="size-3 text-muted-foreground" />
-						<a href="/u/{p.id}" class="relative z-10 flex min-w-0 items-center gap-2 hover:underline">
+						<a href="/u/{p.id}" class="relative z-10 flex max-w-[calc(100%-1.25rem)] items-center gap-2 hover:underline">
 							<UserAvatar name={userName(p.id)} class="size-6" />
 							<span class="truncate">{p.id === me ? 'You' : userName(p.id)}</span>
 						</a>
-						<span class="ml-auto text-xs font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+						<span class="w-full pl-13 text-xs font-normal text-muted-foreground tabular-nums">
 							{boardCounts(p)}
 						</span>
 						<button
@@ -74,13 +68,18 @@
 						<ThreadGroup name={p.id === me ? 'Needs you' : 'Needs them'} list={p.needs} />
 						<ThreadGroup name="Working" list={p.working} />
 						<ThreadGroup name="Done recently" list={p.done} max={3} />
-						<ThreadGroup name="Paused earlier" list={p.older} folded="paused earlier" />
+						<ThreadGroup name="Paused earlier" list={p.older} folded />
 						{#if !p.needs.length && !p.working.length && !p.done.length && !p.older.length}
 							<p class="px-1 text-xs text-muted-foreground">Nothing this week.</p>
 						{/if}
 					{/if}
 				</section>
 			{/each}
+			{#if quiet}
+				<button class="hit flex shrink-0 items-center gap-2 rounded-md px-1 py-1 text-xs font-medium text-muted-foreground hover:text-foreground" aria-expanded={everyone} onclick={() => (everyone = !everyone)}>
+					<Chevron open={everyone} class="size-3" />Quiet this week <span class="tabular-nums">{quiet}</span>
+				</button>
+			{/if}
 		</div>
 	</div>
 </div>

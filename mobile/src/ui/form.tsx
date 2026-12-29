@@ -5,7 +5,7 @@ import { router, Stack, type Href } from 'expo-router';
 import { Button, Form, Host, HStack, Image, LabeledContent, ProgressView, Section, SecureField, Spacer, Text, TextField, Toggle, useNativeState, VStack } from '@expo/ui/swift-ui';
 import {
 	accessibilityHidden, accessibilityLabel, autocorrectionDisabled, background, buttonStyle, contentShape, disabled as disabledIf, font, foregroundStyle, frame, keyboardType, lineLimit, listRowBackground,
-	multilineTextAlignment, onSubmit as whenSubmitted, scrollContentBackground, scrollDismissesKeyboard, shapes, textContentType, textInputAutocapitalization, tint, truncationMode
+	multilineTextAlignment, onSubmit as whenSubmitted, padding, scrollContentBackground, scrollDismissesKeyboard, shapes, textContentType, textInputAutocapitalization, tint, truncationMode
 } from '@expo/ui/swift-ui/modifiers';
 import { haptic } from './haptics';
 import type { SFSymbol } from './icon';
@@ -146,7 +146,7 @@ export const GoRow = ({ value, icon, attention, end, onPress, ...words }: GoProp
 			{icon && <Image systemName={icon} size={17} color={color.mutedFg} modifiers={[frame({ width: 24 }), accessibilityHidden(true)]} />}
 			<Words {...words} />
 			<Spacer />
-			{attention && <Text modifiers={[sub, ink(color.attentionText)]}>Needs you</Text>}
+			{attention && <Text modifiers={[sub, ink(color.onAttention), padding({ horizontal: 4 }), background(color.attention)]}>Needs you</Text>}
 			{value ? <Text modifiers={[ink(color.mutedFg)]}>{value}</Text> : null}
 			<Image systemName={end ? ends[end] : 'chevron.right'} size={13} color={end ? color.mutedFg : color.faint} modifiers={[accessibilityHidden(true)]} />
 		</HStack>

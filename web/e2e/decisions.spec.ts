@@ -84,7 +84,7 @@ test('the Decisions page: requests appear live; y allows, n denies with a note, 
 
 	await test.step('a teammate’s turn request, declined with a note from the keyboard', async () => {
 		await t.as(bob).send('@agent e2e: from bob');
-		await expect(card.getByText('asks the agent', { exact: true })).toBeVisible();
+		await expect(card.getByText(`${bob.id} asks the agent`)).toBeVisible();
 		await expect(card).toContainText(bob.id);
 		await page.keyboard.press('n');
 		await page.keyboard.type('later');
@@ -99,11 +99,12 @@ test('the Decisions page: requests appear live; y allows, n denies with a note, 
 		await expect(card).toHaveCount(1, { timeout: 30_000 });
 		const tab = await alice.page();
 		await tab.goto(`/t/${t.id}`);
-		await expect(tab.getByText('Waiting for you · Bash')).toBeVisible();
+		const waits = tab.getByText('Waiting for you · Bash').filter({ visible: true }); // under the title on a phone, beside it here
+		await expect(waits).toBeVisible();
 		await page.bringToFront();
 		await page.keyboard.press('a');
 		await expect(card).toHaveCount(0);
-		await expect(tab.getByText('Waiting for you · Bash')).toBeHidden();
+		await expect(waits).toHaveCount(0);
 		await t.waitForStatus(Status.AWAITING_INPUT);
 		expect((await t.of('permissionResolved')).at(-1)!.decision).toBe(PermissionDecision.ALLOW_ALWAYS);
 	});

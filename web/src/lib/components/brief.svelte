@@ -39,7 +39,7 @@
 							<li>
 								<a href="/t/{i.threadId}" class="flex items-baseline gap-1.5 rounded px-1 py-0.5 text-sm hover:bg-accent" title={i.text}>
 									{#if i.ownerId !== me}<span class="shrink-0 text-xs text-muted-foreground">{userName(i.ownerId)}</span>{/if}
-									<span class="shrink-0 truncate font-medium md:max-w-[50%]">{titleOf(i)}</span>
+									<span class="min-w-0 truncate font-medium md:max-w-[50%]">{titleOf(i)}</span>
 									<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{i.text}</span>
 									<span class="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(i.time, threads.now)}</span>
 								</a>

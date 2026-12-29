@@ -18,7 +18,7 @@
 	}
 </script>
 
-<SettingsSection id="phones" title="Phones" note="where you are signed in with the Banda app" error={phones.error}>
+<SettingsSection id="phones" error={phones.error}>
 	<div class="divide-y rounded-lg border">
 		{#each sessions ?? [] as s (s.id)}
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">

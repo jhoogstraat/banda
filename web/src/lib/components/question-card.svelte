@@ -1,7 +1,8 @@
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import MessageCircleQuestionIcon from '@lucide/svelte/icons/message-circle-question';
-	import XIcon from '@lucide/svelte/icons/x';
+	import Refuse from '#lib/components/refuse.svelte';
+	import RequestCard from '#lib/components/request-card.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import { api } from '#lib/api.js';
@@ -34,7 +35,6 @@
 	const drafts = $derived(questions.map((q) => changed[q.question] ?? draftOf(q, mine)));
 	const answers = $derived(Object.fromEntries(questions.map((q, i) => [q.question, answerOf(q, drafts[i].picks, drafts[i].other)])));
 	const complete = $derived(questions.length > 0 && questions.every((q) => answers[q.question]));
-	let reason = $state('');
 	let busy = $state(false);
 
 	async function send(call: Promise<unknown>) {
@@ -42,22 +42,23 @@
 		await act(call);
 		busy = false;
 	}
-	const answer = (decision: PermissionDecision) =>
-		send(api.permissionAnswer({ threadId, requestId: item.req.id, decision, message: reason.trim(), answers: decision === PermissionDecision.ALLOW ? answers : {} }));
+	const answer = (decision: PermissionDecision, message = '') =>
+		send(api.permissionAnswer({ threadId, requestId: item.req.id, decision, message, answers: decision === PermissionDecision.ALLOW ? answers : {} }));
 	const vote = () => send(api.permissionVote({ threadId, requestId: item.req.id, answers }));
 </script>
 
-<div role="group" aria-label="Question" class="space-y-3 rounded-lg border px-4 py-3 text-sm {item.resolved ? 'bg-muted/20' : 'border-attention/40 bg-attention/5 highlighter:border-border highlighter:bg-card'}">
-	<div class="flex items-center gap-2">
-		<MessageCircleQuestionIcon class="size-4 shrink-0 {item.resolved ? 'text-muted-foreground' : 'text-attention-text'}" />
-		<span class="min-w-0 flex-1">The agent asks {questions.length > 1 ? `${questions.length} questions` : 'a question'}</span>
-	</div>
-
+<RequestCard
+	label="Question"
+	icon={MessageCircleQuestionIcon}
+	outcome={item.resolved && permissionOutcome('AskUserQuestion', item.resolved, userName)}
+	good={item.resolved?.decision === PermissionDecision.ALLOW}
+>
+	{#snippet title()}The agent asks {questions.length > 1 ? `${questions.length} questions` : 'a question'}{/snippet}
 	{#each questions as q, i (i)}
 		<fieldset class="space-y-1.5" disabled={!!item.resolved || busy}>
 			<legend class="mb-1.5 flex items-baseline gap-2">
 				{#if q.header}<span class="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{q.header}</span>{/if}
-				<span class="font-medium {item.resolved ? '' : 'marker'}">{q.question}</span>
+				<span class="font-medium">{q.question}</span>
 			</legend>
 			{#if item.resolved}
 				{#if item.resolved.answers[q.question]}<p class="flex items-center gap-1.5 pl-1"><CheckIcon class="size-3.5 text-success-foreground" /> {item.resolved.answers[q.question]}</p>{/if}
@@ -89,21 +90,15 @@
 		</fieldset>
 	{/each}
 
-	{#if item.resolved}
-		<p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-			{#if item.resolved.decision === PermissionDecision.ALLOW}<CheckIcon class="size-3.5 text-success-foreground" />{:else}<XIcon class="size-3.5" />{/if}
-			{permissionOutcome('AskUserQuestion', item.resolved, userName)}
-		</p>
-	{:else if can}
+	{#if !item.resolved && can}
 		<div class="flex flex-wrap items-center gap-2">
-			<Button size="sm" class="highlighter:bg-attention-surface highlighter:text-attention-foreground highlighter:hover:bg-attention-surface/80" disabled={busy || !complete} onclick={() => answer(PermissionDecision.ALLOW)}><CheckIcon /> Send answers</Button>
-			<Input bind:value={reason} placeholder="Why not (optional)" class="flex-1" aria-label="Reason" />
-			<Button size="sm" variant="outline" disabled={busy} onclick={() => answer(PermissionDecision.DENY)}><XIcon /> Decline</Button>
+			<Button size="sm" variant="attention" disabled={busy || !complete} onclick={() => answer(PermissionDecision.ALLOW)}><CheckIcon /> Send answers</Button>
+			<Refuse no="Decline" hint="Why not (optional)" {busy} onno={(note) => answer(PermissionDecision.DENY, note)} />
 		</div>
-	{:else}
+	{:else if !item.resolved}
 		<div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
 			<Button size="sm" variant="outline" disabled={busy || !complete} onclick={vote}>{mine ? 'Change vote' : 'Vote'}</Button>
 			<span>{mine ? 'Your vote is in.' : 'Your vote shows here;'} {ownerName} sends the answer.</span>
 		</div>
 	{/if}
-</div>
+</RequestCard>

@@ -11,8 +11,9 @@ import { parseDiff } from '@web/diff.ts';
 import { ago, usd } from '@web/format.ts';
 import { Status, type RaceEntry, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { raceTitle } from '@web/inbox.ts';
+import { statusWords } from '@web/projects.ts';
 import { diffStats, differences, isPicked, judgePrompt, races, seconds, tryLabels, watchTries } from '@web/race.ts';
-import { Alone, Button, Card, Chip, choose, Column, Counts, Empty, ErrorText, gutter, ListRow, LoadState, Markdown, Note, Page, Row, SectionTitle, Separator, Shelf, space, StatusDot, StatusMark, Tap, Text, useCall } from '@/ui';
+import { Alone, Button, Card, Chip, choose, Column, Counts, Empty, ErrorText, gutter, ListRow, LoadState, Markdown, Note, Page, Row, SectionTitle, Separator, Shelf, space, StatusDot, Tap, Text, useCall } from '@/ui';
 
 /** The tries of a race (?race=) or any threads (?ids=a,b) against each other; without either, the recent races. */
 export function CompareScreen() {
@@ -117,7 +118,7 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 
 	return (
 		<>
-			<Stack.Screen options={{ title: `${entries.length} tries` }} />
+			<Stack.Screen options={{ title: `Compare ${entries.length} tries` }} />
 			<Page style={styles.page}>
 				<Column gap={space.m} style={styles.head}>
 					<Text kind="title">{task}</Text>
@@ -192,7 +193,7 @@ function Try({ entry: e, label, stats: s, reply, picked, mine, busy, pick }: Try
 				<Text kind="heading" numberOfLines={2} fill>
 					{label}
 				</Text>
-				{picked ? <Chip label="Picked" icon="trophy.fill" tone="success" /> : t.settled ? <Chip label="Settled" tone="muted" /> : <StatusMark status={t.status} />}
+				{picked ? <Chip label="Picked" icon="trophy.fill" selected /> : t.settled ? <Chip label="Settled" tone="muted" /> : <><StatusDot status={t.status} /><Text kind="sub" tone={t.status === Status.ERRORED ? 'destructive' : 'muted'}>{statusWords[t.status]}</Text></>}
 			</Row>
 			<Text kind="sub" tone="muted" digits>
 				{e.turns} {e.turns === 1 ? 'turn' : 'turns'} · {usd(e.costUsd)} · {seconds(e.durationMs)}
@@ -214,7 +215,7 @@ function Try({ entry: e, label, stats: s, reply, picked, mine, busy, pick }: Try
 			)}
 			<Row wrap>
 				<Button title="Open" small onPress={() => router.push(`/t/${t.id}`)} />
-				{!!t.repoUrl && s.files > 0 && <Button title="Changes" icon="plus.forwardslash.minus" small onPress={() => router.push(`/t/${t.id}/diff`)} />}
+				{!!t.repoUrl && s.files > 0 && <Button title="Diff" icon="plus.forwardslash.minus" small onPress={() => router.push(`/t/${t.id}/diff`)} />}
 				{mine && !picked && !t.settled && <Button title="Pick this one" icon="trophy" small look="filled" busy={busy} onPress={pick} />}
 			</Row>
 			{!t.repoUrl && <Note icon="info.circle" text="No repository, so no diff: open the try to read its work." />}
@@ -226,7 +227,7 @@ const styles = StyleSheet.create({
 	page: { gap: space.m },
 	head: { paddingHorizontal: gutter, paddingTop: space.s },
 	judge: { alignSelf: 'flex-start' },
-	file: { paddingHorizontal: gutter, paddingVertical: 6 },
+	file: { paddingHorizontal: gutter, paddingVertical: space.s },
 	card: { marginHorizontal: gutter },
 	clamp: { maxHeight: 96, overflow: 'hidden' },
 	more: { alignSelf: 'flex-start', paddingHorizontal: 0 }

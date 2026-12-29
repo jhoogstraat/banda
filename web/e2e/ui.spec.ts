@@ -179,11 +179,11 @@ test('failures say so instead of looking empty', async ({ as }) => {
 
 	await page.route('**/GetSettings', (route) => route.abort());
 	await page.goto('/');
-	await expect(page.getByText("Couldn't load your defaults")).toBeVisible();
+	await expect(page.getByText('Couldn’t load your defaults')).toBeVisible();
 
 	await page.route('**/ListThreads', (route) => (route.request().postData()?.includes(alice.id) ? route.abort() : route.continue()));
 	await page.goto(`/u/${alice.id}`);
-	await expect(page.getByText("Couldn't load the older threads.")).toBeVisible();
+	await expect(page.getByText('Couldn’t load the older threads.')).toBeVisible();
 	await expect(page.getByText('No threads yet.')).toHaveCount(0);
 });
 

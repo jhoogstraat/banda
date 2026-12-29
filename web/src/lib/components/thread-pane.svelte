@@ -38,7 +38,7 @@
 		pending: Comment[];
 		focus?: Comment;
 		ask: boolean;
-		// A port for the Browser tab to show (see Browser's want).
+		// A port for the Preview tab to show (see Browser's want).
 		port?: number;
 		posted: (Comment & { by: string })[];
 		onsend: (summary: string) => Promise<boolean>;
@@ -54,7 +54,7 @@
 		...(noRepo ? [] : [{ value: 'diff', text: 'Diff' }]),
 		...(thread?.pullRequest ? [{ value: 'pull', text: thread.forge === 'gitlab' ? 'Merge request' : 'Pull request' }] : []),
 		{ value: 'files', text: 'Files' },
-		{ value: 'browser', text: 'Browser' },
+		{ value: 'browser', text: 'Preview' },
 		{ value: 'terminal', text: 'Terminal' }
 	]);
 	const opened = $state<Record<string, boolean>>({});

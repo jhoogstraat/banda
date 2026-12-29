@@ -280,13 +280,14 @@ test('the section nav links to every section; the shortcuts are listed', async (
 	const page = await as('alice').page();
 	await page.goto('/settings');
 	const nav = page.getByRole('navigation', { name: 'Settings sections' });
-	for (const id of ['claude', 'accounts', 'git', 'defaults', 'notifications', 'phones', 'appearance', 'secrets', 'shortcuts', 'github-app', 'gitlab-app', 'team-secrets', 'workload-identity']) {
+	for (const id of ['claude', 'accounts', 'git', 'defaults', 'secrets', 'phones', 'github-app', 'gitlab-app', 'team-secrets', 'workload-identity', 'notifications', 'appearance', 'shortcuts']) {
 		await expect(nav.locator(`a[href="#${id}"]`)).toHaveCount(1);
 		await expect(page.locator(`section#${id}`)).toHaveCount(1);
 	}
-	// Grouped: what is mine, and what the team shares, in the nav and on the page.
-	await expect(nav.getByRole('list', { name: 'You' }).getByRole('link')).toHaveText(['Claude Code', 'Accounts', 'Git identity', 'New threads', 'Notifications', 'Phones', 'Appearance', 'Secrets', 'Keyboard shortcuts']);
+	// Grouped: what is mine, what the team shares and what this browser keeps, in the nav and on the page.
+	await expect(nav.getByRole('list', { name: 'You' }).getByRole('link')).toHaveText(['Claude Code', 'Accounts', 'Git identity', 'New threads', 'Secrets', 'Phones']);
 	await expect(nav.getByRole('list', { name: 'Team' }).getByRole('link')).toHaveText(['GitHub App', 'GitLab', 'Team secrets', 'Workload identity']);
+	await expect(nav.getByRole('list', { name: 'This browser' }).getByRole('link')).toHaveText(['Notifications', 'Appearance', 'Keyboard shortcuts']);
 	await expect(page.getByRole('heading', { level: 2, name: 'Team' })).toBeVisible();
 	await expect(page.getByText('Shared by everyone: a change here applies to every teammate.')).toBeVisible();
 	// It marks the section in view, following clicks and scrolling.

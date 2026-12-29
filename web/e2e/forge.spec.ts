@@ -131,6 +131,12 @@ test('the owner merges with a merge method; a teammate is refused and sees who m
 	await expect(page.getByText(`Pull request #1 was marked ready for review by ${alice.id}`)).toBeVisible();
 	await pane(page).getByLabel('Merge method').selectOption('merge');
 	await pane(page).getByRole('button', { name: 'Merge', exact: true }).click();
+	const ask = page.getByRole('dialog', { name: 'Merge pull request #1?' }); // everyone sees a merge, and nothing takes it back
+	await expect(ask).toContainText('into main.');
+	await ask.getByRole('button', { name: 'Cancel' }).click();
+	expect(forge.pull(1).state).toBe('open');
+	await pane(page).getByRole('button', { name: 'Merge', exact: true }).click();
+	await ask.getByRole('button', { name: 'Merge' }).click();
 	await expect(page.getByText(`Pull request #1 was merged by ${alice.id}`)).toBeVisible();
 	await expect(page.getByRole('button', { name: 'PR #1 · Merged' })).toBeVisible();
 	await expect(pane(page).getByText('Merged by alice')).toBeVisible();
@@ -230,6 +236,7 @@ test('GitLab: a comment is a plain note, a thread without a file resolves, chang
 	await expect(pane(page).getByText('Unresolved discussions')).toBeVisible();
 	await expect(pane(page).getByRole('region', { name: 'Reviewers' })).toContainText('bobChanges requested');
 	await pane(page).getByRole('button', { name: 'Merge', exact: true }).click();
+	await page.getByRole('dialog', { name: 'Merge merge request !1?' }).getByRole('button', { name: 'Merge' }).click();
 	await expect(pane(page).getByText("GitLab won't merge this yet: see what blocks it above", { exact: true })).toBeVisible();
 	await conversation.getByRole('button', { name: 'Reply', exact: true }).click();
 	await conversation.getByLabel('Reply to bob').fill('Done');
@@ -322,9 +329,9 @@ test('the owner picks reviewers and labels from the forge’s lists and anyone w
 	expect(forge.pull(1).labels).toEqual(['bug']);
 
 	await p.getByRole('button', { name: 'Resolve', exact: true }).click();
-	await expect(p.getByRole('article', { name: 'Comment by carol' })).toContainText('resolved');
+	await expect(p.getByRole('article', { name: 'Comment by carol' })).toContainText('Resolved');
 	expect(forge.pull(1).comments[0].resolved).toBe(true);
 	await p.getByRole('button', { name: 'Unresolve' }).click();
-	await expect(p.getByRole('article', { name: 'Comment by carol' })).not.toContainText('resolved');
+	await expect(p.getByRole('article', { name: 'Comment by carol' })).not.toContainText('Resolved');
 	expect(forge.pull(1).comments[0].resolved).toBe(false);
 });

@@ -57,8 +57,10 @@ Everything is a mise task (`mise tasks` lists them), with settings from the envi
 
 The web app is a tool people work in: familiar controls, dense, quiet. Reuse `web/src/lib/ui` and the theme tokens in `web/src/routes/layout.css`.
 
-- **Colors** come from the tokens: `success`, `warning`, `info`, `diff-add`, `diff-del` for dots, tints and borders, their `-foreground` for text and icons. Raw Tailwind hues stay in the always-dark terminal block and the forges' own merged violet.
-- **`attention` marks what blocks a person, and only that**; `warning` is caution. `attention-dot` is for dots, `attention-surface` with `attention-foreground` for marks and counts, `attention-text` for text and icons on the page.
+- **Colors** come from the tokens: `success`, `warning`, `info`, `diff-add`, `diff-del` for dots, tints and borders, their `-foreground` for text and icons. Raw Tailwind hues are only for the forges' own merged violet. Code and commands follow the theme; only the Terminal keeps a terminal's colors.
+- **`attention` marks what blocks a person, and only that**; `warning` is caution. The words that say so sit on the `marker` (dark on solid yellow; the phone's `Text` has the tone `attention`), in lists, the header and a card's title. A card keeps its neutral border, and its main button is yellow. `attention-dot` is for dots, `attention-surface` with `attention-foreground` for counts, `attention-text` for icons on the page.
+- **One icon per concept**, in both apps (Lucide, SF Symbols): a decision or permission is a hand, a plan a clipboard, snooze a moon, an agent sparkles, a race a flag, a hand-off two arrows, files a folder.
+- **One word per state**, from `standing` and `doing` in `web/src/lib/projects.ts`: "Waiting for you · Bash", "Working", "Failed".
 - **Themes**: Highlighter, the default, is in `:root` and `.dark`, Logbook and Common room under `data-theme`. A new token is set in every theme. A theme's structure uses the `highlighter:`, `logbook:` and `common-room:` variants, not branches in a script. The `marker` is a solid fill because the contrast test reads `background-color`.
 - **Text** sits at 4.5:1 or better in every theme and mode. A truncated string gets a `title`. Labels are sentence case at `text-xs`, never tiny tracked capitals.
 - **Status** shows as a `StatusDot` and a word. No colored bars on a card's edge.

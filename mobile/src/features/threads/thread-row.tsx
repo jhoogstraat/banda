@@ -8,8 +8,8 @@ import { settle } from '@/state/shelve';
 import { Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { ago } from '@web/format.ts';
 import { raceTitle } from '@web/inbox.ts';
-import { projectName } from '@web/projects.ts';
-import { color, gutter, haptic, Icon, PullChip, Row, space, StatusDot, statusWord, Tap, Text, type SFSymbol } from '@/ui';
+import { projectName, statusWords, titleOf } from '@web/projects.ts';
+import { color, gutter, haptic, Icon, Row, space, Tap, Text, ThreadLine, threadLabel, type Line, type SFSymbol } from '@/ui';
 
 export type RowProps = {
 	thread: Thread;
@@ -30,12 +30,16 @@ export const ThreadRow = memo(function ThreadRow({ thread: t, now, depth, byline
 	const { me, name } = usePeople();
 	const wait = useWaiting(t);
 	const swipe = useRef<SwipeableMethods>(null);
-	const title = race ? raceTitle(t) : t.title || projectName(t.repoUrl);
-	const failed = t.status === Status.ERRORED;
-	const state = wait || (failed || t.status === Status.WORKING || t.status === Status.STARTING ? statusWord(t.status) : '');
-	const about = [race && `${folds} tries`, byline && name(t.ownerId), t.envWaiting && !race ? t.envWaiting : projectName(t.repoUrl)].filter(Boolean).join(' · ');
-	const age = ago(t.updatedAt, now);
-	const quiet = !unread && !wait && (t.settled || t.status === Status.SUSPENDED);
+	const line: Line = {
+		thread: t,
+		title: race ? raceTitle(t) : titleOf(t),
+		// Ready, paused and settled are what the list's sections say.
+		state: wait || (t.status === Status.ERRORED || t.status === Status.WORKING || t.status === Status.STARTING ? statusWords[t.status]! : ''),
+		about: [race && `${folds} tries`, byline && name(t.ownerId), t.envWaiting && !race ? t.envWaiting : projectName(t.repoUrl)].filter(Boolean).join(' · '),
+		age: ago(t.updatedAt, now),
+		unread,
+		race: !!race
+	};
 
 	const settleIt = () => {
 		swipe.current?.close();
@@ -50,7 +54,7 @@ export const ThreadRow = memo(function ThreadRow({ thread: t, now, depth, byline
 	const row = (
 		<Pressable
 			accessibilityRole="button"
-			accessibilityLabel={[unread && 'Unread', title, state, about, age].filter(Boolean).join(', ')}
+			accessibilityLabel={threadLabel(line, name)}
 			accessibilityActions={race ? undefined : [
 				{ name: 'settle', label: t.settled ? 'Unsettle' : 'Settle' },
 				{ name: 'snooze', label: 'Snooze' }
@@ -60,28 +64,7 @@ export const ThreadRow = memo(function ThreadRow({ thread: t, now, depth, byline
 			{/* Link passes its own props down and drops a style that is a function, so the look sits inside. */}
 			{({ pressed }) => (
 				<View style={[styles.row, { paddingLeft: gutter + depth * space.l }, pressed && { backgroundColor: color.pressed }]}>
-					<Row gap={6}>
-						{unread && <View style={styles.unread} />}
-						<Text oneLine weight={unread ? '600' : undefined} tone={quiet ? 'muted' : 'default'} fill>
-							{title}
-						</Text>
-						<Text kind="sub" tone="muted" digits>
-							{age}
-						</Text>
-					</Row>
-					<Row gap={6}>
-						{!!state && <StatusDot status={t.status} waiting={!!wait} />}
-						<Text kind="sub" tone="muted" numberOfLines={1} fill>
-							{!!state && (
-								<Text kind="sub" tone={wait ? 'attention' : failed ? 'destructive' : 'muted'} weight={wait ? '600' : undefined}>
-									{state}
-									{about ? '  ' : ''}
-								</Text>
-							)}
-							{about}
-						</Text>
-						{t.pullRequest && !race && <PullChip pr={t.pullRequest} />}
-					</Row>
+					<ThreadLine {...line} />
 				</View>
 			)}
 		</Pressable>
@@ -142,8 +125,7 @@ const Behind = ({ icon, label }: { icon: SFSymbol; label: string }) => (
 const styles = StyleSheet.create({
 	wrap: { alignItems: 'stretch', backgroundColor: color.bg },
 	swipe: { flex: 1 },
-	row: { minHeight: 62, justifyContent: 'center', gap: 2, paddingRight: gutter, paddingVertical: 10, backgroundColor: color.bg },
-	unread: { position: 'absolute', left: -11, width: 7, height: 7, borderRadius: 4, backgroundColor: color.fg },
-	fold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minWidth: 52, paddingRight: gutter },
-	behind: { width: 88, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: color.muted }
+	row: { minHeight: 64, justifyContent: 'center', paddingRight: gutter, paddingVertical: space.s, backgroundColor: color.bg },
+	fold: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, minWidth: 52, paddingRight: gutter },
+	behind: { width: 88, alignItems: 'center', justifyContent: 'center', gap: space.xs, backgroundColor: color.muted }
 });

@@ -81,8 +81,8 @@ export function EditLines({ lines, full = false }: { lines: string[]; full?: boo
 
 const styles = StyleSheet.create({
 	box: { backgroundColor: color.muted, borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden' },
-	pad: { paddingHorizontal: space.m, paddingVertical: 10 },
-	diff: { paddingVertical: 6 },
+	pad: { paddingHorizontal: space.m, paddingVertical: space.s },
+	diff: { paddingVertical: space.s },
 	diffLine: { paddingHorizontal: space.m },
 	more: { minHeight: 40, justifyContent: 'center', paddingHorizontal: space.m },
 	end: { paddingHorizontal: space.m, paddingBottom: space.s }

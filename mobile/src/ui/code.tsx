@@ -73,6 +73,6 @@ export const Code = memo(function Code({ code, lang = '', wrap, lines: max, copy
 const styles = StyleSheet.create({
 	block: { backgroundColor: color.muted, borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden' },
 	bar: { paddingLeft: space.m, paddingRight: 2 },
-	pad: { paddingHorizontal: space.m, paddingVertical: 10 },
+	pad: { paddingHorizontal: space.m, paddingVertical: space.s },
 	under: { paddingTop: 0 }
 });

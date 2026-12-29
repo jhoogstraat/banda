@@ -20,7 +20,7 @@ The T3 Code mobile app (MIT) is the model for structure and interaction. It uses
 | Native modules | Only what Expo Go bundles (`expo/bundledNativeModules.json`); anything else must be plain JavaScript. A dependency that needs a dev build is refused. |
 | Navigation | Expo Router: native tabs, native stack with large titles, header items, form sheets, header search. |
 | Native UI | `@expo/ui` (SwiftUI) for forms, pickers, menus, switches; `expo-symbols` (SF Symbols) for icons; `expo-glass-effect` for floating surfaces, with an opaque fallback; `ActionSheetIOS` and `Alert` to confirm. React Native views where a list or the chat needs them. |
-| Look | iOS system colors and the system font, with Banda's Highlighter tokens on top: black and white, and **yellow only on what blocks a person**. No theme choice (Logbook and Common room are the web's): System, Light or Dark. |
+| Look | iOS system colors and the system font, with Banda's Highlighter tokens on top: black and white, and **yellow only on what blocks a person**: its words on the marker, its dot with a dark ring, its card's main button. No theme choice (Logbook and Common room are the web's): System, Light or Dark. |
 | Shared code | The web's plain modules are imported as `@web/*`, not copied. They stay free of Svelte and the DOM. |
 | State | Small external stores (`useSyncExternalStore`), one per stream, as the web has. No state library. |
 | Transport | Connect over `expo/fetch`, which streams responses. Streams reconnect after 1 s and at once when the app returns to the foreground (iOS cuts a suspended app's sockets), from the last seq. |
@@ -33,10 +33,10 @@ The T3 Code mobile app (MIT) is the model for structure and interaction. It uses
 Taken from T3 Code's app, in Banda's terms:
 
 - **Tabs**: a native tab bar with Threads, Decisions (with its count), Team and Settings, and the **new thread** button beside it.
-- **Thread rows**: title and age on the first line, what it is up to and its project on the second, 17 pt and 15 pt text, separators inset to the title. What needs me is in full contrast, the rest recedes. Unread is a dot. States: `Waiting for you · Bash` (yellow mark), `Working`, `Failed`; a thread that is just ready says nothing.
+- **Thread rows**: title and age on the first line, what it is up to and its project on the second, 17 pt and 15 pt text, separators inset to the title. What needs me is in full contrast, the rest recedes. Unread is a dot. States: `Waiting for you · Bash` (on the marker), `Working`, `Failed`; a thread that is just ready says nothing. The team board and a person's page have the same row.
 - **Shelves**: Working, Earlier, Snoozed and Settled are single quiet lines with a count at the end of the list; a tap unfolds them.
 - **Swipes and long press**: settle (leading), snooze (trailing); a long press opens the thread's menu, and on a message its own (copy, select text, use as draft). Each has a haptic.
-- **Thread**: the title with a chevron opens the thread's menu; header buttons open the diff and the tools. People's messages are bubbles on the right (mine) or left (teammates, with name and face), the agent's text is plain prose across the page, tool calls fold into one quiet row.
+- **Thread**: the title with a chevron opens the thread's menu; header buttons open the diff and the tools. The plan is a folded line above the composer ("1/3 done"). People's messages are bubbles on the right (mine) or left (teammates, with name and face), the agent's text is plain prose across the page, tool calls fold into one quiet row.
 - **Composer**: a floating glass pill that grows with the text; `+` attaches, the model chip opens the run settings, the round button sends, or stops the agent while it works and the box is empty.
 - **Sheets** for anything that returns to where I was (settings of a thread, fork, hand off, a comment); **pages** for anything I read (diff, files, terminal, pull request). A link or a notification closes the sheets in front before it opens a page, which would else be a sheet without a way back. What was written in a sheet waits on the phone until it is sent or cancelled.
 - **New thread** starts on the filtered project, else the last one used, else the latest thread's, and on the branch the latest thread there started from (not one that failed). It is set when the page opens and doesn't change under a person's fingers.
@@ -50,7 +50,7 @@ Taken from T3 Code's app, in Banda's terms:
 /(tabs)/threads             Mentioned, Needs input, Ready, shelves; project filter, search
 /(tabs)/decisions           every pending decision I can make
 /(tabs)/team                the brief, the board by person, races
-/(tabs)/settings            You, Team, This phone
+/(tabs)/settings            You, Team, This phone (`web/src/lib/sections.ts`)
 /settings/<section>         a page per section, above the tabs: one opened from a thread goes back to it
 /new  /new/repo             the new-thread composer and its repository picker
 /t/[id]                     a thread: chat and composer
@@ -78,7 +78,7 @@ Everything in this table is in scope. "Where" is the screen in the app.
 | Composer: drafts, `@` mentions, `/` commands, files, camera, photos, chat mode, typing, use as draft, pending review | `/t/[id]` |
 | Run settings: model, effort, profile, permission mode, Allowed list, trust, team identity | `/t/[id]/run` |
 | Stop, retry, push, recreate environment, fork, sub-thread, hand off (offer, accept, decline), add or change the repository | The thread's menu and cards |
-| Sub-threads, parent, fork source, overlaps | A strip under the thread's header |
+| Sub-threads, parent, fork source, race, overlaps | A strip under the thread's header |
 | Diff with line comments and review, overlap marks | `/t/[id]/diff` |
 | Files, terminal (owner), browser preview, pull request (create, link, edit, checks, reviews, comments, labels, reviewers, merge) | `/t/[id]/…` |
 | Races: compare, what differs, pick, judge, recent races | `/compare` |
@@ -119,7 +119,7 @@ mobile/
   src/app/             routes only: the map above; the settings pages and a thread's sheets are tables (`state/pages.ts`)
   src/api/             transport, session, files
   src/state/           inbox, thread chat, team, users, drafts, preferences
-  src/ui/              the design system: theme, Text, Row and Column, Tap, Fold, Card, Chip, Glass, Avatar, StatusMark, Markdown, Code
+  src/ui/              the design system: theme, Text, Row and Column, Tap, Fold, Card, Chip, Glass, Avatar, ThreadLine, Markdown, Code
   src/features/<area>/ screens and their parts
   src/**/*.check.ts    plain node checks, like the web's
 ```

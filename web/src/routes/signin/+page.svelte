@@ -32,10 +32,9 @@
 <main class="grid min-h-dvh place-items-center bg-background p-6">
 	<div class="flex w-full max-w-sm flex-col gap-8">
 		<div class="flex flex-col gap-2">
+			<img src="/icon-192.png" alt="" class="mb-2 size-14 rounded-xl" />
 			<h1 class="text-3xl font-semibold tracking-tight">Banda</h1>
-			<p class="text-sm text-muted-foreground">
-				Where the team builds software together with coding agents: one thread, one agent and one sandbox each, open to everyone.
-			</p>
+			<p class="text-sm text-muted-foreground">Your team and its coding agents, in one place.</p>
 		</div>
 		<div class="flex flex-col gap-3">
 			{#if signedOut}

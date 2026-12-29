@@ -11,9 +11,7 @@
 	import GitBranchPlusIcon from '@lucide/svelte/icons/git-branch-plus';
 	import GitForkIcon from '@lucide/svelte/icons/git-fork';
 	import GitMergeConflictIcon from '@lucide/svelte/icons/git-merge-conflict';
-	import HandshakeIcon from '@lucide/svelte/icons/handshake';
-	import InfoIcon from '@lucide/svelte/icons/info';
-	import MessageSquareTextIcon from '@lucide/svelte/icons/message-square-text';
+	import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
 	import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -21,17 +19,17 @@
 	import Markdown from '#lib/chat/markdown.svelte';
 	import CopyText from '#lib/components/copy-text.svelte';
 	import ForgeAction from '#lib/components/forge-action.svelte';
-	import IconButton from '#lib/ui/icon-button.svelte';
 	import MentionText from '#lib/components/mention-text.svelte';
 	import Files from '#lib/chat/files.svelte';
 	import PermissionCard from '#lib/components/permission-card.svelte';
 	import QuestionCard from '#lib/components/question-card.svelte';
+	import Refuse from '#lib/components/refuse.svelte';
+	import RequestCard from '#lib/components/request-card.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
 	import ToolSteps from '#lib/components/tool-steps.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import Fold from '#lib/ui/fold.svelte';
-	import Input from '#lib/ui/input.svelte';
 	import { api } from '#lib/api.js';
 	import { clock, handoffOutcome, lineText, loginNeeded, mentionLine, noPush, requestOutcome } from '#lib/chat-text.js';
 	import { tone, where, type Comment } from '#lib/diff.js';
@@ -72,9 +70,6 @@
 
 	const may = $derived(!!thread && item.kind === 'permission' && mayAnswer(thread, threads.me?.id, item.req.toolName));
 
-	// The owner's optional note when declining a turn request, behind its note button.
-	let note = $state('');
-	let noting = $state(false);
 	// Approves the waiting requests in the order they were posted; stops at the first that fails.
 	async function approveAll() {
 		for (const r of waiting) if (r.kind !== 'request' || !(await act(api.resolveTurn({ threadId, requestSeq: r.seq, approve: true })))) return;
@@ -111,6 +106,8 @@
 	{/each}
 {/snippet}
 
+{#snippet time(at: Item['time'])}<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={exactly(at)}>{clock(at)}</time>{/snippet}
+
 {#snippet divider(text: string, tone = 'text-muted-foreground', link?: [string, () => void])}
 	<div class="flex items-center gap-3 text-xs {tone}">
 		<div class="h-px min-w-4 flex-1 bg-border"></div>
@@ -134,7 +131,7 @@
 					<a href="/u/{item.actor}" class="text-sm font-medium hover:underline">{name}</a>
 				{/if}
 				{#if proposal}<span class="text-xs text-muted-foreground">suggests a prompt</span>{/if}
-				<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={exactly(item.time)}>{clock(item.time)}</time>
+				{@render time(item.time)}
 			</div>
 			{#if item.text || proposal}
 				{@const draftable = proposal && owner && ondraft}
@@ -166,38 +163,25 @@
 	</div>
 {:else if item.kind === 'request'}
 	{@const name = userName(item.actor)}
-	{@const ownerName = userName(thread?.ownerId ?? '')}
-	<div class="space-y-1.5 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
-		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-			<UserAvatar {name} class="size-5" />
-			<span class="font-medium">{name}</span>
-			<span class="text-muted-foreground">asks the agent</span>
-			<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={exactly(item.time)}>{clock(item.time)}</time>
-			{#if item.resolved}
-				<span class="ml-auto text-xs text-muted-foreground">{requestOutcome(item.resolved, userName)}</span>
-			{:else if owner}
-				<div class="ml-auto flex items-center gap-1">
-					<button type="button" aria-label="Runs on your API key" data-tip="Runs on your API key, in this thread's environment." class="rounded p-1 text-muted-foreground hover:text-foreground pointer-coarse:p-2.5"><InfoIcon class="size-3.5" /></button>
-					{#if waiting.length > 1 && item === waiting.at(-1)}
-						<Button size="xs" variant="outline" onclick={approveAll}>Approve all ({waiting.length})</Button>
-					{/if}
-					<Button size="xs" onclick={() => act(api.resolveTurn({ threadId, requestSeq: item.seq, approve: true }))}><CheckIcon /> Approve</Button>
-					<Button size="xs" variant="ghost" onclick={() => act(api.resolveTurn({ threadId, requestSeq: item.seq, note }))}><XIcon /> Decline</Button>
-					<IconButton icon={MessageSquareTextIcon} label="Add a note to the decline" size="icon-xs" aria-pressed={noting} variant={noting ? 'secondary' : 'ghost'} onclick={() => (noting = !noting)} />
-				</div>
-			{:else}
-				<span class="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> Waiting for {ownerName} to approve</span>
-			{/if}
-		</div>
+	<RequestCard label="{name} asks the agent" who={name} waits={!item.resolved} waitsFor={item.resolved || owner ? '' : `${userName(thread?.ownerId ?? '')} to approve`}>
+		{#snippet title()}{name} asks the agent{/snippet}
+		{#snippet end()}{@render time(item.time)}{/snippet}
 		{#if item.text}<p class="whitespace-pre-wrap"><MentionText text={item.text} /></p>{/if}
 		{#if item.attachments.length}<Files files={item.attachments.map(({ id, name, mediaType, size }) => ({ url: `/files/${id}`, name, type: mediaType, size }))} />{/if}
 		{@render reviewCards(item.review)}
-		{#if noting && owner && !item.resolved}
-			<!-- svelte-ignore a11y_autofocus -->
-			<Input bind:value={note} autofocus placeholder="Why not? Sent with the decline." aria-label="Decline note"
-				onkeydown={(e) => e.key === 'Enter' && act(api.resolveTurn({ threadId, requestSeq: item.seq, note }))} />
+		{#if item.resolved}
+			<p class="text-xs text-muted-foreground">{requestOutcome(item.resolved, userName)}</p>
+		{:else if owner}
+			<div class="flex flex-wrap items-center gap-2">
+				<Button size="sm" variant="attention" onclick={() => act(api.resolveTurn({ threadId, requestSeq: item.seq, approve: true }))}><CheckIcon /> Approve</Button>
+				{#if waiting.length > 1 && item === waiting.at(-1)}
+					<Button size="sm" variant="outline" onclick={approveAll}>Approve all ({waiting.length})</Button>
+				{/if}
+				<Refuse no="Decline" hint="Why not? Sent with the decline." onno={(note) => act(api.resolveTurn({ threadId, requestSeq: item.seq, note }))} />
+			</div>
+			<p class="text-xs text-muted-foreground">Runs on your API key, in this thread’s environment.</p>
 		{/if}
-	</div>
+	</RequestCard>
 {:else if item.kind === 'permission' && item.req.toolName === 'AskUserQuestion'}
 	<QuestionCard {item} {threadId} can={may} ownerName={userName(thread?.ownerId ?? '')} {act} />
 {:else if item.kind === 'handoff'}
@@ -205,12 +189,9 @@
 	{@const to = userName(item.offer.toUserId)}
 	{@const r = item.resolved}
 	{@const open = !r && thread?.handoffTo === item.offer.toUserId}
-	<div class="space-y-2 rounded-lg border bg-muted/30 px-4 py-3 text-sm" role="group" aria-label="Handoff to {to}">
-		<div class="flex items-center gap-2">
-			<HandshakeIcon class="size-4 shrink-0 text-muted-foreground" />
-			<span><span class="font-medium">{from}</span> handed this thread to <span class="font-medium">{to}</span></span>
-			<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={exactly(item.time)}>{clock(item.time)}</time>
-		</div>
+	<RequestCard label="Handoff to {to}" icon={ArrowLeftRightIcon} waits={open} waitsFor={open && threads.me?.id !== item.offer.toUserId ? `${to} to accept` : ''}>
+		{#snippet title()}{from} handed this thread to {to}{/snippet}
+		{#snippet end()}{@render time(item.time)}{/snippet}
 		{#if item.offer.note}<p class="whitespace-pre-wrap"><MentionText text={item.offer.note} /></p>{/if}
 		{#if item.offer.noBriefing}<p class="text-xs text-muted-foreground">No briefing: {item.offer.noBriefing}.</p>{/if}
 		{#if r}
@@ -218,7 +199,7 @@
 		{:else if open && threads.me?.id === item.offer.toUserId}
 			{@const briefing = thread?.status === Status.WORKING}
 			<div class="flex flex-wrap items-center gap-2">
-				<Button size="sm" disabled={briefing} onclick={() => act(api.handoffAnswer({ threadId, accept: true }))}><CheckIcon /> Accept</Button>
+				<Button size="sm" variant="attention" disabled={briefing} onclick={() => act(api.handoffAnswer({ threadId, accept: true }))}><CheckIcon /> Accept</Button>
 				<Button size="sm" variant="outline" onclick={() => act(api.handoffAnswer({ threadId }))}><XIcon /> Decline</Button>
 				{#if briefing}<span class="flex items-center gap-2 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> The agent is writing your briefing</span>{/if}
 			</div>
@@ -227,14 +208,9 @@
 				and will run with your accounts.
 			</p>
 		{:else if open && owner}
-			<div class="flex items-center gap-2">
-				<Button size="sm" variant="outline" onclick={() => act(api.handoffAnswer({ threadId }))}><XIcon /> Cancel handoff</Button>
-				<span class="text-xs text-muted-foreground">Waiting for {to} to accept</span>
-			</div>
-		{:else if open}
-			<p class="flex items-center gap-2 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> Waiting for {to} to accept</p>
+			<Button size="sm" variant="outline" onclick={() => act(api.handoffAnswer({ threadId }))}><XIcon /> Cancel handoff</Button>
 		{/if}
-	</div>
+	</RequestCard>
 {:else if item.kind === 'permission'}
 	<PermissionCard {item} {threadId} {owner} can={may} ownerName={userName(thread?.ownerId ?? '')} {act} />
 {:else if item.kind === 'text'}
@@ -278,7 +254,7 @@
 	<div class="rounded-lg border px-4 py-3 text-sm {loginNeeded(item.value.text) ? 'border-attention/40 bg-attention/5 highlighter:border-border highlighter:bg-card' : 'border-warning/40 bg-warning/10'}">
 		<Markdown text={item.value.text} />
 		{#if owner && loginNeeded(item.value.text)}
-			<Button size="sm" class="mt-2" onclick={onlogin}>Log in to Claude Code</Button>
+			<Button size="sm" variant={threads.loginNeeded ? 'attention' : 'outline'} class="mt-2" onclick={onlogin}>Log in to Claude Code</Button>
 		{/if}
 	</div>
 {:else if item.kind === 'setup'}

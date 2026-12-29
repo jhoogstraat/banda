@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import { clock } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
 import { usePeople } from '@/state/inbox';
-import { Avatar, Button, color, Column, haptic, hairline, Held, radius, Row, SelectText, Tap, Text, touch, type HeldAction } from '@/ui';
+import { Avatar, Button, color, Column, hairline, haptic, Held, type HeldAction, radius, Row, SelectText, space, Tap, Text, touch } from '@/ui';
 import { MentionText } from './mention-text';
 import { ReviewComments } from './review';
 import { SentFiles } from './sent-files';
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
 	mine: { alignItems: 'flex-end' },
 	theirs: { alignItems: 'flex-start' },
 	name: { maxWidth: '100%' },
-	bubble: { maxWidth: '88%', minHeight: touch, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.l, borderCurve: 'continuous' },
+	bubble: { maxWidth: '88%', minHeight: touch, justifyContent: 'center', paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.l, borderCurve: 'continuous' },
 	myBubble: { backgroundColor: color.muted },
 	theirBubble: { backgroundColor: color.card, borderWidth: hairline, borderColor: color.border },
 	// It hasn't gone to the agent yet, so for everyone it reads as a draft.

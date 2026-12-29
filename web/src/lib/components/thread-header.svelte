@@ -1,6 +1,5 @@
 <script lang="ts">
-	import BellOffIcon from '@lucide/svelte/icons/bell-off';
-	import CornerLeftUpIcon from '@lucide/svelte/icons/corner-left-up';
+	import MoonIcon from '@lucide/svelte/icons/moon';
 	import FolderIcon from '@lucide/svelte/icons/folder';
 	import GitPullRequestIcon from '@lucide/svelte/icons/git-pull-request';
 	import GitPullRequestCreateIcon from '@lucide/svelte/icons/git-pull-request-create';
@@ -16,7 +15,8 @@
 	import { isSnoozed } from '#lib/snooze.js';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { userName, waiting } from '#lib/threads.svelte.js';
+	import { standing, titleOf } from '#lib/projects.js';
+	import { threads, userName, waiting } from '#lib/threads.svelte.js';
 
 	// The title gets the room; at a glance: status, Push or the pull request, presence, the pane. The rest is in
 	// the "…" menu (ThreadActions). here: the others with the thread open. The actions are the command palette's too.
@@ -45,23 +45,21 @@
 </script>
 
 <PageHeader>
-	<h1 class="min-w-0 flex-1 truncate font-heading text-sm font-medium highlighter:font-semibold logbook:text-lg logbook:font-semibold" title={thread?.title}>{thread ? thread.title || 'Untitled thread' : ''}</h1>
+	<div class="flex min-w-0 flex-1 flex-col">
+		<h1 class="truncate font-heading text-sm font-medium highlighter:font-semibold logbook:font-semibold logbook:@lg:text-lg" title={thread?.title}>{thread ? titleOf(thread) : ''}</h1>
+		{#if thread}<span class="flex @lg:hidden"><StatusDot status={thread.status} label={standing(thread, threads.me?.id, userName)} waiting={waiting(thread)} /></span>{/if}
+	</div>
 	{#if thread}
-		<span class="@lg:hidden"><StatusDot status={thread.status} waiting={waiting(thread)} /></span>
 		<span class="hidden @lg:contents"><StatusDot status={thread.status} label waiting={waiting(thread)} /></span>
 		{#if thread.settled}
 			<span class="hidden text-xs text-muted-foreground @2xl:inline">Settled</span>
 		{:else if isSnoozed(thread)}
-			<BellOffIcon class="hidden size-3.5 shrink-0 text-muted-foreground @2xl:block" aria-label="Snoozed" />
+			<MoonIcon class="hidden size-3.5 shrink-0 text-muted-foreground @2xl:block" aria-label="Snoozed" />
 		{/if}
-		{#if !thread.repoUrl && owner}
-			<button class="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground @2xl:flex" title="The agent works in a folder that lives only in this thread's environment: nothing is pushed. Click to add a repository." onclick={() => ask('repo')}>
+		{#if !thread.repoUrl}
+			<button class="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground enabled:hover:text-foreground @2xl:flex" title="The agent works in a folder that lives only in this thread’s environment: nothing is pushed.{owner ? ' Click to add a repository.' : ''}" disabled={!owner} onclick={() => ask('repo')}>
 				<FolderIcon class="size-3.5" />No repository
 			</button>
-		{:else if !thread.repoUrl}
-			<span class="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground @2xl:flex" title="The agent works in a folder that lives only in this thread's environment: nothing is pushed.">
-				<FolderIcon class="size-3.5" />No repository
-			</span>
 		{/if}
 	{/if}
 	{#if thread && !owner}
@@ -69,12 +67,7 @@
 			<UserAvatar name={userName(thread.ownerId)} class="size-5" />{userName(thread.ownerId)}
 		</a>
 	{/if}
-	{#if thread?.parentId}
-		<a href="/t/{thread.parentId}" class="hidden max-w-48 min-w-0 shrink items-center gap-1 text-xs text-muted-foreground hover:text-foreground @3xl:flex" title="Spawned from {thread.parentTitle}">
-			<CornerLeftUpIcon class="size-3.5 shrink-0" /><span class="truncate">from {thread.parentTitle || 'its parent'}</span>
-		</a>
-	{/if}
-	{#if offline}<span class="shrink-0 text-xs text-muted-foreground">reconnecting…</span>{/if}
+	{#if offline}<span class="shrink-0 text-xs text-muted-foreground">Reconnecting…</span>{/if}
 	<div class="flex shrink-0 items-center gap-0.5">
 		{#if here.length}
 			<div class="mr-1.5 flex -space-x-1.5" role="group" aria-label="Here now">

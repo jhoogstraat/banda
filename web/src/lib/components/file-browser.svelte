@@ -76,7 +76,7 @@
 	<div class="flex flex-col items-center gap-3 p-6">
 		<FilesIcon class="size-6 text-muted-foreground" />
 		<p class="text-center text-sm text-muted-foreground first-letter:uppercase">{error}</p>
-		<Button size="sm" variant="outline" onclick={list}>Reload</Button>
+		<Button size="sm" variant="outline" onclick={list}>Try again</Button>
 	</div>
 {:else if !loaded}
 	<div class="flex justify-center p-6"><LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" /></div>

@@ -1,9 +1,9 @@
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { useStore } from '@/state/store';
-import { color, Fold, hairline, Icon, radius, Row, space, Text } from '@/ui';
+import { color, Fold, Glass, hairline, Icon, radius, Row, space, Text } from '@/ui';
 import { useOpen } from './open';
 
-/** The agent's latest task list, while something on it is left to do. */
+/** The agent's latest task list, over the composer while something on it is left to do. */
 export function Plan() {
 	const plan = useStore(useOpen().state, (s) => s.plan);
 	const done = plan.filter((t) => t.status === 'completed').length;
@@ -11,7 +11,7 @@ export function Plan() {
 	const current = plan.find((t) => t.status === 'in_progress');
 	const now = current?.activeForm || current?.content || '';
 	return (
-		<View style={styles.card}>
+		<Glass style={styles.card}>
 			<Fold
 				label={`Plan, ${done} of ${plan.length} done${now && `, ${now}`}`}
 				head={(open) => (
@@ -21,7 +21,7 @@ export function Plan() {
 							Plan
 						</Text>
 						<Text kind="sub" tone="muted" digits>
-							{done}/{plan.length}
+							{done}/{plan.length} done
 						</Text>
 						<Text kind="sub" tone="muted" numberOfLines={1} fill>
 							{open ? '' : now}
@@ -29,6 +29,7 @@ export function Plan() {
 					</>
 				)}
 			>
+				<ScrollView style={styles.tasks}>
 				{plan.map((t, i) => {
 					const finished = t.status === 'completed';
 					const running = t.status === 'in_progress';
@@ -41,14 +42,16 @@ export function Plan() {
 						</Row>
 					);
 				})}
+				</ScrollView>
 			</Fold>
-		</View>
+		</Glass>
 	);
 }
 
 const styles = StyleSheet.create({
-	card: { borderWidth: hairline, borderColor: color.border, borderRadius: radius.m, borderCurve: 'continuous', paddingHorizontal: space.m, paddingVertical: 3 },
-	task: { paddingBottom: 10 },
+	card: { borderWidth: hairline, borderColor: color.border, borderRadius: radius.l, borderCurve: 'continuous', paddingHorizontal: space.m },
+	tasks: { maxHeight: 220 },
+	task: { paddingBottom: space.s },
 	mark: { paddingTop: 3 },
 	done: { textDecorationLine: 'line-through' }
 });

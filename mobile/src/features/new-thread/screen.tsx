@@ -10,10 +10,10 @@ import { attachFrom, removeFile, retryUpload } from '@/state/attach';
 import { composeOf } from '@/state/compose';
 import { openInstead, openTab } from '@/state/links';
 import { useStore } from '@/state/store';
-import { ask, AttachMenu, Attachments, Button, Chip, ChoiceMenu, Close, color, ErrorText, gutter, haptic, IconButton, Note, Row, space, Text, type, useCall } from '@/ui';
+import { ask, Attachments, AttachMenu, Button, Chip, ChoiceMenu, Close, color, ErrorText, gutter, haptic, IconButton, Note, radius, Row, space, Text, type, useCall } from '@/ui';
 import { leaveFor } from '@/ui/form';
 import { PermissionMode } from '@web/gen/banda/v1/banda_pb.js';
-import { efforts, models, raceTries, tryOptions } from '@web/options.ts';
+import { efforts, models, shortModel, raceTries, tryOptions } from '@web/options.ts';
 import { permissionModes } from '@web/permissions.ts';
 import { profileOptions } from '@web/profiles.ts';
 import { noRepo, projectName } from '@web/projects.ts';
@@ -119,7 +119,7 @@ export function NewThreadScreen() {
 							style={styles.chip}
 						/>
 					)}
-					<ChoiceMenu label="Model" icon="cpu" value={c.model} options={models} onPick={(model) => set({ model })} short={(m) => m.replace(/^claude-/, '')} />
+					<ChoiceMenu label="Model" icon="cpu" value={c.model} options={models} onPick={(model) => set({ model })} short={shortModel} />
 					<ChoiceMenu label="Effort" icon="brain" value={c.effort} options={efforts} onPick={(effort) => set({ effort })} />
 					<ChoiceMenu label="Profile" icon="person.text.rectangle" value={c.profile} options={profileOptions} onPick={(profile) => set({ profile })} />
 					<ChoiceMenu label="Permissions" icon="shield" value={c.permissions} options={Object.keys(permissionModes)} onPick={(permissions) => set({ permissions })} />
@@ -138,14 +138,14 @@ export function NewThreadScreen() {
 const styles = StyleSheet.create({
 	page: { flex: 1 },
 	fill: { flex: 1 },
-	connect: { marginHorizontal: gutter, marginTop: space.s, paddingLeft: space.m, padding: space.s, borderRadius: 14, borderCurve: 'continuous', backgroundColor: color.muted },
+	connect: { marginHorizontal: gutter, marginTop: space.s, paddingLeft: space.m, padding: space.s, borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.muted },
 	input: { ...type.body, lineHeight: undefined, color: color.fg, marginHorizontal: gutter, marginTop: space.m, marginBottom: space.s, paddingTop: 0, paddingBottom: 0, flexShrink: 1 }, // margins: padding scrolls away with the text
 	note: { paddingHorizontal: gutter, flexShrink: 1 },
 	bar: { marginTop: 'auto', paddingTop: space.s, gap: space.xs },
 	error: { paddingHorizontal: gutter },
 	fix: { alignSelf: 'flex-start', marginHorizontal: gutter, marginBottom: space.s },
-	row: { paddingHorizontal: space.m },
+	row: { paddingLeft: space.xs, paddingRight: gutter },
 	options: { flexGrow: 0, maxHeight: 150 },
-	chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, paddingHorizontal: space.m },
+	chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, paddingHorizontal: gutter },
 	chip: { alignSelf: 'center', maxWidth: '100%' }
 });

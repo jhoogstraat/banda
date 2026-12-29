@@ -134,7 +134,7 @@ const asks = ({ row: i }: FeedRow) => (i.kind === 'request' || i.kind === 'permi
 const ToEnd = ({ news, onPress }: { news: boolean; onPress: () => void }) => (
 	<Glass interactive style={styles.glass}>
 		<Tap label={news ? 'Something new. Scroll to the end' : 'Scroll to the end'} onPress={onPress}>
-			<Row gap={6} style={styles.toEnd}>
+			<Row style={styles.toEnd}>
 				<Icon name="arrow.down" size={16} weight="semibold" />
 				{news && (
 					<Text kind="sub" weight="600">

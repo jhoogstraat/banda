@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ColorValue } from 'react-native';
 import { router } from 'expo-router';
 import { lineText, loginNeeded, mentionLine, noPush } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
-import { AutoPushState, ChecksState, PullState } from '@web/gen/banda/v1/banda_pb.js';
+import { AutoPushState, ChecksState } from '@web/gen/banda/v1/banda_pb.js';
 import { inbox, usePeople } from '@/state/inbox';
 import { openHref } from '@/state/links';
 import { useStore } from '@/state/store';
-import { Button, Card, color, Column, hairline, Icon, Markdown, Row, space, StatusDot, Tap, Text, type SFSymbol, type Tone } from '@/ui';
+import { Button, Card, color, Column, hairline, Icon, Markdown, pullColors, pullIcons, Row, space, StatusDot, Tap, Text, tones, type SFSymbol, type Tone } from '@/ui';
 import { useOpen, useOwner } from './open';
 
 /** The events that are a line in the chat: what happened to the thread around the conversation. */
@@ -17,9 +17,9 @@ export function EventLine({ item }: { item: Item }) {
 	const mention = mentionLine(item, name, id);
 	if (mention) {
 		const { before, subject, after, href } = mention;
-		const [icon, tone] = lookOf(item);
+		const [icon, ink] = lookOf(item);
 		return (
-			<Line icon={icon} iconTone={tone} mark={item.kind === 'lineageUpdate' && <StatusDot status={item.value.status} />} href={href}>
+			<Line icon={icon} ink={ink} mark={item.kind === 'lineageUpdate' && <StatusDot status={item.value.status} />} href={href}>
 				{before}
 				{!!subject && <Text kind="sub" weight="600">{subject}</Text>}
 				{after}
@@ -39,26 +39,18 @@ export function EventLine({ item }: { item: Item }) {
 	return <Divider text={lineText(item, name)} />;
 }
 
-type Look = [SFSymbol, Tone?];
-const failing: Look = ['xmark.circle', 'destructive'];
-const pulls: Partial<Record<PullState, Look>> = {
-	[PullState.DRAFT]: ['arrow.triangle.pull', 'muted'],
-	[PullState.MERGED]: ['arrow.triangle.merge', 'default'],
-	[PullState.CLOSED]: failing
-};
-
-function lookOf(item: Item): Look {
+function lookOf(item: Item): [SFSymbol, ColorValue?] {
 	switch (item.kind) {
 		case 'overlap':
-			return ['exclamationmark.triangle', 'warning'];
+			return ['exclamationmark.triangle', color.warning];
 		case 'portOpened':
 			return ['macwindow'];
 		case 'forkNote':
 			return ['arrow.triangle.branch'];
 		case 'pullRequestChanged': {
 			const p = item.value.pullRequest!;
-			if (item.value.change.startsWith('checks_')) return p.checks === ChecksState.FAILING ? failing : ['checkmark.circle', 'success'];
-			return pulls[p.state] ?? ['arrow.triangle.pull', 'success'];
+			if (item.value.change.startsWith('checks_')) return p.checks === ChecksState.FAILING ? ['xmark.circle', color.destructive] : ['checkmark.circle', color.success];
+			return [pullIcons[p.state], pullColors[p.state]];
 		}
 	}
 	return ['arrow.turn.down.right'];
@@ -84,7 +76,7 @@ function Notice({ text }: { text: string }) {
 	if (text.startsWith('Context compacted')) return <Line icon="arrow.down.right.and.arrow.up.left">{text}</Line>;
 	return (
 		// Yellow while it still blocks me: an old notice stays in the chat after the login.
-		<Card waiting={login && needsLogin}>
+		<Card>
 			<Markdown text={text} small />
 			{login && <Button title="Log in to Claude Code" look={needsLogin ? 'attention' : 'soft'} wide onPress={() => router.push('/settings/claude')} />}
 		</Card>
@@ -114,13 +106,13 @@ function Divider({ text, tone = 'muted', diff }: { text: string; tone?: Tone; di
 	);
 }
 
-type LineProps = { icon: SFSymbol; tone?: Tone; iconTone?: Tone; mark?: ReactNode; children: ReactNode; href?: string; action?: ReactNode };
+type LineProps = { icon: SFSymbol; tone?: Tone; ink?: ColorValue; mark?: ReactNode; children: ReactNode; href?: string; action?: ReactNode };
 
 /** An event as a quiet line behind its icon. `href` opens what it is about. */
-function Line({ icon, tone = 'muted', iconTone = tone, mark, children, href, action }: LineProps) {
+function Line({ icon, tone = 'muted', ink = tones[tone], mark, children, href, action }: LineProps) {
 	const line = (
 		<Row top style={styles.line}>
-			<Icon name={icon} size={14} tone={iconTone} style={styles.icon} />
+			<Icon name={icon} size={14} color={ink} style={styles.icon} />
 			{mark && <View style={styles.mark}>{mark}</View>}
 			<Column fill>
 				<Text kind="sub" tone={tone}>

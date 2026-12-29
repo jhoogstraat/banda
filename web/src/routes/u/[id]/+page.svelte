@@ -45,7 +45,7 @@
 <div class="flex min-w-0 flex-1 flex-col">
 	<PageHeader>
 		<h1 class="text-sm font-medium">{name}</h1>
-		{#if board.offline}<span class="text-xs text-muted-foreground">reconnecting…</span>{/if}
+		{#if board.offline}<span class="text-xs text-muted-foreground">Reconnecting…</span>{/if}
 	</PageHeader>
 	{#if threads.me && !user}
 		<LoadState title="Person not found" description="Nobody on the team has this id, or the link is wrong." />
@@ -71,11 +71,11 @@
 					<ThreadGroup name="Working" list={groups.working} />
 					<ThreadGroup name="Done recently" list={groups.done} />
 					{#key id}
-						<ThreadGroup name="Paused earlier" list={groups.older} folded="paused earlier" />
-						<ThreadGroup name="Settled or older" list={rest} folded="settled or older" />
+						<ThreadGroup name="Paused earlier" list={groups.older} folded />
+						<ThreadGroup name="Settled or older" list={rest} folded />
 					{/key}
 					{#if olderFailed}
-						<p role="alert" class="px-1 text-sm text-destructive">Couldn't load the older threads.</p>
+						<p role="alert" class="px-1 text-sm text-destructive">Couldn’t load the older threads.</p>
 					{:else if !Object.values(groups).some((l) => l.length) && !rest.length}
 						<p class="px-1 text-sm text-muted-foreground">No threads yet.</p>
 					{/if}

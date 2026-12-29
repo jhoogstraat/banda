@@ -12,5 +12,5 @@
 {:then { default: Xterm }}
 	<Xterm {kind} />
 {:catch}
-	<p class="p-4 text-sm text-destructive">Couldn't load the terminal. Reload the page.</p>
+	<p class="p-4 text-sm text-destructive">Couldn’t load the terminal. Reload the page.</p>
 {/await}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BotIcon from '@lucide/svelte/icons/bot';
+	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { SearchKind, type SearchResult } from '#lib/gen/banda/v1/banda_pb.js';
@@ -18,7 +18,7 @@
 		{#if hit.kind === SearchKind.CODE}
 			<SquareTerminalIcon class="size-4 shrink-0" />
 		{:else if agent}
-			<BotIcon class="size-4 shrink-0" />
+			<SparklesIcon class="size-4 shrink-0" />
 		{:else}
 			<UserAvatar name={userName(hit.actor)} class="size-4" />
 		{/if}

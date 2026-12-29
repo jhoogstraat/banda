@@ -60,7 +60,7 @@ export default function Root() {
 							<Stack.Screen name="settings/[page]" options={({ route }) => ({ title: settings[(route.params as { page: SettingsPage }).page]?.title, headerTransparent: true })} />
 							<Stack.Screen name="+not-found" options={{ title: '' }} />
 							<Stack.Screen name="t/[id]/index" options={{ title: '' }} />
-							<Stack.Screen name="t/[id]/diff" options={{ title: 'Changes' }} />
+							<Stack.Screen name="t/[id]/diff" options={{ title: 'Diff' }} />
 							<Stack.Screen name="t/[id]/files" options={{ title: 'Files' }} />
 							<Stack.Screen name="t/[id]/file" options={{ title: '' }} />
 							<Stack.Screen name="t/[id]/terminal" options={{ title: 'Terminal' }} />

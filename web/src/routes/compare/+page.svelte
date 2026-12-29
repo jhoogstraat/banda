@@ -3,13 +3,14 @@
 	import Chevron from '#lib/ui/chevron.svelte';
 	import { raceTitle } from '#lib/inbox.js';
 	import { diffStats, differences, isPicked, judgePrompt, races as racesOf, seconds, tryLabels, watchTries } from '#lib/race.js';
-	import { usd } from '#lib/format.js';
 	import { page } from '$app/state';
 	import { Code, ConnectError } from '@connectrpc/connect';
+	import FlagIcon from '@lucide/svelte/icons/flag';
 	import GavelIcon from '@lucide/svelte/icons/gavel';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
 	import Markdown from '#lib/chat/markdown.svelte';
 	import DiffView from '#lib/components/diff-view.svelte';
+	import LoadState from '#lib/components/load-state.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
 	import Button from '#lib/ui/button.svelte';
@@ -20,7 +21,7 @@
 	import { message, reviewText } from '#lib/compose.js';
 	import { keepOpen } from '#lib/stream.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/format.js';
+	import { ago, usd } from '#lib/format.js';
 
 	// Threads side by side: a race (?race=<id>) and/or any threads (?ids=a,b). Each diff can be
 	// reviewed like in its thread; the review goes to that thread. Without either: the recent races.
@@ -148,8 +149,6 @@
 				</span>
 				<span class="flex gap-1">{#each r as t (t.id)}<StatusDot status={t.status} />{/each}</span>
 			</a>
-		{:else}
-			<p class="px-2 text-sm text-muted-foreground">None yet.</p>
 		{/each}
 	</section>
 {/snippet}
@@ -157,26 +156,22 @@
 <div class="flex min-w-0 flex-1 flex-col">
 	<PageHeader>
 		<h1 class="shrink-0 text-sm font-medium">{entries.length ? `Compare ${entries.length} tries` : 'Races'}</h1>
-		<span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">{task}</span>
+		<span class="min-w-0 flex-1 truncate text-sm text-muted-foreground max-sm:invisible">{task}</span>
 		{#if error}<span class="truncate text-xs text-destructive">{error}</span>{/if}
 		{#if entries.length > 1}
-			<Button size="sm" variant="outline" disabled={judging} onclick={judge} aria-label="Ask an agent to judge">
-				<GavelIcon /><span class="hidden sm:inline">Ask an agent to judge</span><span class="sm:hidden">Judge</span>
-			</Button>
+			<Button size="sm" variant="outline" disabled={judging} onclick={judge}><GavelIcon /> Ask an agent to judge</Button>
 		{/if}
 	</PageHeader>
 
-	{#if races}
+	{#if races?.length}
 		<div class="mx-auto w-full max-w-2xl space-y-6 overflow-y-auto p-4">
-			{@render raceList('Your races', mine)}
-			{@render raceList('Teammates’ races', theirs)}
+			{#if mine.length}{@render raceList('Your races', mine)}{/if}
+			{#if theirs.length}{@render raceList('Teammates’ races', theirs)}{/if}
 		</div>
+	{:else if races}
+		<LoadState icon={FlagIcon} title="No races yet" description="Start one prompt as several threads and compare what each makes of it: “tries” on the new-thread page." to={['New thread', '/']} />
 	{:else if missing}
-		<div class="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
-			<h2 class="text-base font-medium text-foreground">No such race</h2>
-			<p>Nothing to compare: no tries match this link.</p>
-			<Button size="sm" variant="outline" href="/compare">Recent races</Button>
-		</div>
+		<LoadState icon={FlagIcon} title="No such race" description="Nothing to compare: no tries match this link." to={['Recent races', '/compare']} />
 	{:else if !entries.length}
 		<p class="p-6 text-sm text-muted-foreground">{error ? '' : 'Loading…'}</p>
 	{:else}
@@ -189,11 +184,11 @@
 					</summary>
 					<div class="grid max-h-48 overflow-y-auto pb-2 text-xs" style="grid-template-columns: minmax(0, 1fr) repeat({entries.length}, auto) auto">
 						<div class="col-span-full grid grid-cols-subgrid gap-x-3 px-3 pb-0.5 text-muted-foreground">
-							<span></span>{#each labels as l}<span>{l}</span>{/each}<span></span>
+							<span class="max-md:hidden"></span>{#each labels as l}<span>{l}</span>{/each}<span></span>
 						</div>
 						{#each differs as d (d.path)}
-							<button class="col-span-full grid grid-cols-subgrid items-center gap-x-3 px-3 py-0.5 text-left hover:bg-muted/50" onclick={() => align(d.path)}>
-								<span class="truncate font-mono" title={d.path}>{d.path}</span>
+							<button class="col-span-full grid grid-cols-subgrid items-center gap-x-3 px-3 py-0.5 text-left max-md:py-1.5 hover:bg-muted/50" onclick={() => align(d.path)}>
+								<span class="truncate font-mono max-md:col-span-full" title={d.path}>{d.path}</span>
 								{#each d.per as f, i}
 									<span class="font-mono" title={labels[i]}>
 										{#if f}<span class="text-diff-add-foreground">+{f.add}</span> <span class="text-diff-del-foreground">−{f.del}</span>{:else}<span class="text-muted-foreground">—</span>{/if}
@@ -233,7 +228,7 @@
 									{:else if t.settled}
 										<span class="inline-flex h-5 items-center rounded-full border px-2 text-xs text-muted-foreground">Settled</span>
 									{:else}
-										<Button size="xs" variant="outline" onclick={() => pick(t.id)}><TrophyIcon /> Pick this one</Button>
+										<Button size="xs" onclick={() => pick(t.id)}><TrophyIcon /> Pick this one</Button>
 									{/if}
 								{/if}
 							</div>

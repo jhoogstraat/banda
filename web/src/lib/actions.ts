@@ -2,17 +2,17 @@
 import type { Component } from 'svelte';
 import { goto } from '$app/navigation';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
-import BellOffIcon from '@lucide/svelte/icons/bell-off';
-import BotIcon from '@lucide/svelte/icons/bot';
+import MoonIcon from '@lucide/svelte/icons/moon';
+import SparklesIcon from '@lucide/svelte/icons/sparkles';
 import CheckIcon from '@lucide/svelte/icons/check';
 import CornerLeftUpIcon from '@lucide/svelte/icons/corner-left-up';
 import FileDiffIcon from '@lucide/svelte/icons/file-diff';
 import FolderGit2Icon from '@lucide/svelte/icons/folder-git-2';
-import FolderTreeIcon from '@lucide/svelte/icons/folder-tree';
+import FolderIcon from '@lucide/svelte/icons/folder';
 import GitBranchPlusIcon from '@lucide/svelte/icons/git-branch-plus';
 import GitForkIcon from '@lucide/svelte/icons/git-fork';
 import GitPullRequestIcon from '@lucide/svelte/icons/git-pull-request';
-import HandshakeIcon from '@lucide/svelte/icons/handshake';
+import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
 import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
 import PanelRightIcon from '@lucide/svelte/icons/panel-right';
 import PencilIcon from '@lucide/svelte/icons/pencil';
@@ -57,22 +57,22 @@ export function threadActions(t: Thread, owner: boolean, repoFixable: boolean, {
 	const table: (Action & { when?: unknown })[] = [
 		{ label: 'Toggle right pane', icon: PanelRightIcon, keys: 'P', run: togglePane },
 		{ when: !!t.repoUrl, label: 'Show diff', icon: FileDiffIcon, keys: 'D', run: () => show('diff') },
-		{ label: 'Show files', icon: FolderTreeIcon, run: () => show('files') },
+		{ label: 'Show files', icon: FolderIcon, run: () => show('files') },
 		{ when: owner, label: 'Open terminal', icon: SquareTerminalIcon, run: () => show('terminal') },
 		{ label: 'Fork this thread', menu: [1, 'Fork: try another way'], icon: GitForkIcon, keys: 'F', run: () => ask('fork') },
 		{ label: 'Spawn sub-thread', menu: [1, 'Spawn a sub-thread'], icon: GitBranchPlusIcon, keys: 'B', run: () => ask('spawn') },
 		{ when: owner, label: 'Rename', menu: [1, 'Rename'], icon: PencilIcon, run: () => ask('rename') },
-		{ when: owner && !t.handoffTo, label: 'Hand off to…', menu: [1, 'Hand off to a teammate'], icon: HandshakeIcon, run: () => ask('handoff') },
+		{ when: owner && !t.handoffTo, label: 'Hand off to…', menu: [1, 'Hand off to a teammate'], icon: ArrowLeftRightIcon, run: () => ask('handoff') },
 		{ when: owner && (!t.repoUrl || repoFixable), label: repo, menu: [1, repo], icon: FolderGit2Icon, run: () => ask('repo') },
-		{ when: isSnoozed(t), label: 'Unsnooze', icon: BellOffIcon, run: () => act(snooze(t)) },
-		{ when: !isSnoozed(t), label: 'Snooze for 1 hour', icon: BellOffIcon, run: () => act(snooze(t, presets[0][1]())) },
-		{ when: !isSnoozed(t), label: `Snooze until ${presets[2][0].toLowerCase()}`, icon: BellOffIcon, run: () => act(snooze(t, presets[2][1]())) },
+		{ when: isSnoozed(t), label: 'Unsnooze', icon: MoonIcon, run: () => act(snooze(t)) },
+		{ when: !isSnoozed(t), label: 'Snooze for 1 hour', icon: MoonIcon, run: () => act(snooze(t, presets[0][1]())) },
+		{ when: !isSnoozed(t), label: `Snooze until ${presets[2][0].toLowerCase()}`, icon: MoonIcon, run: () => act(snooze(t, presets[2][1]())) },
 		{ label: settle, menu: [2, settle], icon: CheckIcon, keys: 'E', run: () => act(api.setView({ threadId: t.id, settled: !t.settled })) },
 		{
 			when: owner,
 			label: chat ? 'Switch to agent mode' : 'Switch to chat mode',
 			menu: [3, chat ? 'Back to agent mode' : 'Switch to chat mode'],
-			icon: chat ? BotIcon : MessagesSquareIcon,
+			icon: chat ? SparklesIcon : MessagesSquareIcon,
 			keys: 'M',
 			run: () => act(switchMode(t))
 		},

@@ -7,15 +7,13 @@ import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { Avatar, Button, Card, color, Column, ErrorText, gutter, Icon, Row, space, Text, useCall } from '@/ui';
 import { useOpen, useOwner } from './open';
-import { Plan } from './plan';
 import { Stopped } from './stopped';
 
-/** Under the last row: how the environment is, what the agent is doing right now, its plan, and who else is here. */
+/** Under the last row: how the environment is, what the agent is doing right now, and who else is here. */
 export const Live = () => (
 	<Column style={styles.live}>
 		<Environment />
 		<Now />
-		<Plan />
 	</Column>
 );
 

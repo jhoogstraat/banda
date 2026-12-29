@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { hue, initials } from '#lib/format.js';
+	import { faceColor, initials } from '#lib/format.js';
 
 	let { name, src = '', class: className = 'size-6' }: { name: string; /** Their picture. */ src?: string; class?: string } = $props();
 	let broken = $state(false);
@@ -10,7 +10,7 @@
 {:else}
 	<span
 		class="inline-flex shrink-0 items-center justify-center rounded-full text-[10px] font-medium text-foreground select-none {className}"
-		style="background-color: oklch(0.6 0.12 {hue(name)} / 0.3)"
+		style="background-color: {faceColor(name)}"
 		title={name}>{initials(name)}</span
 	>
 {/if}

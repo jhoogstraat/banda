@@ -10,6 +10,7 @@ import { keepOpen } from './stream';
 // `search` and `project` (a repo URL, or noRepo) filter the sidebar's threads.
 export const threads = $state({
 	list: [] as Thread[],
+	loaded: false, // the list came
 	mentioned: [] as Thread[],
 	// What I can decide now, oldest first.
 	decisions: [] as Decision[],
@@ -66,7 +67,7 @@ export function watchInbox(signal: AbortSignal) {
 			// A page that slept (a phone's, in the background) doesn't repeat on waking what was pushed meanwhile.
 			const news = list && !(asleep && threads.pushEndpoint) ? alerts(list, threads.loginNeeded, res, userName) : [];
 			const next = merge(list ?? [], res);
-			if (next !== list) Object.assign(threads, { list: next.filter((t) => !t.mentioned), mentioned: next.filter((t) => t.mentioned) });
+			if (next !== list) Object.assign(threads, { loaded: true, list: next.filter((t) => !t.mentioned), mentioned: next.filter((t) => t.mentioned) });
 			list = next;
 			if (res.decisions) threads.decisions = res.decisions.decisions;
 			threads.loginNeeded = res.loginNeeded ?? threads.loginNeeded;
