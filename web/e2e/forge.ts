@@ -1,9 +1,9 @@
-// A fake forge for web/e2e/forge.spec.ts: the GitHub REST and GraphQL and the GitLab REST endpoints internal/forge calls, at /api/v3 and /api/v4, backed by one in-memory list of pull requests
+// A fake forge for the forge specs: the GitHub REST and GraphQL and the GitLab REST endpoints internal/forge calls, at /api/v3 and /api/v4, backed by one in-memory list of pull requests
 // whose head branches must exist on the run's git server. An API of the test's own reaches it through
 // TEST_FORGE_URL; the test changes its state (checks, reviews) as a forge's users would.
 import { createHash, generateKeyPairSync, randomBytes, verify, type KeyObject } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { kexec, type User } from './fixtures';
+import { kexec } from './fixtures';
 
 export type Check = { name: string; status: 'queued' | 'in_progress' | 'completed'; conclusion?: 'success' | 'failure' | 'skipped' };
 /** thread: a GitLab discussion without a file, which is resolvable like one on a line (a plain note isn't). */
@@ -31,6 +31,9 @@ export type Pull = {
 	stats?: [number, number, number];
 };
 
+type Kind = 'github' | 'gitlab';
+/** What a user gave an app: an access and a refresh token, on GitLab for one scope, which its API enforces. */
+type Grant = { kind: Kind; login: string; scope: string; access: string; refresh: string; clientId: string; revoked?: boolean; expired?: boolean };
 type GitLabApp = { clientId: string; clientSecret: string; redirect: string; scopes: string[] };
 type FakeApp = { id: number; slug: string; clientId: string; clientSecret: string; key: KeyObject; pem: string; manifest: Record<string, any>; owner: string; ownerType: 'User' | 'Organization' };
 
@@ -52,8 +55,6 @@ export class FakeForge {
 	apps: FakeApp[] = [];
 	/** What the next app made from a manifest differs in from it, as a forge (or someone posting their own manifest) could. */
 	tamper: { public?: boolean; permissions?: Record<string, string>; events?: string[]; hookUrl?: string; owner?: string; ownerType?: 'User' | 'Organization' } = {};
-	/** The OAuth error refreshing answers with instead of a token (e.g. incorrect_client_credentials), or an HTTP status. */
-	refreshFails?: string | number;
 	/** Accounts it is installed on (each with two repositories selected). */
 	installedOn: string[] = [];
 	/** Holds the next answer to GitHub's pull request query, made by then, until release is called: a slow poll. */
@@ -63,23 +64,30 @@ export class FakeForge {
 		return { held, release: () => release() };
 	}
 	private holding?: () => Promise<void>;
-	/** Who is signed in to the fake GitHub in the browser, for its authorize page. */
-	signedIn = '';
 	/** What each GitHub login may do with the repositories, default push. */
 	access: Record<string, 'push' | 'pull' | 'none'> = {};
-	/** expires_in of the next user token issued by exchanging a code. */
-	userTokenTTL = 28800;
 	/** Installation tokens minted: what Banda asked for. */
 	minted: { token: string; repositories: string[]; permissions: Record<string, string> }[] = [];
-	/** Refresh tokens spent, and access tokens revoked by a disconnect. */
-	refreshed: string[] = [];
-	revoked: string[] = [];
-	/** Users' current refresh tokens. */
-	refreshTokens: Record<string, string> = {};
-	private codes = new Map<string, { login: string; challenge: string; redirect: string }>();
 
-	// GitLab's OAuth (internal/forge/app.go): the application someone made by hand, and the grants users
-	// gave it, each with its own access and refresh token and one scope, which the API endpoints enforce.
+	// OAuth, on both: users connecting to the team's app.
+	/** Who is signed in to the forge in the browser, for its authorize page. */
+	signedIn = '';
+	/** Who approves an authorization of a scope instead, as if the browser's session changed between GitLab's two. */
+	signedInFor: Record<string, string> = {};
+	/** A scope whose authorization the user cancels on GitLab's consent screen. */
+	denies = '';
+	/** Grants, newest last; a refresh replaces a grant's tokens, a revocation ends it. */
+	grants: Grant[] = [];
+	/** expires_in of the next tokens issued for a code, if not the forge's own. */
+	ttl?: number;
+	/** The OAuth error refreshing answers with instead of a token (invalid_client on GitLab with a 401), or an HTTP status. */
+	refreshFails?: string | number;
+	/** Each authorization asked for, as its scope ('' on GitHub), and refresh tokens spent. */
+	authorized: string[] = [];
+	refreshed: string[] = [];
+	private codes = new Map<string, { login: string; challenge: string; redirect: string; scope: string }>();
+
+	// The GitLab application someone made by hand (internal/forge/app.go).
 	/** Every application made, the latest last: GitLab keeps an old one, whose credentials still revoke its grants. */
 	gitlabApps: GitLabApp[] = [];
 	get gitlabApp(): GitLabApp | undefined {
@@ -88,27 +96,55 @@ export class FakeForge {
 	set gitlabApp(a: GitLabApp) {
 		this.gitlabApps.push(a);
 	}
-	/** Grants, newest last; a refresh replaces a grant's tokens, a revocation ends it. */
-	grants: { login: string; scope: string; access: string; refresh: string; clientId: string; revoked?: boolean; expired?: boolean }[] = [];
 	/** Projects a user's api token lists, and finds by search. */
-	gitlabProjects: string[] = [];
-	/** Who approves an authorization of a scope instead of signedIn, as if the browser's GitLab session changed between the two. */
-	gitlabSignedInFor: Record<string, string> = {};
-	/** The OAuth error refreshing a GitLab token answers with (e.g. invalid_client, with a 401), or an HTTP status. */
-	gitlabRefreshFails?: string | number;
-	/** expires_in of the next GitLab token issued by exchanging a code. */
-	gitlabTokenTTL = 7200;
-	/** A scope whose authorization the user cancels on GitLab's consent screen. */
-	gitlabDeny = '';
-	/** Each authorization asked for, as its scope, and refresh tokens spent. */
-	gitlabAuthorized: string[] = [];
-	gitlabRefreshed: string[] = [];
-	private gitlabCodes = new Map<string, { login: string; challenge: string; redirect: string; scope: string }>();
+	gitlabProjects = ['e2e/plain', 'e2e/profiles'];
 
-	/** A user's live GitLab grant for scope. */
-	grant(login: string, scope: string) {
+	/** A user's live grant, on GitLab the one for scope. */
+	grant(login: string, scope = '') {
 		return this.grants.find((g) => g.login === login && g.scope === scope && !g.revoked);
 	}
+
+	/** The signed-in user approves at once: the code to go back with. */
+	private approve(q: URLSearchParams, scope: string) {
+		const code = `code-${randomBytes(4).toString('hex')}`;
+		this.codes.set(code, { login: this.signedInFor[scope] ?? this.signedIn, challenge: q.get('code_challenge')!, redirect: q.get('redirect_uri')!, scope });
+		return code;
+	}
+
+	/** New tokens for a code or a refresh token; undefined if it is none of this app's, spent or revoked. */
+	private issue(kind: Kind, clientId: string, body: Record<string, any>) {
+		let g: Grant | undefined;
+		if (body.grant_type === 'refresh_token') {
+			g = this.grants.find((g) => g.refresh === body.refresh_token && g.clientId === clientId && !g.revoked);
+			if (!g) return undefined;
+			this.refreshed.push(body.refresh_token);
+		} else {
+			const c = this.codes.get(body.code);
+			this.codes.delete(body.code);
+			const pkce = createHash('sha256').update(body.code_verifier ?? '').digest('base64url');
+			if (!c || c.challenge !== pkce || c.redirect !== body.redirect_uri) return undefined;
+			// GitHub has one grant per user and app.
+			g = kind === 'github' ? this.grants.find((g) => g.login === c.login && g.clientId === clientId && !g.revoked) : undefined;
+			if (!g) this.grants.push((g = { kind, login: c.login, scope: c.scope, access: '', refresh: '', clientId }));
+		}
+		delete this.tokens[g.access]; // the old pair stops working
+		const token = (prefix: string) => (kind === 'github' ? prefix : '') + randomBytes(32).toString('hex');
+		Object.assign(g, { access: token('ghu_'), refresh: token('ghr_'), expired: false });
+		this.tokens[g.access] = g.login;
+		const lasts = kind === 'github' ? 28800 : 7200;
+		return { access_token: g.access, refresh_token: g.refresh, token_type: 'bearer', scope: g.scope, expires_in: body.grant_type === 'refresh_token' ? lasts : (this.ttl ?? lasts) };
+	}
+
+	private revoke(g: Grant) {
+		g.revoked = true;
+		delete this.tokens[g.access];
+	}
+
+	/** Revokes all a user gave Banda, as they do in their settings on the forge. */
+	revokeAll(login: string) {
+		this.grants.filter((g) => g.login === login).forEach((g) => this.revoke(g));
+	}
+
 	private nextId = 100;
 	private users: string[] = []; // GitLab user ids are 1 + the index
 	private idOf(name: string) {
@@ -169,10 +205,10 @@ export class FakeForge {
 		if (!login) return send(res, 401, { message: path.startsWith('/api/v4/') ? '401 Unauthorized' : 'Bad credentials' });
 		// GitLab: an OAuth token reaches the API only with the api scope; write_repository is for git over https.
 		const g = this.grants.find((g) => g.access === token);
-		if (g?.expired) return send(res, 401, { error: 'invalid_token', error_description: 'Token is expired. You can either do re-authorization or token refresh.' });
-		if (g && path.startsWith('/api/v4/') && g.scope !== 'api') return send(res, 403, { error: 'insufficient_scope', scope: 'api' });
+		if (g?.expired) return send(res, 401, g.kind === 'github' ? { message: 'Bad credentials' } : { error: 'invalid_token', error_description: 'Token is expired. You can either do re-authorization or token refresh.' });
+		if (g?.kind === 'gitlab' && g.scope !== 'api') return send(res, 403, { error: 'insufficient_scope', scope: 'api' });
 		// A user's app token reaches only repositories the app is installed for.
-		if (token.startsWith('ghu_') && /^\/api\/v3\/repos\/e2e\//.test(path) && !this.installedOn.includes('e2e')) return send(res, 404, { message: 'Not Found' });
+		if (g?.kind === 'github' && /^\/api\/v3\/repos\/e2e\//.test(path) && !this.installedOn.includes('e2e')) return send(res, 404, { message: 'Not Found' });
 		if (path.startsWith('/api/v3/') || path === '/api/graphql') return this.github(req.method!, path, url, body, login, res);
 		if (path.startsWith('/api/v4/')) return this.gitlab(req.method!, path, url, body, login, res);
 		send(res, 404, { message: 'Not Found' });
@@ -325,38 +361,22 @@ export class FakeForge {
 		if (method === 'GET' && path === '/login/oauth/authorize') {
 			const q = url.searchParams;
 			if (q.get('client_id') !== this.app?.clientId || q.get('code_challenge_method') !== 'S256') return send(res, 400, { message: 'bad authorize request' });
-			const code = `code-${randomBytes(4).toString('hex')}`;
-			this.codes.set(code, { login: this.signedIn, challenge: q.get('code_challenge')!, redirect: q.get('redirect_uri')! });
-			return redirect(`${q.get('redirect_uri')}?${new URLSearchParams({ code, state: q.get('state')! })}`);
+			this.authorized.push('');
+			return redirect(`${q.get('redirect_uri')}?${new URLSearchParams({ code: this.approve(q, ''), state: q.get('state')! })}`);
 		}
 		if (method === 'POST' && path === '/login/oauth/access_token') {
 			if (body.client_id !== this.app?.clientId || body.client_secret !== this.app?.clientSecret) return send(res, 200, { error: 'incorrect_client_credentials' });
-			let login: string, ttl = 28800;
-			if (body.grant_type === 'refresh_token' && this.refreshFails !== undefined)
-				return typeof this.refreshFails === 'number' ? send(res, this.refreshFails, { message: 'unavailable' }) : send(res, 200, { error: this.refreshFails });
-			if (body.grant_type === 'refresh_token') {
-				login = Object.keys(this.refreshTokens).find((l) => this.refreshTokens[l] === body.refresh_token) ?? '';
-				if (!login) return send(res, 200, { error: 'bad_refresh_token' });
-				this.refreshed.push(body.refresh_token);
-			} else {
-				const c = this.codes.get(body.code);
-				this.codes.delete(body.code);
-				const pkce = createHash('sha256').update(body.code_verifier ?? '').digest('base64url');
-				if (!c || c.challenge !== pkce || c.redirect !== body.redirect_uri) return send(res, 200, { error: 'bad_verification_code' });
-				[login, ttl] = [c.login, this.userTokenTTL];
-			}
-			for (const [t, l] of Object.entries(this.tokens)) if (l === login && t.startsWith('ghu_')) delete this.tokens[t]; // the old one stops working
-			const access = `ghu_${randomBytes(18).toString('hex')}`;
-			this.tokens[access] = login;
-			this.refreshTokens[login] = `ghr_${randomBytes(18).toString('hex')}`;
-			return send(res, 200, { access_token: access, refresh_token: this.refreshTokens[login], expires_in: ttl, refresh_token_expires_in: 15897600, token_type: 'bearer' });
+			const fails = body.grant_type === 'refresh_token' ? this.refreshFails : undefined;
+			if (typeof fails === 'number') return send(res, fails, { message: 'unavailable' });
+			return send(res, 200, fails ? { error: fails } : (this.issue('github', body.client_id, body) ?? { error: body.code ? 'bad_verification_code' : 'bad_refresh_token' }));
 		}
 		if (method === 'DELETE' && (m = path.match(/^\/api\/v3\/applications\/([\w.-]+)\/grant$/))) {
 			const a = this.apps.find((a) => a.clientId === m![1]);
 			const basic = Buffer.from((req.headers.authorization ?? '').replace(/^Basic /, ''), 'base64').toString();
 			if (!a || basic !== `${a.clientId}:${a.clientSecret}`) return send(res, 401, { message: 'Bad credentials' });
-			this.revokeAll(this.tokens[body.access_token] ?? '');
-			this.revoked.push(body.access_token);
+			const g = this.grants.find((g) => g.access === body.access_token && g.clientId === a.clientId && !g.revoked);
+			if (!g) return send(res, 404, { message: 'Not Found' });
+			this.revoke(g);
 			return res.writeHead(204).end();
 		}
 		// As the app: a JWT signed with its key.
@@ -400,21 +420,10 @@ export class FakeForge {
 			claims.exp - claims.iat <= 600 && claims.exp > Date.now() / 1000;
 	}
 
-	/** Revokes a user's tokens, as GitHub does when they revoke the app (or Banda deletes the grant). */
-	revokeAll(login: string) {
-		for (const [t, l] of Object.entries(this.tokens)) if (l === login && t.startsWith('ghu_')) delete this.tokens[t];
-		delete this.refreshTokens[login];
-	}
-
-	/** A user's current access token for the app. */
-	userToken(login: string) {
-		return Object.keys(this.tokens).find((t) => t.startsWith('ghu_') && this.tokens[t] === login);
-	}
-
 	/** GitLab's OAuth endpoints (Doorkeeper): authorize (the signed-in user approves at once), token, revoke. */
 	private async gitlabOAuth(method: string, path: string, url: URL, body: Record<string, any>, req: IncomingMessage, res: ServerResponse) {
 		if (method === 'GET' && path === '/oauth/token/info') {
-			const g = this.grants.find((g) => g.access && g.access === (req.headers.authorization ?? '').replace(/^Bearer /, '') && !g.revoked && !g.expired);
+			const g = this.grants.find((g) => g.access === (req.headers.authorization ?? '').replace(/^Bearer /, '') && !g.revoked && !g.expired);
 			if (!g) return send(res, 401, { error: 'invalid_token', error_description: 'The access token is invalid', state: 'unauthorized' });
 			return send(res, 200, { resource_owner_id: this.idOf(g.login), scope: [g.scope], expires_in: 7200, application: { uid: g.clientId } });
 		}
@@ -425,64 +434,27 @@ export class FakeForge {
 			if (!a || q.get('client_id') !== a.clientId || q.get('redirect_uri') !== a.redirect || q.get('response_type') !== 'code' ||
 				q.get('code_challenge_method') !== 'S256' || !scope || !scope.split(' ').every((s) => a.scopes.includes(s)))
 				return send(res, 400, { error: 'invalid_request', scope, app: a?.scopes });
-			this.gitlabAuthorized.push(scope);
+			this.authorized.push(scope);
 			const back = (p: Record<string, string>) => res.writeHead(302, { Location: `${a.redirect}?${new URLSearchParams({ ...p, state: q.get('state')! })}` }).end();
-			if (scope === this.gitlabDeny) return back({ error: 'access_denied' });
-			const code = `glcode-${randomBytes(4).toString('hex')}`;
-			this.gitlabCodes.set(code, { login: this.gitlabSignedInFor[scope] ?? this.signedIn, challenge: q.get('code_challenge')!, redirect: q.get('redirect_uri')!, scope });
-			return back({ code });
+			if (scope === this.denies) return back({ error: 'access_denied' });
+			return back({ code: this.approve(q, scope) });
 		}
 		const a = this.gitlabApps.find((a) => body.client_id === a.clientId && body.client_secret === a.clientSecret);
 		if (method === 'POST' && path === '/oauth/token') {
 			if (!a) return send(res, 401, { error: 'invalid_client' });
-			let g: (typeof this.grants)[number] | undefined;
-			if (body.grant_type === 'refresh_token' && this.gitlabRefreshFails !== undefined)
-				return typeof this.gitlabRefreshFails === 'number'
-					? send(res, this.gitlabRefreshFails, { message: 'unavailable' })
-					: send(res, this.gitlabRefreshFails === 'invalid_client' ? 401 : 400, { error: this.gitlabRefreshFails });
-			if (body.grant_type === 'refresh_token') {
-				g = this.grants.find((g) => g.refresh === body.refresh_token && g.clientId === a.clientId && !g.revoked);
-				if (!g) return send(res, 400, { error: 'invalid_grant' });
-				this.gitlabRefreshed.push(body.refresh_token);
-				delete this.tokens[g.access]; // GitLab revokes the old pair
-			} else {
-				const c = this.gitlabCodes.get(body.code);
-				this.gitlabCodes.delete(body.code);
-				const pkce = createHash('sha256').update(body.code_verifier ?? '').digest('base64url');
-				if (!c || c.challenge !== pkce || c.redirect !== body.redirect_uri) return send(res, 400, { error: 'invalid_grant' });
-				g = { login: c.login, scope: c.scope, access: '', refresh: '', clientId: a.clientId };
-				this.grants.push(g);
-			}
-			g.access = randomBytes(32).toString('hex');
-			g.refresh = randomBytes(32).toString('hex');
-			this.tokens[g.access] = g.login;
-			const ttl = body.grant_type === 'refresh_token' ? 7200 : this.gitlabTokenTTL;
-			return send(res, 200, { access_token: g.access, token_type: 'Bearer', expires_in: ttl, refresh_token: g.refresh, scope: g.scope,
-				created_at: Math.floor(Date.now() / 1000) });
+			const fails = body.grant_type === 'refresh_token' ? this.refreshFails : undefined;
+			if (typeof fails === 'number') return send(res, fails, { message: 'unavailable' });
+			if (fails) return send(res, fails === 'invalid_client' ? 401 : 400, { error: fails });
+			const tokens = this.issue('gitlab', a.clientId, body);
+			return tokens ? send(res, 200, { ...tokens, created_at: Math.floor(Date.now() / 1000) }) : send(res, 400, { error: 'invalid_grant' });
 		}
 		if (method === 'POST' && path === '/oauth/revoke') {
 			if (!a) return send(res, 403, { error: 'unauthorized_client', error_description: 'You are not authorized to revoke this token' });
 			const g = this.grants.find((g) => (g.access === body.token || g.refresh === body.token) && g.clientId === a.clientId);
-			if (g && !g.revoked) {
-				g.revoked = true;
-				delete this.tokens[g.access];
-			}
+			if (g) this.revoke(g);
 			return send(res, 200, {});
 		}
 		return send(res, 404, { message: 'Not Found' });
-	}
-
-	/** Expires a user's access token on GitLab, whatever expires_in said: its refresh token still works. */
-	gitlabExpire(login: string, scope: string) {
-		this.grant(login, scope)!.expired = true;
-	}
-
-	/** Revokes all of a user's grants of the GitLab application, as revoking it in their GitLab settings does. */
-	gitlabRevokeAll(login: string) {
-		for (const g of this.grants.filter((g) => g.login === login && !g.revoked)) {
-			g.revoked = true;
-			delete this.tokens[g.access];
-		}
 	}
 
 	private async gitlab(method: string, path: string, url: URL, body: Record<string, any>, login: string, res: ServerResponse) {
@@ -577,9 +549,6 @@ export class FakeForge {
 		send(res, 404, { message: '404 Not Found' });
 	}
 }
-
-/** What Settings shows user of a kind of forge, its own host's. */
-export const forgeOf = async (user: User, kind: 'github' | 'gitlab') => (await user.settings.getForges({})).forges.find((f) => f.kind === kind)!;
 
 function send(res: ServerResponse, status: number, body: unknown) {
 	res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));

@@ -1,17 +1,10 @@
 // Pull requests through the forges' APIs: each test runs an API of its own against a fake forge (./forge.ts)
 // that knows the run's git server, so a pull request needs the thread's branch really pushed.
 import type { Page } from '@playwright/test';
-import { test as base, expect, refused, sql, until, type Api, type User } from './fixtures';
-import { FakeForge } from './forge';
-import { AutoPushState, PullState } from '../src/lib/gen/banda/v1/banda_pb.js';
-
-const test = base.extend<{ forge: FakeForge }>({
-	forge: async ({}, use) => {
-		const forge = await new FakeForge().start();
-		await use(forge);
-		await forge.stop();
-	}
-});
+import { expect, refused, sql, until, type Api, type User } from './fixtures';
+import type { FakeForge } from './forge';
+import { pushed, test } from './forge-world';
+import { PullState } from '../src/lib/gen/banda/v1/banda_pb.js';
 
 const repoUrl = 'https://github.com/e2e/plain.git'; // the run's git server, for git (deploy/sandbox.Dockerfile)
 
@@ -23,7 +16,7 @@ async function world(as: (name: string, api?: Api) => User, startApi: (env?: Rec
 	forge.tokens = { 'alice-token': 'alice', 'bob-token': 'bob' };
 	await alice.settings.setSecret({ name: 'GIT_TOKEN', value: 'alice-token' }); // pushes over https need it too
 	const t = await alice.create({ repoUrl, prompt });
-	await t.waitFor('its work to be pushed', (i) => i.autoPush === AutoPushState.PUSHED);
+	await pushed(t);
 	return { api, alice, bob, t };
 }
 
@@ -282,7 +275,7 @@ test('without a token for the forge, the header keeps the link to its compare pa
 	const alice = as('alice'); // the run's API: no forge calls happen here
 	await alice.settings.setSecret({ name: 'GIT_TOKEN', value: 'e2e' });
 	const t = await alice.create({ repoUrl, prompt: 'e2e: commit' });
-	await t.waitFor('its work to be pushed', (i) => i.autoPush === AutoPushState.PUSHED);
+	await pushed(t);
 	const page = await open(alice, t.id);
 	await expect(page.getByRole('button', { name: 'Create a pull request' })).toBeVisible();
 	await alice.settings.deleteSecret({ name: 'GIT_TOKEN' });
