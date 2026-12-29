@@ -8,15 +8,22 @@ import { useThread, type OpenThread } from '@/state/thread';
 import { Empty, LoadState } from './empty';
 import { Sheet } from './form';
 
-/** A page of a thread once the thread is loaded; until then that it loads, why it doesn't, or that there is none. */
+/** A page of a thread, once the thread is loaded. */
 export function ThreadGate({ open, children }: { open: OpenThread; children: (thread: Thread) => ReactNode }) {
-	const { thread, loaded, missing, loadError } = useStore(open.state, ({ thread, loaded, missing, loadError }) => ({ thread, loaded, missing, loadError }));
-	if (thread && loaded && !missing) return children(thread);
+	const thread = useStore(open.state, (s) => (s.loaded && !s.missing ? s.thread : undefined));
+	if (thread) return children(thread);
 	return (
 		<ScrollView contentInsetAdjustmentBehavior="automatic">
-			{missing ? <Empty icon="questionmark.folder" title="Thread not found" text="It doesn't exist, it was deleted, or the link is wrong." /> : <LoadState error={loadError} retry={open.load} />}
+			<NoThread open={open} />
 		</ScrollView>
 	);
+}
+
+/** In a thread's place: that it loads, why it doesn't (it tries again by itself), or that there is none. */
+export function NoThread({ open }: { open: OpenThread }) {
+	const { missing, loadError } = useStore(open.state, ({ missing, loadError }) => ({ missing, loadError }));
+	if (missing) return <Empty icon="questionmark.folder" title="Thread not found" text="It doesn't exist, it was deleted, or the link is wrong." />;
+	return <LoadState error={loadError} />;
 }
 
 export type SheetProps = { open: OpenThread; thread: Thread; owner: boolean };

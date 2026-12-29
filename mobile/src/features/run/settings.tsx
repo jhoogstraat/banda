@@ -15,12 +15,11 @@ import { threadSheet } from '@/ui/thread-gate';
 export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 	const threadId = t.id;
 	const teamIdentity = useStore(inbox, (s) => s.teamIdentity);
-	const { error, run } = useCall(open.refresh);
+	const { error, run } = useCall();
 
-	/** Shows a change at once; the thread loaded after a failed call takes it back. */
-	function apply(change: Partial<Thread>, call: () => Promise<unknown>) {
+	async function apply(change: Partial<Thread>, call: () => Promise<unknown>) {
 		open.assume(change);
-		run(call, { always: true });
+		if (!(await run(call, { always: true }))) open.revert();
 	}
 	const agent = (change: { model?: string; effort?: string; profile?: string }) => apply(change, () => api.setAgentSettings({ threadId, ...change }));
 	const mayRevoke = owner || t.trusted;

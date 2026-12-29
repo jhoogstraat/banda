@@ -24,7 +24,6 @@ export async function settle(t: Thread) {
 		show(t.id, { settled: t.settled });
 		Alert.alert(settled ? 'It wasn’t settled' : 'It wasn’t unsettled', errorText(e));
 	}
-	openThread(t.id)?.refresh();
 }
 
 /** Snoozes until `until`, or ends the snooze without one. */
@@ -38,5 +37,4 @@ export async function snooze(t: Thread, until?: Date) {
 		show(t.id, { snoozedUntil: t.snoozedUntil });
 		Alert.alert('It wasn’t snoozed', errorText(e));
 	}
-	openThread(t.id)?.refresh();
 }

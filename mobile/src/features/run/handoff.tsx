@@ -9,7 +9,7 @@ import { useCall } from '@/ui';
 import { threadSheet } from '@/ui/thread-gate';
 
 /** Offers my thread to a teammate, who accepts it in the chat. */
-export const HandoffSheet = threadSheet(function Handoff({ open, thread: t, owner }) {
+export const HandoffSheet = threadSheet(function Handoff({ thread: t, owner }) {
 	const { users, me } = usePeople();
 	const { busy, error, run } = useCall();
 	const [to, setTo] = useState('');
@@ -19,7 +19,6 @@ export const HandoffSheet = threadSheet(function Handoff({ open, thread: t, owne
 		run(async () => {
 			await api.handoffOffer({ threadId: t.id, toUserId: to, note });
 			noted();
-			open.refresh();
 		}, { then: () => router.back() });
 
 	return (

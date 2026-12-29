@@ -11,9 +11,9 @@ import { useCall } from '@/ui';
 import { threadSheet } from '@/ui/thread-gate';
 
 /** Gives my thread without a repository one, or changes or removes one whose checkout failed. */
-export const RepoSheet = threadSheet(function Repo({ open, thread: t, owner }) {
+export const RepoSheet = threadSheet(function Repo({ thread: t, owner }) {
 	const { busy, error, run } = useCall();
-	// Prefilled once: a refresh of the thread doesn't type over what was changed.
+	// Prefilled once: a change of the thread doesn't type over what was changed.
 	const [url, setUrl] = useState(t.repoUrl);
 	const [branch, setBranch] = useState(t.baseBranch || 'main');
 	const [picks, setPicks] = useState(0);
@@ -21,10 +21,7 @@ export const RepoSheet = threadSheet(function Repo({ open, thread: t, owner }) {
 	const working = t.status === Status.WORKING;
 
 	const save = (repoUrl: string) =>
-		run(async () => {
-			await api.addRepository({ threadId: t.id, repoUrl, baseBranch: branch.trim() });
-			open.refresh();
-		}, { then: () => router.back() });
+		run(() => api.addRepository({ threadId: t.id, repoUrl, baseBranch: branch.trim() }), { then: () => router.back() });
 
 	return (
 		<Sheet

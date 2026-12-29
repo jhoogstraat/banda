@@ -28,7 +28,6 @@ export function ReviewSheet({ id }: { id: string }) {
 			await api.sendMessage({ threadId: id, message: message(reviewText(summary, ask), pending, users, me?.id) });
 			compose.set({ review: compose.get().review.filter((c) => !pending.includes(c)) }); // one added meanwhile stays
 			summarized();
-			open.refresh();
 		}, { then: () => router.back() });
 	const discard = async () => {
 		if (!(await confirm('Discard the review?', `${pending.length} comment${pending.length > 1 ? 's' : ''} will be deleted.`, 'Discard', true))) return;

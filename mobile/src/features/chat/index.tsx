@@ -6,7 +6,8 @@ import { useSharedValue } from 'react-native-reanimated';
 import { Composer } from '@/features/composer';
 import { useStore } from '@/state/store';
 import { useThread, type OpenThread } from '@/state/thread';
-import { color, Empty, gutter, LoadState, radius, space } from '@/ui';
+import { color, gutter, radius, space } from '@/ui';
+import { NoThread } from '@/ui/thread-gate';
 import { Feed } from './feed';
 import { Header } from './header';
 import { Open } from './open';
@@ -16,25 +17,18 @@ import { Strip } from './strip';
 export function ThreadScreen() {
 	const { id, seq } = useLocalSearchParams<{ id: string; seq?: string }>();
 	const open = useThread(id);
-	const { missing, error, ready } = useStore(open.state, (s) => ({ missing: s.missing, error: s.thread ? '' : s.loadError, ready: s.ready }));
+	const { none, ready } = useStore(open.state, (s) => ({ none: s.missing || (!s.thread && !!s.loadError), ready: s.ready }));
 	const at = useTarget(open, ready, seq);
 	const header = useHeaderHeight();
 	const [strip, setStrip] = useState(0);
 	const [bottom, setBottom] = useState(0);
 	const covered = useSharedValue(0);
 
-	if (missing)
+	if (none)
 		return (
 			<View style={styles.middle}>
 				<Stack.Screen options={{ title: '' }} />
-				<Empty icon="questionmark.circle" title="Thread not found" text="It doesn't exist, it was deleted, or the link is wrong." />
-			</View>
-		);
-	if (error)
-		return (
-			<View style={styles.middle}>
-				<Stack.Screen options={{ title: '' }} />
-				<LoadState error={error} retry={open.load} />
+				<NoThread open={open} />
 			</View>
 		);
 	return (
