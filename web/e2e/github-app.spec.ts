@@ -59,8 +59,10 @@ test('connected, a pull request goes out as the user, and git in the pod gets a 
 
 	const t = await w.thread(alice);
 	await pushed(t); // https pushes with the app's token now
-	await alice.threads.pullRequestCreate({ threadId: t.id, title: 'From the app', body: '' });
+	forge.checks = [{ name: 'build', status: 'completed', conclusion: 'failure' }];
+	const pr = await alice.threads.pullRequestCreate({ threadId: t.id, title: 'From the app', body: '' });
 	expect(forge.pull(1)).toMatchObject({ author: 'alice', title: 'From the app' });
+	expect(pr.checks).toMatchObject([{ name: 'build', status: 'failure' }]); // without its workflow, which GitHub keeps from the app
 
 	// The helper asks the API, which answers for the thread's repository whatever the pod names.
 	const out = await w.credential(t);

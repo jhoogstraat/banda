@@ -57,6 +57,8 @@ export class FakeForge {
 	tamper: { public?: boolean; permissions?: Record<string, string>; events?: string[]; hookUrl?: string; owner?: string; ownerType?: 'User' | 'Organization' } = {};
 	/** Accounts it is installed on (each with two repositories selected). */
 	installedOn: string[] = [];
+	/** Checks a pull request has as soon as it is opened. */
+	checks: Check[] = [];
 	/** Holds the next answer to GitHub's pull request query, made by then, until release is called: a slow poll. */
 	hold() {
 		let release = () => {};
@@ -182,7 +184,7 @@ export class FakeForge {
 	}
 
 	private newPull(head: string, base: string, title: string, body: string, draft: boolean, author: string, sha: string) {
-		const p: Pull = { number: this.pulls.length + 1, title, body, draft, state: 'open', head, base, sha, author, reviewers: [], labels: ['e2e'], checks: [], comments: [] };
+		const p: Pull = { number: this.pulls.length + 1, title, body, draft, state: 'open', head, base, sha, author, reviewers: [], labels: ['e2e'], checks: [...this.checks], comments: [] };
 		this.pulls.push(p);
 		return p;
 	}
@@ -321,8 +323,11 @@ export class FakeForge {
 			reviewThreads: nodes(roots(p), (root) => ({ id: `RT_${root.id}`, isResolved: !!root.resolved, path: root.path, line: root.line,
 				comments: nodes([root, ...p.comments.filter((c) => c.inReplyTo === root.id)], (c) => ({ ...card(c), state: 'SUBMITTED', diffHunk: c.hunk ?? '@@ -0,0 +1 @@\n+hello' })) })),
 			commits: { nodes: [{ commit: { statusCheckRollup: p.checks.length ? { contexts: nodes(p.checks, (c) => ({ name: c.name, status: c.status.toUpperCase(),
-				conclusion: c.conclusion?.toUpperCase() ?? null, detailsUrl: `${this.url}/ci/${c.name}`, startedAt: new Date(Date.now() - 65_000).toISOString(), checkSuite: { workflowRun: null } })) } : null } }] }
-		} } } };
+				conclusion: c.conclusion?.toUpperCase() ?? null, detailsUrl: `${this.url}/ci/${c.name}`, startedAt: new Date(Date.now() - 65_000).toISOString(), checkSuite: { id: 'CS_1', workflowRun: null } })) } : null } }] }
+		} } },
+			// The app has no actions permission: GitHub hides each check's workflow run from its users, and says so.
+			...(this.grant(login) && p.checks.length && { errors: p.checks.map((_, i) => ({ type: 'FORBIDDEN', message: 'Resource not accessible by integration',
+				path: ['repository', 'pullRequest', 'commits', 'nodes', 0, 'commit', 'statusCheckRollup', 'contexts', 'nodes', i, 'checkSuite', 'workflowRun'] })) }) };
 		const holding = this.holding;
 		this.holding = undefined;
 		await holding?.();
