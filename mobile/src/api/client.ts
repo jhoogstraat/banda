@@ -1,7 +1,7 @@
 import { createClient, type Interceptor } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { fetch } from 'expo/fetch';
-import { contract } from '@web/contract';
+import { contract } from '@web/contract.ts';
 import { SettingsService, ThreadService, UserService } from '@web/gen/banda/v1/banda_pb.js';
 import { refusal } from './error';
 import { authHeaders, forgetSession, server, session } from './session';

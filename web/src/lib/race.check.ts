@@ -43,7 +43,7 @@ const api = {
 	raceCompare: async ({ threadIds: [id] }: { threadIds: string[] }) => ({ entries: [create(RaceEntrySchema, { thread: thread(id) })] })
 };
 const stop = watchTries(['a', 'b'], { api: api as never, open: keepOpen, changed: (e) => changed.push(e.thread!.id), writing: (r) => said.push(`${r.a}|${r.b}`) });
-await new Promise((done) => setTimeout(done, 500));
+for (let i = 0; i < 200 && (changed.length < 2 || said.length < 2); i++) await new Promise((done) => setTimeout(done, 25));
 assert.deepEqual([said, changed], [['Hello a|Hello b', '|'], ['a', 'b']]);
 stop();
 await new Promise((done) => setTimeout(done, 100));
