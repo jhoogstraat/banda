@@ -16,7 +16,7 @@ RUN go mod download
 COPY cmd cmd
 COPY internal internal
 COPY gen gen
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /api ./cmd/api
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /api ./cmd/api
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=api /api /api

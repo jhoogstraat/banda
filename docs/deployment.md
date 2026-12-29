@@ -89,7 +89,7 @@ The important fact: **Banda is Kubernetes-native by design.** The API's main job
 
 ## One Helm chart, Kustomize on top
 
-`deploy/helm/banda` is the single source of every manifest. Helm is for installing a release, with values for everything that differs between clusters; Kustomize is for people who prefer patching ("Without Helm"); `banda.yaml` on every release is what the base renders, for `kubectl apply` with neither tool. The dev loop installs the same chart: `mise run dex` (Postgres, Dex, policies; no API), `mise run deploy` (with the API), and the e2e world renders its Dex and policies from it.
+`deploy/helm/banda` is the single source of every manifest. Helm is for installing a release, with values for everything that differs between clusters; Kustomize is for people who prefer patching ("Without Helm"); `banda.yaml` on every release is what the base renders, for `kubectl apply` with neither tool. The dev loop installs the same chart: `mise run up` (Postgres, Dex, policies; no API), `mise run deploy` (with the API), and the e2e world renders its Dex and policies from it.
 
 Kustomize can't change the values of a chart a base inflates, so the `kind` overlay inflates the chart itself with its values (`deploy/kustomize/kind/values.yaml`, shared with the tasks). Generated secrets survive `helm upgrade` through `lookup`; `helm template` and Kustomize can't look anything up, so the base and the release manifest take every secret from a Secret `banda-api` you create.
 

@@ -7,7 +7,7 @@ RUN go mod download
 COPY cmd cmd
 COPY internal internal
 COPY gen gen
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /runner ./cmd/runner
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /runner ./cmd/runner
 
 FROM debian:trixie-slim AS sandbox
 # Bumping it runs `mise run contract` against the new CLI in CI.

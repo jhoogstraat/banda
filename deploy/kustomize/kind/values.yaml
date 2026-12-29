@@ -1,7 +1,6 @@
 # Local dev in kind: images loaded by `mise run image` and `mise run deploy`,
 # Postgres on localhost:5432 and Dex on localhost:5556 (deploy/kind.yaml's
-# port mappings), fixed dev secrets. Also the values of `mise run dex`,
-# `mise run deploy` and the e2e world (deploy/dev.sh).
+# port mappings), fixed dev secrets. deploy/dev.sh installs the chart with them.
 image:
   api: {repository: localhost/banda-api, tag: dev}
   sandbox: {repository: localhost/banda-sandbox, tag: dev}

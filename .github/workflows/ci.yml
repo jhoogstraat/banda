@@ -28,18 +28,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      - run: pnpm -C web install --frozen-lockfile
-      - run: go vet ./...
-      - run: mise run test
-      - run: pnpm -C web check
-      - run: for f in web/src/lib/*.check.ts; do node "$f" || exit 1; done
-      - run: buf lint
+      - run: mise run check
       - name: generated code is up to date
         run: |
           mise run gen
           git add -A && git diff --cached --exit-code --stat
-      - run: mise run chart-check
-      - run: actionlint
 
   mobile:
     runs-on: ubuntu-24.04
