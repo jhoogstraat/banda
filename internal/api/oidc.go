@@ -205,7 +205,7 @@ func (o *OIDC) logout(w http.ResponseWriter, r *http.Request) {
 
 // name prefixes cookies with __Host- over https, so that no other host of the
 // site (a preview origin on a sibling subdomain) can set them for Banda's.
-// ponytail: plain http has no such guard; see PLAN.md, Preview.
+// ponytail: plain http has no such guard; see PLAN.md, open risk 6.
 func (o *OIDC) name(cookie string) string {
 	if o.secure {
 		return "__Host-" + cookie
