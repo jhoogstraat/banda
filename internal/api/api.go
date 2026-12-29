@@ -117,6 +117,8 @@ type Service struct {
 	forges    *forges
 	// PublicURL is the origin browsers use; the GitHub App's flows return there.
 	PublicURL string
+	// Browser authenticates browsers' requests: DevAuth, or OIDC's Session.
+	Browser BrowserAuth
 
 	// Preview configures the preview origin (preview.go). Set before serving.
 	Preview      PreviewConfig

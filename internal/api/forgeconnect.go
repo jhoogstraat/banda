@@ -509,7 +509,7 @@ type pendingGrants struct {
 //     the flow started from (?back=, see backTo) if any;
 //   - /github/app is where GitHub returns after creating the app;
 //   - /github/installed after installing it.
-func (s *Service) ForgeHandler(httpUser func(*http.Request) string) http.Handler {
+func (s *Service) ForgeHandler() http.Handler {
 	mux := http.NewServeMux()
 	settings := func(w http.ResponseWriter, r *http.Request, param, outcome string, more ...string) {
 		q := url.Values{param: {outcome}}
@@ -521,7 +521,7 @@ func (s *Service) ForgeHandler(httpUser func(*http.Request) string) http.Handler
 	for _, kind := range []string{forge.GitHub, forge.GitLab} {
 		redirect := s.PublicURL + "/" + kind + "/callback"
 		mux.HandleFunc("GET /"+kind+"/connect", func(w http.ResponseWriter, r *http.Request) {
-			u := httpUser(r)
+			u := s.browser(r)
 			if u == "" {
 				http.Redirect(w, r, "/signin?next=/settings%23"+kind, http.StatusFound)
 				return
@@ -544,7 +544,7 @@ func (s *Service) ForgeHandler(httpUser func(*http.Request) string) http.Handler
 		mux.HandleFunc("GET /"+kind+"/callback", func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := finish(r.Context())
 			defer cancel()
-			q, u := r.URL.Query(), httpUser(r)
+			q, u := r.URL.Query(), s.browser(r)
 			host, extra, ok := s.forges.checkState(q.Get("state"), "connect", u, 3)
 			if !ok || Forges.Known()[host] != kind {
 				settings(w, r, kind, "state")
@@ -577,7 +577,7 @@ func (s *Service) ForgeHandler(httpUser func(*http.Request) string) http.Handler
 	// only needs to know to ask afresh where it is installed.
 	mux.HandleFunc("GET /github/installed", func(w http.ResponseWriter, r *http.Request) { settings(w, r, "github-app", "installed") })
 	mux.HandleFunc("GET /github/app", func(w http.ResponseWriter, r *http.Request) {
-		u := httpUser(r)
+		u := s.browser(r)
 		host, extra, ok := s.forges.checkState(r.URL.Query().Get("state"), "app", u, 2)
 		if !ok {
 			settings(w, r, "github-app", "state")

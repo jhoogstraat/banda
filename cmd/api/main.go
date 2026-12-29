@@ -110,7 +110,7 @@ func main() {
 	check("web push key (Secret banda-push)", err)
 
 	mux := http.NewServeMux()
-	auth, httpUser := api.DevAuth(), api.DevUser
+	svc.Browser = api.DevAuth
 	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
 		sso, err := api.NewOIDC(ctx, st, api.OIDCConfig{
 			Issuer:        issuer,
@@ -123,11 +123,11 @@ func main() {
 		})
 		check("oidc", err)
 		sso.Mount(mux)
-		auth, httpUser = sso.Interceptor(), sso.User
+		svc.Browser = sso.Session
 	} else if os.Getenv("DEV_AUTH") != "1" {
 		log.Fatal("set OIDC_ISSUER to enable sign-in, or DEV_AUTH=1 to trust the X-Banda-User header (local development only)")
 	}
-	server := connect.NewServer(svc.AppAuth(auth), api.Errors())
+	server := connect.NewServer(svc.Auth, api.Errors())
 	bandav1connect.RegisterThreadServiceHandler(server, svc)
 	bandav1connect.RegisterRunnerServiceHandler(server, svc)
 	bandav1connect.RegisterUserServiceHandler(server, svc)
@@ -137,11 +137,11 @@ func main() {
 	mux.Handle("GET "+identity.DiscoveryPath, svc.Identity.Handler()) // public: secret managers and clouds verify tokens with it
 	mux.Handle("GET "+identity.JWKSPath, svc.Identity.Handler())
 	mux.Handle("/mcp", svc.MCPHandler())
-	forges := svc.ForgeHandler(httpUser)
+	forges := svc.ForgeHandler()
 	mux.Handle("/github/", forges)
 	mux.Handle("/gitlab/", forges)
-	mux.Handle("/files", svc.FilesHandler(httpUser))
-	mux.Handle("/files/", svc.FilesHandler(httpUser))
+	mux.Handle("/files", svc.FilesHandler())
+	mux.Handle("/files/", svc.FilesHandler())
 	if dir := os.Getenv("WEB_DIR"); dir != "" {
 		mux.Handle("/", spa(dir))
 	}

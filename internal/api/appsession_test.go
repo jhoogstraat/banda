@@ -192,9 +192,9 @@ func TestBearer(t *testing.T) {
 func TestAppAuthorizeNeedsFreshSignIn(t *testing.T) {
 	o := &OIDC{signer: signer("secret")}
 	for age, fresh := range map[time.Duration]bool{time.Minute: true, 11 * time.Minute: false, sessionTTL - time.Minute: false} {
-		id, at, ok := o.session("banda_session=" + o.sign("alice", time.Now().Add(sessionTTL-age)))
-		if !ok || id != "alice" || time.Since(at).Round(time.Minute) != age {
-			t.Fatalf("session of %v ago: %q since %v, %v", age, id, at, ok)
+		id, at := o.Session(http.Header{"Cookie": {"banda_session=" + o.sign("alice", time.Now().Add(sessionTTL-age))}})
+		if id != "alice" || time.Since(at).Round(time.Minute) != age {
+			t.Fatalf("session of %v ago: %q since %v", age, id, at)
 		}
 		// Without a challenge a fresh one is refused too, later and for that.
 		_, err := (&Service{}).AppAuthorize(context.WithValue(WithUser(t.Context(), id), signedInKey{}, at), &bandav1.AppAuthorizeRequest{})

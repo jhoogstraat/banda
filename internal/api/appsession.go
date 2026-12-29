@@ -265,47 +265,32 @@ func (s *Service) tokenSession(ctx context.Context, token string) (store.AppSess
 	return s.store.AppSession(ctx, store.TokenHash(token))
 }
 
-// AppAuth authenticates calls that carry the app's bearer token, which then
-// decides alone: whatever cookie comes along is ignored. Every other call is
-// browser's to authenticate, RunnerService's own tokens included. A session's
+// serveApp serves a call that carries the app's bearer token. A session's
 // server streams end when it does.
-func (s *Service) AppAuth(browser connect.ServerInterceptor) connect.ServerInterceptor {
-	return func(next connect.ServerFunc) connect.ServerFunc {
-		other := browser(next)
-		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			info, ok := connect.CallInfoForServerContext(ctx)
-			if !ok || strings.HasPrefix(spec.Procedure, "/banda.v1.RunnerService/") {
-				return other(ctx, spec, stream)
-			}
-			token, ok := bearer(info.RequestHeader())
-			if !ok {
-				return other(ctx, spec, stream)
-			}
-			streaming, client := spec.StreamType != connect.StreamTypeUnary, ctx
-			if streaming {
-				// Before the session is looked up: one signed out right after that still ends the stream.
-				var forget func()
-				ctx, forget = s.apps.follow(ctx, store.TokenHash(token))
-				defer forget()
-			}
-			a, err := s.tokenSession(ctx, token)
-			if errors.Is(err, store.ErrNoAppSession) {
-				return connect.NewError(connect.CodeUnauthenticated, "sign in required")
-			} else if err != nil {
-				return publicError(ctx, spec.Procedure, err)
-			}
-			if streaming {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithDeadline(ctx, a.ExpiresAt)
-				defer cancel()
-			}
-			err = next(context.WithValue(WithUser(ctx, a.UserID), appSessionKey{}, a.ID), spec, stream)
-			if ctx.Err() != nil && client.Err() == nil { // the session ended, not the client
-				return connect.NewError(connect.CodeUnauthenticated, "signed out")
-			}
-			return err
-		}
+func (s *Service) serveApp(ctx context.Context, token string, next connect.ServerFunc, spec connect.Spec, stream connect.ServerStream) error {
+	streaming, client := spec.StreamType != connect.StreamTypeUnary, ctx
+	if streaming {
+		// Before the session is looked up: one signed out right after that still ends the stream.
+		var forget func()
+		ctx, forget = s.apps.follow(ctx, store.TokenHash(token))
+		defer forget()
 	}
+	a, err := s.tokenSession(ctx, token)
+	if errors.Is(err, store.ErrNoAppSession) {
+		return errSignIn
+	} else if err != nil {
+		return publicError(ctx, spec.Procedure, err)
+	}
+	if streaming {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, a.ExpiresAt)
+		defer cancel()
+	}
+	err = next(context.WithValue(WithUser(ctx, a.UserID), appSessionKey{}, a.ID), spec, stream)
+	if ctx.Err() != nil && client.Err() == nil { // the session ended, not the client
+		return connect.NewError(connect.CodeUnauthenticated, "signed out")
+	}
+	return err
 }
 
 // follow returns a context that ends with the session of tokenHash.
@@ -351,7 +336,7 @@ func (s *Service) RevokeAppSession(ctx context.Context, req *bandav1.RevokeAppSe
 	if err != nil {
 		return nil, err
 	}
-	s.apps.endStreams(hash) // after the delete, see AppAuth
+	s.apps.endStreams(hash) // after the delete, see serveApp
 	slog.Info("app signed out", "user", user(ctx), "session", req.Id)
 	return &emptypb.Empty{}, nil
 }

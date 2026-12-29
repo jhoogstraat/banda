@@ -54,13 +54,9 @@ func testService(t *testing.T, onKube func(r *http.Request, body map[string]any)
 		"contexts": [{"name": "x", "context": {"cluster": "x", "user": "x"}}]}`, kube.URL), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sizes, err := sandbox.ParseSizes(func(string) string { return "" })
-	if err != nil {
-		t.Fatal(err)
-	}
 	kubeconfig.Lock() // sandbox.New reads it; t.Setenv would forbid parallel tests
 	os.Setenv("KUBECONFIG", config)
-	sb, err := sandbox.New(sandbox.Config{Namespace: "ns", Sizes: sizes})
+	sb, err := sandbox.New(sandbox.Config{Namespace: "ns", Sizes: sandbox.DefaultSizes})
 	kubeconfig.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +177,8 @@ func (u asUser) RoundTrip(r *http.Request) (*http.Response, error) {
 // client calls s over HTTP as a user.
 func client(t *testing.T, s *Service, user string) bandav1connect.ThreadServiceClient {
 	t.Helper()
-	server := connect.NewServer(DevAuth(), Errors())
+	s.Browser = DevAuth
+	server := connect.NewServer(s.Auth, Errors())
 	bandav1connect.RegisterThreadServiceHandler(server, s)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)
