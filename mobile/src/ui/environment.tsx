@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { useStore } from '@/state/store';
 import { isOwner, type OpenThread } from '@/state/thread';
 import { Button } from './button';
 import { ErrorText } from './card';
 import { Empty, LoadState } from './empty';
+import { useCall } from './use-call';
 
 /**
  * What a page that needs the thread's environment (files, the preview) shows while it doesn't run: that it is paused
@@ -15,7 +17,8 @@ import { Empty, LoadState } from './empty';
 export function EnvironmentState({ open, thread, error, retry }: { open: OpenThread; thread: Thread; error?: string; retry?: () => void }) {
 	const { waiting, reason } = useStore(open.state, ({ waiting, reason }) => ({ waiting, reason }));
 	const [waking, setWaking] = useState(false);
-	const [failed, setFailed] = useState('');
+	const { busy, error: failed, setError: setFailed, run } = useCall();
+	const id = { threadId: thread.id };
 	const owner = isOwner(thread);
 
 	useEffect(() => {
@@ -36,10 +39,6 @@ export function EnvironmentState({ open, thread, error, retry }: { open: OpenThr
 		setFailed('');
 		setWaking(true);
 	};
-	const recreate = async () => {
-		setFailed('');
-		if (!(await open.recreate())) setFailed(open.state.get().error);
-	};
 
 	return (
 		<ScrollView contentInsetAdjustmentBehavior="automatic">
@@ -47,7 +46,7 @@ export function EnvironmentState({ open, thread, error, retry }: { open: OpenThr
 				<Starting waiting={waiting} />
 			) : thread.status === Status.SUSPENDED && thread.environmentDeleted ? (
 				<Empty icon="archivebox" title="Environment deleted" text={`Branch ${thread.branch} is on origin.`}>
-					{owner && <Button title="Recreate environment" onPress={recreate} />}
+					{owner && <Button title="Recreate environment" busy={busy} onPress={() => run(() => api.environmentRecreate(id))} />}
 				</Empty>
 			) : thread.status === Status.SUSPENDED ? (
 				<Empty icon="pause.circle" title="Environment paused" text={owner ? undefined : 'It resumes when the owner opens it or the agent gets a prompt.'}>
@@ -55,7 +54,7 @@ export function EnvironmentState({ open, thread, error, retry }: { open: OpenThr
 				</Empty>
 			) : thread.status === Status.ERRORED ? (
 				<Empty icon="exclamationmark.triangle" title="The environment is not running" text={reason || error}>
-					{owner && <Button title="Retry" onPress={open.retry} />}
+					{owner && <Button title="Retry" busy={busy} onPress={() => run(() => api.retry(id))} />}
 				</Empty>
 			) : (
 				<LoadState error={error} retry={retry} />

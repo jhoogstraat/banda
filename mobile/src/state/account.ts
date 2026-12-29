@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
-import { errorText, userApi } from '@/api/client';
+import { userApi } from '@/api/client';
+import { errorText } from '@/api/error';
 import { forgetSession, session } from '@/api/session';
 import { confirm } from '@/ui/confirm';
 import { clearCompose } from './compose';

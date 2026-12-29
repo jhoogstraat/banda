@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { Section } from '@expo/ui/swift-ui';
-import { errorText, settingsApi } from '@/api/client';
+import { settingsApi } from '@/api/client';
 import { userName } from '@/state/inbox';
 import { openHref, openWeb } from '@/state/links';
-import { forges, loadGitHub, loadGitLab, loadSettings, useSettings } from '@/state/settings';
-import { useStore } from '@/state/store';
+import { github, gitlab, settings } from '@/state/settings';
+import { useLoad, useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
 import type { GitHubAppChange, GitHubInstallation, GitLabHost } from '@web/gen/banda/v1/banda_pb.js';
-import { color, confirm } from '@/ui';
-import { ActRow, CopyRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow, useAct } from './form';
+import { color, confirm, useCall } from '@/ui';
+import { ActRow, CopyRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow } from './form';
 import { SecretsForm } from './secrets';
 
 const was = (c: GitHubAppChange) => (c.wasSlug ? `, was ${c.wasSlug}${c.wasOwner ? ` owned by ${c.wasOwner}` : ''}` : '');
@@ -17,36 +17,29 @@ const repos = (i: GitHubInstallation) => (i.allRepositories ? 'All repositories'
 
 /** The team's GitHub App: what it is and where it is installed. Creating it posts a form to GitHub, which the web's Settings does. */
 export function GitHubScreen() {
-	const { github: res, githubError } = useStore(forges, (s) => s);
-	const { busy, error, act } = useAct(loadGitHub);
-	const [installs, setInstalls] = useState<GitHubInstallation[]>();
-	const [installsError, setInstallsError] = useState('');
-	useFocusEffect(useCallback(() => void loadGitHub(), []));
+	const { data: res, error: githubError, reload } = useResource(github);
+	const { running, error, run } = useCall(reload);
 	const app = res?.app?.error ? undefined : res?.app;
 	const change = res?.lastChange;
 	const slug = app?.slug;
 	// Where it's installed: asked of GitHub only here, once the app exists.
-	const ask = useCallback(
-		(fresh: boolean) =>
-			settingsApi.listGitHubInstallations({ fresh }).then(
-				(r) => (setInstalls(r.installations), setInstallsError('')),
-				(e) => setInstallsError(errorText(e))
-			),
-		[]
-	);
-	useEffect(() => {
-		if (slug) ask(false);
-	}, [slug, ask]);
+	const fresh = useRef(false);
+	const { data: installs, error: installsError, reload: ask } = useLoad(async () => {
+		if (!slug) return undefined;
+		const { installations } = await settingsApi.listGitHubInstallations({ fresh: fresh.current });
+		fresh.current = false;
+		return installations;
+	}, [slug]);
 	// Set up, install and replace in the browser; what changed there shows on coming back.
 	const inBrowser = async (path: string) => {
 		await openWeb(path);
-		await loadGitHub();
-		if (slug) await ask(true);
+		fresh.current = true;
+		await Promise.all([reload(), ask()]);
 	};
 	async function remove() {
 		const what = app ? `${app.slug} on ${app.host}` : 'the app';
 		const body = 'Everyone’s GitHub connections end, and pushes fall back to GIT_TOKEN secrets. The app stays on GitHub, where its owner can delete it. Settings shows everyone that you removed it.';
-		if (await confirm(`Remove ${what} from Banda?`, body, 'Remove app', true)) await act('remove', () => settingsApi.removeGitHubApp({}));
+		if (await confirm(`Remove ${what} from Banda?`, body, 'Remove app', true)) await run(() => settingsApi.removeGitHubApp({}), { key: 'remove' });
 	}
 
 	const history = !app
@@ -112,7 +105,7 @@ export function GitHubScreen() {
 			{res?.app && (
 				<Section footer={app?.createdBy ? <Hint>Replacing it ends everyone’s GitHub connection.</Hint> : undefined}>
 					{app?.createdBy && <GoRow title="Replace the app in the browser" end="site" onPress={() => inBrowser('/settings#github-app')} />}
-					<ActRow title="Remove from Banda" destructive busy={busy === 'remove'} onPress={remove} />
+					<ActRow title="Remove from Banda" destructive busy={running === 'remove'} onPress={remove} />
 				</Section>
 			)}
 		</FormPage>
@@ -123,9 +116,8 @@ const short = (id: string) => (id.length > 12 ? `${id.slice(0, 12)}…` : id);
 
 /** The team's GitLab application, one per host: what is there, and making one by hand step by step. */
 export function GitLabScreen() {
-	const { gitlab: res, gitlabError } = useStore(forges, (s) => s);
-	const { busy, error, act } = useAct(loadGitLab);
-	useFocusEffect(useCallback(() => void loadGitLab(), []));
+	const { data: res, error: gitlabError, reload } = useResource(gitlab);
+	const { running, error, run } = useCall(reload);
 	// The host walked through: one not set up yet, or one whose application is replaced.
 	const [walking, setWalking] = useState('');
 	const setUp = res?.hosts.filter((h) => h.app) ?? [];
@@ -136,7 +128,7 @@ export function GitLabScreen() {
 
 	async function remove(host: string) {
 		const body = 'Everyone’s GitLab connections there end and are revoked on GitLab, and pushes fall back to GIT_TOKEN secrets. The application stays on GitLab, where its owner can delete it. Settings shows everyone that you removed it.';
-		if (await confirm(`Remove the GitLab application on ${host} from Banda?`, body, 'Remove application', true)) await act(host, () => settingsApi.removeGitLabApp({ host }));
+		if (await confirm(`Remove the GitLab application on ${host} from Banda?`, body, 'Remove application', true)) await run(() => settingsApi.removeGitLabApp({ host }), { key: host });
 	}
 	const history = (x: GitLabHost) => {
 		const c = x.lastChange;
@@ -167,7 +159,7 @@ export function GitLabScreen() {
 							<Hint tone="warning">{`GitLab refused this application’s ID or secret when renewing a connection: someone renewed the secret or deleted the application on GitLab. ${x.app!.createdBy ? 'Replace it with the current ones' : 'Update its Secret'}; connections keep their tokens meanwhile.`}</Hint>
 						)}
 						{x.app!.createdBy && !x.app!.error && <ActRow title="Replace" onPress={() => setWalking(x.host)} />}
-						<ActRow title="Remove from Banda" destructive busy={busy === x.host} onPress={() => remove(x.host)} />
+						<ActRow title="Remove from Banda" destructive busy={running === x.host} onPress={() => remove(x.host)} />
 					</Section>
 				))}
 			{!h && unconnected && (
@@ -198,7 +190,7 @@ export function GitLabScreen() {
 
 /** Making an application on GitLab, which has no way to create one for Banda: where, with which values, then its ID and secret. */
 function Walk({ h, redirectUri, scopes, close }: { h: GitLabHost; redirectUri: string; scopes: string[]; close: () => void }) {
-	const { busy, error, act } = useAct(loadGitLab);
+	const { running, error, run } = useCall(gitlab.load);
 	const replacing = !!h.app;
 	// Not a person's account: whoever can edit it can take everyone's tokens.
 	const [owner, setOwner] = useState('group');
@@ -208,7 +200,7 @@ function Walk({ h, redirectUri, scopes, close }: { h: GitLabHost; redirectUri: s
 	const path = group.trim().replace(/^\/+|\/+$/g, '');
 	const where = owner === 'admin' ? h.adminAppsUrl : path ? h.groupAppsUrl.replace('{group}', path) : '';
 	async function save() {
-		if (await act('save', () => settingsApi.setGitLabApp({ host: h.host, applicationId: id.trim(), secret: secret.trim(), replace: replacing }))) close();
+		if (await run(() => settingsApi.setGitLabApp({ host: h.host, applicationId: id.trim(), secret: secret.trim(), replace: replacing }), { key: 'save' })) close();
 	}
 	return (
 		<>
@@ -244,7 +236,7 @@ function Walk({ h, redirectUri, scopes, close }: { h: GitLabHost; redirectUri: s
 				<TextRow label="Secret" secure mono onChange={setSecret} onSubmit={save} />
 			</Section>
 			<Section>
-				<ActRow title={replacing ? 'Replace and check' : 'Save and check'} main={!replacing} destructive={replacing} busy={busy === 'save'} disabled={!id.trim() || !secret.trim()} onPress={save} />
+				<ActRow title={replacing ? 'Replace and check' : 'Save and check'} main={!replacing} destructive={replacing} busy={running === 'save'} disabled={!id.trim() || !secret.trim()} onPress={save} />
 				<Problem text={error} />
 			</Section>
 			<Section title="3. Everyone connects their account">
@@ -257,14 +249,14 @@ function Walk({ h, redirectUri, scopes, close }: { h: GitLabHost; redirectUri: s
 
 /** In every thread of every teammate; anyone may replace or delete them. */
 export function TeamSecretsScreen() {
-	const { res, error } = useSettings();
+	const { data, error, reload } = useResource(settings);
 	return (
 		<SecretsForm
 			title="Team secrets"
 			note="In every teammate’s threads; a personal secret of the same name wins."
-			secrets={res?.teamSecrets}
+			secrets={data?.teamSecrets}
 			loadError={error}
-			reload={loadSettings}
+			reload={reload}
 			set={(name, value) => settingsApi.setSecret({ name, value, team: true })}
 			remove={(name) => settingsApi.deleteSecret({ name, team: true })}
 			gone="Everyone’s environments started afterwards won’t have it."

@@ -4,7 +4,8 @@ import { Stack } from 'expo-router';
 import { useHeaderHeight, useIsFocused } from 'expo-router/react-navigation';
 import { WebView } from 'react-native-webview';
 import type { PreviewPort } from '@web/gen/banda/v1/banda_pb.js';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { color, confirm, ErrorText, Field, gutter, hairline, haptic, IconButton, LoadState, Note, space, type } from '@/ui';
 import { addressOf, allowed, darkCanvas, inside } from './address';
 

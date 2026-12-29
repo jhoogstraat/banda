@@ -3,22 +3,6 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { haptic, Icon, space, Text, touch, type SFSymbol } from '@/ui';
 import { Hold } from './hold';
 
-/** Runs a call and says what it failed with; true when it worked. */
-export type Act = (call: Promise<unknown>) => Promise<boolean>;
-
-/** Sends one answer at a time. It stays busy after the one that worked, until the event that settles the card arrives. */
-export function useAnswer(act: Act) {
-	const [busy, setBusy] = useState(false);
-	async function send(call: Promise<unknown>, { settles = true } = {}) {
-		setBusy(true);
-		const ok = await act(call);
-		if (ok) haptic.done();
-		else haptic.failed();
-		if (!ok || !settles) setBusy(false);
-	}
-	return { busy, send };
-}
-
 /** An answered card: one line that says how it ended; a tap shows what it was about. */
 export function Settled({ good, text, children }: { good: boolean; text: string; children?: ReactNode }) {
 	const hold = use(Hold);

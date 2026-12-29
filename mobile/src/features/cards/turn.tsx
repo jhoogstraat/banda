@@ -5,17 +5,17 @@ import type { Item } from '@web/events.ts';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { usePeople } from '@/state/inbox';
-import { Avatar, Button, Card, Field, space, Text } from '@/ui';
-import { useAnswer, WaitingFor, type Act } from './answer';
+import { Avatar, Button, Card, ErrorText, Field, space, Text, useCall } from '@/ui';
+import { WaitingFor } from './answer';
 import { Bubble } from './bubble';
 import { MentionText } from './mention-text';
 import { ReviewComments } from './review';
 import { SentFiles } from './sent-files';
 
 /** A teammate asks the agent something in my thread: I approve it, it runs on my key. */
-export function TurnCard({ item, thread, act }: { item: Extract<Item, { kind: 'request' }>; thread: Thread; act: Act }) {
+export function TurnCard({ item, thread }: { item: Extract<Item, { kind: 'request' }>; thread: Thread }) {
 	const { me, name } = usePeople();
-	const { busy, send } = useAnswer(act);
+	const { busy, error, run } = useCall();
 	const [note, setNote] = useState('');
 	const [noting, setNoting] = useState(false);
 	const threadId = thread.id;
@@ -23,7 +23,7 @@ export function TurnCard({ item, thread, act }: { item: Extract<Item, { kind: 'r
 	if (item.resolved) return <Bubble item={item} threadId={threadId} under={requestOutcome(item.resolved, name)} />;
 
 	const mine = thread.ownerId === me?.id;
-	const decline = () => send(api.resolveTurn({ threadId, requestSeq: item.seq, note }));
+	const decline = () => run(() => api.resolveTurn({ threadId, requestSeq: item.seq, note }), { stay: true });
 	return (
 		<Card waiting={mine} role="group" aria-label={`${who} asks the agent`}>
 			<View style={styles.head}>
@@ -47,12 +47,13 @@ export function TurnCard({ item, thread, act }: { item: Extract<Item, { kind: 'r
 			<ReviewComments review={item.review} threadId={threadId} />
 			{mine ? (
 				<>
-					<Button title="Approve" icon="checkmark" look="attention" wide busy={busy} onPress={() => send(api.resolveTurn({ threadId, requestSeq: item.seq, approve: true }))} />
+					<Button title="Approve" icon="checkmark" look="attention" wide busy={busy} onPress={() => run(() => api.resolveTurn({ threadId, requestSeq: item.seq, approve: true }), { stay: true })} />
 					{noting && <Field value={note} onChangeText={setNote} autoFocus placeholder="Why not? Sent with the decline." accessibilityLabel="Decline note" returnKeyType="send" onSubmitEditing={decline} />}
 					<View style={styles.row}>
 						<Button title="Decline" icon="xmark" disabled={busy} onPress={decline} style={styles.grow} />
 						{!noting && <Button title="Add a note" disabled={busy} accessibilityLabel="Add a note to the decline" onPress={() => setNoting(true)} style={styles.grow} />}
 					</View>
+					<ErrorText text={error} />
 					<Text kind="foot" tone="muted">
 						Runs on your API key, in this thread's environment.
 					</Text>

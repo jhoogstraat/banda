@@ -7,24 +7,24 @@ import { useDraft } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { Status } from '@web/gen/banda/v1/banda_pb.js';
 import { Group, Prose, Sheet } from '@/ui/sheet';
-import { useSubmit } from '@/ui/use-submit';
+import { useCall } from '@/ui';
 import { useSheetThread } from './sheet-thread';
 
 /** Offers my thread to a teammate, who accepts it in the chat. */
 export function HandoffSheet() {
 	const { id, open, thread: t, me, owner, loadError } = useSheetThread();
 	const { users } = usePeople();
-	const { busy, error, submit } = useSubmit();
+	const { busy, error, run } = useCall();
 	const [to, setTo] = useState('');
 	const [note, setNote, noted] = useDraft(`${id}.handoff`);
 	if (!t) return <Sheet error={loadError} />;
 
 	const offer = () =>
-		submit(async () => {
+		run(async () => {
 			await api.handoffOffer({ threadId: id, toUserId: to, note });
 			noted();
 			open.refresh();
-		}, () => router.back());
+		}, { then: () => router.back() });
 
 	return (
 		<Sheet error={error || (owner ? '' : 'Only the owner can hand off this thread.')} action={{ title: 'Hand off', busy, disabled: !to || !owner, run: offer }}>

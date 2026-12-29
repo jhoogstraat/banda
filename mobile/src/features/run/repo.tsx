@@ -7,7 +7,7 @@ import { projects } from '@/state/inbox';
 import { Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { noRepo, projectName } from '@web/projects.ts';
 import { Group, Hint, Sheet } from '@/ui/sheet';
-import { useSubmit } from '@/ui/use-submit';
+import { useCall } from '@/ui';
 import { useSheetThread } from './sheet-thread';
 
 /** Gives my thread without a repository one, or changes or removes one whose checkout failed. */
@@ -20,7 +20,7 @@ const address = [keyboardType('url'), textInputAutocapitalization('never'), auto
 
 function RepoForm({ t }: { t: Thread }) {
 	const { open, owner } = useSheetThread();
-	const { busy, error, submit } = useSubmit();
+	const { busy, error, run } = useCall();
 	// Prefilled once: a refresh of the thread doesn't type over what was changed.
 	const [url, setUrl] = useState(t.repoUrl);
 	const [branch, setBranch] = useState(t.baseBranch || 'main');
@@ -30,10 +30,10 @@ function RepoForm({ t }: { t: Thread }) {
 	const working = t.status === Status.WORKING;
 
 	const save = (repoUrl: string) =>
-		submit(async () => {
+		run(async () => {
 			await api.addRepository({ threadId: t.id, repoUrl, baseBranch: branch.trim() });
 			open.refresh();
-		}, () => router.back());
+		}, { then: () => router.back() });
 
 	return (
 		<Sheet

@@ -1,21 +1,21 @@
-import { useCallback, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Section } from '@expo/ui/swift-ui';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { settingsApi, userApi, errorText } from '@/api/client';
+import { settingsApi, userApi } from '@/api/client';
 import { signOut } from '@/state/account';
 import { userName } from '@/state/inbox';
 import { openWeb } from '@/state/links';
-import { forges, loadGitHub, loadGitLab, loadSettings, useSettings } from '@/state/settings';
-import { useStore } from '@/state/store';
+import { github, gitlab, settings } from '@/state/settings';
+import { useLoad, useResource } from '@/state/use-load';
 import { connectUrl, gitLabConnectUrl } from '@web/forge.ts';
 import { since } from '@web/format.ts';
 import { AuthMethod, LoginAction, LoginState, PermissionMode, type AppSession, type ForgeConnection, type HarnessAccount } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models } from '@web/options.ts';
 import { permissionLabel, permissionModes } from '@web/permissions.ts';
 import { profiles } from '@web/profiles.ts';
-import { color, confirm } from '@/ui';
-import { ActRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow, useAct } from './form';
+import { color, confirm, useCall } from '@/ui';
+import { ActRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow } from './form';
 import { SecretsForm } from './secrets';
 
 // [dot color, label] of an account.
@@ -27,7 +27,7 @@ function status(a: HarnessAccount) {
 }
 
 export function ClaudeScreen() {
-	const { res, error: loadError } = useSettings();
+	const { data: res, error: loadError } = useResource(settings);
 	return (
 		<FormPage>
 			{!res && <Section>{loadError ? <Problem text={loadError} /> : <Loading />}</Section>}
@@ -42,7 +42,7 @@ export function ClaudeScreen() {
 }
 
 function Account({ account: a, named }: { account: HarnessAccount; named: boolean }) {
-	const { busy, error, act } = useAct(loadSettings);
+	const { running, error, run } = useCall(settings.load);
 	// The method picked but not saved yet: being saved, or an API key waiting for a key.
 	const [chosen, setChosen] = useState<AuthMethod>();
 	const [key, setKey] = useState('');
@@ -56,12 +56,12 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 	async function pick(m: AuthMethod) {
 		setChosen(m);
 		if (m === AuthMethod.API_KEY && !a.apiKeySet) return;
-		if (m !== a.authMethod) await act('method', () => settingsApi.setAuthMethod({ harness: a.harness, authMethod: m }));
+		if (m !== a.authMethod) await run(() => settingsApi.setAuthMethod({ harness: a.harness, authMethod: m }), { key: 'method', always: true });
 		setChosen(undefined);
 	}
 	async function saveKey() {
 		if (!key.trim()) return;
-		if (await act('key', () => settingsApi.setAuthMethod({ harness: a.harness, authMethod: AuthMethod.API_KEY, apiKey: key.trim() }))) {
+		if (await run(() => settingsApi.setAuthMethod({ harness: a.harness, authMethod: AuthMethod.API_KEY, apiKey: key.trim() }), { key: 'key' })) {
 			setKey('');
 			setSaved(saved + 1);
 			setChosen(undefined);
@@ -90,7 +90,7 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 			{method === AuthMethod.API_KEY && (
 				<Section title="API key" footer={<Hint>Write-only: nobody can read it back, not even you.</Hint>}>
 					<TextRow round={saved} label="Key" secure mono placeholder={a.apiKeySet ? 'Replace the stored key' : 'sk-ant-…'} onChange={setKey} onSubmit={saveKey} />
-					<ActRow title="Save key" disabled={!key.trim()} busy={busy === 'key'} onPress={saveKey} />
+					<ActRow title="Save key" disabled={!key.trim()} busy={running === 'key'} onPress={saveKey} />
 				</Section>
 			)}
 		</>
@@ -111,10 +111,10 @@ function Forge({ name, host, showHost, conn, connect, reload, note, disconnect, 
 	/** What disconnecting does. */
 	body: string;
 }) {
-	const { busy, error, act } = useAct(reload);
+	const { busy, error, run } = useCall(reload);
 	const title = showHost ? `${name} on ${host}` : name;
 	async function drop() {
-		if (await confirm(`Disconnect ${title}?`, body, 'Disconnect', true)) await act('drop', disconnect);
+		if (await confirm(`Disconnect ${title}?`, body, 'Disconnect', true)) await run(disconnect);
 	}
 	return (
 		<Section title={title} footer={!conn || conn.broken ? <Hint>{`${note ? `${note} ` : ''}The browser opens for it; close it when it says you’re connected.`}</Hint> : undefined}>
@@ -126,7 +126,7 @@ function Forge({ name, host, showHost, conn, connect, reload, note, disconnect, 
 				<Line title="Not connected" dot={color.faint} />
 			)}
 			{(!conn || conn.broken) && <ActRow title={`${conn ? 'Reconnect' : 'Connect'} ${name}`} icon="arrow.up.right" onPress={() => openWeb(connect).finally(reload)} />}
-			{conn && <ActRow title="Disconnect" destructive busy={busy === 'drop'} onPress={drop} />}
+			{conn && <ActRow title="Disconnect" destructive busy={busy} onPress={drop} />}
 			<Problem text={error} />
 		</Section>
 	);
@@ -134,8 +134,8 @@ function Forge({ name, host, showHost, conn, connect, reload, note, disconnect, 
 
 /** My own forge accounts, one per forge and host the team has set up. Pull requests and pushes from my threads then go out as me. */
 export function AccountsScreen() {
-	const { github: gh, gitlab: gl, githubError, gitlabError } = useStore(forges, (s) => s);
-	useFocusEffect(useCallback(() => void (loadGitHub(), loadGitLab()), []));
+	const { data: gh, error: githubError } = useResource(github);
+	const { data: gl, error: gitlabError } = useResource(gitlab);
 	const app = gh?.app;
 	const conn = gh?.connection;
 	const host = app?.host || 'github.com';
@@ -191,7 +191,7 @@ export function AccountsScreen() {
 							showHost={host !== 'github.com'}
 							conn={conn}
 							connect={connectUrl}
-							reload={loadGitHub}
+							reload={github.load}
 							disconnect={() => settingsApi.disconnectGitHub({})}
 							body={`Banda revokes its access to @${conn?.login}. Pull requests and pushes from your threads stop until you connect again.`}
 						/>
@@ -216,7 +216,7 @@ export function AccountsScreen() {
 							showHost={ready.length > 1 || h.host !== 'gitlab.com'}
 							conn={h.connection}
 							connect={gitLabConnectUrl(h.host)}
-							reload={loadGitLab}
+							reload={gitlab.load}
 							note="GitLab asks you to approve twice: once for Banda, once for git in your threads."
 							disconnect={() => settingsApi.disconnectGitLab({ host: h.host })}
 							body={`Banda revokes both of its tokens for @${h.connection?.login}. Merge requests and pushes from your threads stop until you connect again.`}
@@ -254,7 +254,7 @@ export function AccountsScreen() {
 }
 
 export function GitIdentityScreen() {
-	const { res, error: loadError } = useSettings();
+	const { data: res, error: loadError } = useResource(settings);
 	const git = res?.gitIdentity;
 	return (
 		<FormPage>
@@ -265,16 +265,16 @@ export function GitIdentityScreen() {
 }
 
 function GitForm(saved: { name: string; email: string; signInName: string; signInEmail: string }) {
-	const { busy, error, act } = useAct(loadSettings);
+	const { busy, error, run } = useCall(settings.load);
 	const [name, setName] = useState(saved.name);
 	const [email, setEmail] = useState(saved.email);
 	const by = `${name.trim() || saved.signInName || 'Banda'} <${email.trim() || saved.signInEmail || 'banda@localhost'}>`;
-	const save = () => act('save', () => settingsApi.setGitIdentity({ name: name.trim(), email: email.trim() }));
+	const save = () => run(() => settingsApi.setGitIdentity({ name: name.trim(), email: email.trim() }));
 	return (
 		<Section footer={<Hint>{`Commits are by ${by}. Empty fields use your sign-in’s; a thread handed to you uses yours. Applies to environments started afterwards.`}</Hint>}>
 			<TextRow label="Name" start={saved.name} placeholder={saved.signInName || 'Name'} capitals="words" onChange={setName} onSubmit={save} />
 			<TextRow label="Email" start={saved.email} placeholder={saved.signInEmail || 'Email'} keyboard="email-address" onChange={setEmail} onSubmit={save} />
-			<ActRow title="Save" busy={busy === 'save'} disabled={name.trim() === saved.name && email.trim() === saved.email} onPress={save} />
+			<ActRow title="Save" busy={busy} disabled={name.trim() === saved.name && email.trim() === saved.email} onPress={save} />
 			<Problem text={error} />
 		</Section>
 	);
@@ -285,8 +285,8 @@ const pairs = (list: string[]) => list.map((x) => [x, x] as const);
 
 /** What the new-thread page starts with. */
 export function DefaultsScreen() {
-	const { res, error: loadError } = useSettings();
-	const { error, act } = useAct(loadSettings);
+	const { data: res, error: loadError } = useResource(settings);
+	const { error, run } = useCall(settings.load);
 	// The latest pick shows until it is saved and reloaded, so quick changes build on each other.
 	const [picked, setPicked] = useState<Defaults>();
 	const saved = res?.threadDefaults;
@@ -294,7 +294,7 @@ export function DefaultsScreen() {
 	async function set(change: Partial<Defaults>) {
 		const d = { ...shown, ...change };
 		setPicked(d);
-		await act('defaults', () => settingsApi.setThreadDefaults({ ...d, permissionMode: permissionModes[d.permissions] }));
+		await run(() => settingsApi.setThreadDefaults({ ...d, permissionMode: permissionModes[d.permissions] }), { always: true });
 		setPicked((p) => (p === d ? undefined : p)); // saved and reloaded, or failed: the server's again
 	}
 	const current = profiles.find((p) => p.name === shown.profile) ?? profiles[0];
@@ -321,7 +321,7 @@ export function DefaultsScreen() {
 
 export function SecretsScreen() {
 	const { name } = useLocalSearchParams<{ name?: string }>();
-	const { res, error } = useSettings();
+	const { data: res, error, reload } = useResource(settings);
 	return (
 		<SecretsForm
 			title="Secrets"
@@ -329,7 +329,7 @@ export function SecretsScreen() {
 			start={name}
 			secrets={res?.secrets}
 			loadError={error}
-			reload={loadSettings}
+			reload={reload}
 			set={(name, value) => settingsApi.setSecret({ name, value })}
 			remove={(name) => settingsApi.deleteSecret({ name })}
 			gone="Environments started afterwards won’t have it."
@@ -339,35 +339,25 @@ export function SecretsScreen() {
 
 /** Where I'm signed in with the app, each to sign out. */
 export function PhonesScreen() {
-	const [sessions, setSessions] = useState<AppSession[]>();
-	const [loadError, setLoadError] = useState('');
-	const load = useCallback(
-		() =>
-			userApi.listAppSessions({}).then(
-				(r) => (setSessions(r.sessions), setLoadError('')),
-				(e) => setLoadError(errorText(e))
-			),
-		[]
-	);
-	useFocusEffect(useCallback(() => void load(), [load]));
-	const { busy, error, act } = useAct(load);
+	const { data, error: loadError, reload } = useLoad(() => userApi.listAppSessions({}), []);
+	const { running, error, run } = useCall(reload);
 	async function end(s: AppSession) {
 		if (!(await confirm(`Sign out ${s.device}?`, 'Banda closes in the app there, and its notifications stop. You can sign in again from the app.', 'Sign out', true))) return;
 		if (s.current) await signOut();
-		else await act(s.id, () => userApi.revokeAppSession({ id: s.id }));
+		else await run(() => userApi.revokeAppSession({ id: s.id }), { key: s.id });
 	}
 	return (
 		<FormPage>
-			{!sessions && <Section>{loadError ? <Problem text={loadError} /> : <Loading />}</Section>}
+			{!data && <Section>{loadError ? <Problem text={loadError} /> : <Loading />}</Section>}
 			{error ? (
 				<Section>
 					<Problem text={error} />
 				</Section>
 			) : null}
-			{sessions?.map((s) => (
+			{data?.sessions.map((s) => (
 				<Section key={s.id}>
 					<Line title={s.current ? `${s.device} (this phone)` : s.device} note={`Signed in ${since(s.created)} · until ${s.expires ? timestampDate(s.expires).toLocaleDateString() : ''}`} />
-					<ActRow title="Sign out" destructive busy={busy === s.id} onPress={() => end(s)} />
+					<ActRow title="Sign out" destructive busy={running === s.id} onPress={() => end(s)} />
 				</Section>
 			))}
 		</FormPage>

@@ -6,7 +6,6 @@ import {
 	accessibilityHidden, accessibilityLabel, autocorrectionDisabled, background, buttonStyle, contentShape, disabled as disabledIf, font, foregroundStyle, frame, keyboardType, lineLimit, labelsHidden, listRowBackground,
 	multilineTextAlignment, onSubmit as whenSubmitted, pickerStyle, scrollContentBackground, scrollDismissesKeyboard, shapes, tag, textContentType, textInputAutocapitalization, textSelection, truncationMode
 } from '@expo/ui/swift-ui/modifiers';
-import { errorText } from '@/api/client';
 import { color, haptic, type SFSymbol } from '@/ui';
 
 // Settings pages are the system's own forms (SwiftUI): these are the parts they share, in Banda's colors.
@@ -186,29 +185,6 @@ export function CopyRow({ label, text, note }: { label: string; text: string; no
 			</HStack>
 		</Button>
 	);
-}
-
-/** Runs changes one at a time: which one runs, and the API's sentence when it failed. True when it went well. */
-export function useAct(reload: () => unknown) {
-	const [busy, setBusy] = useState('');
-	const [error, setError] = useState('');
-	async function act(what: string, call: () => Promise<unknown>) {
-		setBusy(what);
-		setError('');
-		try {
-			await call();
-			haptic.done();
-			return true;
-		} catch (e) {
-			haptic.failed();
-			setError(errorText(e));
-			return false;
-		} finally {
-			await reload();
-			setBusy('');
-		}
-	}
-	return { busy, error, setError, act };
 }
 
 const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: color.grouped } });

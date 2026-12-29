@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { errorText } from '@/api/client';
+import { errorText } from '@/api/error';
 import { session, signIn } from '@/api/session';
 import { useStore } from '@/state/store';
 import { Button, ErrorText, Field, haptic, Note, space, Text } from '@/ui';

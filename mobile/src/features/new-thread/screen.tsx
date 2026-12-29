@@ -10,9 +10,8 @@ import { attachFrom, removeFile, retryUpload } from '@/state/attach';
 import { composeOf } from '@/state/compose';
 import { openInstead, openTab } from '@/state/links';
 import { useStore } from '@/state/store';
-import { AttachMenu, Attachments, Button, Chip, color, ErrorText, gutter, haptic, IconButton, Note, space, Text, type } from '@/ui';
+import { AttachMenu, Attachments, Button, Chip, color, ErrorText, gutter, haptic, IconButton, Note, space, Text, type, useCall } from '@/ui';
 import { leaveFor } from '@/ui/sheet';
-import { useSubmit } from '@/ui/use-submit';
 import { PermissionMode } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models, raceTries, tryOptions } from '@web/options.ts';
 import { permissionModes } from '@web/permissions.ts';
@@ -33,7 +32,7 @@ export function NewThreadScreen() {
 	const keyboard = useReanimatedKeyboardAnimation();
 	const aboveKeyboard = useAnimatedStyle(() => ({ paddingBottom: Math.max(-keyboard.height.get(), insets.bottom) + space.s }));
 	const input = useRef<ComponentRef<typeof TextInput>>(null);
-	const { busy, error, setError, submit } = useSubmit();
+	const { busy, error, setError, run } = useCall();
 
 	// /new?repo=<url> starts on that repository, from a project's own button.
 	useEffect(() => void startOver(repo), [repo]);
@@ -57,14 +56,14 @@ export function NewThreadScreen() {
 			profile: profileName(c.profile),
 			attachments: files.map((f) => f.sent!)
 		};
-		submit(
+		run(
 			async () => {
 				const { threads } = await api.createThreads(req);
 				remember(c);
 				if (box.get().text === text) box.set({ text: '', files: [] }); // else the page was closed, and the next task begun
 				return threads;
 			},
-			(threads) => leaveFor(threads.length > 1 ? `/compare?race=${threads[0].raceId}` : `/t/${threads[0].id}`)
+			{ then: (threads) => leaveFor(threads.length > 1 ? `/compare?race=${threads[0].raceId}` : `/t/${threads[0].id}`) }
 		);
 	}
 

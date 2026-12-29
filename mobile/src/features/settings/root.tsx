@@ -1,13 +1,13 @@
-import { useCallback } from 'react';
-import { router, useFocusEffect, type Href } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { Section } from '@expo/ui/swift-ui';
 import Constants from 'expo-constants';
 import { session } from '@/api/session';
 import { signOut } from '@/state/account';
 import { inbox } from '@/state/inbox';
 import { prefs } from '@/state/prefs';
-import { forges, loadGitHub, loadGitLab, loadSettings, settings } from '@/state/settings';
+import { github as onGitHub, gitlab as onGitLab, settings } from '@/state/settings';
 import { useStore } from '@/state/store';
+import { useResource } from '@/state/use-load';
 import { AuthMethod, LoginState } from '@web/gen/banda/v1/banda_pb.js';
 import { profileLabel } from '@web/profiles.ts';
 import { confirm, type SFSymbol } from '@/ui';
@@ -15,18 +15,12 @@ import { ActRow, FormPage, GoRow, Hint, Line, Problem } from './form';
 
 /** Everything to set: what is mine, what the team shares, and this phone. */
 export function SettingsScreen() {
-	const { res, error } = useStore(settings, (s) => s);
-	const { github, gitlab } = useStore(forges, (s) => s);
+	const { data: res, error } = useResource(settings);
+	const { data: github } = useResource(onGitHub);
+	const { data: gitlab } = useResource(onGitLab);
 	const { me, loginNeeded } = useStore(inbox, (s) => ({ me: s.me, loginNeeded: s.loginNeeded }));
 	const { appearance, notify } = useStore(prefs, (s) => s);
 	const server = useStore(session, (s) => s.current?.server ?? '');
-	useFocusEffect(
-		useCallback(() => {
-			loadSettings();
-			loadGitHub();
-			loadGitLab();
-		}, [])
-	);
 	const claude = loginNeeded || !!res?.accounts.some((a) => a.authMethod !== AuthMethod.API_KEY && a.loginState === LoginState.LOGGED_OUT);
 	const accounts =
 		(!!github?.app && !github.app.error && (!github.connection || github.connection.broken)) || !!gitlab?.hosts.some((h) => h.app && !h.app.error && (!h.connection || h.connection.broken));

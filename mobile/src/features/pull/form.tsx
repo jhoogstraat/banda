@@ -4,14 +4,14 @@ import { Button, Label, Menu, TextField, Toggle, useNativeState } from '@expo/ui
 import { accessibilityLabel, autocorrectionDisabled, contentShape, disabled, frame, shapes, textInputAutocapitalization, tint } from '@expo/ui/swift-ui/modifiers';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { logins, noun } from '@web/pullrequests.ts';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { useSheetThread } from '@/features/run';
 import { useDraft } from '@/state/compose';
 import { useStore } from '@/state/store';
 import type { OpenThread } from '@/state/thread';
-import { color, type SFSymbol } from '@/ui';
+import { color, type SFSymbol, useCall } from '@/ui';
 import { Group, Hint, Prose, Sheet } from '@/ui/sheet';
-import { useSubmit } from '@/ui/use-submit';
 import { forgeFix } from './forge-action';
 import { useChoices } from './use-pull';
 
@@ -40,13 +40,13 @@ function CreateForm({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const reviewers = useNativeState('');
 	const [asked, setAsked] = useState('');
 	const choices = useChoices(threadId, true);
-	const { busy, error, submit } = useSubmit();
+	const { busy, error, run } = useCall();
 	const create = () =>
-		submit(async () => {
+		run(async () => {
 			await api.pullRequestCreate({ threadId, title, body, draft, reviewers: logins(asked), labels });
 			titled();
 			described();
-		}, () => router.back());
+		}, { then: () => router.back() });
 	const left = choices.reviewers.filter((l) => !logins(asked).includes(l));
 
 	return (
@@ -88,7 +88,7 @@ function CreateForm({ open, thread }: { open: OpenThread; thread: Thread }) {
 				</Group>
 			)}
 			<Group note={`One that is already open on ${thread.forge === 'gitlab' ? 'GitLab' : 'GitHub'} for this branch.`}>
-				<Button label="Link the open one for this branch" modifiers={[disabled(busy)]} onPress={() => submit(() => api.pullRequestLink({ threadId }), () => router.back())} />
+				<Button label="Link the open one for this branch" modifiers={[disabled(busy)]} onPress={() => run(() => api.pullRequestLink({ threadId }), { then: () => router.back() })} />
 			</Group>
 		</Page>
 	);
@@ -111,15 +111,15 @@ function Edit({ thread }: { thread: Thread }) {
 
 function EditForm({ thread, now }: { thread: Thread; now: { title: string; body: string } }) {
 	const threadId = thread.id;
-	const { busy, error, submit } = useSubmit();
+	const { busy, error, run } = useCall();
 	const [title, setTitle, titled] = useDraft(`${threadId}.pull.edit.title`, now.title);
 	const [body, setBody, described] = useDraft(`${threadId}.pull.edit.body`, now.body);
 	const save = () =>
-		submit(async () => {
+		run(async () => {
 			await api.pullRequestUpdate({ threadId, title, body });
 			titled();
 			described();
-		}, () => router.back());
+		}, { then: () => router.back() });
 	return (
 		<Page title={`Edit ${noun(thread.forge)}`} action="Save" busy={busy} disabled={!title.trim()} error={error} onSubmit={save}>
 			<Group>

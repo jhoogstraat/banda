@@ -1,7 +1,8 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { openHref } from '@/state/links';
 import { settle, snooze } from '@/state/shelve';
 import { openThread, repoFixable } from '@/state/thread';
@@ -17,7 +18,7 @@ export type Action = { id: string; title: string; icon: SFSymbol; destructive?: 
 async function act(t: Thread, where: 'list' | 'thread', call: () => Promise<unknown>) {
 	const open = where === 'thread' ? openThread(t.id) : undefined;
 	let ok = true;
-	if (open) ok = await open.act(call());
+	if (open) ok = await open.act(call);
 	else
 		try {
 			await call();

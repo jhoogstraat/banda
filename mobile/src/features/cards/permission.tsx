@@ -7,8 +7,8 @@ import { narrowRule, ruleLabel } from '@web/permissions.ts';
 import { asked, diff, input, lines, rel, text } from '@web/tools.ts';
 import { api } from '@/api/client';
 import { usePeople } from '@/state/inbox';
-import { Button, Card, Field, Markdown, space, Text, type as kinds } from '@/ui';
-import { Ask, Settled, useAnswer, WaitingFor, type Act } from './answer';
+import { Button, Card, ErrorText, Field, Markdown, space, Text, type as kinds, useCall } from '@/ui';
+import { Ask, Settled, WaitingFor } from './answer';
 import { Clip } from './clip';
 import { EditLines, Output } from './lines';
 
@@ -19,9 +19,9 @@ type Permission = Extract<Item, { kind: 'permission' }>;
  * only the owner approves, choosing how the agent works from then on. The owner may change a command or an edit before
  * allowing it, and "always allow" offers a narrower rule than the whole tool where one fits.
  */
-export function PermissionCard({ item, thread, act }: { item: Permission; thread: Thread; act: Act }) {
+export function PermissionCard({ item, thread }: { item: Permission; thread: Thread }) {
 	const { me, name: person } = usePeople();
-	const { busy, send } = useAnswer(act);
+	const { busy, error, run } = useCall();
 	const [reason, setReason] = useState('');
 	const [noting, setNoting] = useState(false);
 	const [draft, setDraft] = useState<string>();
@@ -38,7 +38,7 @@ export function PermissionCard({ item, thread, act }: { item: Permission; thread
 
 	function answer(decision: PermissionDecision, { mode = PermissionMode.UNSPECIFIED, rule = '' } = {}) {
 		const updatedInputJson = editing && decision !== PermissionDecision.DENY && draft !== args[field] ? JSON.stringify({ ...JSON.parse(item.req.inputJson || '{}'), [field]: draft }) : '';
-		send(api.permissionAnswer({ threadId: thread.id, requestId: item.req.id, decision, message: reason.trim(), mode, rule, updatedInputJson }));
+		run(() => api.permissionAnswer({ threadId: thread.id, requestId: item.req.id, decision, message: reason.trim(), mode, rule, updatedInputJson }), { stay: true });
 	}
 
 	const { resolved } = item;
@@ -99,7 +99,7 @@ export function PermissionCard({ item, thread, act }: { item: Permission; thread
 							placeholder={plan ? 'What to change (optional)' : 'Reason (optional)'}
 							accessibilityLabel="Reason"
 							returnKeyType="send"
-							onSubmitEditing={() => !busy && answer(PermissionDecision.DENY)}
+							onSubmitEditing={() => answer(PermissionDecision.DENY)}
 						/>
 					)}
 					<View style={styles.row}>
@@ -107,6 +107,7 @@ export function PermissionCard({ item, thread, act }: { item: Permission; thread
 						{!noting && <Button title="Add a note" disabled={busy} accessibilityLabel={plan ? 'Add a note on what to change' : 'Add a note to the denial'} onPress={() => setNoting(true)} style={styles.grow} />}
 						{owner && !!field && !editing && <Button title="Edit" icon="pencil" disabled={busy} onPress={() => setDraft(text(args[field]))} style={styles.grow} />}
 					</View>
+					<ErrorText text={error} />
 				</View>
 			)}
 		</Card>

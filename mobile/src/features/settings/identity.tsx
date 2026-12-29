@@ -1,33 +1,32 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Button as SwiftButton, Section, SwipeActions } from '@expo/ui/swift-ui';
 import { tint } from '@expo/ui/swift-ui/modifiers';
 import { fetch } from 'expo/fetch';
 import { settingsApi } from '@/api/client';
 import { server } from '@/api/session';
 import { userName } from '@/state/inbox';
-import { identity, loadIdentity } from '@/state/settings';
-import { useStore } from '@/state/store';
+import { identity } from '@/state/settings';
+import { useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
 import { jwksToPem, recipes, type Step } from '@web/identity-recipes.ts';
-import { Alone, Button, choose, Chip, ChoiceMenu, Code, color, confirm, Empty, gutter, LoadState, Note, Shelf, space, Text } from '@/ui';
-import { ActRow, CopyRow, FormPage, GoRow, Hint, Loading, Problem, TextRow, useAct } from './form';
+import { Alone, Button, choose, Chip, ChoiceMenu, Code, color, confirm, Empty, gutter, LoadState, Note, Shelf, space, Text, useCall } from '@/ui';
+import { ActRow, CopyRow, FormPage, GoRow, Hint, Loading, Problem, TextRow } from './form';
 
 /** Banda's issuer and the team's audiences: short-lived tokens naming each thread's owner, for secret managers and clouds to trust. */
 export function WorkloadIdentityScreen() {
-	const { wi, error: loadError } = useStore(identity, (s) => s);
-	const { busy, error, act } = useAct(loadIdentity);
+	const { data: wi, error: loadError, reload } = useResource(identity);
+	const { running, error, run } = useCall(reload);
 	const [audience, setAudience] = useState('');
 	const [added, setAdded] = useState(0);
-	useFocusEffect(useCallback(() => void loadIdentity(), []));
 	async function add(aud: string) {
-		if (!aud || !(await act('add', () => settingsApi.addIdTokenAudience({ audience: aud })))) return;
+		if (!aud || !(await run(() => settingsApi.addIdTokenAudience({ audience: aud }), { key: 'add' }))) return;
 		setAudience('');
 		setAdded(added + 1);
 	}
 	async function remove(aud: string) {
-		if (await confirm(`Remove the audience ${aud}?`, 'Running threads lose its token within seconds.', 'Remove audience', true)) await act(aud, () => settingsApi.removeIdTokenAudience({ audience: aud }));
+		if (await confirm(`Remove the audience ${aud}?`, 'Running threads lose its token within seconds.', 'Remove audience', true)) await run(() => settingsApi.removeIdTokenAudience({ audience: aud }), { key: aud });
 	}
 	return (
 		<FormPage>
@@ -63,7 +62,7 @@ export function WorkloadIdentityScreen() {
 							</SwipeActions>
 						))}
 						<TextRow round={added} label="Audience" placeholder="sts.amazonaws.com" mono keyboard="url" onChange={setAudience} onSubmit={() => add(audience.trim())} />
-						<ActRow title="Add audience" disabled={!audience.trim()} busy={busy === 'add'} onPress={() => add(audience.trim())} />
+						<ActRow title="Add audience" disabled={!audience.trim()} busy={running === 'add'} onPress={() => add(audience.trim())} />
 						<Problem text={error} />
 					</Section>
 					{wi.audiences.length > 0 && (
@@ -80,13 +79,12 @@ export function WorkloadIdentityScreen() {
 /** How a secret manager or cloud trusts these tokens, filled in with this Banda's values. */
 export function RecipesScreen() {
 	const params = useLocalSearchParams<{ audience?: string }>();
-	const { wi, error } = useStore(identity, (s) => s);
+	const { data: wi, error, reload } = useResource(identity);
 	const [pems, setPems] = useState<string[]>([]);
 	const [id, setId] = useState('');
 	const [audience, setAudience] = useState(params.audience ?? '');
 	const [forRepo, setForRepo] = useState<string>();
 	useEffect(() => {
-		if (!identity.get().wi) loadIdentity();
 		// The public keys as PEM, for a vault that can't reach Banda.
 		fetch(`${server()}/.well-known/jwks.json`)
 			.then((r) => r.json())
@@ -94,7 +92,7 @@ export function RecipesScreen() {
 			.catch(() => {}); // that step is left out
 	}, []);
 	const chosen = wi?.audiences.find((a) => a.audience === audience) ?? wi?.audiences[0];
-	if (!wi) return <Alone><LoadState error={error} retry={loadIdentity} /></Alone>;
+	if (!wi) return <Alone><LoadState error={error} retry={reload} /></Alone>;
 	if (!chosen)
 		return (
 			<Alone>

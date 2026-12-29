@@ -1,13 +1,13 @@
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { SetupState } from '@web/gen/banda/v1/banda_pb.js';
 import { lines } from '@web/tools.ts';
+import { api } from '@/api/client';
 import { Output } from '@/features/cards';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { repoFixable, type ThreadState } from '@/state/thread';
-import { Button, Card, Icon, space, Text } from '@/ui';
+import { Button, Card, ErrorText, Icon, space, Text, useCall } from '@/ui';
 import { useOpen, useOwner } from './open';
 
 /** The setup step that failed, if that is why the thread stopped. */
@@ -26,12 +26,7 @@ export function Stopped() {
 	const owner = useOwner();
 	const { name } = usePeople();
 	const { reason, step, ownerId, onrepo } = useStore(open.state, (s) => ({ reason: s.reason, step: failedStep(s), ownerId: s.thread?.ownerId ?? '', onrepo: repoFixable(s) }));
-	const [busy, setBusy] = useState(false);
-	const retry = async () => {
-		setBusy(true);
-		await open.retry();
-		setBusy(false);
-	};
+	const { busy, error, run } = useCall();
 	const says = !owner
 		? `Only ${name(ownerId)} can retry this thread.`
 		: onrepo
@@ -56,10 +51,11 @@ export function Stopped() {
 			{owner && (
 				<View style={styles.actions}>
 					{onrepo && <Button title="Change the repository" icon="folder" look="filled" wide onPress={() => router.push({ pathname: '/t/[id]/repo', params: { id: open.id } })} />}
-					<Button title="Retry" icon="arrow.clockwise" look={onrepo ? 'soft' : 'filled'} wide busy={busy} onPress={retry} />
+					<Button title="Retry" icon="arrow.clockwise" look={onrepo ? 'soft' : 'filled'} wide busy={busy} onPress={() => run(() => api.retry({ threadId: open.id }))} />
 					{step && <Button title="Open terminal" icon="terminal" wide onPress={() => router.push({ pathname: '/t/[id]/terminal', params: { id: open.id } })} />}
 				</View>
 			)}
+			<ErrorText text={error} />
 		</Card>
 	);
 }

@@ -5,7 +5,7 @@ import type { Item } from '@web/events.ts';
 import { api } from '@/api/client';
 import { Bubble, RequestCard } from '@/features/cards';
 import { useStore } from '@/state/store';
-import { Button, color, gutter, haptic, Held, Markdown, radius, SelectText, space, Text } from '@/ui';
+import { Button, color, ErrorText, gutter, haptic, Held, Markdown, radius, SelectText, space, Text, useCall } from '@/ui';
 import { toDraft } from './draft';
 import { EventLine } from './events';
 import type { FeedRow } from './feed-rows';
@@ -78,7 +78,7 @@ function Request({ item }: { item: Extract<Item, { kind: 'request' | 'permission
 	const thread = useStore(open.state, (s) => s.thread);
 	return (
 		<>
-			{thread && <RequestCard item={item} thread={thread} act={open.act} />}
+			{thread && <RequestCard item={item} thread={thread} />}
 			{item.kind === 'request' && !item.resolved && <ApproveAll last={item.seq} />}
 		</>
 	);
@@ -89,18 +89,18 @@ function ApproveAll({ last }: { last: bigint }) {
 	const open = useOpen();
 	const owner = useOwner();
 	const waiting = useStore(open.state, (s) => s.rows.flatMap(({ item: i }) => (i.kind === 'request' && !i.resolved ? [i.seq] : [])));
-	const [busy, setBusy] = useState(false);
+	const { busy, error, run } = useCall();
 	if (!owner || waiting.length < 2 || waiting.at(-1) !== last) return null;
 	// In the order they were posted; stops at the first that fails.
-	async function approve() {
-		setBusy(true);
-		let ok = true;
-		for (const requestSeq of waiting) if (!(ok = await open.act(api.resolveTurn({ threadId: open.id, requestSeq, approve: true })))) break;
-		if (ok) haptic.done();
-		else haptic.failed();
-		setBusy(false);
-	}
-	return <Button title={`Approve all (${waiting.length})`} icon="checkmark" wide busy={busy} onPress={approve} style={styles.all} />;
+	const approve = async () => {
+		for (const requestSeq of waiting) await api.resolveTurn({ threadId: open.id, requestSeq, approve: true });
+	};
+	return (
+		<>
+			<Button title={`Approve all (${waiting.length})`} icon="checkmark" wide busy={busy} onPress={() => run(approve)} style={styles.all} />
+			<ErrorText text={error} />
+		</>
+	);
 }
 
 const fixed = { fixed: true };

@@ -2,11 +2,11 @@ import { useDeferredValue, useState } from 'react';
 import { FlatList, StyleSheet } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { SearchHit, useSearch } from '@/features/search';
-import { inbox, matches, sections } from '@/state/inbox';
+import { inbox } from '@/state/inbox';
 import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
-import { raceTitle, size, type Family } from '@web/inbox.ts';
-import { noRepo, projectName, projectOf } from '@web/projects.ts';
+import { families, raceTitle, size, type Family } from '@web/inbox.ts';
+import { matches, noRepo, projectName, projectOf } from '@web/projects.ts';
 import type { SearchResult, Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { Button, color, Empty, gutter, Icon, LoadState, Row, SectionTitle, Separator, Shelf, Text } from '@/ui';
 import { projectMenu } from '@/ui/project-menu';
@@ -60,7 +60,7 @@ export function ThreadsScreen() {
 		for (const f of all) family(f, 0, title, byline);
 	};
 
-	const by = sections(list, filter, now);
+	const by = families(list.filter((t) => matches(t, filter)), now);
 	section('Mentioned', mentioned.filter((t) => matches(t, filter)).map((thread) => ({ thread, children: [] })), true);
 	section('Needs input', by.needs, false, loginNeeded && !searching ? 1 : 0);
 	section('Ready', by.ready);

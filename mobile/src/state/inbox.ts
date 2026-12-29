@@ -1,8 +1,9 @@
-import { api, errorText, userApi } from '@/api/client';
+import { api, userApi } from '@/api/client';
+import { errorText } from '@/api/error';
 import { sameSession } from '@/api/session';
 import { createStore, useStore } from './store';
 import { keepOpen } from './stream';
-import { alerts, families, sectionOf, type Alert, type Inbox } from '@web/inbox.ts';
+import { alerts, type Alert, type Inbox } from '@web/inbox.ts';
 import type { Decision, Thread, User } from '@web/gen/banda/v1/banda_pb.js';
 import { projectOf, waitingFor } from '@web/projects.ts';
 
@@ -107,9 +108,3 @@ export function assume(id: string, change: Partial<Thread>) {
 /** The projects of my threads and those I'm mentioned in, most recently active first. */
 export const projects = () => [...new Set([...inbox.get().list, ...inbox.get().mentioned].map(projectOf))];
 
-export type Filter = { project: string; text: string };
-export const matches = (t: Thread, { project, text }: Filter) =>
-	(!project || projectOf(t) === project) && (!text.trim() || `${t.title} ${t.repoUrl}`.toLowerCase().includes(text.trim().toLowerCase()));
-
-export const sections = (list: Thread[], filter: Filter, now: number) => families(list.filter((t) => matches(t, filter)), now);
-export { sectionOf };

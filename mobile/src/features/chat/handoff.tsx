@@ -6,13 +6,15 @@ import { api } from '@/api/client';
 import { MentionText } from '@/features/cards';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { Button, Card, haptic, Icon, Note, space, Text } from '@/ui';
+import { Button, Card, ErrorText, Icon, Note, space, Text, useCall } from '@/ui';
 import { Spinner } from './fold';
 import { useOpen } from './open';
 
 /** The owner offered the thread to a teammate, who takes it over or doesn't. */
 export function Handoff({ item }: { item: Extract<Item, { kind: 'handoff' }> }) {
 	const open = useOpen();
+	const threadId = open.id;
+	const { busy, running, error, run } = useCall();
 	const { me, name } = usePeople();
 	const { offeredTo, status, ownerId } = useStore(open.state, ({ thread: t }) => ({ offeredTo: t?.handoffTo, status: t?.status, ownerId: t?.ownerId }));
 	const { offer, resolved: r } = item;
@@ -21,7 +23,6 @@ export function Handoff({ item }: { item: Extract<Item, { kind: 'handoff' }> }) 
 	const pending = !r && offeredTo === offer.toUserId;
 	const mine = pending && me?.id === offer.toUserId;
 	const briefing = status === Status.WORKING;
-	const answer = async (call: Promise<unknown>) => ((await open.act(call)) ? haptic.done() : haptic.failed());
 	return (
 		<Card waiting={mine} role="group" aria-label={`Handoff to ${to}`}>
 			<View style={styles.head}>
@@ -41,8 +42,8 @@ export function Handoff({ item }: { item: Extract<Item, { kind: 'handoff' }> }) 
 			{mine && (
 				<>
 					{briefing && <Wait text="The agent is writing your briefing" />}
-					<Button title="Accept" icon="checkmark" look="attention" wide disabled={briefing} onPress={() => answer(api.handoffAccept({ threadId: open.id }))} />
-					<Button title="Decline" icon="xmark" wide onPress={() => answer(api.handoffDecline({ threadId: open.id }))} />
+					<Button title="Accept" icon="checkmark" look="attention" wide disabled={briefing || busy} busy={running === 'accept'} onPress={() => run(() => api.handoffAccept({ threadId }), { key: 'accept', stay: true })} />
+					<Button title="Decline" icon="xmark" wide disabled={busy} busy={running === 'decline'} onPress={() => run(() => api.handoffDecline({ threadId }), { key: 'decline', stay: true })} />
 					<Text kind="foot" tone="muted">
 						Its next turns run on your Claude subscription, with your secrets. The files and hooks in its environment come from {from}’s agent and will run with your accounts.
 					</Text>
@@ -51,9 +52,10 @@ export function Handoff({ item }: { item: Extract<Item, { kind: 'handoff' }> }) 
 			{pending && !mine && (
 				<>
 					<Wait text={`Waiting for ${to} to accept`} />
-					{me?.id === ownerId && <Button title="Cancel handoff" icon="xmark" wide onPress={() => answer(api.handoffDecline({ threadId: open.id }))} />}
+					{me?.id === ownerId && <Button title="Cancel handoff" icon="xmark" wide disabled={busy} busy={running === 'decline'} onPress={() => run(() => api.handoffDecline({ threadId }), { key: 'decline', stay: true })} />}
 				</>
 			)}
+			<ErrorText text={error} />
 		</Card>
 	);
 }

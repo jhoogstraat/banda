@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Status } from '@web/gen/banda/v1/banda_pb.js';
+import { api } from '@/api/client';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { Avatar, Button, Card, color, gutter, Icon, space, Text } from '@/ui';
+import { Avatar, Button, Card, color, ErrorText, gutter, Icon, space, Text, useCall } from '@/ui';
 import { Spinner } from './fold';
 import { useOpen, useOwner } from './open';
 import { Plan } from './plan';
@@ -30,12 +31,7 @@ function Environment() {
 		waiting: s.waiting,
 		empty: s.ready && !s.rows.length
 	}));
-	const [busy, setBusy] = useState(false);
-	const recreate = async () => {
-		setBusy(true);
-		await open.recreate();
-		setBusy(false);
-	};
+	const { busy, error, run } = useCall();
 	switch (status) {
 		case Status.STARTING:
 			return (
@@ -56,7 +52,8 @@ function Environment() {
 					<Line mark={<Icon name="archivebox" size={15} tone="muted" />}>
 						Environment deleted. Branch <Text kind="code">{branch}</Text> is on origin.
 					</Line>
-					{owner && <Button title="Recreate environment" icon="arrow.counterclockwise" wide busy={busy} onPress={recreate} />}
+					{owner && <Button title="Recreate environment" icon="arrow.counterclockwise" wide busy={busy} onPress={() => run(() => api.environmentRecreate({ threadId: open.id }))} />}
+					<ErrorText text={error} />
 				</Card>
 			);
 		case Status.ERRORED:

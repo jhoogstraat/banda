@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { LoginAction } from '@web/gen/banda/v1/banda_pb.js';
 import { Terminal } from '@/features/terminal';
-import { loadSettings } from '@/state/settings';
+import { settings } from '@/state/settings';
 import { space, Text } from '@/ui';
 
 /** The harness's login (or logout) command in the caller's login environment. */
@@ -13,7 +13,7 @@ export function LoginScreen() {
 	const action: LoginAction = Number(param) === LoginAction.LOGOUT ? LoginAction.LOGOUT : LoginAction.LOGIN;
 	const out = action === LoginAction.LOGOUT;
 	const top = useHeaderHeight();
-	useEffect(() => () => void loadSettings(), []); // the account's row says how it went
+	useEffect(() => () => void settings.load(), []); // the account's row says how it went
 	return (
 		<View style={[styles.page, { paddingTop: top }]}>
 			<Stack.Screen options={{ title: out ? `Log out of ${name}` : `Log in to ${name}` }} />
@@ -21,7 +21,7 @@ export function LoginScreen() {
 				{out ? 'Signs your account out of all your environments.' : 'Open the link shown below, sign in, and paste the code back here. Your login is shared by all your threads.'} The environment may take a few
 				seconds to start.
 			</Text>
-			<Terminal kind={{ case: 'login', value: action }} onEnd={() => void loadSettings()} />
+			<Terminal kind={{ case: 'login', value: action }} onEnd={() => void settings.load()} />
 		</View>
 	);
 }

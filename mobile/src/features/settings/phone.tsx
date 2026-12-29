@@ -8,7 +8,8 @@ import { notify, setKinds, turnOff, turnOn } from '@/state/notify';
 import { prefs, type Prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
 import type { AlertKind } from '@web/inbox.ts';
-import { ActRow, FormPage, Hint, PickRow, Problem, useAct } from './form';
+import { useCall } from '@/ui';
+import { ActRow, FormPage, Hint, PickRow, Problem } from './form';
 
 const kinds: [AlertKind, string, string][] = [
 	['asks', 'My agent asks or fails', 'A permission, a plan, a question, a teammate asks to run it, or the thread failed'],
@@ -24,7 +25,7 @@ export function NotificationsScreen() {
 	const { notify: on, kinds: wanted } = useStore(prefs, (s) => s);
 	const { permission, push, pushError } = useStore(notify, (s) => s);
 	const expoPush = useStore(inbox, (s) => s.expoPush);
-	const { busy, error, act } = useAct(() => {});
+	const { running, error, run } = useCall();
 	const [sent, setSent] = useState(false);
 	const shown = on && permission === 'granted';
 	const closed = push
@@ -33,14 +34,14 @@ export function NotificationsScreen() {
 	return (
 		<FormPage>
 			<Section footer={<Hint>{shown ? closed : 'On this phone, never for the page on screen.'}</Hint>}>
-				<Toggle label="Notifications" isOn={shown} modifiers={green} onIsOnChange={(v) => void act('on', v ? turnOn : turnOff)} />
+				<Toggle label="Notifications" isOn={shown} modifiers={green} onIsOnChange={(v) => void run<unknown>(v ? turnOn : turnOff)} />
 				{permission === 'denied' && (
 					<>
 						<Hint tone="warning">iOS blocks them for this app.</Hint>
 						<ActRow title="Allow them in Settings" onPress={() => Linking.openSettings()} />
 					</>
 				)}
-				{push ? <ActRow title={sent ? 'Sent: it shows in a moment' : 'Send a test notification'} busy={busy === 'test'} onPress={async () => setSent(await act('test', () => api.pushTest({ endpoint: push })))} /> : null}
+				{push ? <ActRow title={sent ? 'Sent: it shows in a moment' : 'Send a test notification'} busy={running === 'test'} onPress={async () => setSent(await run(() => api.pushTest({ endpoint: push }), { key: 'test' }))} /> : null}
 				<Problem text={error} />
 			</Section>
 			{shown && (
@@ -50,7 +51,7 @@ export function NotificationsScreen() {
 							key={kind}
 							isOn={wanted.includes(kind)}
 							modifiers={green}
-							onIsOnChange={(v) => void act(kind, () => setKinds(v ? [...wanted, kind] : wanted.filter((k) => k !== kind)))}
+							onIsOnChange={(v) => void run(() => setKinds(v ? [...wanted, kind] : wanted.filter((k) => k !== kind)), { always: true })}
 						>
 							<Text>{label}</Text>
 							{note ? <Text>{note}</Text> : null}

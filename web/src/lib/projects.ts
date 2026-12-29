@@ -17,6 +17,11 @@ export const projectName = (url: string) =>
 				.slice(-2)
 				.join('/');
 
+// Which threads a list shows: one project's ('' for all), and those whose title or project says `text`.
+export type Filter = { project: string; text: string };
+export const matches = (t: { title: string; repoUrl: string }, { project, text }: Filter) =>
+	(!project || projectOf(t) === project) && `${t.title} ${projectName(t.repoUrl)}`.toLowerCase().includes(text.trim().toLowerCase());
+
 export const lastActive = (t: Thread) => {
 	const ts = t.activity?.time ?? t.updatedAt;
 	return ts ? timestampMs(ts) : 0;

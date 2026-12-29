@@ -5,16 +5,16 @@ import type { Item } from '@web/events.ts';
 import { PermissionDecision, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { usePeople } from '@/state/inbox';
-import { Button, Card, Chip, color, Field, haptic, Icon, radius, space, Text, touch } from '@/ui';
-import { Ask, Settled, useAnswer, type Act } from './answer';
+import { Button, Card, Chip, color, ErrorText, Field, haptic, Icon, radius, space, Text, touch, useCall } from '@/ui';
+import { Ask, Settled } from './answer';
 
 /**
  * The agent's clarifying questions (AskUserQuestion). Everyone may vote; the owner's answer, or a trusted teammate's,
  * is what the agent gets.
  */
-export function QuestionCard({ item, thread, act }: { item: Extract<Item, { kind: 'permission' }>; thread: Thread; act: Act }) {
+export function QuestionCard({ item, thread }: { item: Extract<Item, { kind: 'permission' }>; thread: Thread }) {
 	const { me, name } = usePeople();
-	const { busy, send } = useAnswer(act);
+	const { busy, error, run } = useCall();
 	const questions = questionsOf(item.req.inputJson);
 	const mine = item.votes[me?.id ?? ''];
 	// Starts from my earlier vote.
@@ -57,7 +57,7 @@ export function QuestionCard({ item, thread, act }: { item: Extract<Item, { kind
 		if (!q.multiSelect && text) setPicks({ ...picks, [q.question]: [] });
 	}
 	const answer = (decision: PermissionDecision) =>
-		send(api.permissionAnswer({ threadId, requestId, decision, message: reason.trim(), answers: decision === PermissionDecision.ALLOW ? answers : {} }));
+		run(() => api.permissionAnswer({ threadId, requestId, decision, message: reason.trim(), answers: decision === PermissionDecision.ALLOW ? answers : {} }), { stay: true });
 
 	return (
 		<Card waiting={can} role="group" aria-label="Question">
@@ -89,7 +89,7 @@ export function QuestionCard({ item, thread, act }: { item: Extract<Item, { kind
 			{can ? (
 				<View style={styles.actions}>
 					<Button title="Send answers" icon="checkmark" look="attention" wide busy={busy} disabled={!complete} onPress={() => answer(PermissionDecision.ALLOW)} />
-					{noting && <Field value={reason} onChangeText={setReason} autoFocus placeholder="Why not (optional)" accessibilityLabel="Reason" returnKeyType="send" onSubmitEditing={() => !busy && answer(PermissionDecision.DENY)} />}
+					{noting && <Field value={reason} onChangeText={setReason} autoFocus placeholder="Why not (optional)" accessibilityLabel="Reason" returnKeyType="send" onSubmitEditing={() => answer(PermissionDecision.DENY)} />}
 					<View style={styles.row}>
 						<Button title="Decline" icon="xmark" disabled={busy} onPress={() => answer(PermissionDecision.DENY)} style={styles.grow} />
 						{!noting && <Button title="Add a note" disabled={busy} accessibilityLabel="Add a note to the decline" onPress={() => setNoting(true)} style={styles.grow} />}
@@ -97,12 +97,13 @@ export function QuestionCard({ item, thread, act }: { item: Extract<Item, { kind
 				</View>
 			) : (
 				<View style={styles.actions}>
-					<Button title={mine ? 'Change vote' : 'Vote'} wide busy={busy} disabled={!complete} onPress={() => send(api.permissionVote({ threadId, requestId, answers }), { settles: false })} />
+					<Button title={mine ? 'Change vote' : 'Vote'} wide busy={busy} disabled={!complete} onPress={() => run(() => api.permissionVote({ threadId, requestId, answers }))} />
 					<Text kind="sub" tone="muted">
 						{mine ? 'Your vote is in.' : 'Your vote shows here;'} {name(thread.ownerId)} sends the answer.
 					</Text>
 				</View>
 			)}
+			<ErrorText text={error} />
 		</Card>
 	);
 }

@@ -78,8 +78,9 @@ export function Composer({ open, onHeight }: { open: OpenThread; onHeight: (heig
 		typedAt.current = 0;
 		const calmed = new Promise((r) => setTimeout(r, calm));
 		const post = message(sent.review.length ? reviewText(sent.text, ask) : sent.text, sent.review, users, me?.id);
-		if (await open.act(api.sendMessage({ threadId: open.id, message: { ...post, attachments: sent.files.map((f) => f.sent!) } }))) {
+		if (await open.act(() => api.sendMessage({ threadId: open.id, message: { ...post, attachments: sent.files.map((f) => f.sent!) } }))) {
 			done();
+			setAsks(undefined); // chosen for this review, not for the next
 			haptic.done();
 		} else {
 			box.set(putBack(box.get(), sent));

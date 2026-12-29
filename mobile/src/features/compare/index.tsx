@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { inbox, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { keepOpen } from '@/state/stream';
@@ -11,8 +12,7 @@ import { ago, usd } from '@web/format.ts';
 import { Status, type RaceEntry, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { raceTitle } from '@web/inbox.ts';
 import { diffStats, differences, isPicked, judgePrompt, seconds, tryLabels } from '@web/race.ts';
-import { Alone, Button, ButtonRow, Card, Chip, choose, color, Empty, ErrorText, gutter, haptic, Icon, LoadState, Markdown, Row, SectionTitle, Separator, Shelf, space, StatusDot, StatusMark, Text } from '@/ui';
-import { useHere } from '@/ui/use-submit';
+import { Alone, Button, ButtonRow, Card, Chip, choose, color, Empty, ErrorText, gutter, Icon, LoadState, Markdown, Row, SectionTitle, Separator, Shelf, space, StatusDot, StatusMark, Text, useCall } from '@/ui';
 
 /** The tries of a race (?race=) or any threads (?ids=a,b) against each other; without either, the recent races. */
 export function CompareScreen() {
@@ -86,18 +86,17 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 	// The agent's reply as it streams, by thread.
 	const [streaming, setStreaming] = useState<Record<string, string>>({});
 	const [missing, setMissing] = useState(false);
-	const [error, setError] = useState('');
-	const [busy, setBusy] = useState('');
+	const [loadError, setLoadError] = useState('');
+	const { running, error, run } = useCall();
 	const [open, setOpen] = useState(true);
-	const here = useHere();
 	const { me } = usePeople();
 
 	const asked = threadIds.join(',');
 	const load = useCallback(
 		() =>
 			api.raceCompare({ raceId, threadIds: asked.split(',').filter(Boolean) }).then(
-				(r) => (setEntries(r.entries), setError('')),
-				(e) => (ConnectError.from(e).code === Code.NotFound ? setMissing(true) : setError(errorText(e)))
+				(r) => (setEntries(r.entries), setLoadError('')),
+				(e) => (ConnectError.from(e).code === Code.NotFound ? setMissing(true) : setLoadError(errorText(e)))
 			),
 		[raceId, asked]
 	);
@@ -135,20 +134,6 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 		return () => ctrl.abort();
 	}, [watched]);
 
-	async function run(what: string, call: () => Promise<unknown>) {
-		setBusy(what);
-		setError('');
-		try {
-			await call();
-			haptic.done();
-		} catch (e) {
-			haptic.failed();
-			setError(errorText(e));
-		} finally {
-			setBusy('');
-		}
-	}
-
 	if (missing)
 		return (
 			<Alone>
@@ -157,18 +142,20 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 				</Empty>
 			</Alone>
 		);
-	if (!entries.length) return <Alone><LoadState error={error} retry={load} /></Alone>;
+	if (!entries.length) return <Alone><LoadState error={loadError} retry={load} /></Alone>;
 
 	const task = raceTitle(entries[0].thread!);
 	const labels = tryLabels(entries).map((l, i) => (l.endsWith(`#${i + 1}`) ? l : `${l} #${i + 1}`)); // what differs names them by number
 	const files = entries.map((e) => parseDiff(e.thread!.diff));
 	const differs = differences(files);
 	const judge = () =>
-		run('judge', async () => {
-			const base = entries.find((e) => isPicked(e, entries)) ?? entries[0];
-			const { threads } = await api.createThreads({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
-			if (here()) router.push(`/t/${threads[0].id}`);
-		});
+		run(
+			() => {
+				const base = entries.find((e) => isPicked(e, entries)) ?? entries[0];
+				return api.createThreads({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
+			},
+			{ key: 'judge', then: ({ threads }) => router.push(`/t/${threads[0].id}`) }
+		);
 
 	return (
 		<>
@@ -176,8 +163,8 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 			<ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
 				<View style={styles.head}>
 					<Text kind="title">{task}</Text>
-					{entries.length > 1 && <Button title="Ask an agent to judge" icon="hammer" small busy={busy === 'judge'} onPress={judge} style={styles.judge} />}
-					<ErrorText text={error} />
+					{entries.length > 1 && <Button title="Ask an agent to judge" icon="hammer" small busy={running === 'judge'} onPress={judge} style={styles.judge} />}
+					<ErrorText text={error || loadError} />
 				</View>
 				{differs.length > 0 && (
 					<View accessibilityLabel="What differs">
@@ -194,8 +181,8 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 						reply={streaming[e.thread!.id] || e.reply}
 						picked={isPicked(e, entries)}
 						mine={e.thread!.ownerId === me?.id}
-						busy={busy === e.thread!.id}
-						pick={() => run(e.thread!.id, () => api.racePick({ threadId: e.thread!.id }).then(load))}
+						busy={running === e.thread!.id}
+						pick={() => run(() => api.racePick({ threadId: e.thread!.id }).then(load), { key: e.thread!.id })}
 					/>
 				))}
 			</ScrollView>

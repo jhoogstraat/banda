@@ -3,7 +3,8 @@ import { AppState } from 'react-native';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { useFocusEffect } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { apply, itemAt, newChat, prepend, type Chat } from '@web/events.ts';
 import { Mode, SetupState, Status, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { retryText } from '@web/compose.ts';
@@ -128,7 +129,10 @@ export class OpenThread {
 		} catch (e) {
 			if (n < this.asked) return; // the later one says how it is
 			const code = ConnectError.from(e).code;
-			if (code === Code.NotFound || code === Code.PermissionDenied) return this.state.set({ missing: true });
+			if (code === Code.NotFound || code === Code.PermissionDenied) {
+				this.ctrl.abort(); // nothing to watch
+				return this.state.set({ missing: true, offline: false });
+			}
 			this.state.set({ loadError: errorText(e) });
 			if (!this.ctrl.signal.aborted) this.loading = setTimeout(this.load, 2000);
 		}
@@ -166,7 +170,7 @@ export class OpenThread {
 					if (kind.case && refreshing.has(kind.case)) this.refresh();
 				}
 			},
-			() => state.set({ offline: !state.get().missing })
+			() => state.set({ offline: true })
 		);
 	}
 
@@ -207,9 +211,9 @@ export class OpenThread {
 	};
 
 	/** Runs a call, says what it failed with above the composer, and loads the thread again. True when it worked. */
-	act = async (call: Promise<unknown>) => {
+	act = async (call: () => Promise<unknown>) => {
 		try {
-			await call;
+			await call();
 			this.state.set({ error: '' });
 			return true;
 		} catch (e) {
@@ -226,11 +230,8 @@ export class OpenThread {
 		if (thread) this.state.set({ thread: { ...thread, ...change } });
 	};
 
-	interrupt = () => this.act(api.interrupt({ threadId: this.id }));
-	retry = () => this.act(api.retry({ threadId: this.id }));
-	push = () => this.act(api.push({ threadId: this.id }));
-	recreate = () => this.act(api.environmentRecreate({ threadId: this.id }));
-	toggleMode = () => this.act(api.setMode({ threadId: this.id, mode: this.state.get().thread?.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
+	interrupt = () => this.act(() => api.interrupt({ threadId: this.id }));
+	toggleMode = () => this.act(() => api.setMode({ threadId: this.id, mode: this.state.get().thread?.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
 
 	hold() {
 		clearTimeout(this.linger);

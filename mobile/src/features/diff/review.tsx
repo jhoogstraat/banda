@@ -8,8 +8,7 @@ import { composeOf, useDraft } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { isOwner, useThread } from '@/state/thread';
-import { Button, color, confirm, Empty, ErrorText, Field, gutter, IconButton, radius, Separator, space, Text, touch } from '@/ui';
-import { useSubmit } from '@/ui/use-submit';
+import { Button, color, confirm, Empty, ErrorText, Field, gutter, IconButton, radius, Separator, space, Text, touch, useCall } from '@/ui';
 
 /** The pending comments and what to say with them, posted as one message. */
 export function ReviewSheet({ id }: { id: string }) {
@@ -22,15 +21,15 @@ export function ReviewSheet({ id }: { id: string }) {
 	// On for the owner. A teammate's is a turn request, or on a subscription a proposal.
 	const [asks, setAsks] = useState<boolean>();
 	const ask = asks ?? owner;
-	const { busy, error, submit } = useSubmit();
+	const { busy, error, run } = useCall();
 
 	const send = () =>
-		submit(async () => {
+		run(async () => {
 			await api.sendMessage({ threadId: id, message: message(reviewText(summary, ask), pending, users, me?.id) });
 			compose.set({ review: compose.get().review.filter((c) => !pending.includes(c)) }); // one added meanwhile stays
 			summarized();
 			open.refresh();
-		}, () => router.back());
+		}, { then: () => router.back() });
 	const discard = async () => {
 		if (!(await confirm('Discard the review?', `${pending.length} comment${pending.length > 1 ? 's' : ''} will be deleted.`, 'Discard', true))) return;
 		compose.set({ review: [] });

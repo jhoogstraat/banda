@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { usePeople } from '@/state/inbox';
 import { ago, since } from '@web/format.ts';
 import type { BriefItem, BriefResponse } from '@web/gen/banda/v1/banda_pb.js';

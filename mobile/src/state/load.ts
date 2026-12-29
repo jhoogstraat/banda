@@ -1,0 +1,28 @@
+import { errorText } from '../api/error.ts';
+import { createStore } from './store.ts';
+
+/** Something loaded from the API, to share between pages. The latest load wins: an earlier one can answer last, with what was there before. */
+export function resource<T>(fetch: (signal: AbortSignal) => Promise<T>) {
+	const store = createStore<{ data?: T; error: string }>({ data: undefined, error: '' });
+	let ctrl = new AbortController();
+	return {
+		...store,
+		async load() {
+			ctrl.abort();
+			const { signal } = (ctrl = new AbortController());
+			try {
+				const data = await fetch(signal);
+				if (!signal.aborted) store.set({ data, error: '' });
+			} catch (e) {
+				if (!signal.aborted) store.set({ error: errorText(e) });
+			}
+		},
+		/** Forgets it, and what is on its way. */
+		clear() {
+			ctrl.abort();
+			store.set({ data: undefined, error: '' });
+		}
+	};
+}
+
+export type Resource<T> = ReturnType<typeof resource<T>>;

@@ -1,4 +1,5 @@
-import { errorText, settingsApi } from '@/api/client';
+import { settingsApi } from '@/api/client';
+import { errorText } from '@/api/error';
 import { inbox, projects } from '@/state/inbox';
 import { drafts, prefs } from '@/state/prefs';
 import { createStore, useStore } from '@/state/store';

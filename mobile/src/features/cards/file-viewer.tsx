@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { fetch } from 'expo/fetch';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Attachment } from '@web/gen/banda/v1/banda_pb.js';
-import { errorText } from '@/api/client';
+import { errorText } from '@/api/error';
 import { downloaded, fileSource } from '@/api/files';
 import { Code, color, haptic, Icon, IconButton, LoadState, space, Text, touch, type SFSymbol } from '@/ui';
 

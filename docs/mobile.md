@@ -128,7 +128,8 @@ mobile/
 - Components read a store with `useStore(store, pick)`. The React Compiler is on: it memoizes by itself (no `useMemo` or `useCallback` for speed), and it knows a hook only by a name like `useX`; it would cache a method such as `store.use()`.
 - Errors use the API's sentence, next to what failed, with the action that fixes it (principle 7).
 - A route exports `ErrorBoundary` (`src/ui/page-error.tsx`), so a page that breaks says so and the others go on.
-- A page's one call goes through `useSubmit` (`src/ui/use-submit.ts`): it takes one tap, and leaves the page only if that is still in front; else it would close another one.
+- Every call a person makes goes through `useCall` (`src/ui/use-call.ts`): it takes one tap, says what failed where it was tapped, and leaves the page only if that is still in front; else it would close another one.
+- What a page loads goes through `useLoad`, what several pages share is a `resource` (`src/state/load.ts`): the latest load wins, whatever answers last.
 - Links go through `openHref` (`src/state/links.ts`): it knows which of the web's paths have a page here (`pages.ts`), and opens the rest in the system's browser, which has the sign-in's cookie. A tab is opened with `openTab`: pushing one stacks a second set of tabs.
 - Settings pages are SwiftUI forms (`src/features/settings/form.tsx`). A field for a secret has the content type `oneTimeCode` and is emptied in place: otherwise iOS offers to keep the secret in the person's Passwords.
 - A context menu is expo-router's `Link.Menu`, which only a link has: `Held` (`src/ui/held.tsx`) is one that leads nowhere. React Native's `ActionSheetIOS` always opens in the middle on an iPhone, so it is for a tap, not for a long press.
