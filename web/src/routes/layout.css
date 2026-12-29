@@ -444,7 +444,7 @@
 	::after {
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
+		transition-duration: 0s !important; /* any longer, and every element is a transition of its own: a new theme reaches the inner ones frames late */
 		scroll-behavior: auto !important;
 	}
 }
