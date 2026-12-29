@@ -5,27 +5,26 @@ description: Boot Banda locally for testing, reachable from the LAN - Podman mac
 
 # Run Banda locally
 
-Everything goes through `deploy/dev.sh`, run as mise tasks from the repo root. Each task is idempotent: rerun it to restart.
+Run from the repo root. Each task can be run again to restart.
 
 ```sh
-mise run up     # default Podman machine, kind cluster, API (:8787, preview :8788) and web (:5173), on the LAN address
-mise run e2e    # end-to-end suite with the fake agent, in a namespace, database and API of its own
-mise run down   # stop the servers and the kind node; the shared Podman machine keeps running
+mise run up     # everything: Podman machine, kind cluster, API (:8787, preview :8788), web (:5173)
+mise run e2e    # the end-to-end suite with the fake agent, in a world of its own
+mise run down   # stops the servers and the kind node; the shared Podman machine keeps running
 ```
 
-`PUBLIC_HOST=localhost mise run up` serves this Mac only. The first `up` creates the cluster and sandbox image and takes several minutes. Run `mise run image` after changing `cmd/runner` or `deploy/sandbox.Dockerfile`, `mise run test` for the Go unit tests.
+`up` prints the URL, on the LAN address. Use that one on this machine too: the sign-in cookie belongs to it. Sign in as `alice@example.com`, `bob@…` or `carol@…`, password `password`. The first `up` takes several minutes.
 
-`up` prints the URL. Sign in as `alice`, `bob` or `carol` (`@example.com`), password `password`. Use that same address on this Mac too: the session cookie belongs to the address used at sign-in. A new thread shows "Claude Code is not logged in" until the user logs in with **Log in to Claude Code** (once per user).
+[docs/development.md](../../../docs/development.md) has the rest: only this machine, rebuilding the image, the phone app, running one test.
 
 ## Rules
 
-- Never run the real `claude` binary for tests: it uses the user's personal Claude subscription. Use `mise run e2e`.
-- Banda runs in `podman-machine-default`, shared with the user's other projects. Never stop it or other Podman machines without asking.
-- Push only as AGENTS.md (Git) allows: one squashed commit to `main`, no tags.
+- Never run the real `claude` binary to test: it uses the user's personal subscription. `mise run e2e` has a fake agent.
+- Never stop `podman-machine-default` or another Podman machine without asking: other projects use them.
 
 ## Troubleshooting
 
-Server logs are in `/tmp/banda-run/` (`api.log`, `web.log`); an e2e run's in `/tmp/banda-e2e-<run>/`, which it prints.
+Logs are in `/tmp/banda-run/` (`api.log`, `web.log`), an e2e run's in `/tmp/banda-e2e-<run>/`, which it prints.
 
 | Symptom | Fix |
 |---|---|

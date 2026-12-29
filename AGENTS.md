@@ -2,10 +2,13 @@
 
 A web app where a team builds software together with coding agents. Each thread is one owner, one Claude Code agent and one isolated Kubernetes sandbox with the repo checked out on its own branch. Teammates browse each other's threads, post into them and mention each other. An internal tool for one team, never sold.
 
+Each fact has one home, and the others link to it. Update it with your change, in short sentences and without history, which git has:
+
 - [VISION.md](VISION.md): why Banda exists and the principles for deciding anything not settled yet. Read it before a design choice.
-- [PLAN.md](PLAN.md): the decisions made, how Banda works and its known limits.
-- [todo.md](todo.md): what is left before Banda runs fully.
-- [README.md](README.md): what Banda is and the quick start; `docs/`: [usage](docs/usage.md), [configuration](docs/configuration.md) (every setting), [deployment](docs/deployment.md) (Helm, Kustomize, releases), [development](docs/development.md) (dev loop, tests), [mobile](docs/mobile.md) (the phone app's specification).
+- [PLAN.md](PLAN.md): each decision, why, and what was turned down; open risks and known limits. How something works belongs in the code's comments.
+- [docs/usage.md](docs/usage.md): using Banda. [docs/configuration.md](docs/configuration.md): every setting. [docs/deployment.md](docs/deployment.md): installing, upgrading (what a person must do for a release goes under "Upgrade") and running it.
+- [docs/development.md](docs/development.md): the dev loop, how tests are run and written, UI conventions. [docs/mobile.md](docs/mobile.md): the phone app's specification.
+- [todo.md](todo.md): what is left. [README.md](README.md): the pitch and the quick start.
 
 When you notice an inefficiency or make a mistake that a clearer instruction would have prevented, improve this file (or the relevant skill or doc) right away so it doesn't happen again.
 
@@ -31,8 +34,13 @@ When you notice an inefficiency or make a mistake that a clearer instruction wou
 
 ## Checks
 
-- `mise run test`: Go unit tests. Tests never reach the real home: the runner rewrites git config where it runs, so `TestMain` in `cmd/runner/main_test.go` gives that package a temporary HOME; code elsewhere that writes under HOME needs the same. `mise run e2e`: the end-to-end suite (API and browser) against the kind cluster, in a namespace and database of its own, so checkouts run it side by side. `mise run e2e -- e2e/permissions.spec.ts` runs one file, `-- -g "<title>"` matching tests. Key tests (the main journeys and security guarantees) are tagged `@key`: `mise run e2e -- --grep @key`. A bug fix comes with an e2e test that fails before it; a known bug not fixed yet is reproduced in its spec as `test.fail()`. `mise run contract`: the runner against the real pinned CLI (`cmd/runner/contract_test.go`); run it when you change how the runner talks to `claude`, `deploy/fake-claude` or `CLAUDE_VERSION`, and make the fake follow what it finds.
-- `mise run check`: everything CI checks without a cluster, in one go. Alone: `node web/src/lib/events.check.ts`: web event reducer; `tools.check.ts` next to it: any tool input can be shown. `pnpm -C web check`: Svelte types. `mise run mobile-check`: the mobile app's types, checks and bundle. `mise run chart-check`: the chart and Kustomize overlays. CI (`.github/workflows`) runs these on pull requests and on `main`, the `@key` e2e tests only on `main`; a `v*` tag releases images and the chart. CI starts without any `node_modules`: run the task of a new or changed job in a clean clone first (`git clone . <dir>`), because this checkout hides what the task forgets to install.
+What each one needs and how to write tests is in [docs/development.md](docs/development.md#tests).
+
+- `mise run test`: Go unit tests. They never reach the real home: the runner rewrites git config where it runs, so `TestMain` in `cmd/runner/main_test.go` gives that package a temporary HOME; code elsewhere that writes under HOME needs the same.
+- `mise run check`: everything CI checks without a cluster, except the phone app's `mise run mobile-check`. `mise run chart-check`: only the chart and Kustomize overlays.
+- `mise run e2e`: the end-to-end suite (API and browser) against the kind cluster, in a namespace and database of its own, so checkouts run it side by side. `mise run e2e -- e2e/permissions.spec.ts` runs one file, `-- -g "<title>"` matching tests, `-- --grep @key` the main journeys and security guarantees. A bug fix comes with an e2e test that fails before it; a known bug not fixed yet is reproduced in its spec as `test.fail()`.
+- `mise run contract`: the runner against the real pinned CLI. Run it when you change how the runner talks to `claude`, `deploy/fake-claude` or `CLAUDE_VERSION`, and make the fake follow what it finds.
+- CI (`.github/workflows`) runs the checks on pull requests and on `main`, the `@key` e2e tests only on `main`; a `v*` tag releases images and the chart. CI starts without any `node_modules`: run the task of a new or changed job in a clean clone first (`git clone . <dir>`), because this checkout hides what the task forgets to install.
 
 ## Git
 
