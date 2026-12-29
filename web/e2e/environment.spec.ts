@@ -169,6 +169,15 @@ test('auto-push and settling: commits reach origin; settling schedules deletion,
 	});
 });
 
+test('a turn that only commits what an earlier one left uncommitted is pushed', { tag: '@key' }, async ({ as }) => {
+	const t = await as('alice').create({ permissionMode: PermissionMode.BYPASS });
+	await t.waitFor('its uncommitted file', (i) => i.autoPush === AutoPushState.UNPUSHED);
+	const cmd = Buffer.from('git add -A && git commit -qm "only a commit"').toString('base64');
+	await t.turn(() => t.send(`e2e-ask e2e-cmd:${cmd}`));
+	await t.waitFor('its commit to be pushed', (i) => i.autoPush === AutoPushState.PUSHED, 20_000);
+	expect(await t.origin(`log --format=%s ${(await t.get()).branch}`)).toMatch(/^only a commit$/m);
+});
+
 test('a thread that can’t push reports it, and settling it keeps its environment', async ({ as }) => {
 	const t = await as('alice').create({ repoUrl: repo('readonly') });
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);

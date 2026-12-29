@@ -106,7 +106,17 @@ func run(ctx context.Context) error {
 	idTokensChanged := make(chan struct{}, 1)
 	want := &wanted{s: settings{os.Getenv("BANDA_MODEL"), os.Getenv("BANDA_EFFORT"), os.Getenv("BANDA_PROFILE")}}
 	pushes := &pusher{report: send}
-	lastDiff := "" // the first turn after a start always pushes
+	sendDiff := func() error {
+		if repoURL == "" {
+			return nil
+		}
+		d, err := diff(ctx)
+		if err != nil { // the last one stays
+			log.Print("diff: ", err)
+			return nil
+		}
+		return sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Diff{Diff: &bandav1.Diff{Diff: redact(d)}}})
+	}
 	term := &terminal{send: sendReq}
 	if loginUser != "" {
 		term.exited = func() { loginStatus(loggedIn(ctx)) }
@@ -147,7 +157,7 @@ func run(ctx context.Context) error {
 			case *bandav1.ConnectResponse_Push:
 				if k.Push.Suspend {
 					go func() {
-						sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pushed{Pushed: pushes.push(ctx)}})
+						sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pushed{Pushed: pushes.push(ctx, false)}})
 					}()
 				} else {
 					go pushes.manualPush(ctx, notice)
@@ -202,10 +212,9 @@ func run(ctx context.Context) error {
 		<-ctx.Done()
 		return nil
 	}
-	if repoURL != "" { // the diff as it is now: a folder that just got its repository shows its files as changes
-		if err := sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Diff{Diff: &bandav1.Diff{Diff: redact(diff(ctx))}}}); err != nil {
-			return err
-		}
+	// The diff as it is now: a folder that just got its repository shows its files as changes.
+	if err := sendDiff(); err != nil {
+		return err
 	}
 	// Every way out of here stops claude gracefully and waits for it: a kill
 	// in the middle of a token refresh would log the user out everywhere.
@@ -286,11 +295,8 @@ func run(ctx context.Context) error {
 					return fmt.Errorf("claude exited: %w", claude.cmd.Wait())
 				}
 				events, turnEnded, authFailed := translate(raw)
-				// The diff before the turn's end: whoever sees the turn end sees its changes.
-				d := ""
-				if turnEnded && repoURL != "" { // without a repository there is no diff and nothing to push
-					d = redact(diff(ctx))
-					if err := sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Diff{Diff: &bandav1.Diff{Diff: d}}}); err != nil {
+				if turnEnded { // before the turn's end: whoever sees that sees its changes
+					if err := sendDiff(); err != nil {
 						return err
 					}
 				}
@@ -334,10 +340,7 @@ func run(ctx context.Context) error {
 				if turnEnded {
 					authNoticed = false
 					perms.clear()
-				}
-				if turnEnded && repoURL != "" && d != lastDiff { // auto-push, so the work also lives on origin
-					lastDiff = d
-					go pushes.push(ctx)
+					go pushes.push(ctx, true) // so the work also lives on origin
 				}
 			}
 		}
