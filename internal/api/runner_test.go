@@ -399,6 +399,33 @@ func TestRunnerWithoutRequestIds(t *testing.T) {
 	}
 }
 
+// The runner starts claude in the session /clear started. Without its transcript Banda tells the
+// conversation, but not what was cleared.
+func TestClear(t *testing.T) {
+	s := testService(t, nil)
+	th := store.Thread{ID: "t", State: thread.State{Status: thread.AwaitingInput}}
+	r := running(t, s, th)
+	for _, msg := range []*bandav1.ConnectRequest{ready(true), says(&bandav1.AgentText{Text: "the old plan"}), says(&bandav1.TurnEnded{}),
+		says(&bandav1.TurnEnded{NewSession: "cleared"}), says(&bandav1.AgentText{Text: "the new plan"}), says(&bandav1.TurnEnded{})} {
+		s.received(t.Context(), "t", r, msg)
+	}
+	next := newConn()
+	t.Cleanup(next.close)
+	if err := s.register(t.Context(), "t", "", "token-t", next); err != nil {
+		t.Fatal(err)
+	}
+	if got := (<-next.out).GetAgentSettings(); got.GetSession() != "cleared" {
+		t.Errorf("the runner starts with %v", got)
+	}
+	s.received(t.Context(), "t", next, ready(true))
+	if _, err := s.SendMessage(WithUser(t.Context(), "alice"), &bandav1.SendMessageRequest{ThreadId: "t", Message: &bandav1.Message{Text: "go on", MentionsAgent: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(prompts(next), "\n"); strings.Contains(got, "the old plan") || !strings.Contains(got, "the new plan") || !strings.Contains(got, "go on") {
+		t.Errorf("the agent was asked %q", got)
+	}
+}
+
 // A thread costs what its turns did.
 func TestThreadCost(t *testing.T) {
 	s := testService(t, nil)

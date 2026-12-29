@@ -113,8 +113,7 @@ func TestTurnEnd(t *testing.T) {
 // A task tool's result sends the CLI's whole task list, read from its files.
 func TestPlan(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	t.Setenv("BANDA_SESSION_KEY", "k")
-	dir := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "tasks", sessionID(threadID+"k"))
+	dir := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "tasks", "k")
 	os.MkdirAll(dir, 0o755)
 	for id, task := range map[string]string{
 		"2":  `{"id":"2","subject":"Run the tests","activeForm":"Running the tests","status":"in_progress"}`,
@@ -126,7 +125,7 @@ func TestPlan(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, ".highwatermark"), []byte("10"), 0o644)
 	// Verbatim from mise run contract.
 	a, sent := testAgent(t)
-	a.handle([]byte(`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_u1","type":"tool_result","content":"Updated task #2 status"}]},"parent_tool_use_id":null,"tool_use_result":{"success":true,"taskId":"2","updatedFields":["status"],"statusChange":{"from":"pending","to":"in_progress"}}}`))
+	a.handle([]byte(`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_u1","type":"tool_result","content":"Updated task #2 status"}]},"parent_tool_use_id":null,"session_id":"k","tool_use_result":{"success":true,"taskId":"2","updatedFields":["status"],"statusChange":{"from":"pending","to":"in_progress"}}}`))
 	var got []string
 	for _, e := range *sent {
 		got = append(got, describe(e))

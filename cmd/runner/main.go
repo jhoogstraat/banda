@@ -88,7 +88,7 @@ func run(ctx context.Context) error {
 	ids.scan(time.Now())
 
 	r := &runner{api: newAPI(), cmds: make(chan *bandav1.ConnectResponse, 10_000)}
-	r.want.Store(&settings{os.Getenv("BANDA_MODEL"), os.Getenv("BANDA_EFFORT"), os.Getenv("BANDA_PROFILE")})
+	r.want.Store(&settings{os.Getenv("BANDA_MODEL"), os.Getenv("BANDA_EFFORT"), os.Getenv("BANDA_PROFILE"), ""})
 	r.term.send = r.send
 	defer r.term.close()
 	stream, err := r.api.Connect(ctx)
@@ -163,7 +163,7 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 	case *bandav1.ConnectResponse_AgentSettings:
 		// Set now so a claude that hasn't started yet starts with them;
 		// queued so a running one restarts after the prompts sent before.
-		r.want.Store(&settings{k.AgentSettings.Model, k.AgentSettings.Effort, k.AgentSettings.Profile})
+		r.want.Store(&settings{k.AgentSettings.Model, k.AgentSettings.Effort, k.AgentSettings.Profile, k.AgentSettings.Session})
 		r.cmds <- msg
 	case *bandav1.ConnectResponse_Push:
 		go func() {

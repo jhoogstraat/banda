@@ -43,6 +43,7 @@
 #                     once per thread: a redelivered prompt runs normally.
 #   e2e-cost:<usd>    what the turn costs (default 0.01). total_cost_usd adds up over the session and goes on
 #                     after a restart, as TestContractCost shows of the real CLI.
+#   e2e-recall        says "Its session began with: <prompt>".
 #   e2e-deltas:<n>    first streams n text deltas in a burst.
 #   e2e-spell         first streams "It is $E2E_SECRET." a character at a time,
 #                     as a model may.
@@ -76,10 +77,15 @@ while [ $# -gt 0 ]; do
   shift
 done
 mode=default
-# The task list, a file per task, as the real CLI keeps it.
-tasks="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/tasks/$sid"
-# The session's transcript, there from its first prompt on: the runner resumes a session that has one.
-transcript="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/${CLAUDE_CODE_PROJECT_DIR_NAME:-work}/$sid.jsonl"
+# in_session <id>: works in that session from now on.
+in_session() {
+  sid=$1
+  # The task list, a file per task, as the real CLI keeps it.
+  tasks="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/tasks/$sid"
+  # The session's transcript, there from its first prompt on: the runner resumes a session that has one.
+  transcript="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/${CLAUDE_CODE_PROJECT_DIR_NAME:-work}/$sid.jsonl"
+}
+in_session "$sid"
 [ -e "$transcript" ] || rm -f "$transcript.cost" # a new session starts at zero
 # total: the session's cost so far, this turn's ($cost) included, and its id.
 total() {
@@ -96,7 +102,7 @@ task_create() {
   echo $task > "$tasks/.highwatermark"
   jq -n --arg id $task --arg s "$1" --arg a "$2" '{id:$id,subject:$s,description:$s,activeForm:$a,status:"pending",blocks:[],blockedBy:[]}' > "$tasks/$task.json"
   jq -cn --arg id $task --arg s "$1" --arg a "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"toolu_tc\($id)",name:"TaskCreate",input:{subject:$s,description:$s,activeForm:$a}}]},parent_tool_use_id:null}'
-  jq -cn --arg id $task --arg s "$1" '{type:"user",message:{role:"user",content:[{tool_use_id:"toolu_tc\($id)",type:"tool_result",content:"Task #\($id) created successfully: \($s)"}]},parent_tool_use_id:null,tool_use_result:{task:{id:$id,subject:$s}}}'
+  jq -cn --arg id $task --arg s "$1" '{type:"user",message:{role:"user",content:[{tool_use_id:"toolu_tc\($id)",type:"tool_result",content:"Task #\($id) created successfully: \($s)"}]},parent_tool_use_id:null,tool_use_result:{task:{id:$id,subject:$s}}}' | sed "s/}$/,\"session_id\":\"$sid\"}/"
 }
 # task_update <id> <status>: a TaskUpdate call and its result.
 task_update() {
@@ -104,7 +110,7 @@ task_update() {
   from=$(jq -r .status "$tasks/$1.json")
   jq --arg st "$2" '.status = $st' "$tasks/$1.json" > "$tasks/$1.tmp" && mv "$tasks/$1.tmp" "$tasks/$1.json"
   jq -cn --arg id "$1" --arg st "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"toolu_tu\($id)_\($st)",name:"TaskUpdate",input:{taskId:$id,status:$st}}]},parent_tool_use_id:null}'
-  jq -cn --arg id "$1" --arg st "$2" --arg from "$from" '{type:"user",message:{role:"user",content:[{tool_use_id:"toolu_tu\($id)_\($st)",type:"tool_result",content:"Updated task #\($id) status"}]},parent_tool_use_id:null,tool_use_result:{success:true,taskId:$id,updatedFields:["status"],statusChange:{from:$from,to:$st}}}'
+  jq -cn --arg id "$1" --arg st "$2" --arg from "$from" '{type:"user",message:{role:"user",content:[{tool_use_id:"toolu_tu\($id)_\($st)",type:"tool_result",content:"Updated task #\($id) status"}]},parent_tool_use_id:null,tool_use_result:{success:true,taskId:$id,updatedFields:["status"],statusChange:{from:$from,to:$st}}}' | sed "s/}$/,\"session_id\":\"$sid\"}/"
 }
 # The runner marshals maps, so keys are sorted: "request" comes before "type".
 setmode() { mode=$(sed 's/.*"mode":"\([A-Za-z]*\)".*/\1/' <<<"$1"); }
@@ -219,7 +225,13 @@ while next; do
   cost=0.01
   if [[ $line == *'"type":"user"'* ]]; then
     uuids=$(uuid "$line")
-    mkdir -p "${transcript%/*}" && echo "$line" >> "$transcript"
+    if [[ $line == *'"content":"/clear"'* ]]; then # another session, as TestContractClear shows of the real CLI
+      in_session "$(cat /proc/sys/kernel/random/uuid)"
+      cost=0
+    fi
+    mkdir -p "${transcript%/*}"
+    [[ $line == *e2e-recall* ]] && text "Its session began with: $(prompt "$(head -1 "$transcript")")"
+    echo "$line" >> "$transcript"
     [[ $line =~ e2e-cost:([0-9.]+) ]] && cost=${BASH_REMATCH[1]}
     if [[ $line == *e2e-echo* ]]; then
       text "Received: $(prompt "$line")"
@@ -297,6 +309,7 @@ All 9 tests pass. I left the cap as a constant: `MAX_TRIES` is at the top of the
       queued
       echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"done\",\"duration_ms\":52300,\"total_cost_usd\":$(cost=0.42; total),\"user_message_uuids\":[$uuids]}"
       ;;
+    *'"content":"/clear"'*'"type":"user"'*) result ;;
     *'"content":"/compact'*'"type":"user"'*)
       echo '{"type":"system","subtype":"status","status":"compacting","session_id":"s"}'
       echo '{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"s"}'

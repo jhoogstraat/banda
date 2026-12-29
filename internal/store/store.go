@@ -67,6 +67,10 @@ type Thread struct {
 	// SessionMoved: the environment starts without the thread's Claude session,
 	// or its latest turns, so the next prompt brings the conversation.
 	SessionMoved bool
+	// Session is the Claude Code session /clear started last, "" before one. The
+	// conversation up to event ClearedSeq is never the agent's again.
+	Session    string
+	ClearedSeq int64
 	// PermissionMode is "bypass", "ask", "accept_edits" or "plan".
 	PermissionMode string
 	Permissions    map[string]string // pending requests: id -> tool name

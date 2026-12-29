@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -300,7 +301,7 @@ func contractEnv(t *testing.T) {
 
 func start(t *testing.T, s settings) *session {
 	ctx, cancel := context.WithCancel(context.Background())
-	c, err := startClaude(ctx, s)
+	c, err := startClaude(ctx, s, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -756,6 +757,7 @@ func TestContractCost(t *testing.T) {
 	contractEnv(t)
 	newFakeAPI(t, nil)
 	var got, totals []float64
+	in := "" // the session /clear started last
 	turn := func(s *session, text string) {
 		s.say(text)
 		events, line := s.result(nil)
@@ -763,10 +765,11 @@ func TestContractCost(t *testing.T) {
 			Total float64 `json:"total_cost_usd"`
 		}
 		json.Unmarshal([]byte(line), &l)
-		got, totals = append(got, events[len(events)-1].GetTurnEnded().CostUsd), append(totals, l.Total)
+		end := events[len(events)-1].GetTurnEnded()
+		got, totals, in = append(got, end.CostUsd), append(totals, l.Total), cmp.Or(end.NewSession, in)
 	}
 	for _, end := range []os.Signal{nil, os.Kill, syscall.SIGTERM, nil} {
-		s := start(t, settings{})
+		s := start(t, settings{session: in})
 		turn(s, "hi")
 		turn(s, "hi")
 		if end == nil {
@@ -778,7 +781,7 @@ func TestContractCost(t *testing.T) {
 		s.stop()
 	}
 	os.RemoveAll(filepath.Join(configDir(), "projects"))
-	turn(start(t, settings{}), "hi")
+	turn(start(t, settings{session: in}), "hi")
 	for i, turns := range []float64{1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1} {
 		if one := got[0]; one <= 0 || math.Abs(got[i]-turns*one) > one/100 {
 			t.Fatalf("the turns cost %v, want the first's cost but for /clear; claude's totals: %v", got, totals)
@@ -786,6 +789,45 @@ func TestContractCost(t *testing.T) {
 	}
 	if math.Abs(totals[4]-totals[6]) > got[0]/100 {
 		t.Errorf("a killed claude's total goes on: costs needs its file no more; claude's totals: %v", totals)
+	}
+}
+
+// /clear starts another session. The runner says which, and started with it goes
+// on in it, also if claude was killed right after: what was cleared stays gone,
+// and so does the old plan. /compact stays in its session.
+func TestContractClear(t *testing.T) {
+	contractEnv(t)
+	api := newFakeAPI(t, script{
+		"cleared words": {toolUse("toolu_1", "TaskCreate", `{"subject":"Old task","description":"x"}`)},
+		"after clear":   {toolUse("toolu_2", "TaskCreate", `{"subject":"New task","description":"x"}`)},
+	}.reply)
+	cleared := func(events []*bandav1.Event) string { return events[len(events)-1].GetTurnEnded().NewSession }
+	s := start(t, settings{})
+	s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
+	if id := cleared(s.turn("cleared words", nil)) + cleared(s.turn("/compact", nil)); id != "" {
+		t.Errorf("the session became %s without /clear", id)
+	}
+	id := cleared(s.turn("/clear", nil))
+	if id == "" {
+		t.Fatal("/clear started no session")
+	}
+	s.cmd.Process.Kill()
+	s.stop()
+	for i, prompt := range []string{"after clear", "and again"} {
+		s = start(t, settings{session: id})
+		s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
+		if again := cleared(s.turn(prompt, nil)); again != "" {
+			t.Errorf("start %d went on in session %s, not %s", i, again, id)
+		}
+		s.stop()
+	}
+	reqs := api.requests()
+	last, _ := json.Marshal(reqs[len(reqs)-1].Messages)
+	if strings.Contains(string(last), "cleared words") || strings.Contains(string(last), "Old task") || !strings.Contains(string(last), "after clear") {
+		t.Errorf("after /clear and two restarts the model got %s", last)
+	}
+	if p := plan(id); len(p) != 1 || p[0].Content != "New task" {
+		t.Errorf("the plan is %v", p)
 	}
 }
 

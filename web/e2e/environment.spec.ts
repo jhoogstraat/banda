@@ -6,6 +6,7 @@ import { exists, expect, freePort, HOST, kexec, kube, LoginAction, PermissionDec
 test('snoozing suspends the environment; a prompt resumes it with the checkout intact, the settings changed while paused and its images', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.ready();
+	await t.say('/clear'); // the agent forgets the first prompt, also once it is back
 	await t.snooze();
 	expect((await t.get()).status).toBe(Status.SUSPENDED);
 	await t.podGone();
@@ -14,7 +15,8 @@ test('snoozing suspends the environment; a prompt resumes it with the checkout i
 	await test.step('a prompt resumes the environment with the checkout intact and the settings changed while paused', async () => {
 		await t.update({ effort: 'max' });
 		const image = await alice.attach('wake.png', 'image/png', png);
-		await t.say('wake up', { attachments: [{ id: image }] });
+		await t.say('e2e-recall wake up', { attachments: [{ id: image }] });
+		expect((await t.of('agentText')).map((a) => a.text)).toContain('Its session began with: /clear'); // not the first prompt
 		expect(await t.reply()).toContain('with claude-opus-5-5 · max');
 		expect(await t.diff()).toContain('hello2.txt');
 	});

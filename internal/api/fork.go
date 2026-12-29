@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -28,7 +29,7 @@ func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.
 	if err != nil {
 		return nil, err
 	}
-	events, err := spoken(ctx, s.store, src.ID)
+	events, err := spoken(ctx, s.store, src)
 	if err != nil {
 		return nil, err
 	}
@@ -163,12 +164,13 @@ func newSession(intro string, names map[string]string, events []*bandav1.Event, 
 var transcriptKinds = []string{"message", "agentText", "turnRequest", "turnRequestResolved"}
 
 // spoken is the thread's latest messages and replies, enough of them for conversation: pages
-// from the newest back, as a long thread's are thousands.
-func spoken(ctx context.Context, st *store.Store, id string) ([]*bandav1.Event, error) {
+// from the newest back, as a long thread's are thousands, to the last /clear.
+func spoken(ctx context.Context, st *store.Store, t store.Thread) ([]*bandav1.Event, error) {
 	const page = 200
 	var events []*bandav1.Event
 	for before, size := int64(math.MaxInt64), 0; size <= maxTranscript; {
-		got, err := st.LatestOf(ctx, id, before, page, transcriptKinds...)
+		got, err := st.LatestOf(ctx, t.ID, before, page, transcriptKinds...)
+		got = slices.DeleteFunc(got, func(e *bandav1.Event) bool { return e.Seq <= t.ClearedSeq })
 		if err != nil || len(got) == 0 {
 			return events, err
 		}

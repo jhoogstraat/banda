@@ -1286,6 +1286,13 @@ export declare type TurnEnded = Message$1<"banda.v1.TurnEnded"> & {
    * @generated from field: int32 prompts = 5;
    */
   prompts: number;
+
+  /**
+   * The Claude Code session the turn (/clear) started, which the thread goes on with.
+   *
+   * @generated from field: string new_session = 6;
+   */
+  newSession: string;
 };
 
 /**
@@ -1544,6 +1551,13 @@ export declare type AgentSettings = Message$1<"banda.v1.AgentSettings"> & {
    * @generated from field: string profile = 3;
    */
   profile: string;
+
+  /**
+   * To the runner: the session /clear started last.
+   *
+   * @generated from field: string session = 4;
+   */
+  session: string;
 };
 
 /**

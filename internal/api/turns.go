@@ -125,7 +125,7 @@ func (c *change) run(p prompt) error {
 	c.asked = &kept
 	if c.SessionMoved { // it knows nothing of the thread, or not its latest turns
 		c.SessionMoved = false
-		events, err := spoken(c.ctx, c.tx, c.ID)
+		events, err := spoken(c.ctx, c.tx, *c.Thread)
 		if err != nil {
 			return err
 		}

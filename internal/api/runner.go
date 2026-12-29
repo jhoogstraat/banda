@@ -277,6 +277,9 @@ func (c *change) agentEvent(e *bandav1.Event) {
 		*bandav1.Event_SetupStep:
 	case *bandav1.Event_TurnEnded:
 		c.CostUSD += k.TurnEnded.CostUsd
+		if id := k.TurnEnded.NewSession; id != "" {
+			c.Session, c.ClearedSeq = id, c.LastSeq
+		}
 	case *bandav1.Event_Notice:
 		said.Actor = "system"
 	case *bandav1.Event_AutoPush:
@@ -389,5 +392,5 @@ func (s *Service) setPorts(id string, r *conn, ports []*bandav1.PreviewPort) {
 }
 
 func agentSettings(t *store.Thread) *bandav1.AgentSettings {
-	return &bandav1.AgentSettings{Model: t.Model, Effort: t.Effort, Profile: t.Profile}
+	return &bandav1.AgentSettings{Model: t.Model, Effort: t.Effort, Profile: t.Profile, Session: t.Session}
 }

@@ -99,7 +99,7 @@ func (c *change) acceptHandoff(by string, offer *bandav1.Event) error {
 	if err := c.Accept(by); err != nil {
 		return err
 	}
-	events, err := spoken(c.ctx, c.tx, c.ID)
+	events, err := spoken(c.ctx, c.tx, *c.Thread)
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func (c *change) acceptHandoff(by string, offer *bandav1.Event) error {
 	c.TeamIdentity = false         // the new owner's choice, as trust is
 	c.APIKey = st.AuthMethod == "api_key"
 	c.Handoffs++
-	c.RunnerHash, c.SessionMoved = "", false // a new session on purpose: the prompt brings the conversation
+	c.RunnerHash, c.Session, c.SessionMoved = "", "", false // a new session on purpose: the prompt brings the conversation
 	c.restart()
 	return c.withdrawTurns()
 }

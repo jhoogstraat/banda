@@ -15,7 +15,7 @@ import (
 )
 
 // settings are what claude runs with.
-type settings struct{ model, effort, profile string }
+type settings struct{ model, effort, profile, session string }
 
 // drive runs claude until the API is gone or claude exits by itself, starting
 // it anew when its settings change.
@@ -23,9 +23,10 @@ func (r *runner) drive(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx) // stops claude, see claudeCmd
 	defer cancel()
 	perms := newPermissions()
+	session := "" // of the claude before, which may have cleared it since the API sent its settings
 	for first := true; ; first = false {
 		running := *r.want.Load()
-		claude, err := startClaude(ctx, running)
+		claude, err := startClaude(ctx, running, session)
 		if err != nil {
 			r.notice("Could not start Claude Code: " + err.Error())
 			return fmt.Errorf("%w: %w", errSetup, err)
@@ -68,6 +69,7 @@ func (r *runner) drive(ctx context.Context) error {
 		}
 		t := time.AfterFunc(30*time.Second, func() { claude.cmd.Process.Signal(syscall.SIGTERM) })
 		exit := a.stop()
+		session = a.costs.session
 		t.Stop()
 		if ctx.Err() != nil {
 			return err
@@ -164,7 +166,10 @@ func (a *agent) handle(raw []byte) error {
 			// The CLI folds prompts into a running turn, so a result can end several.
 			te.Prompts = min(te.Prompts, int32(a.pending))
 			a.pending -= int(te.Prompts)
-			te.CostUsd = a.costs.turn(l.SessionID, te.CostUsd)
+			if l.SessionID != a.costs.session { // /clear
+				te.NewSession, a.costs = l.SessionID, newCosts(l.SessionID, false)
+			}
+			te.CostUsd = a.costs.turn(te.CostUsd)
 			a.rejected = false
 			clear(a.perms.pending)
 		}

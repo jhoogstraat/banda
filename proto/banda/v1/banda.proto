@@ -604,6 +604,8 @@ message TurnEnded {
   double cost_usd = 4;
   // The prompts the turn ended: its own and those folded into it.
   int32 prompts = 5;
+  // The Claude Code session the turn (/clear) started, which the thread goes on with.
+  string new_session = 6;
 }
 
 message StatusChanged {
@@ -686,6 +688,8 @@ message AgentSettings {
   // Who the agent works with: "engineer" (Claude Code as it is), "spec",
   // "devops" or "business". Its text is appended to the system prompt.
   string profile = 3;
+  // To the runner: the session /clear started last.
+  string session = 4;
 }
 
 message UpdateThreadRequest {

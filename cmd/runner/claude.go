@@ -140,7 +140,7 @@ func translate(l line) (events []*bandav1.Event) {
 			TaskID string          `json:"taskId"`
 		}
 		if json.Unmarshal(l.ToolUseResult, &task) == nil && (task.Task != nil || task.TaskID != "") {
-			add(&bandav1.PlanChanged{Items: plan()})
+			add(&bandav1.PlanChanged{Items: plan(l.SessionID)})
 		}
 	case "result":
 		if sub {
@@ -185,12 +185,12 @@ func translate(l line) (events []*bandav1.Event) {
 	return events
 }
 
-// plan is the session's task list as the CLI keeps it, one file per task
+// plan is a session's task list as the CLI keeps it, one file per task
 // (<config>/tasks/<session>/<id>.json), in the order they were created. The
 // task tools change one task per call, so the files are the whole list, also
 // after a restart. See docs/research/claude-headless.md, Tools.
-func plan() []*bandav1.PlanItem {
-	files, _ := filepath.Glob(filepath.Join(configDir(), "tasks", sessionID(threadID+os.Getenv("BANDA_SESSION_KEY")), "*.json"))
+func plan(session string) []*bandav1.PlanItem {
+	files, _ := filepath.Glob(filepath.Join(configDir(), "tasks", session, "*.json"))
 	type task struct {
 		ID, Subject, Status, ActiveForm string
 	}
@@ -253,7 +253,7 @@ type claudeProc struct {
 	costs      *costs
 }
 
-func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
+func startClaude(ctx context.Context, s settings, session string) (*claudeProc, error) {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages",
 		// Permission prompts come to the runner as control requests (permissions.go). The API sets
@@ -288,7 +288,7 @@ func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
 	// The CLI records the system prompt on a session's first request and resends that record on
 	// resume, so without snapshot off a switched profile would never reach the model.
 	args = append(args, "--mcp-config", string(mcpConfig), "--append-system-prompt", prompt, "--system-prompt-snapshot", "off")
-	sid := sessionID(threadID + os.Getenv("BANDA_SESSION_KEY"))
+	sid := cmp.Or(session, s.session, sessionID(threadID+os.Getenv("BANDA_SESSION_KEY")))
 	resume := hasTranscript(sid)
 	if resume {
 		args = append(args, "--resume", sid)
