@@ -23,7 +23,7 @@ export function CompareScreen() {
 function Races() {
 	const { data: races, error, reload } = useLoad(async () => {
 		const by = new Map<string, Thread[]>();
-		for (const t of (await api.raceList({})).threads) by.set(t.raceId, [...(by.get(t.raceId) ?? []), t]);
+		for (const t of (await api.listThreads({ races: true })).threads) by.set(t.raceId, [...(by.get(t.raceId) ?? []), t]);
 		return [...by.values()];
 	}, []);
 	const { me, name } = usePeople();

@@ -21,7 +21,8 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 		open.assume(change);
 		if (!(await run(call, { always: true }))) open.revert();
 	}
-	const agent = (change: { model?: string; effort?: string; profile?: string }) => apply(change, () => api.setAgentSettings({ threadId, ...change }));
+	const update = (change: Partial<Pick<Thread, 'model' | 'effort' | 'profile' | 'permissionMode' | 'teamIdentity' | 'trusted'>>) =>
+		apply(change, () => api.updateThread({ threadId, ...change }));
 	const mayRevoke = owner || t.trusted;
 	const profile = profileLabel(t.profile);
 	const permissions = permissionLabel(t.permissionMode);
@@ -31,9 +32,9 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 			<Group title="Agent" note={[profiles.find((p) => p.label === profile)?.note, owner && 'A change applies once the agent’s turns have ended.'].filter(Boolean).join(' ')}>
 				{owner ? (
 					<>
-						<PickRow label="Model" value={t.model} options={models} onPick={(model) => agent({ model })} />
-						<PickRow label="Effort" value={t.effort} options={efforts} onPick={(effort) => agent({ effort })} />
-						<PickRow label="Profile" value={profile} options={profileLabels} onPick={(label) => agent({ profile: profileName(label) })} />
+						<PickRow label="Model" value={t.model} options={models} onPick={(model) => update({ model })} />
+						<PickRow label="Effort" value={t.effort} options={efforts} onPick={(effort) => update({ effort })} />
+						<PickRow label="Profile" value={profile} options={profileLabels} onPick={(label) => update({ profile: profileName(label) })} />
 					</>
 				) : (
 					<>
@@ -49,7 +50,7 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 						label="Mode"
 						value={permissions}
 						options={Object.keys(permissionModes)}
-						onPick={(label) => apply({ permissionMode: permissionModes[label] }, () => api.permissionSetMode({ threadId, mode: permissionModes[label] }))}
+						onPick={(label) => update({ permissionMode: permissionModes[label] })}
 					/>
 				) : (
 					<Line title="Mode" value={permissions} />
@@ -80,7 +81,7 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 							title="Run on the team's Console account"
 							note={t.teamIdentity ? 'Teammates can run the agent here' : 'Runs on your own Claude login'}
 							on={t.teamIdentity}
-							onChange={(on) => apply({ teamIdentity: on }, () => api.setTeamIdentity({ threadId, on }))}
+							onChange={(teamIdentity) => update({ teamIdentity })}
 						/>
 					)}
 					{t.teammateTurns && (
@@ -88,7 +89,7 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 							title="Teammates can run the agent"
 							note={t.trusted ? 'Their @agent posts run right away' : 'Their @agent posts wait for your approval'}
 							on={t.trusted}
-							onChange={(trusted) => apply({ trusted }, () => api.trust({ threadId, trusted }))}
+							onChange={(trusted) => update({ trusted })}
 						/>
 					)}
 				</Group>

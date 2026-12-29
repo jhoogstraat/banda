@@ -62,29 +62,6 @@ func newPermissionMode(m bandav1.PermissionMode) (string, error) {
 	return mode, nil
 }
 
-func (s *Service) PermissionSetMode(ctx context.Context, req *bandav1.PermissionSetModeRequest) (*emptypb.Empty, error) {
-	mode, ok := permissionModeFromProto[req.Mode]
-	if !ok {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown permission mode")
-	}
-	t, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if err := t.CheckOwner(user(ctx)); err != nil {
-			return nil, err
-		}
-		if t.PermissionMode == mode {
-			return nil, nil
-		}
-		t.PermissionMode = mode
-		return []*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_PermissionModeChanged{PermissionModeChanged: &bandav1.PermissionModeChanged{Mode: req.Mode}}}}, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(req.ThreadId, events)
-	s.configure(t) // not running: the runner gets it when it is ready
-	return &emptypb.Empty{}, nil
-}
-
 func (s *Service) PermissionAnswer(ctx context.Context, req *bandav1.PermissionAnswerRequest) (*emptypb.Empty, error) {
 	d := req.Decision
 	if d != bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW && d != bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW_ALWAYS &&

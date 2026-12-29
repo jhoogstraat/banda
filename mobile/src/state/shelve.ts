@@ -19,7 +19,7 @@ export async function settle(t: Thread) {
 	show(t.id, { settled });
 	haptic.done();
 	try {
-		await api.settle({ threadId: t.id, settled });
+		await api.setView({ threadId: t.id, settled });
 	} catch (e) {
 		show(t.id, { settled: t.settled });
 		Alert.alert(settled ? 'It wasn’t settled' : 'It wasn’t unsettled', errorText(e));
@@ -32,7 +32,7 @@ export async function snooze(t: Thread, until?: Date) {
 	show(t.id, { snoozedUntil });
 	haptic.done();
 	try {
-		await api.snooze({ threadId: t.id, until: snoozedUntil });
+		await api.setView({ threadId: t.id, snoozedUntil: timestampFromDate(until ?? new Date(0)) });
 	} catch (e) {
 		show(t.id, { snoozedUntil: t.snoozedUntil });
 		Alert.alert('It wasn’t snoozed', errorText(e));

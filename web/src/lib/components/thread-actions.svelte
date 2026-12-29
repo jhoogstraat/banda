@@ -5,8 +5,8 @@
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// Also used by the command palette. No date unsnoozes.
-	export const snooze = (t: Thread, d?: Date) => api.snooze({ threadId: t.id, until: d && timestampFromDate(d) });
-	export const settle = (t: Thread) => api.settle({ threadId: t.id, settled: !t.settled });
+	export const snooze = (t: Thread, d?: Date) => api.setView({ threadId: t.id, snoozedUntil: timestampFromDate(d ?? new Date(0)) });
+	export const settle = (t: Thread) => api.setView({ threadId: t.id, settled: !t.settled });
 </script>
 
 <script lang="ts">
@@ -114,7 +114,7 @@
 			{#if threads.teamIdentity}
 			<Menu.CheckboxItem
 				checked={thread.teamIdentity}
-				onCheckedChange={(on) => act(api.setTeamIdentity({ threadId: thread.id, on }))}
+				onCheckedChange={(teamIdentity) => act(api.updateThread({ threadId: thread.id, teamIdentity }))}
 				class="pr-1.5 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
 			>
 				<span class="flex-1">
@@ -129,7 +129,7 @@
 			{#if thread.teammateTurns}
 			<Menu.CheckboxItem
 				checked={thread.trusted}
-				onCheckedChange={(trusted) => act(api.trust({ threadId: thread.id, trusted }))}
+				onCheckedChange={(trusted) => act(api.updateThread({ threadId: thread.id, trusted }))}
 				class="pr-1.5 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
 			>
 				<span class="flex-1">

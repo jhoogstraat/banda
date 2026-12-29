@@ -11,7 +11,7 @@
 	let fetched = $state<Thread[]>([]);
 	$effect(() => {
 		void version;
-		api.lineageChildren({ threadId }).then((r) => (fetched = r.threads), () => {});
+		api.listThreads({ parentId: threadId }).then((r) => (fetched = r.threads), () => {});
 	});
 	// My own sub-threads stay live through the inbox; teammates' ones refresh with the lineage events.
 	const children = $derived.by(() => {

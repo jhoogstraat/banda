@@ -85,6 +85,7 @@ type Thread struct {
 	Settled      bool                        `store:"view"`
 	Unread       bool                        `store:"view"`
 	ParentTitle  string                      `store:"view"`
+	ForkTitle    string                      `store:"view"` // of ForkedFrom
 	PullRequest  *bandav1.PullRequestSummary `store:"view"`
 }
 
@@ -500,6 +501,7 @@ func (s *Store) listWithView(ctx context.Context, where, viewerID string, args .
 	rows, _ := s.db.Query(ctx, `SELECT `+cols+`,
 		v.snoozed_until, v.settled_at IS NOT NULL AS settled, t.last_seq > coalesce(v.seen_seq, 0) AS unread,
 		coalesce((SELECT p.title FROM threads p WHERE p.id = t.parent_id), '') AS parent_title,
+		coalesce((SELECT f.title FROM threads f WHERE f.id = t.forked_from), '') AS fork_title,
 		(SELECT pr.data->'summary' FROM pull_requests pr WHERE pr.thread_id = t.id) AS pull_request
 		FROM threads t LEFT JOIN thread_views v ON v.thread_id = t.id AND v.user_id = $1
 		WHERE `+where+` ORDER BY t.updated_at DESC`, append([]any{viewerID}, args...)...)

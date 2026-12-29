@@ -13,7 +13,7 @@
 //   t.asks(prompt)        send, then the id of the permission request it leads to; t.answer(id, decision, more)
 //   t.request(text)       a teammate's turn request: its seq; t.resolve(seq, approve, note)
 //   t.update({ mode, model, effort, profile, permissionMode, trusted, teamIdentity, title })
-//   t.settle(on), t.snooze(), t.read(), t.interrupt(), t.recreate(), t.offer(u, note), t.takeOver(), t.decline()
+//   t.settle(on), t.snooze(), t.read(), t.interrupt(), t.wake(), t.offer(u, note), t.takeOver(), t.decline()
 //   t.fork(req), t.spawn(req), t.spawns(args)   the thread started: by a person, or by its agent over MCP
 //   t.holding(name)       waits for an e2e-hold:<name>; t.release(name) ends it
 //   t.open(options)       the thread's page in a browser; composer(page), menu(page, item), pickRepo(page), iphone
@@ -243,7 +243,7 @@ function newUser(id: string, browser: () => Promise<Browser>, api = API, db = DB
 		/** Runs Claude Code on their Claude subscription, as everyone does at first: only they run the agent then. */
 		subscription: () => user.settings.setAuthMethod({ harness: 'claude', authMethod: AuthMethod.SUBSCRIPTION }),
 		/** The settings of their new threads that name none. */
-		defaults: (d: MessageInitShape<typeof ThreadDefaultsSchema>) => user.settings.setThreadDefaults(d),
+		defaults: (d: MessageInitShape<typeof ThreadDefaultsSchema>) => user.settings.updateMe({ threadDefaults: d }),
 		/** Their live lists: what the sidebar shows, and the team board. */
 		inbox: () => listen((signal) => user.threads.inboxWatch({}, { signal })),
 		team: () => listen((signal) => user.threads.teamWatch({}, { signal })),
@@ -442,27 +442,19 @@ export class Thread {
 	}
 
 	/** Changes how the thread runs. */
-	async update({ title, mode, permissionMode, trusted, teamIdentity, ...agent }: Update) {
-		const [api, threadId] = [this.user.threads, this.id];
-		if (title !== undefined) await api.renameThread({ threadId, title });
-		if (mode !== undefined) await api.setMode({ threadId, mode });
-		if (permissionMode !== undefined) await api.permissionSetMode({ threadId, mode: permissionMode });
-		if (trusted !== undefined) await api.trust({ threadId, trusted });
-		if (teamIdentity !== undefined) await api.setTeamIdentity({ threadId, on: teamIdentity });
-		if (Object.keys(agent).length) await api.setAgentSettings({ threadId, ...agent });
-	}
+	update = (change: Update) => this.user.threads.updateThread({ threadId: this.id, ...change });
 
 	/** Snoozes the thread for good; its owner's snooze suspends its environment. */
-	snooze = () => this.user.threads.snooze({ threadId: this.id, until: timestampFromDate(new Date('2099-01-01')) });
-	settle = (settled = true) => this.user.threads.settle({ threadId: this.id, settled });
-	read = () => this.user.threads.inboxMarkRead({ threadId: this.id });
+	snooze = () => this.user.threads.setView({ threadId: this.id, snoozedUntil: timestampFromDate(new Date('2099-01-01')) });
+	settle = (settled = true) => this.user.threads.setView({ threadId: this.id, settled });
+	read = () => this.user.threads.setView({ threadId: this.id, read: true });
 	interrupt = () => this.user.threads.interrupt({ threadId: this.id });
-	/** Makes a deleted environment again. */
-	recreate = () => this.user.threads.environmentRecreate({ threadId: this.id });
+	/** Starts a paused environment without a prompt, a deleted one afresh. */
+	wake = () => this.user.threads.wake({ threadId: this.id });
 	/** Offers the thread to someone; they take it over or decline, and the owner withdraws with decline too. */
 	offer = (to: { id: string }, note = '') => this.user.threads.handoffOffer({ threadId: this.id, toUserId: to.id, note });
-	takeOver = () => this.user.threads.handoffAccept({ threadId: this.id });
-	decline = () => this.user.threads.handoffDecline({ threadId: this.id });
+	takeOver = () => this.user.threads.handoffAnswer({ threadId: this.id, accept: true });
+	decline = () => this.user.threads.handoffAnswer({ threadId: this.id });
 	/** Approves or declines a turn request. */
 	resolve = (requestSeq: bigint, approve: boolean, note = '') => this.user.threads.resolveTurn({ threadId: this.id, requestSeq, approve, note });
 
@@ -486,7 +478,7 @@ export class Thread {
 
 	/** Its sub-threads. */
 	async children() {
-		return (await this.user.threads.lineageChildren({ threadId: this.id })).threads;
+		return (await this.user.threads.listThreads({ parentId: this.id })).threads;
 	}
 
 	/** The thread's page, once its header shows the thread. */

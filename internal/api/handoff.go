@@ -89,10 +89,17 @@ func briefingRequest(names map[string]string, from, to, note string) string {
 	return text
 }
 
-func (s *Service) HandoffAccept(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
+func (s *Service) HandoffAnswer(ctx context.Context, req *bandav1.HandoffAnswerRequest) (*emptypb.Empty, error) {
+	if req.Accept {
+		return &emptypb.Empty{}, s.acceptHandoff(ctx, req.ThreadId)
+	}
+	return &emptypb.Empty{}, s.endHandoff(ctx, req.ThreadId)
+}
+
+func (s *Service) acceptHandoff(ctx context.Context, id string) error {
 	by, names := user(ctx), s.names(ctx)
 	var from string
-	_, stored, err := s.store.Update(ctx, req.ThreadId, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
+	_, stored, err := s.store.Update(ctx, id, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 		next, _, err := thread.Apply(t.State, thread.Accept{By: by})
 		if err != nil {
 			return nil, err
@@ -126,19 +133,20 @@ func (s *Service) HandoffAccept(ctx context.Context, req *bandav1.ThreadRef) (*e
 		return append(out, withdrawn...), err
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	s.broadcast(req.ThreadId, stored)
-	s.unpark(ctx, req.ThreadId) // the old owner's snooze or settle
-	s.do(ctx, req.ThreadId, thread.Provision)
+	s.broadcast(id, stored)
+	s.unpark(ctx, id) // the old owner's snooze or settle
+	s.do(ctx, id, thread.Provision)
 	s.pokeInbox(by, from)
-	return &emptypb.Empty{}, nil
+	return nil
 }
 
-func (s *Service) HandoffDecline(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
+// endHandoff withdraws the offer: its recipient declines it, or the owner cancels it.
+func (s *Service) endHandoff(ctx context.Context, id string) error {
 	by := user(ctx)
 	var to string
-	_, stored, err := s.store.Update(ctx, req.ThreadId, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
+	_, stored, err := s.store.Update(ctx, id, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 		to = t.HandoffTo
 		next, _, err := thread.Apply(t.State, thread.Withdraw{By: by})
 		if err != nil {
@@ -153,11 +161,11 @@ func (s *Service) HandoffDecline(ctx context.Context, req *bandav1.ThreadRef) (*
 			OfferSeq: lastOffer(events).GetSeq()}}}}, nil
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	s.broadcast(req.ThreadId, stored)
+	s.broadcast(id, stored)
 	s.pokeInbox(to)
-	return &emptypb.Empty{}, nil
+	return nil
 }
 
 // lastOffer is the latest HandoffOffered event among events, or nil.

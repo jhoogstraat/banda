@@ -148,7 +148,7 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   trusted: boolean;
 
   /**
-   * The thread has events the caller hasn't seen (see InboxMarkRead).
+   * The thread has events the caller hasn't seen (see SetView).
    *
    * @generated from field: bool unread = 16;
    */
@@ -175,7 +175,7 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
 
   /**
    * The settled environment and its volume were deleted; the branch is on
-   * origin (see EnvironmentRecreate).
+   * origin (see Wake).
    *
    * @generated from field: bool environment_deleted = 23;
    */
@@ -364,6 +364,13 @@ export declare type ForkOrigin = Message$1<"banda.v1.ForkOrigin"> & {
    * @generated from field: int32 turn = 2;
    */
   turn: number;
+
+  /**
+   * The source's title now. Not set in answers to CreateThreads and Fork.
+   *
+   * @generated from field: string title = 3;
+   */
+  title: string;
 };
 
 /**
@@ -1449,15 +1456,37 @@ export declare type CreateThreadsRequest = Message$1<"banda.v1.CreateThreadsRequ
 export declare const CreateThreadsRequestSchema: GenMessage<CreateThreadsRequest>;
 
 /**
+ * At most one is set; none lists the caller's own threads.
+ *
  * @generated from message banda.v1.ListThreadsRequest
  */
 export declare type ListThreadsRequest = Message$1<"banda.v1.ListThreadsRequest"> & {
   /**
-   * Empty means the caller.
-   *
    * @generated from field: string owner_id = 1;
    */
   ownerId: string;
+
+  /**
+   * This thread's sub-threads.
+   *
+   * @generated from field: string parent_id = 2;
+   */
+  parentId: string;
+
+  /**
+   * Everyone's latest races, newest first: the threads of each, grouped by
+   * race_id.
+   *
+   * @generated from field: bool races = 3;
+   */
+  races: boolean;
+
+  /**
+   * Everyone's most recently active threads.
+   *
+   * @generated from field: bool recent = 4;
+   */
+  recent: boolean;
 };
 
 /**
@@ -1486,27 +1515,6 @@ export declare type SendMessageRequest = Message$1<"banda.v1.SendMessageRequest"
  * Use `create(SendMessageRequestSchema)` to create a new message.
  */
 export declare const SendMessageRequestSchema: GenMessage<SendMessageRequest>;
-
-/**
- * @generated from message banda.v1.SetModeRequest
- */
-export declare type SetModeRequest = Message$1<"banda.v1.SetModeRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: banda.v1.Mode mode = 2;
-   */
-  mode: Mode;
-};
-
-/**
- * Describes the message banda.v1.SetModeRequest.
- * Use `create(SetModeRequestSchema)` to create a new message.
- */
-export declare const SetModeRequestSchema: GenMessage<SetModeRequest>;
 
 /**
  * @generated from message banda.v1.AgentSettings
@@ -1538,37 +1546,70 @@ export declare type AgentSettings = Message$1<"banda.v1.AgentSettings"> & {
 export declare const AgentSettingsSchema: GenMessage<AgentSettings>;
 
 /**
- * @generated from message banda.v1.SetAgentSettingsRequest
+ * @generated from message banda.v1.UpdateThreadRequest
  */
-export declare type SetAgentSettingsRequest = Message$1<"banda.v1.SetAgentSettingsRequest"> & {
+export declare type UpdateThreadRequest = Message$1<"banda.v1.UpdateThreadRequest"> & {
   /**
    * @generated from field: string thread_id = 1;
    */
   threadId: string;
 
   /**
-   * Empty keeps the current value.
+   * @generated from field: optional string title = 2;
+   */
+  title?: string | undefined;
+
+  /**
+   * @generated from field: optional banda.v1.Mode mode = 3;
+   */
+  mode?: Mode | undefined;
+
+  /**
+   * A running agent restarts with these three once its turns have ended; a
+   * paused one starts with them. Empty keeps the current value.
    *
-   * @generated from field: string model = 2;
+   * @generated from field: optional string model = 4;
    */
-  model: string;
+  model?: string | undefined;
 
   /**
-   * @generated from field: string effort = 3;
+   * @generated from field: optional string effort = 5;
    */
-  effort: string;
+  effort?: string | undefined;
 
   /**
-   * @generated from field: string profile = 4;
+   * @generated from field: optional string profile = 6;
    */
-  profile: string;
+  profile?: string | undefined;
+
+  /**
+   * Applies to the running agent at once.
+   *
+   * @generated from field: optional banda.v1.PermissionMode permission_mode = 7;
+   */
+  permissionMode?: PermissionMode | undefined;
+
+  /**
+   * Whether teammates can start turns without approval.
+   *
+   * @generated from field: optional bool trusted = 8;
+   */
+  trusted?: boolean | undefined;
+
+  /**
+   * An idle environment restarts on the new identity, a working one at its
+   * turn's end.
+   *
+   * @generated from field: optional bool team_identity = 9;
+   */
+  teamIdentity?: boolean | undefined;
 };
 
 /**
- * Describes the message banda.v1.SetAgentSettingsRequest.
- * Use `create(SetAgentSettingsRequestSchema)` to create a new message.
+ * Describes the message banda.v1.UpdateThreadRequest.
+ * Use `create(UpdateThreadRequestSchema)` to create a new message.
  */
-export declare const SetAgentSettingsRequestSchema: GenMessage<SetAgentSettingsRequest>;
+export declare const UpdateThreadRequestSchema: GenMessage<UpdateThreadRequest>;
 
 /**
  * @generated from message banda.v1.ResolveTurnRequest
@@ -1604,48 +1645,6 @@ export declare type ResolveTurnRequest = Message$1<"banda.v1.ResolveTurnRequest"
 export declare const ResolveTurnRequestSchema: GenMessage<ResolveTurnRequest>;
 
 /**
- * @generated from message banda.v1.TrustRequest
- */
-export declare type TrustRequest = Message$1<"banda.v1.TrustRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: bool trusted = 2;
-   */
-  trusted: boolean;
-};
-
-/**
- * Describes the message banda.v1.TrustRequest.
- * Use `create(TrustRequestSchema)` to create a new message.
- */
-export declare const TrustRequestSchema: GenMessage<TrustRequest>;
-
-/**
- * @generated from message banda.v1.SetTeamIdentityRequest
- */
-export declare type SetTeamIdentityRequest = Message$1<"banda.v1.SetTeamIdentityRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: bool on = 2;
-   */
-  on: boolean;
-};
-
-/**
- * Describes the message banda.v1.SetTeamIdentityRequest.
- * Use `create(SetTeamIdentityRequestSchema)` to create a new message.
- */
-export declare const SetTeamIdentityRequestSchema: GenMessage<SetTeamIdentityRequest>;
-
-/**
  * @generated from message banda.v1.HandoffOfferRequest
  */
 export declare type HandoffOfferRequest = Message$1<"banda.v1.HandoffOfferRequest"> & {
@@ -1674,46 +1673,62 @@ export declare type HandoffOfferRequest = Message$1<"banda.v1.HandoffOfferReques
 export declare const HandoffOfferRequestSchema: GenMessage<HandoffOfferRequest>;
 
 /**
- * @generated from message banda.v1.SnoozeRequest
+ * @generated from message banda.v1.HandoffAnswerRequest
  */
-export declare type SnoozeRequest = Message$1<"banda.v1.SnoozeRequest"> & {
+export declare type HandoffAnswerRequest = Message$1<"banda.v1.HandoffAnswerRequest"> & {
   /**
    * @generated from field: string thread_id = 1;
    */
   threadId: string;
 
   /**
-   * @generated from field: google.protobuf.Timestamp until = 2;
+   * @generated from field: bool accept = 2;
    */
-  until?: Timestamp | undefined;
+  accept: boolean;
 };
 
 /**
- * Describes the message banda.v1.SnoozeRequest.
- * Use `create(SnoozeRequestSchema)` to create a new message.
+ * Describes the message banda.v1.HandoffAnswerRequest.
+ * Use `create(HandoffAnswerRequestSchema)` to create a new message.
  */
-export declare const SnoozeRequestSchema: GenMessage<SnoozeRequest>;
+export declare const HandoffAnswerRequestSchema: GenMessage<HandoffAnswerRequest>;
 
 /**
- * @generated from message banda.v1.SettleRequest
+ * What isn't set stays.
+ *
+ * @generated from message banda.v1.SetViewRequest
  */
-export declare type SettleRequest = Message$1<"banda.v1.SettleRequest"> & {
+export declare type SetViewRequest = Message$1<"banda.v1.SetViewRequest"> & {
   /**
    * @generated from field: string thread_id = 1;
    */
   threadId: string;
 
   /**
-   * @generated from field: bool settled = 2;
+   * A time in the past ends the snooze.
+   *
+   * @generated from field: google.protobuf.Timestamp snoozed_until = 2;
    */
-  settled: boolean;
+  snoozedUntil?: Timestamp | undefined;
+
+  /**
+   * @generated from field: optional bool settled = 3;
+   */
+  settled?: boolean | undefined;
+
+  /**
+   * Marks the thread read, up to its latest event.
+   *
+   * @generated from field: bool read = 4;
+   */
+  read: boolean;
 };
 
 /**
- * Describes the message banda.v1.SettleRequest.
- * Use `create(SettleRequestSchema)` to create a new message.
+ * Describes the message banda.v1.SetViewRequest.
+ * Use `create(SetViewRequestSchema)` to create a new message.
  */
-export declare const SettleRequestSchema: GenMessage<SettleRequest>;
+export declare const SetViewRequestSchema: GenMessage<SetViewRequest>;
 
 /**
  * Sent by the runner after a turn changed the diff, or a push, when the
@@ -1912,48 +1927,21 @@ export declare type ReadFileResponse = Message$1<"banda.v1.ReadFileResponse"> & 
 export declare const ReadFileResponseSchema: GenMessage<ReadFileResponse>;
 
 /**
- * @generated from message banda.v1.PreviewWatchRequest
- */
-export declare type PreviewWatchRequest = Message$1<"banda.v1.PreviewWatchRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: bool wake = 2;
-   */
-  wake: boolean;
-};
-
-/**
- * Describes the message banda.v1.PreviewWatchRequest.
- * Use `create(PreviewWatchRequestSchema)` to create a new message.
- */
-export declare const PreviewWatchRequestSchema: GenMessage<PreviewWatchRequest>;
-
-/**
  * @generated from message banda.v1.PreviewWatchResponse
  */
 export declare type PreviewWatchResponse = Message$1<"banda.v1.PreviewWatchResponse"> & {
   /**
-   * A runner is connected; without one there are no ports.
+   * A runner is connected; without one there are no ports. Always set, except
+   * in a keepalive.
    *
-   * @generated from field: bool running = 1;
+   * @generated from field: optional bool running = 1;
    */
-  running: boolean;
+  running?: boolean | undefined;
 
   /**
    * @generated from field: repeated banda.v1.PreviewPort ports = 2;
    */
   ports: PreviewPort[];
-
-  /**
-   * Nothing else is set: skip it.
-   *
-   * @generated from field: bool keepalive = 3;
-   */
-  keepalive: boolean;
 };
 
 /**
@@ -2428,18 +2416,11 @@ export declare const TeamActivitySchema: GenMessage<TeamActivity>;
 export declare type TeamWatchResponse = Message$1<"banda.v1.TeamWatchResponse"> & {
   /**
    * Threads updated in the last 7 days, not settled by their owners, most
-   * recently updated first. Without diffs.
+   * recently updated first. Without diffs. Always set, except in a keepalive.
    *
-   * @generated from field: repeated banda.v1.Thread threads = 1;
+   * @generated from field: banda.v1.ThreadList board = 1;
    */
-  threads: Thread[];
-
-  /**
-   * Nothing else is set: skip it.
-   *
-   * @generated from field: bool keepalive = 2;
-   */
-  keepalive: boolean;
+  board?: ThreadList | undefined;
 };
 
 /**
@@ -2582,18 +2563,11 @@ export declare type InboxWatchResponse = Message$1<"banda.v1.InboxWatchResponse"
 
   /**
    * The caller signs in to Claude with their subscription and an environment
-   * reported them logged out.
+   * reported them logged out. Always set, except in a keepalive.
    *
-   * @generated from field: bool login_needed = 4;
+   * @generated from field: optional bool login_needed = 4;
    */
-  loginNeeded: boolean;
-
-  /**
-   * Nothing else is set: skip it.
-   *
-   * @generated from field: bool keepalive = 5;
-   */
-  keepalive: boolean;
+  loginNeeded?: boolean | undefined;
 };
 
 /**
@@ -3050,27 +3024,6 @@ export declare type PermissionRevoked = Message$1<"banda.v1.PermissionRevoked"> 
 export declare const PermissionRevokedSchema: GenMessage<PermissionRevoked>;
 
 /**
- * @generated from message banda.v1.PermissionSetModeRequest
- */
-export declare type PermissionSetModeRequest = Message$1<"banda.v1.PermissionSetModeRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: banda.v1.PermissionMode mode = 2;
-   */
-  mode: PermissionMode;
-};
-
-/**
- * Describes the message banda.v1.PermissionSetModeRequest.
- * Use `create(PermissionSetModeRequestSchema)` to create a new message.
- */
-export declare const PermissionSetModeRequestSchema: GenMessage<PermissionSetModeRequest>;
-
-/**
  * @generated from message banda.v1.PermissionModeChanged
  */
 export declare type PermissionModeChanged = Message$1<"banda.v1.PermissionModeChanged"> & {
@@ -3354,8 +3307,6 @@ export declare const ReadySchema: GenMessage<Ready>;
  */
 export declare type TerminalOutput = Message$1<"banda.v1.TerminalOutput"> & {
   /**
-   * Empty and not exited: a keepalive.
-   *
    * @generated from field: bytes data = 1;
    */
   data: Uint8Array;
@@ -4802,11 +4753,36 @@ export declare type PullRequestResolveRequest = Message$1<"banda.v1.PullRequestR
 export declare const PullRequestResolveRequestSchema: GenMessage<PullRequestResolveRequest>;
 
 /**
+ * @generated from message banda.v1.UpdateMeRequest
+ */
+export declare type UpdateMeRequest = Message$1<"banda.v1.UpdateMeRequest"> & {
+  /**
+   * @generated from field: banda.v1.ThreadDefaults thread_defaults = 1;
+   */
+  threadDefaults?: ThreadDefaults | undefined;
+
+  /**
+   * @generated from field: banda.v1.GitIdentity git_identity = 2;
+   */
+  gitIdentity?: GitIdentity | undefined;
+};
+
+/**
+ * Describes the message banda.v1.UpdateMeRequest.
+ * Use `create(UpdateMeRequestSchema)` to create a new message.
+ */
+export declare const UpdateMeRequestSchema: GenMessage<UpdateMeRequest>;
+
+/**
+ * The name and email of commits in the caller's environments, for those
+ * started afterwards.
+ *
  * @generated from message banda.v1.GitIdentity
  */
 export declare type GitIdentity = Message$1<"banda.v1.GitIdentity"> & {
   /**
-   * The caller's own choice; empty uses their sign-in's (sign_in_*).
+   * The caller's own choice; empty uses their sign-in's (sign_in_*, ignored
+   * in UpdateMe).
    *
    * @generated from field: string name = 1;
    */
@@ -4833,27 +4809,6 @@ export declare type GitIdentity = Message$1<"banda.v1.GitIdentity"> & {
  * Use `create(GitIdentitySchema)` to create a new message.
  */
 export declare const GitIdentitySchema: GenMessage<GitIdentity>;
-
-/**
- * @generated from message banda.v1.SetGitIdentityRequest
- */
-export declare type SetGitIdentityRequest = Message$1<"banda.v1.SetGitIdentityRequest"> & {
-  /**
-   * @generated from field: string name = 1;
-   */
-  name: string;
-
-  /**
-   * @generated from field: string email = 2;
-   */
-  email: string;
-};
-
-/**
- * Describes the message banda.v1.SetGitIdentityRequest.
- * Use `create(SetGitIdentityRequestSchema)` to create a new message.
- */
-export declare const SetGitIdentityRequestSchema: GenMessage<SetGitIdentityRequest>;
 
 /**
  * What the caller's new threads start with when they don't say. Empty
@@ -4927,27 +4882,6 @@ export declare type ThreadRenamed = Message$1<"banda.v1.ThreadRenamed"> & {
  * Use `create(ThreadRenamedSchema)` to create a new message.
  */
 export declare const ThreadRenamedSchema: GenMessage<ThreadRenamed>;
-
-/**
- * @generated from message banda.v1.RenameThreadRequest
- */
-export declare type RenameThreadRequest = Message$1<"banda.v1.RenameThreadRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: string title = 2;
-   */
-  title: string;
-};
-
-/**
- * Describes the message banda.v1.RenameThreadRequest.
- * Use `create(RenameThreadRequestSchema)` to create a new message.
- */
-export declare const RenameThreadRequestSchema: GenMessage<RenameThreadRequest>;
 
 /**
  * @generated from message banda.v1.AddRepositoryRequest
@@ -6123,8 +6057,8 @@ export declare const MergeableSchema: GenEnum<Mergeable>;
 
 /**
  * ThreadService is the API the clients talk to.
- * Its server streams send a keepalive every 25 s so proxies with read
- * timeouts don't cut a quiet stream; clients skip them.
+ * Its server streams send a message with nothing set every 25 s, so proxies
+ * with read timeouts don't cut a quiet stream; clients skip it.
  *
  * @generated from service banda.v1.ThreadService
  */
@@ -6184,22 +6118,13 @@ export declare const ThreadService: GenService<{
     output: typeof EmptySchema;
   },
   /**
-   * @generated from rpc banda.v1.ThreadService.SetMode
-   */
-  setMode: {
-    methodKind: "unary";
-    input: typeof SetModeRequestSchema;
-    output: typeof EmptySchema;
-  },
-  /**
-   * Owner only. A running agent restarts with them once its turns have
-   * ended; a paused one starts with them.
+   * Owner only: changes what the request sets, all of it or nothing.
    *
-   * @generated from rpc banda.v1.ThreadService.SetAgentSettings
+   * @generated from rpc banda.v1.ThreadService.UpdateThread
    */
-  setAgentSettings: {
+  updateThread: {
     methodKind: "unary";
-    input: typeof SetAgentSettingsRequestSchema;
+    input: typeof UpdateThreadRequestSchema;
     output: typeof EmptySchema;
   },
   /**
@@ -6219,34 +6144,6 @@ export declare const ThreadService: GenService<{
     methodKind: "unary";
     input: typeof ResolveTurnRequestSchema;
     output: typeof EmptySchema;
-  },
-  /**
-   * Owner only: whether teammates can start turns without approval.
-   *
-   * @generated from rpc banda.v1.ThreadService.Trust
-   */
-  trust: {
-    methodKind: "unary";
-    input: typeof TrustRequestSchema;
-    output: typeof EmptySchema;
-  },
-  /**
-   * @generated from rpc banda.v1.ThreadService.SetTeamIdentity
-   */
-  setTeamIdentity: {
-    methodKind: "unary";
-    input: typeof SetTeamIdentityRequestSchema;
-    output: typeof EmptySchema;
-  },
-  /**
-   * The sub-threads of a thread, most recently active first.
-   *
-   * @generated from rpc banda.v1.ThreadService.LineageChildren
-   */
-  lineageChildren: {
-    methodKind: "unary";
-    input: typeof ThreadRefSchema;
-    output: typeof ThreadListSchema;
   },
   /**
    * Replays stored events with seq > after_seq (or the last `tail`), then
@@ -6271,24 +6168,14 @@ export declare const ThreadService: GenService<{
     output: typeof HistoryResponseSchema;
   },
   /**
-   * Per viewer; an unset `until` clears it. The owner snoozing also suspends
-   * the environment.
+   * Changes the caller's own view of the thread. The owner snoozing or
+   * settling it also suspends the environment.
    *
-   * @generated from rpc banda.v1.ThreadService.Snooze
+   * @generated from rpc banda.v1.ThreadService.SetView
    */
-  snooze: {
+  setView: {
     methodKind: "unary";
-    input: typeof SnoozeRequestSchema;
-    output: typeof EmptySchema;
-  },
-  /**
-   * Per viewer. The owner settling also suspends the environment.
-   *
-   * @generated from rpc banda.v1.ThreadService.Settle
-   */
-  settle: {
-    methodKind: "unary";
-    input: typeof SettleRequestSchema;
+    input: typeof SetViewRequestSchema;
     output: typeof EmptySchema;
   },
   /**
@@ -6303,12 +6190,12 @@ export declare const ThreadService: GenService<{
     output: typeof EmptySchema;
   },
   /**
-   * Provisions a fresh environment for a thread whose settled environment was
-   * deleted, from its pushed branch (owner only).
+   * Starts a suspended environment without a prompt (owner only): a deleted
+   * one afresh, from the thread's pushed branch.
    *
-   * @generated from rpc banda.v1.ThreadService.EnvironmentRecreate
+   * @generated from rpc banda.v1.ThreadService.Wake
    */
-  environmentRecreate: {
+  wake: {
     methodKind: "unary";
     input: typeof ThreadRefSchema;
     output: typeof EmptySchema;
@@ -6353,14 +6240,13 @@ export declare const ThreadService: GenService<{
   },
   /**
    * The TCP ports listening in the thread's environment (everyone): the
-   * current state, then every change. Never wakes a paused environment,
-   * except for the owner with `wake` set.
+   * current state, then every change. Never wakes a paused environment.
    *
    * @generated from rpc banda.v1.ThreadService.PreviewWatch
    */
   previewWatch: {
     methodKind: "server_streaming";
-    input: typeof PreviewWatchRequestSchema;
+    input: typeof ThreadRefSchema;
     output: typeof PreviewWatchResponseSchema;
   },
   /**
@@ -6384,16 +6270,6 @@ export declare const ThreadService: GenService<{
     methodKind: "server_streaming";
     input: typeof EmptySchema;
     output: typeof InboxWatchResponseSchema;
-  },
-  /**
-   * Marks the thread read for the caller, up to its latest event.
-   *
-   * @generated from rpc banda.v1.ThreadService.InboxMarkRead
-   */
-  inboxMarkRead: {
-    methodKind: "unary";
-    input: typeof ThreadRefSchema;
-    output: typeof EmptySchema;
   },
   /**
    * Web push (internal/api/push.go): the caller's alerts reach this browser's
@@ -6494,16 +6370,6 @@ export declare const ThreadService: GenService<{
     output: typeof EmptySchema;
   },
   /**
-   * Owner only. Applies to the running agent at once.
-   *
-   * @generated from rpc banda.v1.ThreadService.PermissionSetMode
-   */
-  permissionSetMode: {
-    methodKind: "unary";
-    input: typeof PermissionSetModeRequestSchema;
-    output: typeof EmptySchema;
-  },
-  /**
    * Votes for answers to the agent's pending question (AskUserQuestion):
    * anyone, shown on the card for whoever answers. A new vote replaces the
    * caller's last one.
@@ -6549,17 +6415,6 @@ export declare const ThreadService: GenService<{
     output: typeof RaceCompareResponseSchema;
   },
   /**
-   * Everyone's most recent races, newest first: the threads of each, grouped
-   * by race_id and without diffs.
-   *
-   * @generated from rpc banda.v1.ThreadService.RaceList
-   */
-  raceList: {
-    methodKind: "unary";
-    input: typeof EmptySchema;
-    output: typeof ThreadListSchema;
-  },
-  /**
    * Keeps one thread of a race (owner only): settles its siblings for the
    * caller and notes the pick in each.
    *
@@ -6594,26 +6449,17 @@ export declare const ThreadService: GenService<{
     output: typeof EmptySchema;
   },
   /**
-   * Takes the offered thread (the recipient only): its environment restarts
-   * with the recipient's Claude login and secrets, in a new Claude Code
-   * session that gets the conversation so far. Refused while the agent works.
+   * Accepting takes the offered thread (the recipient only): its environment
+   * restarts with the recipient's Claude login and secrets, in a new Claude
+   * Code session that gets the conversation so far. Refused while the agent
+   * works. Otherwise the offer ends: declined by the recipient, or cancelled
+   * by the owner.
    *
-   * @generated from rpc banda.v1.ThreadService.HandoffAccept
+   * @generated from rpc banda.v1.ThreadService.HandoffAnswer
    */
-  handoffAccept: {
+  handoffAnswer: {
     methodKind: "unary";
-    input: typeof ThreadRefSchema;
-    output: typeof EmptySchema;
-  },
-  /**
-   * Withdraws the pending offer: declined by the recipient, or cancelled by
-   * the owner.
-   *
-   * @generated from rpc banda.v1.ThreadService.HandoffDecline
-   */
-  handoffDecline: {
-    methodKind: "unary";
-    input: typeof ThreadRefSchema;
+    input: typeof HandoffAnswerRequestSchema;
     output: typeof EmptySchema;
   },
   /**
@@ -6727,16 +6573,6 @@ export declare const ThreadService: GenService<{
     input: typeof AddRepositoryRequestSchema;
     output: typeof EmptySchema;
   },
-  /**
-   * Owner only.
-   *
-   * @generated from rpc banda.v1.ThreadService.RenameThread
-   */
-  renameThread: {
-    methodKind: "unary";
-    input: typeof RenameThreadRequestSchema;
-    output: typeof EmptySchema;
-  },
 }>;
 
 /**
@@ -6844,24 +6680,13 @@ export declare const SettingsService: GenService<{
     output: typeof EmptySchema;
   },
   /**
-   * The name and email of commits in the caller's environments; empty ones
-   * fall back to their sign-in's. Applies to environments started afterwards.
+   * Replaces those of the caller's settings that the request sets.
    *
-   * @generated from rpc banda.v1.SettingsService.SetGitIdentity
+   * @generated from rpc banda.v1.SettingsService.UpdateMe
    */
-  setGitIdentity: {
+  updateMe: {
     methodKind: "unary";
-    input: typeof SetGitIdentityRequestSchema;
-    output: typeof EmptySchema;
-  },
-  /**
-   * What the caller's new threads start with when they don't say.
-   *
-   * @generated from rpc banda.v1.SettingsService.SetThreadDefaults
-   */
-  setThreadDefaults: {
-    methodKind: "unary";
-    input: typeof ThreadDefaultsSchema;
+    input: typeof UpdateMeRequestSchema;
     output: typeof EmptySchema;
   },
   /**

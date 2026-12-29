@@ -199,7 +199,7 @@
 							label="Permissions"
 							icon={ShieldIcon}
 							options={Object.keys(permissionModes)}
-							bind:value={() => permissionLabel(thread!.permissionMode), (v) => act(api.permissionSetMode({ threadId: thread!.id, mode: permissionModes[v] }))}
+							bind:value={() => permissionLabel(thread!.permissionMode), (v) => act(api.updateThread({ threadId: thread!.id, permissionMode: permissionModes[v] }))}
 						/>
 					{:else if thread}
 						<Badge variant="outline" class="font-normal text-muted-foreground"><CpuIcon /> {thread.model}</Badge>

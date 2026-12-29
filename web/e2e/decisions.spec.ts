@@ -9,7 +9,7 @@ const asked = (r: InboxWatchResponse) =>
 /** The user's inbox stream; latest() waits until its newest snapshot is as wanted. */
 function inbox(u: User) {
 	const l = u.inbox();
-	const last = () => l.got.filter((r) => !r.keepalive).at(-1);
+	const last = () => l.got.filter((r) => r.loginNeeded !== undefined).at(-1);
 	const latest = (want: string, timeout = 30_000) =>
 		until(async () => (last() && asked(last()!) === want) || undefined, () => `${u.id}'s decisions "${want}", got "${last() && asked(last()!)}"`, timeout);
 	return { ...l, last, latest };

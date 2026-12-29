@@ -161,8 +161,8 @@ test('auto-push and settling: commits reach origin; settling schedules deletion,
 		await until(async () => !(await exists('pvc', `home-${t.pod}`)), () => 'its volume is still there', 60_000);
 		// The API goes by its own clock, the controller by the node's: they may disagree by a few seconds.
 		await t.waitFor('to report its environment deleted', (i) => i.environmentDeleted, 30_000);
-		await refused(t.as(bob).recreate(), 'only the thread owner can do this');
-		await t.recreate();
+		await refused(t.as(bob).wake(), 'only the thread owner can do this');
+		await t.wake();
 		const info = await t.waitForStatus(Status.AWAITING_INPUT);
 		expect(info.environmentDeleted).toBe(false);
 		expect((await alice.threads.listFiles({ threadId: t.id })).paths).toContain('hello1.txt');

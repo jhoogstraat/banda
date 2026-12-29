@@ -1,17 +1,9 @@
 <script lang="ts">
 	import GitForkIcon from '@lucide/svelte/icons/git-fork';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { api } from '#lib/api.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 
 	let { thread }: { thread: Thread } = $props();
-
-	let source = $state('');
-	$effect(() => {
-		const from = thread.forkedFrom?.threadId;
-		source = '';
-		if (from) api.getThread({ threadId: from }).then((r) => (source = r.title), () => {});
-	});
 </script>
 
 {#if thread.forkedFrom || thread.raceId}
@@ -19,7 +11,7 @@
 		<GitForkIcon class="size-3.5 shrink-0" />
 		<span class="min-w-0 flex-1 truncate">
 			{#if thread.forkedFrom}
-				Forked from <a class="underline" href="/t/{thread.forkedFrom.threadId}">{source || 'another thread'}</a> after turn {thread.forkedFrom.turn}.
+				Forked from <a class="underline" href="/t/{thread.forkedFrom.threadId}">{thread.forkedFrom.title || 'another thread'}</a> after turn {thread.forkedFrom.turn}.
 			{:else}
 				One of several tries of the same prompt.
 			{/if}

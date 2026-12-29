@@ -45,7 +45,7 @@ test('files are listed; paths outside the checkout are refused', { tag: '@key' }
 	await refused(t.user.threads.readFile({ threadId: t.id, path: '../.claude/.credentials.json' }), 'not_found');
 });
 
-const ports = (u: User, threadId: string, wake = false) => collect((signal) => u.threads.previewWatch({ threadId, wake }, { signal })).then((r) => r.filter((p) => !p.keepalive));
+const ports = (u: User, threadId: string) => collect((signal) => u.threads.previewWatch({ threadId }, { signal })).then((r) => r.filter((p) => p.running !== undefined));
 
 test('the preview lists the dev server the agent started, to teammates too, and serves it only with the cookie from PreviewOpen', { tag: '@key' }, async ({ as }) => {
 	const bob = as('bob');
@@ -70,7 +70,7 @@ test('the preview lists the dev server the agent started, to teammates too, and 
 	});
 });
 
-test('the preview of a paused environment says so and does not wake it; teammates can’t wake it', async ({ as }) => {
+test('the preview of a paused environment says so and does not wake it; its owner can wake it, teammates can’t', async ({ as }) => {
 	const bob = as('bob');
 	const t = await as('alice').ready();
 	await t.say('start the preview');
@@ -84,8 +84,10 @@ test('the preview of a paused environment says so and does not wake it; teammate
 	expect((await ports(t.user, t.id)).at(-1)).toMatchObject({ running: false, ports: [] });
 	expect((await browser.get(`${url.split('/__banda/')[0]}/`)).status()).toBe(503);
 	await browser.dispose();
-	await refused(ports(bob, t.id, true), 'permission_denied');
+	await refused(t.as(bob).wake(), 'permission_denied');
 	expect((await t.get()).status).toBe(Status.SUSPENDED);
+	await t.wake();
+	await t.waitForStatus(Status.AWAITING_INPUT);
 });
 
 test('environment sizes are the operator’s settings: the configured limits land in the pod, the home size in its volume', async ({ as, startApi }) => {

@@ -14,26 +14,35 @@ import (
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func (s *Service) Snooze(ctx context.Context, req *bandav1.SnoozeRequest) (*emptypb.Empty, error) {
+// SetView changes what the request sets of the caller's own view.
+func (s *Service) SetView(ctx context.Context, req *bandav1.SetViewRequest) (*emptypb.Empty, error) {
+	by, id := user(ctx), req.ThreadId
+	if req.Read {
+		if err := s.store.MarkRead(ctx, by, id); err != nil {
+			return nil, err
+		}
+	}
 	var until *time.Time
-	if req.Until != nil {
-		u := req.Until.AsTime()
-		until = &u
+	if req.SnoozedUntil != nil {
+		if u := req.SnoozedUntil.AsTime(); u.After(time.Now()) {
+			until = &u
+		}
+		if err := s.store.SetSnooze(ctx, by, id, until); err != nil {
+			return nil, err
+		}
 	}
-	if err := s.store.SetSnooze(ctx, user(ctx), req.ThreadId, until); err != nil {
-		return nil, err
+	s.pokeInbox(by)
+	if req.SnoozedUntil != nil {
+		if until != nil {
+			s.suspendIfOwner(ctx, id, "snoozed")
+		} else {
+			s.unpark(ctx, id)
+		}
 	}
-	s.pokeInbox(user(ctx))
-	if until != nil {
-		s.suspendIfOwner(ctx, req.ThreadId, "snoozed")
-	} else {
-		s.unpark(ctx, req.ThreadId)
+	if req.Settled != nil {
+		return &emptypb.Empty{}, s.settle(ctx, id, *req.Settled)
 	}
 	return &emptypb.Empty{}, nil
-}
-
-func (s *Service) Settle(ctx context.Context, req *bandav1.SettleRequest) (*emptypb.Empty, error) {
-	return &emptypb.Empty{}, s.settle(ctx, req.ThreadId, req.Settled)
 }
 
 // settle settles or unsettles the thread for the caller. Its owner's choice
@@ -91,14 +100,7 @@ func (s *Service) cancelDelete(ctx context.Context, id string) {
 	}
 }
 
-func (s *Service) EnvironmentRecreate(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
-	t, err := s.store.Get(ctx, req.ThreadId)
-	if err != nil {
-		return nil, err
-	}
-	if t.EnvDeleteAt == nil || t.EnvDeleteAt.After(time.Now()) {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, "the environment was not deleted")
-	}
+func (s *Service) Wake(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	effect, err := s.apply(ctx, req.ThreadId, thread.Wake{By: user(ctx)})
 	if err != nil {
 		return nil, err

@@ -13,11 +13,6 @@ import (
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func (s *Service) LineageChildren(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.ThreadList, error) {
-	children, err := s.store.Children(ctx, req.ThreadId, user(ctx))
-	return threadList(children), err
-}
-
 // spawn creates req's sub-threads of parent, owned by owner, and announces
 // them in the parent as actor. Repo, model, effort and profile default to the
 // parent's. The base defaults to the parent's branch once it was pushed (its

@@ -50,7 +50,7 @@ function Environment() {
 					<Line mark={<Icon name="archivebox" size={15} tone="muted" />}>
 						Environment deleted. Branch <Text kind="code">{branch}</Text> is on origin.
 					</Line>
-					{owner && <Button title="Recreate environment" icon="arrow.counterclockwise" wide busy={busy} onPress={() => run(() => api.environmentRecreate({ threadId: id }))} />}
+					{owner && <Button title="Recreate environment" icon="arrow.counterclockwise" wide busy={busy} onPress={() => run(() => api.wake({ threadId: id }))} />}
 					<ErrorText text={error} />
 				</Card>
 			);

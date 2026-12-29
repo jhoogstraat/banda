@@ -9,7 +9,8 @@ test('a teammate forks a thread with commits: the fork is theirs, starts from th
 	const { threads } = await bob.threads.fork({ threadId: src.id, prompt: 'e2e: carry on', tries: [{ model: 'claude-haiku-5-5' }] });
 	const fork = bob.thread(threads[0].id);
 	let info = await fork.get();
-	expect([info.ownerId, info.forkedFrom?.threadId]).toEqual([bob.id, src.id]);
+	expect(info.ownerId).toBe(bob.id);
+	expect(info.forkedFrom).toMatchObject({ threadId: src.id, turn: 1, title: (await src.get()).title });
 	info = await fork.waitForStatus(Status.AWAITING_INPUT);
 	expect((await fork.of('setupStep')).filter((s) => s.id === 'fork' && s.state === SetupState.DONE)).toHaveLength(1);
 	expect(await fork.diff()).toContain('hello1.txt'); // the source's commit

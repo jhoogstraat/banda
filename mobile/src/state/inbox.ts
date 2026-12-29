@@ -62,7 +62,7 @@ export function watchInbox(signal: AbortSignal) {
 				// Coming back after a while the lists show what happened: no burst of banners for it.
 				const asleep = Date.now() - heard > 60_000;
 				heard = Date.now();
-				if (res.keepalive) {
+				if (res.loginNeeded === undefined) { // a keepalive
 					inbox.set({ offline: false });
 					continue;
 				}

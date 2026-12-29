@@ -340,8 +340,23 @@ func (s *Service) listed(threads []store.Thread) []*bandav1.Thread {
 	return list
 }
 
+// recentRaces and recentThreads are how many ListThreads returns.
+const recentRaces, recentThreads = 30, 500
+
 func (s *Service) ListThreads(ctx context.Context, req *bandav1.ListThreadsRequest) (*bandav1.ThreadList, error) {
-	threads, err := s.store.List(ctx, or(req.OwnerId, user(ctx)), user(ctx))
+	by := user(ctx)
+	var threads []store.Thread
+	var err error
+	switch {
+	case req.ParentId != "":
+		threads, err = s.store.Children(ctx, req.ParentId, by)
+	case req.Races:
+		threads, err = s.store.Races(ctx, by, recentRaces)
+	case req.Recent:
+		threads, err = s.store.Recent(ctx, "", by, recentThreads)
+	default:
+		threads, err = s.store.List(ctx, or(req.OwnerId, by), by)
+	}
 	return &bandav1.ThreadList{Threads: s.listed(threads)}, err
 }
 
@@ -365,58 +380,131 @@ func (s *Service) GetDiff(ctx context.Context, req *bandav1.ThreadRef) (*bandav1
 	return &bandav1.Diff{Diff: diff}, err
 }
 
-func (s *Service) Trust(ctx context.Context, req *bandav1.TrustRequest) (*emptypb.Empty, error) {
-	text := "Teammates' turns need the owner's approval again."
-	if req.Trusted {
-		text = "Teammates can now run the agent without the owner's approval."
-	}
-	_, err := s.apply(ctx, req.ThreadId, thread.Trust{By: user(ctx), Trusted: req.Trusted},
-		&bandav1.Event{Actor: user(ctx), Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}})
-	s.wakeInboxes()
-	return &emptypb.Empty{}, err
-}
-
-// SetTeamIdentity moves the thread between the team's Console identity and its
-// owner's own login. On the team's, teammates' turns can run, as on an API key;
-// leaving it withdraws them. An idle environment restarts now, a working one
-// at its turn's end if it started on the subscription, else at its next start.
-func (s *Service) SetTeamIdentity(ctx context.Context, req *bandav1.SetTeamIdentityRequest) (*emptypb.Empty, error) {
-	by := user(ctx)
-	if req.On && !s.TeamIdentity {
+// UpdateThread changes what the request sets, in one transaction.
+func (s *Service) UpdateThread(ctx context.Context, req *bandav1.UpdateThreadRequest) (*emptypb.Empty, error) {
+	by, name := user(ctx), title(req.GetTitle())
+	mode, modeOK := modeFromProto[req.GetMode()]
+	permissions, permissionsOK := permissionModeFromProto[req.GetPermissionMode()]
+	switch {
+	case req.Title != nil && name == "":
+		return nil, connect.NewError(connect.CodeInvalidArgument, "a title is required")
+	case req.Mode != nil && !modeOK:
+		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown mode")
+	case req.PermissionMode != nil && !permissionsOK:
+		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown permission mode")
+	case req.GetTeamIdentity() && !s.TeamIdentity:
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "this Banda has no team identity set up (docs/configuration.md)")
 	}
-	names := s.names(ctx)
+	if p := req.GetProfile(); p != "" {
+		if err := checkProfile(p); err != nil {
+			return nil, err
+		}
+	}
+	var owner string // for withdrawn requests; not looked up under the thread's lock
+	if req.TeamIdentity != nil {
+		owner = or(s.names(ctx)[by], by)
+	}
+	var settings *bandav1.AgentSettings
 	t, stored, err := s.store.Update(ctx, req.ThreadId, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 		if err := t.CheckOwner(by); err != nil {
 			return nil, err
 		}
-		if t.TeamIdentity == req.On {
-			return nil, nil
+		var events []*bandav1.Event
+		if req.Title != nil && name != t.Title {
+			t.Title = name
+			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_ThreadRenamed{ThreadRenamed: &bandav1.ThreadRenamed{Title: name}}})
 		}
-		st, err := tx.Settings(ctx, t.OwnerID, harness)
-		if err != nil {
-			return nil, err
+		if req.Mode != nil && mode != t.Mode {
+			t.Mode = mode
+			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_ModeChanged{ModeChanged: &bandav1.ModeChanged{Mode: *req.Mode}}})
 		}
-		text := "This thread runs on the team's Console account now: teammates can request turns."
-		t.TeamIdentity, t.APIKey = req.On, req.On || st.AuthMethod == "api_key"
-		if !req.On {
-			text = "This thread runs on its owner's own Claude login again."
+		if settings = setAgent(t, req); settings != nil {
+			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_AgentSettings{AgentSettings: settings}})
 		}
-		events := []*bandav1.Event{{Actor: by, Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}}}
-		withdrawn, err := withdrawTurns(ctx, tx, t, or(names[by], by))
-		return append(events, withdrawn...), err
+		if req.PermissionMode != nil && permissions != t.PermissionMode {
+			t.PermissionMode = permissions
+			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_PermissionModeChanged{PermissionModeChanged: &bandav1.PermissionModeChanged{Mode: *req.PermissionMode}}})
+		}
+		if req.TeamIdentity != nil && *req.TeamIdentity != t.TeamIdentity {
+			moved, err := setTeamIdentity(ctx, tx, t, *req.TeamIdentity, owner)
+			if err != nil {
+				return nil, err
+			}
+			events = append(events, moved...)
+		}
+		if req.Trusted != nil {
+			next, _, err := thread.Apply(t.State, thread.Trust{By: by, Trusted: *req.Trusted})
+			if err != nil {
+				return nil, err
+			}
+			t.State = next
+			text := "Teammates' turns need the owner's approval again."
+			if *req.Trusted {
+				text = "Teammates can now run the agent without the owner's approval."
+			}
+			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}})
+		}
+		return events, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.broadcast(req.ThreadId, stored)
-	s.wakeInboxes()
-	if t.Status == thread.AwaitingInput {
-		if effect, err := s.apply(context.WithoutCancel(ctx), req.ThreadId, thread.Suspend{}); err == nil {
-			s.do(context.WithoutCancel(ctx), req.ThreadId, effect)
+	s.broadcast(t.ID, stored)
+	// Without a runner the next start picks both up.
+	if settings != nil {
+		s.sendRunner(t.ID, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_AgentSettings{AgentSettings: agentSettings(t)}})
+	}
+	if req.PermissionMode != nil {
+		s.configure(t)
+	}
+	if req.Trusted != nil || req.TeamIdentity != nil {
+		s.wakeInboxes()
+	}
+	// An idle environment restarts now, a working one at its turn's end if it
+	// started on the subscription, else at its next start.
+	if req.TeamIdentity != nil && t.Status == thread.AwaitingInput {
+		ctx = context.WithoutCancel(ctx)
+		if effect, err := s.apply(ctx, t.ID, thread.Suspend{}); err == nil {
+			s.do(ctx, t.ID, effect)
 		}
 	}
 	return &emptypb.Empty{}, nil
+}
+
+// setAgent sets the model, effort and profile req names and returns what
+// changed, for the chat's divider: model and effort together, or nil.
+func setAgent(t *store.Thread, req *bandav1.UpdateThreadRequest) *bandav1.AgentSettings {
+	model, effort, profile := or(req.GetModel(), t.Model), or(req.GetEffort(), t.Effort), or(req.GetProfile(), t.Profile)
+	changed := &bandav1.AgentSettings{}
+	if model != t.Model || effort != t.Effort {
+		changed.Model, changed.Effort = model, effort
+	}
+	if profile != t.Profile {
+		changed.Profile = profile
+	}
+	if changed.Model == "" && changed.Profile == "" {
+		return nil
+	}
+	t.Model, t.Effort, t.Profile = model, effort, profile
+	return changed
+}
+
+// setTeamIdentity moves the thread between the team's Console identity and its
+// owner's own login. On the team's, teammates' turns can run, as on an API key;
+// leaving it withdraws them.
+func setTeamIdentity(ctx context.Context, tx *store.Store, t *store.Thread, on bool, owner string) ([]*bandav1.Event, error) {
+	st, err := tx.Settings(ctx, t.OwnerID, harness)
+	if err != nil {
+		return nil, err
+	}
+	t.TeamIdentity, t.APIKey = on, on || st.AuthMethod == "api_key"
+	text := "This thread runs on its owner's own Claude login again."
+	if on {
+		text = "This thread runs on the team's Console account now: teammates can request turns."
+	}
+	events := []*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}}}
+	withdrawn, err := withdrawTurns(ctx, tx, t, owner)
+	return append(events, withdrawn...), err
 }
 
 // wakeInboxes refreshes every inbox and open thread: trust or a login
@@ -441,74 +529,6 @@ func (s *Service) Interrupt(ctx context.Context, req *bandav1.ThreadRef) (*empty
 		return nil, err
 	}
 	s.do(ctx, req.ThreadId, effect)
-	return &emptypb.Empty{}, nil
-}
-
-func (s *Service) SetMode(ctx context.Context, req *bandav1.SetModeRequest) (*emptypb.Empty, error) {
-	mode, ok := modeFromProto[req.Mode]
-	if !ok {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown mode")
-	}
-	_, err := s.apply(ctx, req.ThreadId, thread.SetMode{By: user(ctx), Mode: mode})
-	return &emptypb.Empty{}, err
-}
-
-func (s *Service) SetAgentSettings(ctx context.Context, req *bandav1.SetAgentSettingsRequest) (*emptypb.Empty, error) {
-	if req.Profile != "" {
-		if err := checkProfile(req.Profile); err != nil {
-			return nil, err
-		}
-	}
-	var changed *bandav1.AgentSettings
-	_, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if err := t.CheckOwner(user(ctx)); err != nil {
-			return nil, err
-		}
-		model, effort, profile := or(req.Model, t.Model), or(req.Effort, t.Effort), or(req.Profile, t.Profile)
-		if model == t.Model && effort == t.Effort && profile == t.Profile {
-			return nil, nil
-		}
-		// The event says what changed, so the chat's divider can.
-		event := &bandav1.AgentSettings{}
-		if model != t.Model || effort != t.Effort {
-			event.Model, event.Effort = model, effort
-		}
-		if profile != t.Profile {
-			event.Profile = profile
-		}
-		t.Model, t.Effort, t.Profile = model, effort, profile
-		changed = agentSettings(*t)
-		return []*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_AgentSettings{AgentSettings: event}}}, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(req.ThreadId, events)
-	if changed != nil { // without a runner the next start picks them up from the pod template
-		s.sendRunner(req.ThreadId, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_AgentSettings{AgentSettings: changed}})
-	}
-	return &emptypb.Empty{}, nil
-}
-
-func (s *Service) RenameThread(ctx context.Context, req *bandav1.RenameThreadRequest) (*emptypb.Empty, error) {
-	name := title(req.Title)
-	if name == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "a title is required")
-	}
-	_, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if err := t.CheckOwner(user(ctx)); err != nil {
-			return nil, err
-		}
-		if name == t.Title {
-			return nil, nil
-		}
-		t.Title = name
-		return []*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_ThreadRenamed{ThreadRenamed: &bandav1.ThreadRenamed{Title: name}}}}, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(req.ThreadId, events)
 	return &emptypb.Empty{}, nil
 }
 

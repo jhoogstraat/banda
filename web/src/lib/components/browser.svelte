@@ -24,7 +24,7 @@
 	let path = $state('/');
 	let src = $state('');
 	let error = $state('');
-	let wake = $state(false);
+	let waking = $state(false);
 
 	$effect(() => {
 		const ctrl = new AbortController();
@@ -32,11 +32,10 @@
 		(async () => {
 			while (!signal.aborted) {
 				try {
-					for await (const res of api.previewWatch({ threadId, wake }, { signal })) {
-						if (res.keepalive) continue;
+					for await (const res of api.previewWatch({ threadId }, { signal })) {
+						if (res.running === undefined) continue; // a keepalive
 						[running, ports, error] = [res.running, res.ports, ''];
 						if (!ports.some((p) => p.port === port)) port = pickPort(ports);
-						if (running) wake = false; // woken: don't wake it again on a reconnect
 					}
 				} catch (e) {
 					if (signal.aborted) return;
@@ -47,6 +46,16 @@
 		})();
 		return () => ctrl.abort();
 	});
+
+	async function wake() {
+		[waking, error] = [true, ''];
+		try {
+			await api.wake({ threadId });
+		} catch (e) {
+			error = ConnectError.from(e).rawMessage;
+		}
+		waking = false;
+	}
 
 	// A fresh link every time: it also points this browser's preview cookie back at this thread and port.
 	async function go(to = path) {
@@ -124,11 +133,12 @@
 			<PauseIcon class="size-6 text-muted-foreground" />
 			{@render note('Environment paused.')}
 			{#if owner}
-				<Button size="sm" variant="outline" disabled={wake} onclick={() => (wake = true)}>Wake it</Button>
+				<Button size="sm" variant="outline" disabled={waking} onclick={wake}>Wake it</Button>
+				{#if error}{@render note(error)}{/if}
 			{:else}
 				{@render note('It resumes when the owner opens it or the agent gets a prompt.')}
 			{/if}
-		{:else if status === Status.STARTING || wake}
+		{:else if status === Status.STARTING}
 			<Loader class="text-muted-foreground" />
 			{@render note('Starting environment…')}
 		{:else}

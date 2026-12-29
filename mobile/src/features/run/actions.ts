@@ -38,7 +38,7 @@ const rename = (t: Thread, where: 'list' | 'thread') =>
 		'Everyone sees the new title.',
 		[
 			{ text: 'Cancel', style: 'cancel' },
-			{ text: 'Rename', isPreferred: true, onPress: (title?: string) => void (title?.trim() && title !== t.title && act(t, where, () => api.renameThread({ threadId: t.id, title }))) }
+			{ text: 'Rename', isPreferred: true, onPress: (title?: string) => void (title?.trim() && title !== t.title && act(t, where, () => api.updateThread({ threadId: t.id, title }))) }
 		],
 		'plain-text',
 		t.title
@@ -72,9 +72,9 @@ export function threadActions(t: Thread, me: string | undefined, where: 'list' |
 	];
 	const agent: (Action | false)[] = [
 		here && { id: 'run', title: 'Run settings', icon: 'slider.horizontal.3', run: page('run') },
-		owner && here && { id: 'mode', title: t.mode === Mode.CHAT ? 'Back to agent mode' : 'Switch to chat mode', icon: t.mode === Mode.CHAT ? 'sparkles' : 'bubble.left.and.bubble.right', run: does(() => api.setMode({ ...id, mode: t.mode === Mode.CHAT ? Mode.AGENT : Mode.CHAT })) },
+		owner && here && { id: 'mode', title: t.mode === Mode.CHAT ? 'Back to agent mode' : 'Switch to chat mode', icon: t.mode === Mode.CHAT ? 'sparkles' : 'bubble.left.and.bubble.right', run: does(() => api.updateThread({ ...id, mode: t.mode === Mode.CHAT ? Mode.AGENT : Mode.CHAT })) },
 		owner && t.status === Status.ERRORED && { id: 'retry', title: 'Retry', icon: 'arrow.clockwise', run: does(() => api.retry(id)) },
-		owner && t.environmentDeleted && { id: 'recreate', title: 'Recreate environment', icon: 'arrow.counterclockwise', run: does(() => api.environmentRecreate(id)) },
+		owner && t.environmentDeleted && { id: 'recreate', title: 'Recreate environment', icon: 'arrow.counterclockwise', run: does(() => api.wake(id)) },
 		owner && t.status === Status.WORKING && { id: 'stop', title: 'Interrupt the agent', icon: 'stop.fill', destructive: true, run: does(() => api.interrupt(id)) }
 	];
 	// The header's button on the web. Whether I can open a pull request (forgeReady) is known only with the thread open.

@@ -45,11 +45,9 @@ func (s *Service) OpenTerminal(ctx context.Context, req *bandav1.OpenTerminalReq
 			return err
 		}
 	} else if t.Status == thread.Suspended {
-		effect, err := s.apply(ctx, key, thread.Wake{By: user(ctx)})
-		if err != nil {
+		if _, err := s.Wake(ctx, &bandav1.ThreadRef{ThreadId: key}); err != nil {
 			return err
 		}
-		s.do(ctx, key, effect)
 	}
 	return s.terminal(ctx, key, open, stream.Send)
 }

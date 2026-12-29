@@ -227,8 +227,8 @@
 		{:else if open && threads.me?.id === item.offer.toUserId}
 			{@const briefing = thread?.status === Status.WORKING}
 			<div class="flex flex-wrap items-center gap-2">
-				<Button size="sm" disabled={briefing} onclick={() => act(api.handoffAccept({ threadId }))}><CheckIcon /> Accept</Button>
-				<Button size="sm" variant="outline" onclick={() => act(api.handoffDecline({ threadId }))}><XIcon /> Decline</Button>
+				<Button size="sm" disabled={briefing} onclick={() => act(api.handoffAnswer({ threadId, accept: true }))}><CheckIcon /> Accept</Button>
+				<Button size="sm" variant="outline" onclick={() => act(api.handoffAnswer({ threadId }))}><XIcon /> Decline</Button>
 				{#if briefing}<span class="flex items-center gap-2 text-xs text-muted-foreground"><Loader size={12} /> The agent is writing your briefing</span>{/if}
 			</div>
 			<p class="text-xs text-muted-foreground">
@@ -237,7 +237,7 @@
 			</p>
 		{:else if open && owner}
 			<div class="flex items-center gap-2">
-				<Button size="sm" variant="outline" onclick={() => act(api.handoffDecline({ threadId }))}><XIcon /> Cancel handoff</Button>
+				<Button size="sm" variant="outline" onclick={() => act(api.handoffAnswer({ threadId }))}><XIcon /> Cancel handoff</Button>
 				<span class="text-xs text-muted-foreground">Waiting for {to} to accept</span>
 			</div>
 		{:else if open}

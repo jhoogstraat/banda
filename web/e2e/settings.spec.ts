@@ -56,8 +56,8 @@ test('API key mode: the key reaches the environment and the login wait is skippe
 test('git identity: set in Settings, it is who commits in the sandbox are by; empty uses the sign-in’s; bad ones refused', async ({ as }) => {
 	const alice = as('alice');
 	expect((await alice.settings.getSettings({})).gitIdentity).toMatchObject({ name: '', email: '', signInName: alice.id });
-	await refused(alice.settings.setGitIdentity({ name: 'Alice <x>', email: '' }), "can't contain");
-	await refused(alice.settings.setGitIdentity({ name: '', email: 'no-at-sign' }), "isn't an email address");
+	await refused(alice.settings.updateMe({ gitIdentity: { name: 'Alice <x>', email: '' } }), "can't contain");
+	await refused(alice.settings.updateMe({ gitIdentity: { name: '', email: 'no-at-sign' } }), "isn't an email address");
 
 	const page = await alice.page();
 	await page.goto('/settings#git');
@@ -108,7 +108,7 @@ test('defaults: quick changes build on each other while Settings reloads slowly'
 		await new Promise((done) => setTimeout(done, 1500));
 		await r.continue().catch(() => {});
 	});
-	const saved = () => page.waitForResponse('**/banda.v1.SettingsService/SetThreadDefaults');
+	const saved = () => page.waitForResponse('**/banda.v1.SettingsService/UpdateMe');
 	await Promise.all([saved(), defaults.getByLabel('Model').selectOption('claude-sonnet-5-5')]);
 	await Promise.all([saved(), defaults.getByLabel('Effort').selectOption('low')]);
 	await Promise.all([saved(), defaults.getByLabel('Permissions').selectOption('Plan')]);

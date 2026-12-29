@@ -20,11 +20,12 @@
 	import { projectName, threads, userName, waiting } from '#lib/threads.svelte.js';
 
 	let query = $state('');
-	// Teammates' threads, loaded each time the palette opens.
+	// Everyone's recent threads, loaded each time the palette opens.
 	let others = $state<Thread[]>([]);
 	const loadOthers = () =>
-		Promise.all(threads.users.filter((u) => u.id !== threads.me?.id).map((u) => api.listThreads({ ownerId: u.id })))
-			.then((rs) => (others = rs.flatMap((r) => r.threads)))
+		api
+			.listThreads({ recent: true })
+			.then((r) => (others = r.threads))
 			.catch(() => {});
 	// Only on open: the sidebar's polling must not reload or clear the query.
 	$effect(() => {
@@ -54,7 +55,7 @@
 
 	// Recently opened first, then recently active.
 	const all = $derived.by(() => {
-		const byId = new Map([...threads.list, ...threads.mentioned, ...others].map((t) => [t.id, t]));
+		const byId = new Map([...others, ...threads.list, ...threads.mentioned].map((t) => [t.id, t]));
 		const r = recent();
 		const rank = (t: Thread) => (r.includes(t.id) ? r.indexOf(t.id) : r.length);
 		const age = (t: Thread) => -(t.updatedAt ? timestampMs(t.updatedAt) : 0);

@@ -21,7 +21,7 @@
 		if (!title.trim() || busy) return;
 		busy = true;
 		try {
-			await api.renameThread({ threadId: thread.id, title });
+			await api.updateThread({ threadId: thread.id, title });
 			open = false;
 		} catch (err) {
 			error = (err as Error).message;

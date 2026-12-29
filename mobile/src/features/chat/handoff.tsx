@@ -20,7 +20,7 @@ export function Handoff({ item: { actor, offer, resolved, time } }: { item: Extr
 	const pending = !resolved && offeredTo === offer.toUserId;
 	const mine = pending && me?.id === offer.toUserId;
 	const no = (title: string) => (
-		<Button title={title} icon="xmark" wide disabled={busy} busy={running === 'decline'} onPress={() => run(() => api.handoffDecline({ threadId }), { key: 'decline', stay: true })} />
+		<Button title={title} icon="xmark" wide disabled={busy} busy={running === 'decline'} onPress={() => run(() => api.handoffAnswer({ threadId }), { key: 'decline', stay: true })} />
 	);
 	return (
 		<Card waiting={mine} role="group" aria-label={`Handoff to ${to}`}>
@@ -43,7 +43,7 @@ export function Handoff({ item: { actor, offer, resolved, time } }: { item: Extr
 			{mine && (
 				<>
 					{briefing && <Waiting text="The agent is writing your briefing" />}
-					<Button title="Accept" icon="checkmark" look="attention" wide disabled={briefing || busy} busy={running === 'accept'} onPress={() => run(() => api.handoffAccept({ threadId }), { key: 'accept', stay: true })} />
+					<Button title="Accept" icon="checkmark" look="attention" wide disabled={briefing || busy} busy={running === 'accept'} onPress={() => run(() => api.handoffAnswer({ threadId, accept: true }), { key: 'accept', stay: true })} />
 					{no('Decline')}
 					<Text kind="foot" tone="muted">
 						Its next turns run on your Claude subscription, with your secrets. The files and hooks in its environment come from {from}’s agent and will run with your accounts.

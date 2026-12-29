@@ -172,7 +172,7 @@
 		clearTimeout(readTimer);
 		readTimer = setTimeout(() => {
 			if (document.hidden) return;
-			api.inboxMarkRead({ threadId: id }).catch(() => {});
+			api.setView({ threadId: id, read: true }).catch(() => {});
 			localStorage.setItem(seenKey, String(chat.seq));
 		}, 500);
 	};
@@ -321,13 +321,13 @@
 
 	function setAgent(change: { model?: string; effort?: string; profile?: string }) {
 		Object.assign(thread!, change); // the chip shows the choice right away
-		act(api.setAgentSettings({ threadId: id, ...change }));
+		act(api.updateThread({ threadId: id, ...change }));
 	}
 	// Shared by the buttons and the command palette.
 	const interrupt = () => act(api.interrupt({ threadId: id }));
-	const toggleMode = () => act(api.setMode({ threadId: id, mode: thread!.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
+	const toggleMode = () => act(api.updateThread({ threadId: id, mode: thread!.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
 	const push = () => act(api.push({ threadId: id }));
-	const recreate = () => act(api.environmentRecreate({ threadId: id }));
+	const recreate = () => act(api.wake({ threadId: id }));
 	const pr = $derived(thread?.pullRequestUrl ?? '');
 	const retry = () => act(api.retry({ threadId: id }));
 	// The agent's latest reply: a pull request's description to start from.

@@ -109,7 +109,7 @@ function GitForm(saved: { name: string; email: string; signInName: string; signI
 	const [name, setName] = useState(saved.name);
 	const [email, setEmail] = useState(saved.email);
 	const by = `${name.trim() || saved.signInName || 'Banda'} <${email.trim() || saved.signInEmail || 'banda@localhost'}>`;
-	const save = () => run(() => settingsApi.setGitIdentity({ name: name.trim(), email: email.trim() }));
+	const save = () => run(() => settingsApi.updateMe({ gitIdentity: { name: name.trim(), email: email.trim() } }));
 	return (
 		<Group note={`Commits are by ${by}. Empty fields use your sign-in’s; a thread handed to you uses yours. Applies to environments started afterwards.`}>
 			<TextRow label="Name" start={saved.name} placeholder={saved.signInName || 'Name'} capitals="words" onChange={setName} onSubmit={save} />
@@ -133,7 +133,7 @@ export function DefaultsScreen() {
 	async function set(change: Partial<Defaults>) {
 		const d = { ...shown, ...change };
 		setPicked(d);
-		await run(() => settingsApi.setThreadDefaults({ ...d, permissionMode: permissionModes[d.permissions] }), { always: true });
+		await run(() => settingsApi.updateMe({ threadDefaults: { ...d, permissionMode: permissionModes[d.permissions] } }), { always: true });
 		setPicked((p) => (p === d ? undefined : p)); // saved and reloaded, or failed: the server's again
 	}
 	const current = profiles.find((p) => p.name === shown.profile) ?? profiles[0];

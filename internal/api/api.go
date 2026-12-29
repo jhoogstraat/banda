@@ -189,9 +189,6 @@ func (s *Service) applyBecause(ctx context.Context, id string, a thread.Action, 
 			if sc := c.GetStatusChanged(); sc != nil {
 				sc.Reason = reason
 			}
-			if m, ok := a.(thread.SetMode); ok && c.GetModeChanged() != nil {
-				c.Actor = m.By
-			}
 		}
 		out := append(events, changes...)
 		t.State = next
@@ -336,7 +333,7 @@ func toProto(t store.Thread) *bandav1.Thread {
 		p.Forge = r.Kind
 	}
 	if t.ForkedFrom != "" {
-		p.ForkedFrom = &bandav1.ForkOrigin{ThreadId: t.ForkedFrom, Turn: int32(t.ForkTurn)}
+		p.ForkedFrom = &bandav1.ForkOrigin{ThreadId: t.ForkedFrom, Turn: int32(t.ForkTurn), Title: t.ForkTitle}
 	}
 	if t.SnoozedUntil != nil {
 		p.SnoozedUntil = timestamppb.New(*t.SnoozedUntil)

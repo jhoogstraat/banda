@@ -17,7 +17,7 @@ function hold() {
 		keepOpen(
 			ctrl.signal,
 			async (signal) => {
-				for await (const res of api.teamWatch({}, { signal })) team.set(res.keepalive ? { offline: false } : { board: res.threads, offline: false });
+				for await (const res of api.teamWatch({}, { signal })) team.set(res.board ? { board: res.board.threads, offline: false } : { offline: false });
 			},
 			() => team.set({ offline: true })
 		);

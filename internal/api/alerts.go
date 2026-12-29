@@ -65,7 +65,7 @@ func alerts(prev, next *bandav1.InboxWatchResponse, name func(string) string, no
 			add(t, "You were mentioned in "+name(t.OwnerId)+"'s thread", "mention")
 		}
 	}
-	if next.LoginNeeded && !prev.LoginNeeded {
+	if next.GetLoginNeeded() && !prev.GetLoginNeeded() {
 		out = append(out, pushMessage{Href: "/settings", Title: "Log in to Claude", Body: "Your agents can’t run until you log in again.", Kind: "login"})
 	}
 	return out

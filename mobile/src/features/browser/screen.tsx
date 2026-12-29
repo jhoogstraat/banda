@@ -28,8 +28,8 @@ function Ports({ open, thread, want }: { open: OpenThread; thread: Thread; want:
 		const ctrl = new AbortController();
 		keepOpen(ctrl.signal, async (signal) => {
 			try {
-				for await (const { running, ports, keepalive } of api.previewWatch({ threadId }, { signal })) {
-					if (keepalive) continue;
+				for await (const { running, ports } of api.previewWatch({ threadId }, { signal })) {
+					if (running === undefined) continue; // a keepalive
 					setState(({ port, want }) => {
 						// A port once shown stays, also while its server restarts.
 						const wanted = ports.some((p) => p.port === want);

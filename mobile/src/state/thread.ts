@@ -170,7 +170,7 @@ export class OpenThread {
 		clearTimeout(this.reading);
 		this.reading = setTimeout(() => {
 			if (!this.looks || !onScreen()) return;
-			api.inboxMarkRead({ threadId: this.id }).catch(() => {});
+			api.setView({ threadId: this.id, read: true }).catch(() => {});
 			saw(this.id, Number(this.chat.seq));
 		}, 500);
 	};
@@ -222,7 +222,7 @@ export class OpenThread {
 	revert = () => this.sent && this.state.set({ thread: this.sent });
 
 	interrupt = () => this.act(() => api.interrupt({ threadId: this.id }));
-	toggleMode = () => this.act(() => api.setMode({ threadId: this.id, mode: this.state.get().thread?.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
+	toggleMode = () => this.act(() => api.updateThread({ threadId: this.id, mode: this.state.get().thread?.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
 
 	/** A page shows it now: opening the stream waits for this, since React may throw away what it renders. */
 	hold() {

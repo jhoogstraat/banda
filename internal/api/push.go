@@ -77,7 +77,7 @@ func (s *Service) watchPush(ctx context.Context, u string) {
 			err := follow(ctx, s, w, inboxDelay, func() (*bandav1.InboxWatchResponse, []*bandav1.Thread, error) {
 				return s.inboxSnapshot(ctx)
 			}, func(res *bandav1.InboxWatchResponse) error {
-				if res.Keepalive {
+				if res.LoginNeeded == nil { // a keepalive
 					return nil
 				}
 				if prev != nil {
@@ -85,7 +85,7 @@ func (s *Service) watchPush(ctx context.Context, u string) {
 				}
 				prev = res
 				return nil
-			}, &bandav1.InboxWatchResponse{Keepalive: true})
+			}, &bandav1.InboxWatchResponse{})
 			slog.Error("push watcher", "user", u, "err", err) // the database is away: try again, alerts since then still come
 			time.Sleep(time.Second)
 		}

@@ -191,32 +191,39 @@ func (s *Service) DeleteSecret(ctx context.Context, req *bandav1.DeleteSecretReq
 	return &emptypb.Empty{}, s.store.DeleteSecret(ctx, u, req.Name)
 }
 
-func (s *Service) SetThreadDefaults(ctx context.Context, d *bandav1.ThreadDefaults) (*emptypb.Empty, error) {
-	if err := checkProfile(d.Profile); err != nil {
-		return nil, err
-	}
-	mode, err := newPermissionMode(d.PermissionMode)
-	if err != nil {
-		return nil, err
-	}
-	if len(d.Model) > 100 || len(d.Effort) > 100 {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "the model or effort is too long")
-	}
-	return &emptypb.Empty{}, s.store.SetDefaults(ctx, user(ctx), store.Defaults{Profile: d.Profile, Model: d.Model, Effort: d.Effort, PermissionMode: mode})
-}
-
 // What git refuses in a name or email, and line breaks.
 var badIdentity = regexp.MustCompile(`[<>\n\r]`)
 
-func (s *Service) SetGitIdentity(ctx context.Context, req *bandav1.SetGitIdentityRequest) (*emptypb.Empty, error) {
-	name, email := strings.TrimSpace(req.Name), strings.TrimSpace(req.Email)
+func (s *Service) UpdateMe(ctx context.Context, req *bandav1.UpdateMeRequest) (*emptypb.Empty, error) {
+	d, git := req.ThreadDefaults, req.GitIdentity
+	mode, err := newPermissionMode(d.GetPermissionMode())
+	if err != nil {
+		return nil, err
+	}
+	if d != nil {
+		if err := checkProfile(d.Profile); err != nil {
+			return nil, err
+		}
+		if len(d.Model) > 100 || len(d.Effort) > 100 {
+			return nil, connect.NewError(connect.CodeInvalidArgument, "the model or effort is too long")
+		}
+	}
+	name, email := strings.TrimSpace(git.GetName()), strings.TrimSpace(git.GetEmail())
 	if badIdentity.MatchString(name+email) || len(name) > 200 || len(email) > 200 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "a name or email can't contain <, > or line breaks")
 	}
 	if email != "" && !strings.Contains(email, "@") {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "that isn't an email address")
 	}
-	return &emptypb.Empty{}, s.store.SetGitIdentity(ctx, user(ctx), name, email)
+	if d != nil {
+		if err := s.store.SetDefaults(ctx, user(ctx), store.Defaults{Profile: d.Profile, Model: d.Model, Effort: d.Effort, PermissionMode: mode}); err != nil {
+			return nil, err
+		}
+	}
+	if git != nil {
+		err = s.store.SetGitIdentity(ctx, user(ctx), name, email)
+	}
+	return &emptypb.Empty{}, err
 }
 
 // loginKey is how a user's login runner is keyed in runners and terminals,

@@ -126,7 +126,7 @@
 	);
 	async function setDefaults(change: Partial<Defaults>) {
 		const d = (picked = { ...shown, ...change });
-		await act('defaults', settingsApi.setThreadDefaults({ ...d, permissionMode: permissionModes[d.permissions] }));
+		await act('defaults', settingsApi.updateMe({ threadDefaults: { ...d, permissionMode: permissionModes[d.permissions] } }));
 		if (picked === d) picked = undefined; // saved and reloaded, or failed: the server's again
 	}
 
@@ -135,7 +135,7 @@
 	let gitEmail = $state('');
 	async function saveGit(e: SubmitEvent) {
 		e.preventDefault();
-		await act('git', settingsApi.setGitIdentity({ name: gitName, email: gitEmail }));
+		await act('git', settingsApi.updateMe({ gitIdentity: { name: gitName, email: gitEmail } }));
 	}
 	const commitsBy = $derived(
 		`${gitIdentity?.name || gitIdentity?.signInName || 'Banda'} <${gitIdentity?.email || gitIdentity?.signInEmail || 'banda@localhost'}>`

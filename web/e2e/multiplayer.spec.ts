@@ -1,4 +1,5 @@
 // Teammates in a thread: presence, chat mode, the inbox and team board, turn requests, trust and reviews.
+import type { TeamWatchResponse } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { expect, Mode, png, refused, repo, Status, test, until, type Thread } from './fixtures.ts';
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -56,8 +57,8 @@ test('bob’s new thread shows up live on carol’s team board, then its error',
 	const board = carol.team();
 	await board.until(() => true, 'carol’s first board');
 	const t = await bob.create({ repoUrl: repo('setup-fails'), prompt: 'e2e: bob on the board' });
-	const activity = (text: string) => (m: { threads: { id: string; activity?: { text: string } }[] }) =>
-		m.threads.find((x) => x.id === t.id)?.activity?.text.startsWith(text);
+	const activity = (text: string) => (m: TeamWatchResponse) =>
+		m.board?.threads.find((x) => x.id === t.id)?.activity?.text.startsWith(text);
 	await board.until(activity('e2e: bob on the board'), 'bob’s thread on the board', 10_000);
 	await board.until(activity('errored: Setup failed'), 'bob’s error on the board', 90_000);
 	board.stop();

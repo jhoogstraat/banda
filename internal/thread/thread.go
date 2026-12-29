@@ -115,11 +115,6 @@ type Trust struct {
 
 type Interrupt struct{ By string }
 
-type SetMode struct {
-	By   string
-	Mode Mode
-}
-
 type Retry struct{ By string }
 
 // Offer offers the thread to a teammate. An idle agent first writes them a
@@ -172,7 +167,6 @@ func (Approve) action()   {}
 func (Decline) action()   {}
 func (Trust) action()     {}
 func (Interrupt) action() {}
-func (SetMode) action()   {}
 func (Retry) action()     {}
 func (Offer) action()     {}
 func (Accept) action()    {}
@@ -258,13 +252,6 @@ func Apply(s State, a Action) (State, Effect, error) {
 		}
 		// Status changes when the agent reports the turn as ended.
 		return s, StopTurn, nil
-
-	case SetMode:
-		if err := s.CheckOwner(a.By); err != nil {
-			return s, None, err
-		}
-		s.Mode = a.Mode
-		return s, None, nil
 
 	case Retry:
 		if err := s.CheckOwner(a.By); err != nil {

@@ -44,36 +44,22 @@ const (
 	ThreadServiceSendMessageProcedure = "/banda.v1.ThreadService/SendMessage"
 	// ThreadServiceInterruptProcedure is the procedure name of the ThreadService's Interrupt RPC.
 	ThreadServiceInterruptProcedure = "/banda.v1.ThreadService/Interrupt"
-	// ThreadServiceSetModeProcedure is the procedure name of the ThreadService's SetMode RPC.
-	ThreadServiceSetModeProcedure = "/banda.v1.ThreadService/SetMode"
-	// ThreadServiceSetAgentSettingsProcedure is the procedure name of the ThreadService's
-	// SetAgentSettings RPC.
-	ThreadServiceSetAgentSettingsProcedure = "/banda.v1.ThreadService/SetAgentSettings"
+	// ThreadServiceUpdateThreadProcedure is the procedure name of the ThreadService's UpdateThread RPC.
+	ThreadServiceUpdateThreadProcedure = "/banda.v1.ThreadService/UpdateThread"
 	// ThreadServiceRetryProcedure is the procedure name of the ThreadService's Retry RPC.
 	ThreadServiceRetryProcedure = "/banda.v1.ThreadService/Retry"
 	// ThreadServiceResolveTurnProcedure is the procedure name of the ThreadService's ResolveTurn RPC.
 	ThreadServiceResolveTurnProcedure = "/banda.v1.ThreadService/ResolveTurn"
-	// ThreadServiceTrustProcedure is the procedure name of the ThreadService's Trust RPC.
-	ThreadServiceTrustProcedure = "/banda.v1.ThreadService/Trust"
-	// ThreadServiceSetTeamIdentityProcedure is the procedure name of the ThreadService's
-	// SetTeamIdentity RPC.
-	ThreadServiceSetTeamIdentityProcedure = "/banda.v1.ThreadService/SetTeamIdentity"
-	// ThreadServiceLineageChildrenProcedure is the procedure name of the ThreadService's
-	// LineageChildren RPC.
-	ThreadServiceLineageChildrenProcedure = "/banda.v1.ThreadService/LineageChildren"
 	// ThreadServiceWatchThreadProcedure is the procedure name of the ThreadService's WatchThread RPC.
 	ThreadServiceWatchThreadProcedure = "/banda.v1.ThreadService/WatchThread"
 	// ThreadServiceHistoryProcedure is the procedure name of the ThreadService's History RPC.
 	ThreadServiceHistoryProcedure = "/banda.v1.ThreadService/History"
-	// ThreadServiceSnoozeProcedure is the procedure name of the ThreadService's Snooze RPC.
-	ThreadServiceSnoozeProcedure = "/banda.v1.ThreadService/Snooze"
-	// ThreadServiceSettleProcedure is the procedure name of the ThreadService's Settle RPC.
-	ThreadServiceSettleProcedure = "/banda.v1.ThreadService/Settle"
+	// ThreadServiceSetViewProcedure is the procedure name of the ThreadService's SetView RPC.
+	ThreadServiceSetViewProcedure = "/banda.v1.ThreadService/SetView"
 	// ThreadServicePushProcedure is the procedure name of the ThreadService's Push RPC.
 	ThreadServicePushProcedure = "/banda.v1.ThreadService/Push"
-	// ThreadServiceEnvironmentRecreateProcedure is the procedure name of the ThreadService's
-	// EnvironmentRecreate RPC.
-	ThreadServiceEnvironmentRecreateProcedure = "/banda.v1.ThreadService/EnvironmentRecreate"
+	// ThreadServiceWakeProcedure is the procedure name of the ThreadService's Wake RPC.
+	ThreadServiceWakeProcedure = "/banda.v1.ThreadService/Wake"
 	// ThreadServiceOpenTerminalProcedure is the procedure name of the ThreadService's OpenTerminal RPC.
 	ThreadServiceOpenTerminalProcedure = "/banda.v1.ThreadService/OpenTerminal"
 	// ThreadServiceWriteTerminalProcedure is the procedure name of the ThreadService's WriteTerminal
@@ -89,9 +75,6 @@ const (
 	ThreadServicePreviewOpenProcedure = "/banda.v1.ThreadService/PreviewOpen"
 	// ThreadServiceInboxWatchProcedure is the procedure name of the ThreadService's InboxWatch RPC.
 	ThreadServiceInboxWatchProcedure = "/banda.v1.ThreadService/InboxWatch"
-	// ThreadServiceInboxMarkReadProcedure is the procedure name of the ThreadService's InboxMarkRead
-	// RPC.
-	ThreadServiceInboxMarkReadProcedure = "/banda.v1.ThreadService/InboxMarkRead"
 	// ThreadServicePushSubscribeProcedure is the procedure name of the ThreadService's PushSubscribe
 	// RPC.
 	ThreadServicePushSubscribeProcedure = "/banda.v1.ThreadService/PushSubscribe"
@@ -113,9 +96,6 @@ const (
 	// ThreadServicePermissionAnswerProcedure is the procedure name of the ThreadService's
 	// PermissionAnswer RPC.
 	ThreadServicePermissionAnswerProcedure = "/banda.v1.ThreadService/PermissionAnswer"
-	// ThreadServicePermissionSetModeProcedure is the procedure name of the ThreadService's
-	// PermissionSetMode RPC.
-	ThreadServicePermissionSetModeProcedure = "/banda.v1.ThreadService/PermissionSetMode"
 	// ThreadServicePermissionVoteProcedure is the procedure name of the ThreadService's PermissionVote
 	// RPC.
 	ThreadServicePermissionVoteProcedure = "/banda.v1.ThreadService/PermissionVote"
@@ -126,20 +106,15 @@ const (
 	ThreadServiceForkProcedure = "/banda.v1.ThreadService/Fork"
 	// ThreadServiceRaceCompareProcedure is the procedure name of the ThreadService's RaceCompare RPC.
 	ThreadServiceRaceCompareProcedure = "/banda.v1.ThreadService/RaceCompare"
-	// ThreadServiceRaceListProcedure is the procedure name of the ThreadService's RaceList RPC.
-	ThreadServiceRaceListProcedure = "/banda.v1.ThreadService/RaceList"
 	// ThreadServiceRacePickProcedure is the procedure name of the ThreadService's RacePick RPC.
 	ThreadServiceRacePickProcedure = "/banda.v1.ThreadService/RacePick"
 	// ThreadServiceSearchProcedure is the procedure name of the ThreadService's Search RPC.
 	ThreadServiceSearchProcedure = "/banda.v1.ThreadService/Search"
 	// ThreadServiceHandoffOfferProcedure is the procedure name of the ThreadService's HandoffOffer RPC.
 	ThreadServiceHandoffOfferProcedure = "/banda.v1.ThreadService/HandoffOffer"
-	// ThreadServiceHandoffAcceptProcedure is the procedure name of the ThreadService's HandoffAccept
+	// ThreadServiceHandoffAnswerProcedure is the procedure name of the ThreadService's HandoffAnswer
 	// RPC.
-	ThreadServiceHandoffAcceptProcedure = "/banda.v1.ThreadService/HandoffAccept"
-	// ThreadServiceHandoffDeclineProcedure is the procedure name of the ThreadService's HandoffDecline
-	// RPC.
-	ThreadServiceHandoffDeclineProcedure = "/banda.v1.ThreadService/HandoffDecline"
+	ThreadServiceHandoffAnswerProcedure = "/banda.v1.ThreadService/HandoffAnswer"
 	// ThreadServicePullRequestGetProcedure is the procedure name of the ThreadService's PullRequestGet
 	// RPC.
 	ThreadServicePullRequestGetProcedure = "/banda.v1.ThreadService/PullRequestGet"
@@ -170,8 +145,6 @@ const (
 	// ThreadServiceAddRepositoryProcedure is the procedure name of the ThreadService's AddRepository
 	// RPC.
 	ThreadServiceAddRepositoryProcedure = "/banda.v1.ThreadService/AddRepository"
-	// ThreadServiceRenameThreadProcedure is the procedure name of the ThreadService's RenameThread RPC.
-	ThreadServiceRenameThreadProcedure = "/banda.v1.ThreadService/RenameThread"
 	// UserServiceMeProcedure is the procedure name of the UserService's Me RPC.
 	UserServiceMeProcedure = "/banda.v1.UserService/Me"
 	// UserServiceListUsersProcedure is the procedure name of the UserService's ListUsers RPC.
@@ -195,12 +168,8 @@ const (
 	// SettingsServiceDeleteSecretProcedure is the procedure name of the SettingsService's DeleteSecret
 	// RPC.
 	SettingsServiceDeleteSecretProcedure = "/banda.v1.SettingsService/DeleteSecret"
-	// SettingsServiceSetGitIdentityProcedure is the procedure name of the SettingsService's
-	// SetGitIdentity RPC.
-	SettingsServiceSetGitIdentityProcedure = "/banda.v1.SettingsService/SetGitIdentity"
-	// SettingsServiceSetThreadDefaultsProcedure is the procedure name of the SettingsService's
-	// SetThreadDefaults RPC.
-	SettingsServiceSetThreadDefaultsProcedure = "/banda.v1.SettingsService/SetThreadDefaults"
+	// SettingsServiceUpdateMeProcedure is the procedure name of the SettingsService's UpdateMe RPC.
+	SettingsServiceUpdateMeProcedure = "/banda.v1.SettingsService/UpdateMe"
 	// SettingsServiceGetWorkloadIdentityProcedure is the procedure name of the SettingsService's
 	// GetWorkloadIdentity RPC.
 	SettingsServiceGetWorkloadIdentityProcedure = "/banda.v1.SettingsService/GetWorkloadIdentity"
@@ -281,18 +250,11 @@ var (
 			Procedure:  ThreadServiceInterruptProcedure,
 		}
 	})
-	threadServiceSetModeSpec = sync.OnceValue(func() connect.Spec {
+	threadServiceUpdateThreadSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("SetMode"),
-			Procedure:  ThreadServiceSetModeProcedure,
-		}
-	})
-	threadServiceSetAgentSettingsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("SetAgentSettings"),
-			Procedure:  ThreadServiceSetAgentSettingsProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("UpdateThread"),
+			Procedure:  ThreadServiceUpdateThreadProcedure,
 		}
 	})
 	threadServiceRetrySpec = sync.OnceValue(func() connect.Spec {
@@ -309,27 +271,6 @@ var (
 			Procedure:  ThreadServiceResolveTurnProcedure,
 		}
 	})
-	threadServiceTrustSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("Trust"),
-			Procedure:  ThreadServiceTrustProcedure,
-		}
-	})
-	threadServiceSetTeamIdentitySpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("SetTeamIdentity"),
-			Procedure:  ThreadServiceSetTeamIdentityProcedure,
-		}
-	})
-	threadServiceLineageChildrenSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("LineageChildren"),
-			Procedure:  ThreadServiceLineageChildrenProcedure,
-		}
-	})
 	threadServiceWatchThreadSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeServer,
@@ -344,18 +285,11 @@ var (
 			Procedure:  ThreadServiceHistoryProcedure,
 		}
 	})
-	threadServiceSnoozeSpec = sync.OnceValue(func() connect.Spec {
+	threadServiceSetViewSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("Snooze"),
-			Procedure:  ThreadServiceSnoozeProcedure,
-		}
-	})
-	threadServiceSettleSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("Settle"),
-			Procedure:  ThreadServiceSettleProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("SetView"),
+			Procedure:  ThreadServiceSetViewProcedure,
 		}
 	})
 	threadServicePushSpec = sync.OnceValue(func() connect.Spec {
@@ -365,11 +299,11 @@ var (
 			Procedure:  ThreadServicePushProcedure,
 		}
 	})
-	threadServiceEnvironmentRecreateSpec = sync.OnceValue(func() connect.Spec {
+	threadServiceWakeSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("EnvironmentRecreate"),
-			Procedure:  ThreadServiceEnvironmentRecreateProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("Wake"),
+			Procedure:  ThreadServiceWakeProcedure,
 		}
 	})
 	threadServiceOpenTerminalSpec = sync.OnceValue(func() connect.Spec {
@@ -419,13 +353,6 @@ var (
 			StreamType: connect.StreamTypeServer,
 			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("InboxWatch"),
 			Procedure:  ThreadServiceInboxWatchProcedure,
-		}
-	})
-	threadServiceInboxMarkReadSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("InboxMarkRead"),
-			Procedure:  ThreadServiceInboxMarkReadProcedure,
 		}
 	})
 	threadServicePushSubscribeSpec = sync.OnceValue(func() connect.Spec {
@@ -491,13 +418,6 @@ var (
 			Procedure:  ThreadServicePermissionAnswerProcedure,
 		}
 	})
-	threadServicePermissionSetModeSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("PermissionSetMode"),
-			Procedure:  ThreadServicePermissionSetModeProcedure,
-		}
-	})
 	threadServicePermissionVoteSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -526,13 +446,6 @@ var (
 			Procedure:  ThreadServiceRaceCompareProcedure,
 		}
 	})
-	threadServiceRaceListSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("RaceList"),
-			Procedure:  ThreadServiceRaceListProcedure,
-		}
-	})
 	threadServiceRacePickSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -554,18 +467,11 @@ var (
 			Procedure:  ThreadServiceHandoffOfferProcedure,
 		}
 	})
-	threadServiceHandoffAcceptSpec = sync.OnceValue(func() connect.Spec {
+	threadServiceHandoffAnswerSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("HandoffAccept"),
-			Procedure:  ThreadServiceHandoffAcceptProcedure,
-		}
-	})
-	threadServiceHandoffDeclineSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("HandoffDecline"),
-			Procedure:  ThreadServiceHandoffDeclineProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("HandoffAnswer"),
+			Procedure:  ThreadServiceHandoffAnswerProcedure,
 		}
 	})
 	threadServicePullRequestGetSpec = sync.OnceValue(func() connect.Spec {
@@ -638,13 +544,6 @@ var (
 			Procedure:  ThreadServiceAddRepositoryProcedure,
 		}
 	})
-	threadServiceRenameThreadSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("RenameThread"),
-			Procedure:  ThreadServiceRenameThreadProcedure,
-		}
-	})
 )
 
 // ThreadServiceClient is a client for the banda.v1.ThreadService service.
@@ -659,35 +558,26 @@ type ThreadServiceClient interface {
 	GetDiff(context.Context, *v1.ThreadRef) (*v1.Diff, error)
 	SendMessage(context.Context, *v1.SendMessageRequest) (*emptypb.Empty, error)
 	Interrupt(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
-	SetMode(context.Context, *v1.SetModeRequest) (*emptypb.Empty, error)
-	// Owner only. A running agent restarts with them once its turns have
-	// ended; a paused one starts with them.
-	SetAgentSettings(context.Context, *v1.SetAgentSettingsRequest) (*emptypb.Empty, error)
+	// Owner only: changes what the request sets, all of it or nothing.
+	UpdateThread(context.Context, *v1.UpdateThreadRequest) (*emptypb.Empty, error)
 	Retry(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
 	// Owner only: runs a teammate's turn request as their turn, or drops it.
 	ResolveTurn(context.Context, *v1.ResolveTurnRequest) (*emptypb.Empty, error)
-	// Owner only: whether teammates can start turns without approval.
-	Trust(context.Context, *v1.TrustRequest) (*emptypb.Empty, error)
-	SetTeamIdentity(context.Context, *v1.SetTeamIdentityRequest) (*emptypb.Empty, error)
-	// The sub-threads of a thread, most recently active first.
-	LineageChildren(context.Context, *v1.ThreadRef) (*v1.ThreadList, error)
 	// Replays stored events with seq > after_seq (or the last `tail`), then
 	// streams live events. Large payloads are cut (Event.truncated). Also sends
 	// the thread itself: first, then whenever it changed.
 	WatchThread(context.Context, *v1.WatchThreadRequest) (ThreadServiceWatchThreadClientStream, error)
 	// Older stored events, for paging back from a tail, or one event in full.
 	History(context.Context, *v1.HistoryRequest) (*v1.HistoryResponse, error)
-	// Per viewer; an unset `until` clears it. The owner snoozing also suspends
-	// the environment.
-	Snooze(context.Context, *v1.SnoozeRequest) (*emptypb.Empty, error)
-	// Per viewer. The owner settling also suspends the environment.
-	Settle(context.Context, *v1.SettleRequest) (*emptypb.Empty, error)
+	// Changes the caller's own view of the thread. The owner snoozing or
+	// settling it also suspends the environment.
+	SetView(context.Context, *v1.SetViewRequest) (*emptypb.Empty, error)
 	// Pushes the thread branch to origin (owner only). The result arrives as a
 	// notice event.
 	Push(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
-	// Provisions a fresh environment for a thread whose settled environment was
-	// deleted, from its pushed branch (owner only).
-	EnvironmentRecreate(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
+	// Starts a suspended environment without a prompt (owner only): a deleted
+	// one afresh, from the thread's pushed branch.
+	Wake(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
 	// Output streams until the process exits; opening again replaces the
 	// target's previous terminal.
 	OpenTerminal(context.Context, *v1.OpenTerminalRequest) (ThreadServiceOpenTerminalClientStream, error)
@@ -697,17 +587,14 @@ type ThreadServiceClient interface {
 	ListFiles(context.Context, *v1.ThreadRef) (*v1.ListFilesResponse, error)
 	ReadFile(context.Context, *v1.ReadFileRequest) (*v1.ReadFileResponse, error)
 	// The TCP ports listening in the thread's environment (everyone): the
-	// current state, then every change. Never wakes a paused environment,
-	// except for the owner with `wake` set.
-	PreviewWatch(context.Context, *v1.PreviewWatchRequest) (ThreadServicePreviewWatchClientStream, error)
+	// current state, then every change. Never wakes a paused environment.
+	PreviewWatch(context.Context, *v1.ThreadRef) (ThreadServicePreviewWatchClientStream, error)
 	// A URL on the preview origin that shows what listens on `port`, through
 	// the runner. Opening it signs the browser in to the preview origin.
 	PreviewOpen(context.Context, *v1.PreviewOpenRequest) (*v1.PreviewOpenResponse, error)
 	// The caller's sidebar: sent at once, then again whenever one of its
 	// threads changes or the caller is mentioned somewhere new.
 	InboxWatch(context.Context, *emptypb.Empty) (ThreadServiceInboxWatchClientStream, error)
-	// Marks the thread read for the caller, up to its latest event.
-	InboxMarkRead(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
 	// Web push (internal/api/push.go): the caller's alerts reach this browser's
 	// subscription, whether Banda is open on it or not. Subscribe again on every
 	// load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
@@ -736,8 +623,6 @@ type ThreadServiceClient interface {
 	// a trusted thread. Approving a plan (ExitPlanMode) is for the owner only
 	// and switches the thread to `mode`.
 	PermissionAnswer(context.Context, *v1.PermissionAnswerRequest) (*emptypb.Empty, error)
-	// Owner only. Applies to the running agent at once.
-	PermissionSetMode(context.Context, *v1.PermissionSetModeRequest) (*emptypb.Empty, error)
 	// Votes for answers to the agent's pending question (AskUserQuestion):
 	// anyone, shown on the card for whoever answers. A new vote replaces the
 	// caller's last one.
@@ -751,9 +636,6 @@ type ThreadServiceClient interface {
 	// Status, cost, time, latest reply and diff of threads, side by side.
 	// NotFound when there are none.
 	RaceCompare(context.Context, *v1.RaceCompareRequest) (*v1.RaceCompareResponse, error)
-	// Everyone's most recent races, newest first: the threads of each, grouped
-	// by race_id and without diffs.
-	RaceList(context.Context, *emptypb.Empty) (*v1.ThreadList, error)
 	// Keeps one thread of a race (owner only): settles its siblings for the
 	// caller and notes the pick in each.
 	RacePick(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
@@ -764,13 +646,12 @@ type ThreadServiceClient interface {
 	// first writes a briefing for them, as the owner's last turn. The next
 	// turns run on the recipient's subscription once they accept.
 	HandoffOffer(context.Context, *v1.HandoffOfferRequest) (*emptypb.Empty, error)
-	// Takes the offered thread (the recipient only): its environment restarts
-	// with the recipient's Claude login and secrets, in a new Claude Code
-	// session that gets the conversation so far. Refused while the agent works.
-	HandoffAccept(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
-	// Withdraws the pending offer: declined by the recipient, or cancelled by
-	// the owner.
-	HandoffDecline(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
+	// Accepting takes the offered thread (the recipient only): its environment
+	// restarts with the recipient's Claude login and secrets, in a new Claude
+	// Code session that gets the conversation so far. Refused while the agent
+	// works. Otherwise the offer ends: declined by the recipient, or cancelled
+	// by the owner.
+	HandoffAnswer(context.Context, *v1.HandoffAnswerRequest) (*emptypb.Empty, error)
 	// The thread's pull request (GitLab: merge request) as last fetched from
 	// its forge with the owner's token, for everyone; refresh fetches it now.
 	PullRequestGet(context.Context, *v1.PullRequestGetRequest) (*v1.PullRequestGetResponse, error)
@@ -802,8 +683,6 @@ type ThreadServiceClient interface {
 	// thread branch, its files kept as uncommitted changes. Until a checkout of
 	// it succeeded, the repository can be changed, or removed (empty repo_url).
 	AddRepository(context.Context, *v1.AddRepositoryRequest) (*emptypb.Empty, error)
-	// Owner only.
-	RenameThread(context.Context, *v1.RenameThreadRequest) (*emptypb.Empty, error)
 }
 
 // NewThreadServiceClient constructs a client for the banda.v1.ThreadService service. Multiple
@@ -927,35 +806,26 @@ type ThreadServiceHandler interface {
 	GetDiff(context.Context, *v1.ThreadRef) (*v1.Diff, error)
 	SendMessage(context.Context, *v1.SendMessageRequest) (*emptypb.Empty, error)
 	Interrupt(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
-	SetMode(context.Context, *v1.SetModeRequest) (*emptypb.Empty, error)
-	// Owner only. A running agent restarts with them once its turns have
-	// ended; a paused one starts with them.
-	SetAgentSettings(context.Context, *v1.SetAgentSettingsRequest) (*emptypb.Empty, error)
+	// Owner only: changes what the request sets, all of it or nothing.
+	UpdateThread(context.Context, *v1.UpdateThreadRequest) (*emptypb.Empty, error)
 	Retry(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
 	// Owner only: runs a teammate's turn request as their turn, or drops it.
 	ResolveTurn(context.Context, *v1.ResolveTurnRequest) (*emptypb.Empty, error)
-	// Owner only: whether teammates can start turns without approval.
-	Trust(context.Context, *v1.TrustRequest) (*emptypb.Empty, error)
-	SetTeamIdentity(context.Context, *v1.SetTeamIdentityRequest) (*emptypb.Empty, error)
-	// The sub-threads of a thread, most recently active first.
-	LineageChildren(context.Context, *v1.ThreadRef) (*v1.ThreadList, error)
 	// Replays stored events with seq > after_seq (or the last `tail`), then
 	// streams live events. Large payloads are cut (Event.truncated). Also sends
 	// the thread itself: first, then whenever it changed.
 	WatchThread(context.Context, *v1.WatchThreadRequest, ThreadServiceWatchThreadServerStream) error
 	// Older stored events, for paging back from a tail, or one event in full.
 	History(context.Context, *v1.HistoryRequest) (*v1.HistoryResponse, error)
-	// Per viewer; an unset `until` clears it. The owner snoozing also suspends
-	// the environment.
-	Snooze(context.Context, *v1.SnoozeRequest) (*emptypb.Empty, error)
-	// Per viewer. The owner settling also suspends the environment.
-	Settle(context.Context, *v1.SettleRequest) (*emptypb.Empty, error)
+	// Changes the caller's own view of the thread. The owner snoozing or
+	// settling it also suspends the environment.
+	SetView(context.Context, *v1.SetViewRequest) (*emptypb.Empty, error)
 	// Pushes the thread branch to origin (owner only). The result arrives as a
 	// notice event.
 	Push(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
-	// Provisions a fresh environment for a thread whose settled environment was
-	// deleted, from its pushed branch (owner only).
-	EnvironmentRecreate(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
+	// Starts a suspended environment without a prompt (owner only): a deleted
+	// one afresh, from the thread's pushed branch.
+	Wake(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
 	// Output streams until the process exits; opening again replaces the
 	// target's previous terminal.
 	OpenTerminal(context.Context, *v1.OpenTerminalRequest, ThreadServiceOpenTerminalServerStream) error
@@ -965,17 +835,14 @@ type ThreadServiceHandler interface {
 	ListFiles(context.Context, *v1.ThreadRef) (*v1.ListFilesResponse, error)
 	ReadFile(context.Context, *v1.ReadFileRequest) (*v1.ReadFileResponse, error)
 	// The TCP ports listening in the thread's environment (everyone): the
-	// current state, then every change. Never wakes a paused environment,
-	// except for the owner with `wake` set.
-	PreviewWatch(context.Context, *v1.PreviewWatchRequest, ThreadServicePreviewWatchServerStream) error
+	// current state, then every change. Never wakes a paused environment.
+	PreviewWatch(context.Context, *v1.ThreadRef, ThreadServicePreviewWatchServerStream) error
 	// A URL on the preview origin that shows what listens on `port`, through
 	// the runner. Opening it signs the browser in to the preview origin.
 	PreviewOpen(context.Context, *v1.PreviewOpenRequest) (*v1.PreviewOpenResponse, error)
 	// The caller's sidebar: sent at once, then again whenever one of its
 	// threads changes or the caller is mentioned somewhere new.
 	InboxWatch(context.Context, *emptypb.Empty, ThreadServiceInboxWatchServerStream) error
-	// Marks the thread read for the caller, up to its latest event.
-	InboxMarkRead(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
 	// Web push (internal/api/push.go): the caller's alerts reach this browser's
 	// subscription, whether Banda is open on it or not. Subscribe again on every
 	// load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
@@ -1004,8 +871,6 @@ type ThreadServiceHandler interface {
 	// a trusted thread. Approving a plan (ExitPlanMode) is for the owner only
 	// and switches the thread to `mode`.
 	PermissionAnswer(context.Context, *v1.PermissionAnswerRequest) (*emptypb.Empty, error)
-	// Owner only. Applies to the running agent at once.
-	PermissionSetMode(context.Context, *v1.PermissionSetModeRequest) (*emptypb.Empty, error)
 	// Votes for answers to the agent's pending question (AskUserQuestion):
 	// anyone, shown on the card for whoever answers. A new vote replaces the
 	// caller's last one.
@@ -1019,9 +884,6 @@ type ThreadServiceHandler interface {
 	// Status, cost, time, latest reply and diff of threads, side by side.
 	// NotFound when there are none.
 	RaceCompare(context.Context, *v1.RaceCompareRequest) (*v1.RaceCompareResponse, error)
-	// Everyone's most recent races, newest first: the threads of each, grouped
-	// by race_id and without diffs.
-	RaceList(context.Context, *emptypb.Empty) (*v1.ThreadList, error)
 	// Keeps one thread of a race (owner only): settles its siblings for the
 	// caller and notes the pick in each.
 	RacePick(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
@@ -1032,13 +894,12 @@ type ThreadServiceHandler interface {
 	// first writes a briefing for them, as the owner's last turn. The next
 	// turns run on the recipient's subscription once they accept.
 	HandoffOffer(context.Context, *v1.HandoffOfferRequest) (*emptypb.Empty, error)
-	// Takes the offered thread (the recipient only): its environment restarts
-	// with the recipient's Claude login and secrets, in a new Claude Code
-	// session that gets the conversation so far. Refused while the agent works.
-	HandoffAccept(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
-	// Withdraws the pending offer: declined by the recipient, or cancelled by
-	// the owner.
-	HandoffDecline(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
+	// Accepting takes the offered thread (the recipient only): its environment
+	// restarts with the recipient's Claude login and secrets, in a new Claude
+	// Code session that gets the conversation so far. Refused while the agent
+	// works. Otherwise the offer ends: declined by the recipient, or cancelled
+	// by the owner.
+	HandoffAnswer(context.Context, *v1.HandoffAnswerRequest) (*emptypb.Empty, error)
 	// The thread's pull request (GitLab: merge request) as last fetched from
 	// its forge with the owner's token, for everyone; refresh fetches it now.
 	PullRequestGet(context.Context, *v1.PullRequestGetRequest) (*v1.PullRequestGetResponse, error)
@@ -1070,8 +931,6 @@ type ThreadServiceHandler interface {
 	// thread branch, its files kept as uncommitted changes. Until a checkout of
 	// it succeeded, the repository can be changed, or removed (empty repo_url).
 	AddRepository(context.Context, *v1.AddRepositoryRequest) (*emptypb.Empty, error)
-	// Owner only.
-	RenameThread(context.Context, *v1.RenameThreadRequest) (*emptypb.Empty, error)
 }
 
 // RegisterThreadServiceHandler registers svc as the banda.v1.ThreadService implementation on
@@ -1085,19 +944,14 @@ func RegisterThreadServiceHandler(server *connect.Server, svc ThreadServiceHandl
 		connect.Method{Spec: threadServiceGetDiffSpec(), Handler: adapter.getDiff},
 		connect.Method{Spec: threadServiceSendMessageSpec(), Handler: adapter.sendMessage},
 		connect.Method{Spec: threadServiceInterruptSpec(), Handler: adapter.interrupt},
-		connect.Method{Spec: threadServiceSetModeSpec(), Handler: adapter.setMode},
-		connect.Method{Spec: threadServiceSetAgentSettingsSpec(), Handler: adapter.setAgentSettings},
+		connect.Method{Spec: threadServiceUpdateThreadSpec(), Handler: adapter.updateThread},
 		connect.Method{Spec: threadServiceRetrySpec(), Handler: adapter.retry},
 		connect.Method{Spec: threadServiceResolveTurnSpec(), Handler: adapter.resolveTurn},
-		connect.Method{Spec: threadServiceTrustSpec(), Handler: adapter.trust},
-		connect.Method{Spec: threadServiceSetTeamIdentitySpec(), Handler: adapter.setTeamIdentity},
-		connect.Method{Spec: threadServiceLineageChildrenSpec(), Handler: adapter.lineageChildren},
 		connect.Method{Spec: threadServiceWatchThreadSpec(), Handler: adapter.watchThread},
 		connect.Method{Spec: threadServiceHistorySpec(), Handler: adapter.history},
-		connect.Method{Spec: threadServiceSnoozeSpec(), Handler: adapter.snooze},
-		connect.Method{Spec: threadServiceSettleSpec(), Handler: adapter.settle},
+		connect.Method{Spec: threadServiceSetViewSpec(), Handler: adapter.setView},
 		connect.Method{Spec: threadServicePushSpec(), Handler: adapter.push},
-		connect.Method{Spec: threadServiceEnvironmentRecreateSpec(), Handler: adapter.environmentRecreate},
+		connect.Method{Spec: threadServiceWakeSpec(), Handler: adapter.wake},
 		connect.Method{Spec: threadServiceOpenTerminalSpec(), Handler: adapter.openTerminal},
 		connect.Method{Spec: threadServiceWriteTerminalSpec(), Handler: adapter.writeTerminal},
 		connect.Method{Spec: threadServiceListFilesSpec(), Handler: adapter.listFiles},
@@ -1105,7 +959,6 @@ func RegisterThreadServiceHandler(server *connect.Server, svc ThreadServiceHandl
 		connect.Method{Spec: threadServicePreviewWatchSpec(), Handler: adapter.previewWatch},
 		connect.Method{Spec: threadServicePreviewOpenSpec(), Handler: adapter.previewOpen},
 		connect.Method{Spec: threadServiceInboxWatchSpec(), Handler: adapter.inboxWatch},
-		connect.Method{Spec: threadServiceInboxMarkReadSpec(), Handler: adapter.inboxMarkRead},
 		connect.Method{Spec: threadServicePushSubscribeSpec(), Handler: adapter.pushSubscribe},
 		connect.Method{Spec: threadServicePushUnsubscribeSpec(), Handler: adapter.pushUnsubscribe},
 		connect.Method{Spec: threadServicePushTestSpec(), Handler: adapter.pushTest},
@@ -1115,17 +968,14 @@ func RegisterThreadServiceHandler(server *connect.Server, svc ThreadServiceHandl
 		connect.Method{Spec: threadServiceBriefSpec(), Handler: adapter.brief},
 		connect.Method{Spec: threadServiceBriefSeenSpec(), Handler: adapter.briefSeen},
 		connect.Method{Spec: threadServicePermissionAnswerSpec(), Handler: adapter.permissionAnswer},
-		connect.Method{Spec: threadServicePermissionSetModeSpec(), Handler: adapter.permissionSetMode},
 		connect.Method{Spec: threadServicePermissionVoteSpec(), Handler: adapter.permissionVote},
 		connect.Method{Spec: threadServicePermissionRevokeSpec(), Handler: adapter.permissionRevoke},
 		connect.Method{Spec: threadServiceForkSpec(), Handler: adapter.fork},
 		connect.Method{Spec: threadServiceRaceCompareSpec(), Handler: adapter.raceCompare},
-		connect.Method{Spec: threadServiceRaceListSpec(), Handler: adapter.raceList},
 		connect.Method{Spec: threadServiceRacePickSpec(), Handler: adapter.racePick},
 		connect.Method{Spec: threadServiceSearchSpec(), Handler: adapter.search},
 		connect.Method{Spec: threadServiceHandoffOfferSpec(), Handler: adapter.handoffOffer},
-		connect.Method{Spec: threadServiceHandoffAcceptSpec(), Handler: adapter.handoffAccept},
-		connect.Method{Spec: threadServiceHandoffDeclineSpec(), Handler: adapter.handoffDecline},
+		connect.Method{Spec: threadServiceHandoffAnswerSpec(), Handler: adapter.handoffAnswer},
 		connect.Method{Spec: threadServicePullRequestGetSpec(), Handler: adapter.pullRequestGet},
 		connect.Method{Spec: threadServicePullRequestCreateSpec(), Handler: adapter.pullRequestCreate},
 		connect.Method{Spec: threadServicePullRequestLinkSpec(), Handler: adapter.pullRequestLink},
@@ -1136,7 +986,6 @@ func RegisterThreadServiceHandler(server *connect.Server, svc ThreadServiceHandl
 		connect.Method{Spec: threadServicePullRequestChoicesSpec(), Handler: adapter.pullRequestChoices},
 		connect.Method{Spec: threadServicePullRequestResolveSpec(), Handler: adapter.pullRequestResolve},
 		connect.Method{Spec: threadServiceAddRepositorySpec(), Handler: adapter.addRepository},
-		connect.Method{Spec: threadServiceRenameThreadSpec(), Handler: adapter.renameThread},
 	)
 }
 
@@ -1245,12 +1094,8 @@ func (UnimplementedThreadServiceHandler) Interrupt(context.Context, *v1.ThreadRe
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.Interrupt is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) SetMode(context.Context, *v1.SetModeRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.SetMode is not implemented")
-}
-
-func (UnimplementedThreadServiceHandler) SetAgentSettings(context.Context, *v1.SetAgentSettingsRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.SetAgentSettings is not implemented")
+func (UnimplementedThreadServiceHandler) UpdateThread(context.Context, *v1.UpdateThreadRequest) (*emptypb.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.UpdateThread is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) Retry(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
@@ -1261,18 +1106,6 @@ func (UnimplementedThreadServiceHandler) ResolveTurn(context.Context, *v1.Resolv
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.ResolveTurn is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) Trust(context.Context, *v1.TrustRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.Trust is not implemented")
-}
-
-func (UnimplementedThreadServiceHandler) SetTeamIdentity(context.Context, *v1.SetTeamIdentityRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.SetTeamIdentity is not implemented")
-}
-
-func (UnimplementedThreadServiceHandler) LineageChildren(context.Context, *v1.ThreadRef) (*v1.ThreadList, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.LineageChildren is not implemented")
-}
-
 func (UnimplementedThreadServiceHandler) WatchThread(context.Context, *v1.WatchThreadRequest, ThreadServiceWatchThreadServerStream) error {
 	return connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.WatchThread is not implemented")
 }
@@ -1281,20 +1114,16 @@ func (UnimplementedThreadServiceHandler) History(context.Context, *v1.HistoryReq
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.History is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) Snooze(context.Context, *v1.SnoozeRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.Snooze is not implemented")
-}
-
-func (UnimplementedThreadServiceHandler) Settle(context.Context, *v1.SettleRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.Settle is not implemented")
+func (UnimplementedThreadServiceHandler) SetView(context.Context, *v1.SetViewRequest) (*emptypb.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.SetView is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) Push(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.Push is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) EnvironmentRecreate(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.EnvironmentRecreate is not implemented")
+func (UnimplementedThreadServiceHandler) Wake(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.Wake is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) OpenTerminal(context.Context, *v1.OpenTerminalRequest, ThreadServiceOpenTerminalServerStream) error {
@@ -1313,7 +1142,7 @@ func (UnimplementedThreadServiceHandler) ReadFile(context.Context, *v1.ReadFileR
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.ReadFile is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) PreviewWatch(context.Context, *v1.PreviewWatchRequest, ThreadServicePreviewWatchServerStream) error {
+func (UnimplementedThreadServiceHandler) PreviewWatch(context.Context, *v1.ThreadRef, ThreadServicePreviewWatchServerStream) error {
 	return connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PreviewWatch is not implemented")
 }
 
@@ -1323,10 +1152,6 @@ func (UnimplementedThreadServiceHandler) PreviewOpen(context.Context, *v1.Previe
 
 func (UnimplementedThreadServiceHandler) InboxWatch(context.Context, *emptypb.Empty, ThreadServiceInboxWatchServerStream) error {
 	return connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.InboxWatch is not implemented")
-}
-
-func (UnimplementedThreadServiceHandler) InboxMarkRead(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.InboxMarkRead is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) PushSubscribe(context.Context, *v1.PushSubscribeRequest) (*emptypb.Empty, error) {
@@ -1365,10 +1190,6 @@ func (UnimplementedThreadServiceHandler) PermissionAnswer(context.Context, *v1.P
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PermissionAnswer is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) PermissionSetMode(context.Context, *v1.PermissionSetModeRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PermissionSetMode is not implemented")
-}
-
 func (UnimplementedThreadServiceHandler) PermissionVote(context.Context, *v1.PermissionVoteRequest) (*emptypb.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PermissionVote is not implemented")
 }
@@ -1385,10 +1206,6 @@ func (UnimplementedThreadServiceHandler) RaceCompare(context.Context, *v1.RaceCo
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.RaceCompare is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) RaceList(context.Context, *emptypb.Empty) (*v1.ThreadList, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.RaceList is not implemented")
-}
-
 func (UnimplementedThreadServiceHandler) RacePick(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.RacePick is not implemented")
 }
@@ -1401,12 +1218,8 @@ func (UnimplementedThreadServiceHandler) HandoffOffer(context.Context, *v1.Hando
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.HandoffOffer is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) HandoffAccept(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.HandoffAccept is not implemented")
-}
-
-func (UnimplementedThreadServiceHandler) HandoffDecline(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.HandoffDecline is not implemented")
+func (UnimplementedThreadServiceHandler) HandoffAnswer(context.Context, *v1.HandoffAnswerRequest) (*emptypb.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.HandoffAnswer is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) PullRequestGet(context.Context, *v1.PullRequestGetRequest) (*v1.PullRequestGetResponse, error) {
@@ -1447,10 +1260,6 @@ func (UnimplementedThreadServiceHandler) PullRequestResolve(context.Context, *v1
 
 func (UnimplementedThreadServiceHandler) AddRepository(context.Context, *v1.AddRepositoryRequest) (*emptypb.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.AddRepository is not implemented")
-}
-
-func (UnimplementedThreadServiceHandler) RenameThread(context.Context, *v1.RenameThreadRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.RenameThread is not implemented")
 }
 
 type threadServiceClient struct {
@@ -1505,17 +1314,9 @@ func (c *threadServiceClient) Interrupt(ctx context.Context, req *v1.ThreadRef) 
 	return &res, nil
 }
 
-func (c *threadServiceClient) SetMode(ctx context.Context, req *v1.SetModeRequest) (*emptypb.Empty, error) {
+func (c *threadServiceClient) UpdateThread(ctx context.Context, req *v1.UpdateThreadRequest) (*emptypb.Empty, error) {
 	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceSetModeSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *threadServiceClient) SetAgentSettings(ctx context.Context, req *v1.SetAgentSettingsRequest) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceSetAgentSettingsSpec(), req, &res); err != nil {
+	if err := c.client.CallUnary(ctx, threadServiceUpdateThreadSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1537,30 +1338,6 @@ func (c *threadServiceClient) ResolveTurn(ctx context.Context, req *v1.ResolveTu
 	return &res, nil
 }
 
-func (c *threadServiceClient) Trust(ctx context.Context, req *v1.TrustRequest) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceTrustSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *threadServiceClient) SetTeamIdentity(ctx context.Context, req *v1.SetTeamIdentityRequest) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceSetTeamIdentitySpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *threadServiceClient) LineageChildren(ctx context.Context, req *v1.ThreadRef) (*v1.ThreadList, error) {
-	var res v1.ThreadList
-	if err := c.client.CallUnary(ctx, threadServiceLineageChildrenSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 func (c *threadServiceClient) WatchThread(ctx context.Context, req *v1.WatchThreadRequest) (ThreadServiceWatchThreadClientStream, error) {
 	stream, err := c.client.CallServerStream(ctx, threadServiceWatchThreadSpec(), req)
 	if err != nil {
@@ -1577,17 +1354,9 @@ func (c *threadServiceClient) History(ctx context.Context, req *v1.HistoryReques
 	return &res, nil
 }
 
-func (c *threadServiceClient) Snooze(ctx context.Context, req *v1.SnoozeRequest) (*emptypb.Empty, error) {
+func (c *threadServiceClient) SetView(ctx context.Context, req *v1.SetViewRequest) (*emptypb.Empty, error) {
 	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceSnoozeSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *threadServiceClient) Settle(ctx context.Context, req *v1.SettleRequest) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceSettleSpec(), req, &res); err != nil {
+	if err := c.client.CallUnary(ctx, threadServiceSetViewSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1601,9 +1370,9 @@ func (c *threadServiceClient) Push(ctx context.Context, req *v1.ThreadRef) (*emp
 	return &res, nil
 }
 
-func (c *threadServiceClient) EnvironmentRecreate(ctx context.Context, req *v1.ThreadRef) (*emptypb.Empty, error) {
+func (c *threadServiceClient) Wake(ctx context.Context, req *v1.ThreadRef) (*emptypb.Empty, error) {
 	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceEnvironmentRecreateSpec(), req, &res); err != nil {
+	if err := c.client.CallUnary(ctx, threadServiceWakeSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1641,7 +1410,7 @@ func (c *threadServiceClient) ReadFile(ctx context.Context, req *v1.ReadFileRequ
 	return &res, nil
 }
 
-func (c *threadServiceClient) PreviewWatch(ctx context.Context, req *v1.PreviewWatchRequest) (ThreadServicePreviewWatchClientStream, error) {
+func (c *threadServiceClient) PreviewWatch(ctx context.Context, req *v1.ThreadRef) (ThreadServicePreviewWatchClientStream, error) {
 	stream, err := c.client.CallServerStream(ctx, threadServicePreviewWatchSpec(), req)
 	if err != nil {
 		return ThreadServicePreviewWatchClientStream{}, err
@@ -1663,14 +1432,6 @@ func (c *threadServiceClient) InboxWatch(ctx context.Context, req *emptypb.Empty
 		return ThreadServiceInboxWatchClientStream{}, err
 	}
 	return ThreadServiceInboxWatchClientStream{stream: stream}, nil
-}
-
-func (c *threadServiceClient) InboxMarkRead(ctx context.Context, req *v1.ThreadRef) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceInboxMarkReadSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
 }
 
 func (c *threadServiceClient) PushSubscribe(ctx context.Context, req *v1.PushSubscribeRequest) (*emptypb.Empty, error) {
@@ -1745,14 +1506,6 @@ func (c *threadServiceClient) PermissionAnswer(ctx context.Context, req *v1.Perm
 	return &res, nil
 }
 
-func (c *threadServiceClient) PermissionSetMode(ctx context.Context, req *v1.PermissionSetModeRequest) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServicePermissionSetModeSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 func (c *threadServiceClient) PermissionVote(ctx context.Context, req *v1.PermissionVoteRequest) (*emptypb.Empty, error) {
 	var res emptypb.Empty
 	if err := c.client.CallUnary(ctx, threadServicePermissionVoteSpec(), req, &res); err != nil {
@@ -1785,14 +1538,6 @@ func (c *threadServiceClient) RaceCompare(ctx context.Context, req *v1.RaceCompa
 	return &res, nil
 }
 
-func (c *threadServiceClient) RaceList(ctx context.Context, req *emptypb.Empty) (*v1.ThreadList, error) {
-	var res v1.ThreadList
-	if err := c.client.CallUnary(ctx, threadServiceRaceListSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 func (c *threadServiceClient) RacePick(ctx context.Context, req *v1.ThreadRef) (*emptypb.Empty, error) {
 	var res emptypb.Empty
 	if err := c.client.CallUnary(ctx, threadServiceRacePickSpec(), req, &res); err != nil {
@@ -1817,17 +1562,9 @@ func (c *threadServiceClient) HandoffOffer(ctx context.Context, req *v1.HandoffO
 	return &res, nil
 }
 
-func (c *threadServiceClient) HandoffAccept(ctx context.Context, req *v1.ThreadRef) (*emptypb.Empty, error) {
+func (c *threadServiceClient) HandoffAnswer(ctx context.Context, req *v1.HandoffAnswerRequest) (*emptypb.Empty, error) {
 	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceHandoffAcceptSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *threadServiceClient) HandoffDecline(ctx context.Context, req *v1.ThreadRef) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceHandoffDeclineSpec(), req, &res); err != nil {
+	if err := c.client.CallUnary(ctx, threadServiceHandoffAnswerSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1913,14 +1650,6 @@ func (c *threadServiceClient) AddRepository(ctx context.Context, req *v1.AddRepo
 	return &res, nil
 }
 
-func (c *threadServiceClient) RenameThread(ctx context.Context, req *v1.RenameThreadRequest) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, threadServiceRenameThreadSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 type threadServiceHandler struct{ svc ThreadServiceHandler }
 
 func (h threadServiceHandler) createThreads(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -1995,24 +1724,12 @@ func (h threadServiceHandler) interrupt(ctx context.Context, _ connect.Spec, str
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) setMode(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetModeRequest
+func (h threadServiceHandler) updateThread(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateThreadRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.SetMode(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h threadServiceHandler) setAgentSettings(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetAgentSettingsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.SetAgentSettings(ctx, &req)
+	res, err := h.svc.UpdateThread(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -2043,42 +1760,6 @@ func (h threadServiceHandler) resolveTurn(ctx context.Context, _ connect.Spec, s
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) trust(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.TrustRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Trust(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h threadServiceHandler) setTeamIdentity(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetTeamIdentityRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.SetTeamIdentity(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h threadServiceHandler) lineageChildren(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ThreadRef
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.LineageChildren(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
 func (h threadServiceHandler) watchThread(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.WatchThreadRequest
 	if err := stream.Receive(&req); err != nil {
@@ -2099,24 +1780,12 @@ func (h threadServiceHandler) history(ctx context.Context, _ connect.Spec, strea
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) snooze(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SnoozeRequest
+func (h threadServiceHandler) setView(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SetViewRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.Snooze(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h threadServiceHandler) settle(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SettleRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Settle(ctx, &req)
+	res, err := h.svc.SetView(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -2135,12 +1804,12 @@ func (h threadServiceHandler) push(ctx context.Context, _ connect.Spec, stream c
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) environmentRecreate(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+func (h threadServiceHandler) wake(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.ThreadRef
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.EnvironmentRecreate(ctx, &req)
+	res, err := h.svc.Wake(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -2192,7 +1861,7 @@ func (h threadServiceHandler) readFile(ctx context.Context, _ connect.Spec, stre
 }
 
 func (h threadServiceHandler) previewWatch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.PreviewWatchRequest
+	var req v1.ThreadRef
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
@@ -2217,18 +1886,6 @@ func (h threadServiceHandler) inboxWatch(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	return h.svc.InboxWatch(ctx, &req, ThreadServiceInboxWatchServerStream{stream: stream})
-}
-
-func (h threadServiceHandler) inboxMarkRead(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ThreadRef
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.InboxMarkRead(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
 }
 
 func (h threadServiceHandler) pushSubscribe(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -2335,18 +1992,6 @@ func (h threadServiceHandler) permissionAnswer(ctx context.Context, _ connect.Sp
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) permissionSetMode(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.PermissionSetModeRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.PermissionSetMode(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
 func (h threadServiceHandler) permissionVote(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.PermissionVoteRequest
 	if err := stream.Receive(&req); err != nil {
@@ -2395,18 +2040,6 @@ func (h threadServiceHandler) raceCompare(ctx context.Context, _ connect.Spec, s
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) raceList(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RaceList(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
 func (h threadServiceHandler) racePick(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.ThreadRef
 	if err := stream.Receive(&req); err != nil {
@@ -2443,24 +2076,12 @@ func (h threadServiceHandler) handoffOffer(ctx context.Context, _ connect.Spec, 
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) handoffAccept(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ThreadRef
+func (h threadServiceHandler) handoffAnswer(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.HandoffAnswerRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.HandoffAccept(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h threadServiceHandler) handoffDecline(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ThreadRef
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.HandoffDecline(ctx, &req)
+	res, err := h.svc.HandoffAnswer(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -2581,18 +2202,6 @@ func (h threadServiceHandler) addRepository(ctx context.Context, _ connect.Spec,
 		return err
 	}
 	res, err := h.svc.AddRepository(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h threadServiceHandler) renameThread(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RenameThreadRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RenameThread(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -2845,18 +2454,11 @@ var (
 			Procedure:  SettingsServiceDeleteSecretProcedure,
 		}
 	})
-	settingsServiceSetGitIdentitySpec = sync.OnceValue(func() connect.Spec {
+	settingsServiceUpdateMeSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("SetGitIdentity"),
-			Procedure:  SettingsServiceSetGitIdentityProcedure,
-		}
-	})
-	settingsServiceSetThreadDefaultsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("SetThreadDefaults"),
-			Procedure:  SettingsServiceSetThreadDefaultsProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("UpdateMe"),
+			Procedure:  SettingsServiceUpdateMeProcedure,
 		}
 	})
 	settingsServiceGetWorkloadIdentitySpec = sync.OnceValue(func() connect.Spec {
@@ -2936,11 +2538,8 @@ type SettingsServiceClient interface {
 	// (harness credentials) are refused.
 	SetSecret(context.Context, *v1.SetSecretRequest) (*emptypb.Empty, error)
 	DeleteSecret(context.Context, *v1.DeleteSecretRequest) (*emptypb.Empty, error)
-	// The name and email of commits in the caller's environments; empty ones
-	// fall back to their sign-in's. Applies to environments started afterwards.
-	SetGitIdentity(context.Context, *v1.SetGitIdentityRequest) (*emptypb.Empty, error)
-	// What the caller's new threads start with when they don't say.
-	SetThreadDefaults(context.Context, *v1.ThreadDefaults) (*emptypb.Empty, error)
+	// Replaces those of the caller's settings that the request sets.
+	UpdateMe(context.Context, *v1.UpdateMeRequest) (*emptypb.Empty, error)
 	// Workload identity: Banda as an OIDC issuer of short-lived tokens naming
 	// each thread's owner, for the audiences the team adds (none: off). Anyone
 	// signed in lists, adds and removes audiences; running threads get the
@@ -2984,11 +2583,8 @@ type SettingsServiceHandler interface {
 	// (harness credentials) are refused.
 	SetSecret(context.Context, *v1.SetSecretRequest) (*emptypb.Empty, error)
 	DeleteSecret(context.Context, *v1.DeleteSecretRequest) (*emptypb.Empty, error)
-	// The name and email of commits in the caller's environments; empty ones
-	// fall back to their sign-in's. Applies to environments started afterwards.
-	SetGitIdentity(context.Context, *v1.SetGitIdentityRequest) (*emptypb.Empty, error)
-	// What the caller's new threads start with when they don't say.
-	SetThreadDefaults(context.Context, *v1.ThreadDefaults) (*emptypb.Empty, error)
+	// Replaces those of the caller's settings that the request sets.
+	UpdateMe(context.Context, *v1.UpdateMeRequest) (*emptypb.Empty, error)
 	// Workload identity: Banda as an OIDC issuer of short-lived tokens naming
 	// each thread's owner, for the audiences the team adds (none: off). Anyone
 	// signed in lists, adds and removes audiences; running threads get the
@@ -3023,8 +2619,7 @@ func RegisterSettingsServiceHandler(server *connect.Server, svc SettingsServiceH
 		connect.Method{Spec: settingsServiceSetAuthMethodSpec(), Handler: adapter.setAuthMethod},
 		connect.Method{Spec: settingsServiceSetSecretSpec(), Handler: adapter.setSecret},
 		connect.Method{Spec: settingsServiceDeleteSecretSpec(), Handler: adapter.deleteSecret},
-		connect.Method{Spec: settingsServiceSetGitIdentitySpec(), Handler: adapter.setGitIdentity},
-		connect.Method{Spec: settingsServiceSetThreadDefaultsSpec(), Handler: adapter.setThreadDefaults},
+		connect.Method{Spec: settingsServiceUpdateMeSpec(), Handler: adapter.updateMe},
 		connect.Method{Spec: settingsServiceGetWorkloadIdentitySpec(), Handler: adapter.getWorkloadIdentity},
 		connect.Method{Spec: settingsServiceAddIdTokenAudienceSpec(), Handler: adapter.addIdTokenAudience},
 		connect.Method{Spec: settingsServiceRemoveIdTokenAudienceSpec(), Handler: adapter.removeIdTokenAudience},
@@ -3056,12 +2651,8 @@ func (UnimplementedSettingsServiceHandler) DeleteSecret(context.Context, *v1.Del
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.DeleteSecret is not implemented")
 }
 
-func (UnimplementedSettingsServiceHandler) SetGitIdentity(context.Context, *v1.SetGitIdentityRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.SetGitIdentity is not implemented")
-}
-
-func (UnimplementedSettingsServiceHandler) SetThreadDefaults(context.Context, *v1.ThreadDefaults) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.SetThreadDefaults is not implemented")
+func (UnimplementedSettingsServiceHandler) UpdateMe(context.Context, *v1.UpdateMeRequest) (*emptypb.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.UpdateMe is not implemented")
 }
 
 func (UnimplementedSettingsServiceHandler) GetWorkloadIdentity(context.Context, *emptypb.Empty) (*v1.GetWorkloadIdentityResponse, error) {
@@ -3136,17 +2727,9 @@ func (c *settingsServiceClient) DeleteSecret(ctx context.Context, req *v1.Delete
 	return &res, nil
 }
 
-func (c *settingsServiceClient) SetGitIdentity(ctx context.Context, req *v1.SetGitIdentityRequest) (*emptypb.Empty, error) {
+func (c *settingsServiceClient) UpdateMe(ctx context.Context, req *v1.UpdateMeRequest) (*emptypb.Empty, error) {
 	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, settingsServiceSetGitIdentitySpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *settingsServiceClient) SetThreadDefaults(ctx context.Context, req *v1.ThreadDefaults) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, settingsServiceSetThreadDefaultsSpec(), req, &res); err != nil {
+	if err := c.client.CallUnary(ctx, settingsServiceUpdateMeSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -3274,24 +2857,12 @@ func (h settingsServiceHandler) deleteSecret(ctx context.Context, _ connect.Spec
 	return stream.Send(res)
 }
 
-func (h settingsServiceHandler) setGitIdentity(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.SetGitIdentityRequest
+func (h settingsServiceHandler) updateMe(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.UpdateMeRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.SetGitIdentity(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h settingsServiceHandler) setThreadDefaults(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ThreadDefaults
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.SetThreadDefaults(ctx, &req)
+	res, err := h.svc.UpdateMe(ctx, &req)
 	if err != nil {
 		return err
 	}

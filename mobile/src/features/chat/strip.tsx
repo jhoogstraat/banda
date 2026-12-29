@@ -14,22 +14,20 @@ const none: Overlap[] = [];
 /** Under the header, over the chat: where this thread came from, its tries, what it overlaps with and its sub-threads. */
 export function Strip() {
 	const open = useOpen();
-	const { parentId, parentTitle, from, turn, race, overlaps } = useStore(open.state, ({ thread: t }) => ({
+	const { parentId, parentTitle, from, race, overlaps } = useStore(open.state, ({ thread: t }) => ({
 		parentId: t?.parentId,
 		parentTitle: t?.parentTitle,
-		from: t?.forkedFrom?.threadId,
-		turn: t?.forkedFrom?.turn,
+		from: t?.forkedFrom,
 		race: t?.raceId,
 		overlaps: t?.overlaps ?? none
 	}));
-	const source = useTitle(from);
 	const children = useChildren(open.id);
 	const [overlapping, setOverlapping] = useState(false);
 	if (!parentId && !from && !race && !overlaps.length && !children.length) return null;
 	return (
 		<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip} style={styles.bar}>
 			{!!parentId && <Pill icon="arrow.turn.left.up" text={`From ${parentTitle || 'its parent'}`} onPress={() => router.push(`/t/${parentId}`)} />}
-			{!!from && <Pill icon="arrow.triangle.branch" text={`Forked from ${source || 'another thread'} after turn ${turn}`} onPress={() => router.push(`/t/${from}`)} />}
+			{!!from && <Pill icon="arrow.triangle.branch" text={`Forked from ${from.title || 'another thread'} after turn ${from.turn}`} onPress={() => router.push(`/t/${from.threadId}`)} />}
 			{!!race && <Pill icon="rectangle.split.2x1" text="Compare tries" onPress={() => router.push(`/compare?race=${race}`)} />}
 			{overlaps.length > 0 && <Pill icon="exclamationmark.triangle" tone="warning" text={`Overlaps with ${overlaps.length} thread${overlaps.length > 1 ? 's' : ''}`} onPress={() => setOverlapping(true)} />}
 			{children.map((c) => (
@@ -107,18 +105,11 @@ function Overlaps({ list, onClose }: { list: Overlap[]; onClose: () => void }) {
 	);
 }
 
-function useTitle(id: string | undefined) {
-	const known = useStore(inbox, (s) => s.list.find((t) => t.id === id)?.title ?? '');
-	// Without it the strip says "another thread": it may be gone, or not mine to see.
-	const { data } = useLoad(async () => (id && !known ? api.getThread({ threadId: id }) : undefined), [id, known]);
-	return known || data?.title;
-}
-
 /** My own sub-threads stay live through the inbox; teammates' ones load again with the thread's lineage events. */
 function useChildren(threadId: string) {
 	const lineage = useStore(useOpen().state, (s) => s.lineage);
 	const live = useStore(inbox, (s) => s.list.filter((t) => t.parentId === threadId));
-	const { data } = useLoad(() => api.lineageChildren({ threadId }), [threadId, lineage]);
+	const { data } = useLoad(() => api.listThreads({ parentId: threadId }), [threadId, lineage]);
 	const fetched = data?.threads ?? [];
 	return [...live, ...fetched.filter((f) => !live.some((l) => l.id === f.id))];
 }

@@ -286,7 +286,7 @@ test('the model chip switches the model; a switch that fails to save goes back t
 	await expect(page.getByText(`${alice.id} switched to claude-sonnet-5-5 · high`)).toBeVisible();
 	expect((await t.get()).model).toBe('claude-sonnet-5-5');
 
-	await page.route('**/banda.v1.ThreadService/SetAgentSettings', (route) => route.abort());
+	await page.route('**/banda.v1.ThreadService/UpdateThread', (route) => route.abort());
 	await page.getByRole('button', { name: 'Model: claude-sonnet-5-5' }).click();
 	await page.getByRole('menuitemradio', { name: 'claude-haiku-5-5' }).click();
 	await expect(page.getByRole('alert')).toBeVisible();

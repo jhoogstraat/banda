@@ -65,7 +65,7 @@ export async function watchInbox(signal: AbortSignal) {
 			for await (const res of api.inboxWatch({}, { signal })) {
 				const asleep = Date.now() - heard > 60_000;
 				heard = Date.now();
-				if (res.keepalive) continue;
+				if (res.loginNeeded === undefined) continue; // a keepalive
 				const was = prev;
 				prev = res;
 				Object.assign(threads, { list: res.threads, mentioned: res.mentioned, decisions: res.decisions, loginNeeded: res.loginNeeded });
@@ -223,7 +223,7 @@ export const sidebarOrder = () => [threads.mentioned.filter(matches), ...Object.
 export async function watchTeam(signal: AbortSignal, on: (threads?: Thread[]) => void) {
 	while (!signal.aborted) {
 		try {
-			for await (const res of api.teamWatch({}, { signal })) if (!res.keepalive) on(res.threads);
+			for await (const res of api.teamWatch({}, { signal })) if (res.board) on(res.board.threads);
 		} catch {
 			if (signal.aborted) return;
 		}

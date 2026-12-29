@@ -32,7 +32,7 @@ func (s *Service) InboxWatch(ctx context.Context, _ *emptypb.Empty, stream banda
 	w := &inboxWatcher{user: user(ctx), poke: make(signal, 1)}
 	return follow(ctx, s, w, inboxDelay, func() (*bandav1.InboxWatchResponse, []*bandav1.Thread, error) {
 		return s.inboxSnapshot(ctx)
-	}, stream.Send, &bandav1.InboxWatchResponse{Keepalive: true})
+	}, stream.Send, &bandav1.InboxWatchResponse{})
 }
 
 // inboxSnapshot is the caller's sidebar, and the threads in it.
@@ -53,7 +53,7 @@ func (s *Service) inboxSnapshot(ctx context.Context) (*bandav1.InboxWatchRespons
 	if err != nil {
 		return nil, nil, err
 	}
-	res.LoginNeeded = st.AuthMethod == "subscription" && st.LoginState == "logged_out"
+	res.LoginNeeded = proto.Bool(st.AuthMethod == "subscription" && st.LoginState == "logged_out")
 	watched := slices.Concat(res.Threads, res.Mentioned)
 	for _, d := range res.Decisions {
 		watched = append(watched, d.Thread)
@@ -104,15 +104,15 @@ func (s *Service) TeamWatch(ctx context.Context, _ *emptypb.Empty, stream bandav
 		if err != nil {
 			return nil, nil, err
 		}
-		res := &bandav1.TeamWatchResponse{Threads: s.listed(threads)}
+		board := &bandav1.ThreadList{Threads: s.listed(threads)}
 		s.mu.Lock()
-		for _, p := range res.Threads {
+		for _, p := range board.Threads {
 			p.Overlaps = overlaps[p.Id]
 			p.PresentUserIds = s.present(p.Id)
 		}
 		s.mu.Unlock()
-		return res, nil, nil
-	}, stream.Send, &bandav1.TeamWatchResponse{Keepalive: true})
+		return &bandav1.TeamWatchResponse{Board: board}, nil, nil
+	}, stream.Send, &bandav1.TeamWatchResponse{})
 }
 
 // follow registers w, then sends snapshot() at once and again each time w is
@@ -169,14 +169,6 @@ func follow[T proto.Message](ctx context.Context, s *Service, w *inboxWatcher, d
 		case <-time.After(delay):
 		}
 	}
-}
-
-func (s *Service) InboxMarkRead(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
-	if err := s.store.MarkRead(ctx, user(ctx), req.ThreadId); err != nil {
-		return nil, err
-	}
-	s.pokeInbox(user(ctx))
-	return &emptypb.Empty{}, nil
 }
 
 // inboxChanged wakes the inbox watchers that show thread id, everyone's for a

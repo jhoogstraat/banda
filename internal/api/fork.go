@@ -96,14 +96,6 @@ func (s *Service) RaceCompare(ctx context.Context, req *bandav1.RaceCompareReque
 	return res, nil
 }
 
-// recentRaces is how many races RaceList returns.
-const recentRaces = 30
-
-func (s *Service) RaceList(ctx context.Context, _ *emptypb.Empty) (*bandav1.ThreadList, error) {
-	threads, err := s.store.Races(ctx, user(ctx), recentRaces)
-	return threadList(threads), err
-}
-
 // RacePick notes the pick in every thread of the race, settles the caller's
 // other tries (which pauses them) and unsettles the pick.
 func (s *Service) RacePick(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
