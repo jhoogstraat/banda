@@ -213,6 +213,49 @@ func TestGitHub(t *testing.T) {
 	}
 }
 
+// refusedAnswer is what GitHub sends an app without the actions permission for
+// a private repository's pull request: the workflow runs are null, each with
+// an error. The rest of the list is what other missing permissions do.
+const refusedAnswer = `{"data": {"repository": {"squashMergeAllowed": true, "pullRequest": {"id": "PR_1", "title": "T", "state": "OPEN", "mergeStateStatus": "CLEAN",
+	"mergedBy": null, "labels": null, "reviewRequests": {"nodes": [{"requestedReviewer": null}, null]}, "reviews": {"nodes": [null]},
+	"comments": {"nodes": [null, {"id": "C5", "author": null, "body": "hi", "createdAt": "2026-01-01T09:00:00Z"}]}, "reviewThreads": {"nodes": []},
+	"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": [
+		{"name": "build", "status": "COMPLETED", "conclusion": "FAILURE", "startedAt": "2026-01-01T10:00:00Z", "checkSuite": {"id": "S1", "workflowRun": null}},
+		{"name": "build", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-01-01T10:01:00Z", "checkSuite": {"id": "S2", "workflowRun": null}},
+		{"name": "test", "status": "COMPLETED", "conclusion": "FAILURE", "startedAt": "2026-01-01T10:00:00Z", "checkSuite": {"id": "S1", "workflowRun": null}},
+		{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS", "startedAt": "2026-01-01T10:02:00Z", "checkSuite": {"id": "S1", "workflowRun": null}},
+		null]}}}}]}}}},
+	"errors": [
+		{"type": "FORBIDDEN", "path": ["repository", "pullRequest", "commits", "nodes", 0, "commit", "statusCheckRollup", "contexts", "nodes", 0, "checkSuite", "workflowRun"], "message": "Resource not accessible by integration"},
+		{"type": "FORBIDDEN", "path": ["repository", "pullRequest", "commits", "nodes", 0, "commit", "statusCheckRollup", "contexts", "nodes", 4], "message": "Resource not accessible by integration"}]}`
+
+// What GitHub refuses within a pull request is missing from it, nothing more.
+// Runs whose workflow it hides are told apart by their suite: a re-run (in the
+// same one) replaces, another workflow's check of that name doesn't.
+func TestGitHubRefusesFields(t *testing.T) {
+	f, base := newFake(t, map[string]any{"POST /api/graphql": json.RawMessage(refusedAnswer)})
+	g := open(t, GitHub, base)
+	pr, err := g.Get(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var checks []string
+	for _, c := range pr.Checks {
+		checks = append(checks, c.Name+" "+c.Status)
+	}
+	if got := strings.Join(checks, ", "); got != "build failure, build success, test success" || pr.Summary.Checks != bandav1.ChecksState_CHECKS_STATE_FAILING {
+		t.Errorf("checks %s: %v", got, pr.Summary.Checks)
+	}
+	if pr.Summary.Title != "T" || len(pr.Comments) != 1 || pr.Comments[0].Id != "C5" || len(pr.Reviewers)+len(pr.Labels) != 0 {
+		t.Errorf("got %v", pr)
+	}
+	// A refused mutation did nothing, whatever data comes with it.
+	f.routes["POST /api/graphql"] = json.RawMessage(`{"data": {"resolveReviewThread": null}, "errors": [{"type": "FORBIDDEN", "message": "Resource not accessible by integration"}]}`)
+	if err := g.Resolve(t.Context(), 1, "T1", true); Status(err) != http.StatusForbidden {
+		t.Errorf("a refused mutation: %v", err)
+	}
+}
+
 // GraphQL refuses with a 200, REST with a status; GitHub says 403 for its
 // rate limits too, which the poller has to tell apart to back off.
 func TestGitHubErrors(t *testing.T) {
@@ -222,8 +265,14 @@ func TestGitHubErrors(t *testing.T) {
 		want         connect.Code
 		says         string
 	}{
-		"missing":          {200, "", `{"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a PullRequest with the number of 1."}]}`, connect.CodeNotFound, "no such pull request"},
-		"graphql limit":    {200, "", `{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user ID 1."}]}`, connect.CodeResourceExhausted, "rate limit"},
+		"missing":       {200, "", `{"data":{"repository":{"pullRequest":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a PullRequest with the number of 1."}]}`, connect.CodeNotFound, "no such pull request"},
+		"graphql limit": {200, "", `{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded for user ID 1."}]}`, connect.CodeResourceExhausted, "rate limit"},
+		// A limit or a failure that hides only a part is no pull request without that part: the next poll would tell it as news.
+		"limit in part":    {200, "", `{"data":{"repository":{"pullRequest":{"id":"PR_1","reviews":null}}},"errors":[{"type":"FORBIDDEN","message":"Resource not accessible by integration"},{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}`, connect.CodeResourceExhausted, "rate limit"},
+		"secondary":        {200, "", `{"data":{"repository":{"pullRequest":{"id":"PR_1"}}},"errors":[{"type":"FORBIDDEN","message":"You have exceeded a secondary rate limit."}]}`, connect.CodeResourceExhausted, "rate limit"},
+		"broken part":      {200, "", `{"data":{"repository":{"pullRequest":{"id":"PR_1","reviews":null}}},"errors":[{"message":"Something went wrong while executing your query."}]}`, connect.CodeFailedPrecondition, "Something went wrong"},
+		"refused":          {200, "", `{"data":{"repository":{"pullRequest":null}},"errors":[{"type":"FORBIDDEN","message":"Resource not accessible by integration"}]}`, connect.CodeFailedPrecondition, "not accessible by integration"},
+		"nothing":          {200, "", `{"data":{"repository":null}}`, connect.CodeNotFound, "no such pull request"},
 		"other":            {200, "", `{"errors":[{"type":"UNPROCESSABLE","message":"Nope"}]}`, connect.CodeFailedPrecondition, "GitHub: Nope"},
 		"bad token":        {401, "", `{"message":"Bad credentials"}`, connect.CodeFailedPrecondition, "check GIT_TOKEN in Settings"},
 		"primary limit":    {403, "X-RateLimit-Remaining", `{"message":"API rate limit exceeded"}`, connect.CodeResourceExhausted, "rate limit"},

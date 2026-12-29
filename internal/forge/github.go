@@ -40,6 +40,20 @@ func (g *gitHub) Create(ctx context.Context, n New) (int, error) {
 // pullQuery is all Banda shows of a pull request, in one request (GitHub
 // counts it as one of the user's 5,000 an hour).
 // ponytail: the first 100 of each list; a longer conversation shows its start.
+//
+// The app's permissions (AppPermissions) cover all of it but two fields. In a
+// private repository GitHub refuses these, sends null and an error for each,
+// and Get does without:
+//   - checkSuite.workflowRun needs actions: read. Asking for that now would
+//     leave every installed app waiting for its owner's approval.
+//   - requestedReviewer, for a team, may need the organization's members: read;
+//     Banda shows no teams.
+//
+// An app made by hand, or a personal token, may lack more: without checks or
+// statuses, statusCheckRollup or its nodes are null, without issues and pull
+// requests, labels. mergedBy and the authors are public, null for a deleted
+// account. Fields that are never null (mergeStateStatus, comments,
+// reviewThreads, commits) would take the pull request with them: that is an error.
 const pullQuery = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
 	mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
 	pullRequest(number: $number) {
@@ -52,13 +66,13 @@ const pullQuery = `query($owner: String!, $name: String!, $number: Int!) { repos
 		reviewThreads(first: 100) { nodes { id isResolved path line
 			comments(first: 100) { nodes { id author { ...who } state body createdAt url diffHunk } } } }
 		commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
-			... on CheckRun { name status conclusion detailsUrl startedAt completedAt checkSuite { workflowRun { event workflow { name } } } }
+			... on CheckRun { name status conclusion detailsUrl startedAt completedAt checkSuite { id workflowRun { event workflow { name } } } }
 			... on StatusContext { context state targetUrl createdAt } } } } } } }
 	} } }
 	fragment who on Actor { __typename login }`
 
 type (
-	nodes[T any] struct{ Nodes []T }
+	nodes[T any] struct{ Nodes []T } // without those GitHub refused (null)
 	actor        struct {
 		Typename string `json:"__typename"`
 		Login    string
@@ -73,6 +87,7 @@ type (
 		Name, Status, Conclusion, DetailsURL string
 		StartedAt, CompletedAt               *time.Time
 		CheckSuite                           struct {
+			ID          string
 			WorkflowRun struct {
 				Event    string
 				Workflow struct{ Name string }
@@ -106,6 +121,17 @@ type (
 	}
 )
 
+func (n *nodes[T]) UnmarshalJSON(b []byte) error {
+	var all struct{ Nodes []*T }
+	err := json.Unmarshal(b, &all)
+	for _, node := range all.Nodes {
+		if node != nil {
+			n.Nodes = append(n.Nodes, *node)
+		}
+	}
+	return err
+}
+
 // name is the login as github.com's pages and its REST API write it.
 func (a actor) name() string {
 	if a.Typename == "Bot" {
@@ -121,10 +147,14 @@ func (g *gitHub) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 			PullRequest                                                pull
 		}
 	}
-	if err := g.graphQL(ctx, pullQuery, map[string]any{"owner": g.owner, "name": g.name, "number": number}, &data); err != nil {
+	err := g.graphQL(ctx, pullQuery, map[string]any{"owner": g.owner, "name": g.name, "number": number}, &data)
+	p := data.Repository.PullRequest
+	if p.ID == "" {
+		return nil, cmp.Or(err, g.api.refusal(http.StatusNotFound, ""))
+	}
+	if err != nil && !hidden(err) {
 		return nil, err
 	}
-	p := data.Repository.PullRequest
 	out := &bandav1.PullRequest{
 		Summary: &bandav1.PullRequestSummary{Forge: GitHub, Number: int32(number), Url: p.URL, Title: p.Title, State: pullState(p.State, p.IsDraft)},
 		Body:    p.Body, Author: p.Author.name(), HeadBranch: p.HeadRefName, BaseBranch: p.BaseRefName, NodeId: p.ID,
@@ -171,13 +201,14 @@ func (g *gitHub) Get(ctx context.Context, number int) (*bandav1.PullRequest, err
 }
 
 // checks are the head's check runs and commit statuses, each the latest of
-// its name: GitHub keeps the runs a re-run replaced.
+// its name: GitHub keeps the runs a re-run replaced. Workflows can have checks
+// of the same name; where the workflow isn't known, a check's suite is its own.
 func checks(all []pullCheck) []*bandav1.PullRequestCheck {
 	latest := map[string]int{} // index in out
 	var out []*bandav1.PullRequestCheck
 	for _, r := range all {
 		run := r.CheckSuite.WorkflowRun
-		key := strings.Join([]string{r.Context, r.Name, run.Workflow.Name, run.Event}, "\n")
+		key := strings.Join([]string{r.Context, r.Name, cmp.Or(run.Workflow.Name, r.CheckSuite.ID), run.Event}, "\n")
 		c := &bandav1.PullRequestCheck{Name: r.Name, Status: strings.ToLower(cmp.Or(r.Conclusion, r.Status)), Url: r.DetailsURL,
 			StartedAt: stamp(r.StartedAt), CompletedAt: stamp(r.CompletedAt)}
 		if r.Context != "" {
@@ -419,8 +450,15 @@ func (g *gitHub) userRepos(ctx context.Context, query string) ([]gitHubRepo, err
 	return res.Items, err
 }
 
+// hidden says that a forge only keeps something from this token, rather than
+// failing: asking again gets the same answer.
+func hidden(err error) bool {
+	return Status(err) == http.StatusForbidden || Status(err) == http.StatusNotFound
+}
+
 // graphQL runs a query or mutation and decodes its data into out (if not
-// nil). GraphQL reports failures in the body, with a 200.
+// nil), also what comes with an error. GraphQL reports failures in the body,
+// with a 200; of several, the one returned is a hidden field's only if all are.
 func (g *gitHub) graphQL(ctx context.Context, query string, vars map[string]any, out any) error {
 	api := g.api
 	api.root = strings.TrimSuffix(api.root, "/v3") // https://api.github.com, or an Enterprise Server's /api
@@ -431,14 +469,23 @@ func (g *gitHub) graphQL(ctx context.Context, query string, vars map[string]any,
 	if err := api.do(ctx, http.MethodPost, "/graphql", map[string]any{"query": query, "variables": vars}, &res); err != nil {
 		return err
 	}
-	if len(res.Errors) > 0 {
-		e := res.Errors[0]
+	if out != nil && res.Data != nil {
+		if err := json.Unmarshal(res.Data, out); err != nil {
+			return err
+		}
+	}
+	var first error
+	for _, e := range res.Errors {
 		status := map[string]int{"NOT_FOUND": http.StatusNotFound, "FORBIDDEN": http.StatusForbidden, "RATE_LIMITED": http.StatusTooManyRequests,
 			"RATE_LIMIT": http.StatusTooManyRequests}[e.Type]
-		return api.refusal(cmp.Or(status, http.StatusUnprocessableEntity), e.Message)
+		if strings.Contains(strings.ToLower(e.Message), "rate limit") { // all that tells the secondary one
+			status = http.StatusTooManyRequests
+		}
+		err := api.refusal(cmp.Or(status, http.StatusUnprocessableEntity), e.Message)
+		if !hidden(err) {
+			return err
+		}
+		first = cmp.Or(first, err)
 	}
-	if out == nil {
-		return nil
-	}
-	return json.Unmarshal(res.Data, out)
+	return first
 }
