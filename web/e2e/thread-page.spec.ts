@@ -1,29 +1,11 @@
 // The thread page in a browser: the chat, its cards, the right pane and the header's actions, as each user sees them.
-import { devices, type Page } from '@playwright/test';
-import { AutoPushState, PermissionMode } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { expect, repo, sql, Status, test, type Thread, type User } from './fixtures.ts';
-
-// Its placeholder (the accessible name) says what a post does, for the owner or a teammate.
-const composer = (page: Page) => page.getByRole('textbox', { name: /^(Ask the agent…|Message the team|Reply to |Only )/ });
-
-/** The thread's page as user, once its header shows the thread. */
-async function open(user: User, t: Thread, options?: Parameters<User['page']>[0]) {
-	const page = await user.page(options);
-	await page.goto(`/t/${t.id}`);
-	await expect(page.getByRole('heading', { name: (await t.get()).title })).toBeVisible();
-	return page;
-}
-
-async function post(page: Page, text: string) {
-	await composer(page).fill(text);
-	await composer(page).press('Enter');
-	await expect(composer(page)).toHaveValue('');
-}
+import { AutoPushState } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { composer, e2eCmd, expect, iphone, PermissionMode, post, repo, sql, Status, test } from './fixtures.ts';
 
 test('a turn streams in: the working agent, its running tool call, then the folded tool rows with their output and the turn’s cost', async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.create({ prompt: 'e2e-hold:stream' });
-	const page = await open(alice, t);
+	const page = await t.open();
 	await expect(page.getByText('Holding stream')).toBeVisible({ timeout: 90_000 });
 	await expect(page.getByText('Agent is working…')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
@@ -41,10 +23,9 @@ test('a turn streams in: the working agent, its running tool call, then the fold
 
 test('permission and plan cards: the owner allows a call asked before it streamed (B15) and approves a plan; the teammate waits', { tag: '@key' }, async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
-	const [page, bobPage] = [await open(alice, t), await open(bob, t)];
+	const t = await alice.ready();
+	await t.update({ permissionMode: PermissionMode.ASK });
+	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 
 	await test.step('a call asked for before it streamed: one card with its command; allowed, the call gets its output', async () => {
 		await t.send('e2e-ask-first');
@@ -62,7 +43,7 @@ test('permission and plan cards: the owner allows a call asked before it streame
 	});
 
 	await test.step('a plan: only the owner approves it, choosing how the agent works from then on', async () => {
-		await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.PLAN });
+		await t.update({ permissionMode: PermissionMode.PLAN });
 		await t.send('e2e-plan');
 		await expect(page.getByText('The agent has a plan and asks to start working')).toBeVisible();
 		await expect(page.getByText('Write plan.txt')).toBeVisible();
@@ -76,12 +57,11 @@ test('permission and plan cards: the owner allows a call asked before it streame
 
 test('a command longer than the chat’s cut shows to its end before it is allowed, and Edit keeps all of it', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	await t.update({ permissionMode: PermissionMode.ASK });
+	const page = await t.open();
 	const command = `true ${'x'.repeat(5000)}; echo the-end >> permitted.txt`;
-	await t.send(`e2e-ask e2e-cmd:${Buffer.from(command).toString('base64')}`);
+	await t.send(`e2e-ask ${e2eCmd(command)}`);
 	const card = page.getByRole('group', { name: 'Permission for Bash' });
 	await expect(card.getByText('echo the-end >> permitted.txt')).toBeVisible();
 	await card.getByRole('button', { name: 'Edit' }).click();
@@ -93,9 +73,8 @@ test('a command longer than the chat’s cut shows to its end before it is allow
 
 test('question, edit and rule cards: bob votes and alice answers; alice edits a command, always allows a narrower rule and takes it back', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const [page, bobPage] = [await open(alice, t), await open(bob, t)];
+	const t = await alice.ready();
+	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 
 	await test.step('a question: bob votes, alice sees the vote, picks and types her own, and the agent gets her answers', async () => {
 		await t.send('e2e-question');
@@ -117,7 +96,7 @@ test('question, edit and rule cards: bob votes and alice answers; alice edits a 
 		await expect(bobCard.getByText('Search, Queues')).toBeVisible();
 	});
 
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
+	await t.update({ permissionMode: PermissionMode.ASK });
 	await test.step('alice edits a command before allowing it; bob sees what ran', async () => {
 		await t.send('e2e-ask edit');
 		const card = page.getByRole('group', { name: 'Permission for Bash' });
@@ -130,7 +109,7 @@ test('question, edit and rule cards: bob votes and alice answers; alice edits a 
 	});
 
 	await test.step('alice always allows "touch …", listed under Allowed, and takes it back', async () => {
-		await t.send(`e2e-ask e2e-cmd:${Buffer.from('touch a.txt').toString('base64')}`);
+		await t.send(`e2e-ask ${e2eCmd('touch a.txt')}`);
 		await page.getByRole('group', { name: 'Permission for Bash' }).last().getByRole('button', { name: 'Always allow touch …' }).click();
 		await expect(page.getByText(`touch … allowed in this thread by ${alice.id}`)).toBeVisible();
 		await bobPage.getByRole('button', { name: 'Allowed: 1' }).click();
@@ -145,9 +124,8 @@ test('question, edit and rule cards: bob votes and alice answers; alice edits a 
 
 test('Claude Code retrying an overloaded API is one calm line above the composer until output resumes, never stored', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	await post(page, 'e2e-retry:overload');
 	await expect(page.getByText('Anthropic is overloaded · retrying 3/10')).toBeVisible();
 	await t.release('overload');
@@ -158,9 +136,8 @@ test('Claude Code retrying an overloaded API is one calm line above the composer
 
 test('compacting the agent’s context (/compact) is one quiet stored line in the chat', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	await post(page, '/compact');
 	await expect(page.getByText('Context compacted: the agent now works from a summary of the conversation before this point.')).toBeVisible();
 	expect((await t.of('notice')).map((n) => n.text)).toContainEqual(expect.stringMatching(/^Context compacted:/));
@@ -168,9 +145,8 @@ test('compacting the agent’s context (/compact) is one quiet stored line in th
 
 test('the owner’s composer offers Claude Code’s slash commands after a "/" and sends the choice as text; a teammate’s doesn’t', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	await composer(page).pressSequentially('/com');
 	const option = page.getByRole('option', { name: /\/compact/ });
 	await expect(option).toContainText('Free up context by summarizing the conversation so far');
@@ -180,16 +156,15 @@ test('the owner’s composer offers Claude Code’s slash commands after a "/" a
 	await composer(page).press('Enter');
 	await expect(page.getByText(/^Context compacted:/)).toBeVisible();
 
-	const bobPage = await open(bob, t);
+	const bobPage = await t.as(bob).open();
 	await composer(bobPage).pressSequentially('/com');
 	await expect(bobPage.getByRole('listbox')).toHaveCount(0);
 });
 
 test('the agent’s task list is the plan pinned above the composer while a task is open', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	await post(page, 'e2e-tasks');
 	await expect(page.getByText('Half done')).toBeVisible();
 	// The CLI keeps the first turn's two done tasks in the list.
@@ -200,9 +175,8 @@ test('the agent’s task list is the plan pinned above the composer while a task
 
 test('the agent entering plan mode itself shows in the header and the chat', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	await post(page, 'e2e-enter-plan');
 	await expect(page.getByText('The agent switched to Plan')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Permissions: Plan' })).toBeVisible();
@@ -210,9 +184,8 @@ test('the agent entering plan mode itself shows in the header and the chat', asy
 
 test('turn requests: bob asks the agent and waits; alice approves one, which runs, and declines another with a note', async ({ as }) => {
 	const [alice, bob] = [await as('alice').apiKey(), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const [page, bobPage] = [await open(alice, t), await open(bob, t)];
+	const t = await alice.ready();
+	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 
 	await post(bobPage, '@agent e2e: from bob');
 	await expect(bobPage.getByText(`Waiting for ${alice.id} to approve`)).toBeVisible();
@@ -236,9 +209,8 @@ test('turn requests: bob asks the agent and waits; alice approves one, which run
 
 test('turn requests: with several waiting, alice approves them all at once, in the order they were posted', async ({ as }) => {
 	const [alice, bob] = [await as('alice').apiKey(), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const [page, bobPage] = [await open(alice, t), await open(bob, t)];
+	const t = await alice.ready();
+	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 	for (const n of [1, 2, 3]) await post(bobPage, `@agent e2e: request ${n}`);
 	await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(3);
 	await page.getByRole('button', { name: 'Approve all (3)' }).click();
@@ -251,9 +223,8 @@ test('turn requests: with several waiting, alice approves them all at once, in t
 
 test('review: alice comments on a line of the diff and sends the review; the chat shows it and the agent addresses it', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	await page.getByRole('button', { name: 'View diff' }).click(); // the turn that changed it links the diff
 	const file = page.locator('[data-file="hello1.txt"]');
 	await file.getByRole('button', { name: 'Comment on line 1' }).click();
@@ -270,12 +241,11 @@ test('review: alice comments on a line of the diff and sends the review; the cha
 
 test('the right pane: the files tab reads the checkout, the owner’s terminal runs commands, the browser tab frames the agent’s dev server', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.create({ prompt: 'start the preview' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await t.turn(() => t.send('e2e: a file'));
+	const t = await alice.ready({ prompt: 'start the preview' });
+	await t.say('e2e: a file');
 	// Before the page opens: a port that starts listening while it is open opens the pane by itself.
 	await t.waitForEvent((e) => e.kind.case === 'portOpened', 'portOpened');
-	const page = await open(alice, t);
+	const page = await t.open();
 	await page.getByRole('button', { name: 'Toggle right pane' }).click();
 
 	await test.step('files', async () => {
@@ -300,7 +270,7 @@ test('the right pane: the files tab reads the checkout, the owner’s terminal r
 		await expect(frame.getByText('e2e-preview-page')).toBeVisible();
 	});
 	await test.step('a teammate gets no terminal', async () => {
-		const bobPage = await open(bob, t);
+		const bobPage = await t.as(bob).open();
 		await bobPage.getByRole('button', { name: 'Toggle right pane' }).click();
 		await bobPage.getByRole('tab', { name: 'Terminal' }).click();
 		await expect(bobPage.getByText('Only the thread owner can open the terminal.')).toBeVisible();
@@ -309,9 +279,8 @@ test('the right pane: the files tab reads the checkout, the owner’s terminal r
 
 test('the model chip switches the model; a switch that fails to save goes back to the saved model (B19)', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	await page.getByRole('button', { name: 'Model: claude-opus-5-5' }).click();
 	await page.getByRole('menuitemradio', { name: 'claude-sonnet-5-5' }).click();
 	await expect(page.getByText(`${alice.id} switched to claude-sonnet-5-5 · high`)).toBeVisible();
@@ -327,9 +296,8 @@ test('the model chip switches the model; a switch that fails to save goes back t
 
 test('settle and snooze from the header’s menu; the sidebar files the thread under Settled, then Snoozed', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	const title = (await t.get()).title;
 	const section = (name: string) => page.getByRole('group', { name, exact: true });
 	const menu = (item: string | RegExp) => page.getByRole('button', { name: 'More actions' }).click().then(() => page.getByRole('menuitem', { name: item }));
@@ -355,7 +323,7 @@ test('the pull request button replaces Push once the agent’s work is pushed, w
 	await alice.settings.setSecret({ name: 'GIT_TOKEN', value: 'e2e' }); // https remotes push only with a token
 	const t = await alice.create({ repoUrl: 'https://github.com/e2e/plain.git', prompt: 'e2e: commit' });
 	await t.holdPush(); // so the push ends after the page's refreshes for the turn
-	const page = await open(alice, t);
+	const page = await t.open();
 	await expect(page.getByText('Created hello1.txt')).toBeVisible({ timeout: 90_000 });
 	await t.waitForStatus(Status.AWAITING_INPUT);
 	await page.waitForTimeout(1000);
@@ -367,8 +335,7 @@ test('the pull request button replaces Push once the agent’s work is pushed, w
 
 test('a thread page whose first loads fail (the thread, who is signed in) shows the thread to its owner once retries succeed (B21)', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	const page = await alice.page();
 	// Longer than the replay's refresh: only a retry brings the thread. From the first load, however long
 	// the page takes to start (over 3 s on Actions).
@@ -388,7 +355,7 @@ test('a thread’s tab is named after it, and a long unbroken line wraps inside 
 	const alice = as('alice');
 	const token = '0123456789abcdef'.repeat(30); // a hash or a token: no place to break
 	const t = await alice.create({ prompt: `e2e-noop ${token}` });
-	const page = await open(alice, t);
+	const page = await t.open();
 	await expect(page).toHaveTitle(`${(await t.get()).title} · Banda`);
 	const bubble = page.locator('.is-user p', { hasText: token }).first();
 	await expect(bubble).toBeVisible();
@@ -413,8 +380,7 @@ test('a thread that doesn’t exist says so, with no composer to post into (B21)
 
 test('a thread that fails to load says why and loads on Try again', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	const page = await alice.page();
 	const getThread = /\/banda\.v1\.ThreadService\/GetThread$/;
 	await page.route(getThread, (route) => route.fulfill({ status: 503, body: 'down' }));
@@ -433,7 +399,7 @@ test('an errored thread says which setup step failed with the end of its output;
 	const t = await alice.create({ repoUrl: repo('setup-fails'), prompt: 'e2e: never runs' });
 	await t.waitForStatus(Status.ERRORED, 120_000);
 	const step = (await t.of('setupStep')).find((s) => s.output.includes('setup sees'))!;
-	const [page, bobPage] = [await open(alice, t), await open(bob, t)];
+	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 	const card = page.getByRole('alert').filter({ hasText: 'Setup failed' });
 	await expect(card).toContainText(`Setup failed: ${step.title}`);
 	await expect(card.getByLabel(`Output of ${step.title}`)).toContainText(/setup sees[\s\S]*exit status 7/);
@@ -450,7 +416,7 @@ test('a thread that can’t push tells only its owner, compactly, with a link to
 	const [alice, bob] = [as('alice'), as('bob')];
 	const t = await alice.create({ repoUrl: 'https://github.com/e2e/plain.git' }); // https pushes only with a token
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
-	const [page, bobPage] = [await open(alice, t), await open(bob, t)];
+	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	await expect(bobPage.getByText('Created hello1.txt')).toBeVisible();
 	const add = page.getByRole('link', { name: 'Add GIT_TOKEN in Settings' });
@@ -463,10 +429,8 @@ test('a thread that can’t push tells only its owner, compactly, with a link to
 
 test('phone: the sidebar is a drawer that lists the thread and closes once one is opened', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ repoUrl: repo(), prompt: 'e2e: on the phone' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
-	const page = await alice.page(phone);
+	const t = await alice.ready({ repoUrl: repo(), prompt: 'e2e: on the phone' });
+	const page = await alice.page(iphone);
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
 	const drawer = page.getByRole('dialog');
@@ -482,10 +446,8 @@ test('phone: the sidebar is a drawer that lists the thread and closes once one i
 
 test('the header keeps the title in view, on a phone too; the rest is in a labelled menu with shortcuts, the trust switch included', async ({ as }) => {
 	const alice = await as('alice').apiKey();
-	const t = await alice.create({ prompt: 'e2e: a long title that would never fit next to a row of a dozen icon buttons on a phone' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
-	const page = await open(alice, t, phone);
+	const t = await alice.ready({ prompt: 'e2e: a long title that would never fit next to a row of a dozen icon buttons on a phone' });
+	const page = await t.open(iphone);
 	const width = page.viewportSize()!.width;
 	expect((await page.getByRole('heading', { level: 1 }).boundingBox())!.width).toBeGreaterThan(100);
 	for (const control of await page.locator('header').getByRole('button').all()) {
@@ -506,9 +468,8 @@ test('the header keeps the title in view, on a phone too; the rest is in a label
 
 test('on a subscription the teammate’s composer says only the owner runs the agent, that @agent suggests a prompt, and points to Fork; the owner’s menu has no trust switch', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const [page, bobPage] = [await open(alice, t), await open(bob, t)];
+	const t = await alice.ready();
+	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 	await expect(bobPage.getByPlaceholder(`Only ${alice.id} runs the agent. Suggest a prompt with @agent, or Fork for your own task.`)).toBeVisible();
 	await page.getByRole('button', { name: 'More actions' }).click();
 	await expect(page.getByRole('menuitem', { name: /^Switch to chat mode/ })).toBeVisible();
@@ -517,9 +478,8 @@ test('on a subscription the teammate’s composer says only the owner runs the a
 
 test('a teammate’s post switches to chat mode: the chat says who and why, the owner’s mode chip switches back, placeholders say what a post does', async ({ as }) => {
 	const [alice, bob] = [await as('alice').apiKey(), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const [page, bobPage] = [await open(alice, t), await open(bob, t)];
+	const t = await alice.ready();
+	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 	await expect(page.getByPlaceholder('Ask the agent…')).toBeVisible();
 	await expect(bobPage.getByPlaceholder(`Reply to ${alice.id} — @agent to request a turn`)).toBeVisible();
 
@@ -536,9 +496,8 @@ test('a teammate’s post switches to chat mode: the chat says who and why, the 
 
 test('the right pane stays closed until asked for, resizes by its divider (remembered), and opens on the first dev server; the chat links preview and diff', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await open(alice, t);
+	const t = await alice.ready();
+	const page = await t.open();
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	const tab = (name: string) => page.getByRole('tab', { name });
 	await expect(tab('Diff')).toBeHidden();
@@ -581,18 +540,15 @@ test('the right pane stays closed until asked for, resizes by its divider (remem
 test('the README: a finished thread with its diff, a teammate in it and a thread waiting in the sidebar', async ({ as }) => {
 	test.setTimeout(180_000);
 	const [maya, jonas] = [as('alice'), as('bob')];
-	const done = await maya.create({ prompt: 'Document the upload limits' });
-	await done.waitForStatus(Status.AWAITING_INPUT);
-	const waiting = await maya.create({ prompt: 'Rotate API keys', permissionMode: PermissionMode.ASK });
-	await waiting.waitForStatus(Status.AWAITING_INPUT);
+	await maya.ready({ prompt: 'Document the upload limits' });
+	const waiting = await maya.ready({ prompt: 'Rotate API keys', permissionMode: PermissionMode.ASK });
 	waiting.send('e2e-ask please').catch(() => {});
 	await waiting.waitFor('its question', (i) => !!i.permissionPending);
-	const t = await maya.create({ prompt: 'Retry failed uploads with backoff\n\nThe nightly sync gives up on the first flaky connection and someone has to restart it by hand.', permissionMode: PermissionMode.BYPASS });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await maya.ready({ prompt: 'Retry failed uploads with backoff\n\nThe nightly sync gives up on the first flaky connection and someone has to restart it by hand.', permissionMode: PermissionMode.BYPASS });
 	await jonas.thread(t.id).send('Nice. Can the sync report how many tries it took?');
 	for (const [u, name] of [[maya, 'Maya Lindqvist'], [jonas, 'Jonas Adeyemi']] as const) await sql(`INSERT INTO users (id, name) VALUES ('${u.id}', '${name}') ON CONFLICT (id) DO UPDATE SET name = excluded.name`);
 
-	const page = await open(maya, t, { viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
+	const page = await t.open({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
 	await page.getByRole('button', { name: 'View diff' }).click();
 	await expect(page.getByRole('tabpanel', { name: 'Diff' }).locator('[data-file="src/upload.ts"]')).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Needs input' }).getByText('Rotate API keys')).toBeVisible();

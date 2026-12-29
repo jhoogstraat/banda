@@ -16,7 +16,7 @@ test('B1(b): a teammate’s note posted while the thread starts reaches the agen
 	await t.as(bob).send('TEAMMATE-NOTE use postgres');
 	await t.release('setup');
 	await t.waitForStatus(Status.AWAITING_INPUT);
-	await t.turn(() => t.send('@agent second e2e-echo', { mentionsAgent: true }));
+	await t.say('@agent second e2e-echo');
 	const prompts = await t.prompts();
 	expect(prompts[0]).toContain('first e2e-echo');
 	expect(prompts.join('\n')).toContain('TEAMMATE-NOTE');
@@ -24,10 +24,9 @@ test('B1(b): a teammate’s note posted while the thread starts reaches the agen
 
 test('B1(a): teammates’ notes posted while the owner starts turns all reach the agent', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	await t.as(bob).send('NOTE-chat'); // chat mode: alice mentions the agent to start a turn
-	const go = (text: string) => t.send(`@agent e2e-echo ${text}`, { mentionsAgent: true });
+	const go = (text: string) => t.send(`@agent e2e-echo ${text}`);
 	const n = 10;
 	await Promise.all(Array.from({ length: n }, (_, i) => [t.as(bob).send(`NOTE-${i}`), go(`go ${i}`)]).flat());
 	await turnsEnded(t, n + 1);
@@ -37,8 +36,7 @@ test('B1(a): teammates’ notes posted while the owner starts turns all reach th
 });
 
 test('B21: concurrent owner prompts reach the agent in the order they were posted', async ({ as }) => {
-	const t = await as('alice').create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await as('alice').ready();
 	const n = 10;
 	await Promise.all(Array.from({ length: n }, (_, i) => t.send(`e2e-echo order ${i}`)));
 	await turnsEnded(t, n + 1);
@@ -51,13 +49,13 @@ test('B3: a prompt folded into the running turn ends with it, and a model change
 	const t = await as('alice').create({ prompt: 'e2e-hold:h e2e-fold' });
 	await holding(t, 'h');
 	await t.send('folded e2e-echo');
-	await t.user.threads.setAgentSettings({ threadId: t.id, model: 'claude-sonnet-5-5' });
+	await t.update({ model: 'claude-sonnet-5-5' });
 	await t.release('h');
 	await t.waitForEvent(said('Folded a message into this turn'), 'the folded prompt');
 	await t.waitForStatus(Status.AWAITING_INPUT, 30_000);
 	expect(await t.of('turnEnded')).toHaveLength(1);
 	expect(await t.prompts()).toEqual(['folded e2e-echo']);
-	await t.turn(() => t.send('after the fold'));
+	await t.say('after the fold');
 	expect(await t.reply()).toContain('with claude-sonnet-5-5');
 });
 
@@ -65,7 +63,7 @@ test('B13: an interrupt ends only the running turn; the prompt queued behind it 
 	const t = await as('alice').create({ prompt: 'e2e-hold:one' });
 	await holding(t, 'one');
 	await t.send('e2e-hold:two');
-	await t.user.threads.interrupt({ threadId: t.id });
+	await t.interrupt();
 	await holding(t, 'two');
 	expect((await t.get()).status).toBe(Status.WORKING);
 	await t.release('two');
@@ -76,8 +74,7 @@ test('B13: an interrupt ends only the running turn; the prompt queued behind it 
 test('B9: an API restart mid-turn tells the chat and the parent that the turn and the prompt queued behind it were lost', async ({ as, startApi }) => {
 	const api = await startApi();
 	const alice = as('alice', api);
-	const parent = await alice.create();
-	await parent.waitForStatus(Status.AWAITING_INPUT);
+	const parent = await alice.ready();
 	const { threads: [thread] } = await alice.threads.createThreads({ parentId: parent.id, prompt: 'e2e-hold:forever' });
 	const t = alice.thread(thread!.id);
 	await holding(t, 'forever');
@@ -90,7 +87,7 @@ test('B9: an API restart mid-turn tells the chat and the parent that the turn an
 		(e) => e.kind.case === 'lineageUpdate' && e.kind.value.threadId === t.id && e.kind.value.text.startsWith('Turn failed'),
 		'the parent hearing of the lost turn'
 	);
-	await t.turn(() => t.send('after the restart'));
+	await t.say('after the restart');
 });
 
 test('B9: a CLI crash mid-turn tells the chat its turn and the prompt queued behind it were lost; the thread recovers', async ({ as }) => {
@@ -104,13 +101,13 @@ test('B9: a CLI crash mid-turn tells the chat its turn and the prompt queued beh
 	expect(await notices(t)).toMatch(/turn was lost, and 1 prompt queued behind it/);
 	expect((await t.of('turnEnded')).map((e) => e.isError)).toEqual([false, true]);
 	expect((await t.of('statusChanged')).find((e) => e.status === Status.ERRORED)?.reason).toMatch(/^Lost the environment: its runner disconnected/);
-	await t.turn(() => t.send('after the crash'));
+	await t.say('after the crash');
 	expect(await t.reply()).toContain('Created hello');
 });
 
 test('B14: a blank first prompt is refused; an agent’s post leaves no read state for its pseudo-user', async ({ as }) => {
 	const alice = as('alice');
-	expect(await refused(alice.create({ prompt: '   ' }))).toContain('prompt is required');
+	await refused(alice.create({ prompt: '   ' }), 'prompt is required');
 	const [a, b] = [await alice.create(), await alice.create()];
 	await a.waitForStatus(Status.AWAITING_INPUT);
 	expect(await a.mcp('post_message', { thread_id: b.id, text: 'from thread a' })).toContain('Message posted');
@@ -122,7 +119,7 @@ test('B21: settings changes during a long setup leave the terminal working', asy
 	const alice = as('alice');
 	const t = await alice.create({ repoUrl: repo('setup-hold') });
 	await until(async () => (await t.terminal('echo up', 5000)).includes('up'), () => `a terminal in ${t.id}`, 90_000);
-	for (let i = 0; i < 20; i++) await alice.threads.setAgentSettings({ threadId: t.id, effort: i % 2 ? 'high' : 'low' });
+	for (let i = 0; i < 20; i++) await t.update({ effort: i % 2 ? 'high' : 'low' });
 	expect(await t.terminal('echo still-up', 20_000)).toContain('still-up');
 	await t.release('setup');
 	await t.waitForStatus(Status.AWAITING_INPUT);

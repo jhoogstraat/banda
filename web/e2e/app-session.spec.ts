@@ -5,7 +5,7 @@ import { createClient, type Interceptor } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { readFile } from 'node:fs/promises';
 import { SettingsService, ThreadService, UserService } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { API, API_LOG, expect, kexec, listen, OIDC_API, refused, sql, Status, test, until, type User } from './fixtures.ts';
+import { API, API_LOG, expect, listen, OIDC_API, refused, runnerToken, sql, test, until, type User } from './fixtures.ts';
 import { exchange, pkce, signInApp } from './app.ts';
 import { shot, signIn } from './signin.ts';
 
@@ -65,7 +65,7 @@ test('app: signed out, the app’s link goes through sign-in to the question; Co
 	// A proxy in front of Banda may send a bearer token of its own with a browser's calls: the cookie decides those.
 	expect((await app(OIDC_API, 'eyJhbGciOi.proxy', { Cookie: carol }).users.me({})).user?.name).toBe('carol');
 	for (const bad of [`${token}x`, 'banda_app_']) {
-		expect(await refused(app(OIDC_API, bad, { Cookie: carol }).users.me({})), bad).toContain('unauthenticated');
+		await refused(app(OIDC_API, bad, { Cookie: carol }).users.me({}), 'unauthenticated', bad);
 		expect((await fetch(file, { headers: { Authorization: `Bearer ${bad}`, Cookie: carol } })).status, bad).toBe(401);
 	}
 
@@ -79,7 +79,7 @@ test('app: signed out, the app’s link goes through sign-in to the question; Co
 	await phones.getByRole('button', { name: 'Sign out Carol’s iPhone' }).first().click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
 	await expect.poll(() => inbox.ended()).toContain('unauthenticated');
-	expect(await refused(phone.users.me({}))).toContain('unauthenticated');
+	await refused(phone.users.me({}), 'unauthenticated');
 	expect((await fetch(file, { headers: { Authorization: `Bearer ${token}` } })).status).toBe(401);
 });
 
@@ -116,7 +116,7 @@ test('app: only a browser signs the app in, and only Banda’s own page', { tag:
 	const alice = as('alice');
 	const { token } = await signInApp(alice);
 	const { challenge } = pkce();
-	expect(await refused(app(API, token).users.appAuthorize({ challenge, redirect: 'banda://signin', device: 'x' }))).toContain('permission_denied');
+	await refused(app(API, token).users.appAuthorize({ challenge, redirect: 'banda://signin', device: 'x' }), 'permission_denied');
 	const post = (headers: Record<string, string>) =>
 		fetch(`${API}/banda.v1.UserService/AppAuthorize`, {
 			method: 'POST',
@@ -135,8 +135,8 @@ test('app: a sign-in goes to the app or a private network, nowhere else; the pag
 	const tunnel = 'exp://abc-anonymous-8081.exp.direct/--/signin';
 	// Every form is in TestAppRedirect; these are the ones that matter most.
 	for (const bad of ['https://evil.example/', 'exp://evil.example/--/signin', 'exp://192.168.0.30@evil.example/--/signin', 'javascript:alert(1)', tunnel, ''])
-		expect(await refused(authorize(alice, bad)), bad).toContain('invalid_argument');
-	expect(await refused(alice.users.appAuthorize({ challenge: 'short', redirect: 'banda://signin', device: 'x' }))).toContain('invalid_argument');
+		await refused(authorize(alice, bad), 'invalid_argument', bad);
+	await refused(alice.users.appAuthorize({ challenge: 'short', redirect: 'banda://signin', device: 'x' }), 'invalid_argument');
 
 	const page = await alice.page();
 	await page.goto(appPage(challenge, 'exp://evil.example/--/signin'));
@@ -162,7 +162,7 @@ test('app: a sign-in goes to the app or a private network, nowhere else; the pag
 	const bob = as('bob', api);
 	expect((await authorize(bob, tunnel)).url).toMatch(/^exp:\/\/abc-anonymous-8081\.exp\.direct\/--\/signin\?code=\w+$/);
 	expect((await authorize(bob, 'exp://u.expo.dev/update/1?channel-name=main')).url).toMatch(/^exp:\/\/u\.expo\.dev\/update\/1\?channel-name=main&code=\w+$/);
-	expect(await refused(authorize(bob, 'exp://u.expo.dev/update/2'))).toContain('invalid_argument');
+	await refused(authorize(bob, 'exp://u.expo.dev/update/2'), 'invalid_argument');
 });
 
 test('app: a session is its owner’s to end; ending or expiring cuts its streams, and only its own', { tag: '@key' }, async ({ as }) => {
@@ -172,13 +172,13 @@ test('app: a session is its owner’s to end; ending or expiring cuts its stream
 	expect((await alice.users.listAppSessions({})).sessions.map((s) => [s.device, s.current])).toEqual([['two', false], ['one', false]]);
 	expect((await b.users.listAppSessions({})).sessions.filter((s) => s.current).map((s) => s.id)).toEqual([two.id]);
 	expect((await bob.users.listAppSessions({})).sessions).toEqual([]);
-	expect(await refused(bob.users.revokeAppSession({ id: one.id }))).toContain('not_found');
+	await refused(bob.users.revokeAppSession({ id: one.id }), 'not_found');
 
 	const streams = [a, b].map((p) => listen((signal) => p.threads.teamWatch({}, { signal })));
 	for (const s of streams) await s.until(() => true, 'the first snapshot');
 	await a.users.revokeAppSession({ id: one.id }); // the app signs itself out, and hears that it worked
 	await expect.poll(() => streams[0].ended()).toContain('unauthenticated');
-	expect(await refused(a.users.me({}))).toContain('unauthenticated');
+	await refused(a.users.me({}), 'unauthenticated');
 	await b.users.me({});
 	expect(streams[1].ended()).toBe('');
 
@@ -187,19 +187,18 @@ test('app: a session is its owner’s to end; ending or expiring cuts its stream
 	const last = listen((signal) => b.threads.inboxWatch({}, { signal }));
 	await last.until(() => true, 'the first snapshot');
 	await expect.poll(() => last.ended(), { timeout: 15_000 }).toContain('unauthenticated');
-	expect(await refused(b.users.me({}))).toContain('unauthenticated');
+	await refused(b.users.me({}), 'unauthenticated');
 	await expect.poll(() => sql(`select count(*) from app_sessions where user_id = '${alice.id}'`)).toBe('0');
 	streams.forEach((s) => s.stop());
 });
 
 test('app: its token is no runner’s, and a runner’s is no app’s', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const runner = await kexec(t.pod, 'printf %s "$BANDA_RUNNER_TOKEN"');
+	const t = await alice.ready();
+	const runner = await runnerToken(t.pod);
 	expect(runner).not.toBe('');
 	// Asked with real sign-in: the dev one takes whoever has no credentials for "dev".
-	expect(await refused(app(OIDC_API, runner).users.me({}))).toContain('unauthenticated');
+	await refused(app(OIDC_API, runner).users.me({}), 'unauthenticated');
 	expect((await fetch(`${OIDC_API}/files/x`, { headers: { Authorization: `Bearer ${runner}` } })).status).toBe(401);
 	const { token } = await signInApp(alice);
 	const mcp = (bearer: string) =>

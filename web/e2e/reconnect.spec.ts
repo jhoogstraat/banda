@@ -20,8 +20,7 @@ const here = (page: Page, user: User) => page.getByRole('group', { name: 'Here n
 test('a thread page catches up after losing the API: no duplicates, no gaps, presence back', async ({ as, startApi }) => {
 	const api = await startApi();
 	const [alice, bob] = [as('alice', api), as('bob', api)];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	const [alicePage, bobPage] = [await alice.page(), await bob.page()];
 	for (const p of [alicePage, bobPage]) {
 		await p.goto(`/t/${t.id}`);
@@ -40,8 +39,7 @@ test('a thread page catches up after losing the API: no duplicates, no gaps, pre
 	await expect(here(alicePage, bob)).toBeVisible();
 	await expect(here(bobPage, alice)).toBeVisible();
 
-	const fresh = await bob.page();
-	await fresh.goto(`/t/${t.id}`);
+	const fresh = await t.as(bob).open();
 	await expect(fresh.getByText('Created hello2.txt')).toBeVisible();
 	await expect.poll(() => same(bobPage, fresh)).toBe('same');
 	await expect.poll(() => same(alicePage, fresh)).toBe('same');
@@ -50,8 +48,7 @@ test('a thread page catches up after losing the API: no duplicates, no gaps, pre
 test('the sidebar’s inbox and the team board catch up after losing the API', async ({ as, startApi }) => {
 	const api = await startApi();
 	const [alice, bob] = [as('alice', api), as('bob', api)];
-	const t = await alice.create({ prompt: 'e2e: the first' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'e2e: the first' });
 	await bob.users.me({});
 	const page = await bob.page();
 	await page.goto('/team');
@@ -74,8 +71,7 @@ test('the sidebar’s inbox and the team board catch up after losing the API', a
 test('quiet streams get keepalives, and the pages ignore them', async ({ as, startApi }) => {
 	const api = await startApi({ TEST_KEEPALIVE_EVERY: '1s' });
 	const alice = as('alice', api);
-	const t = await alice.create({ prompt: 'e2e: quiet' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'e2e: quiet' });
 	const keepalive = async <T>(name: string, open: (signal: AbortSignal) => AsyncIterable<T>, ok: (m: T) => boolean) => {
 		const l = listen(open);
 		await l.until(ok, `a keepalive on ${name}`, 10_000);
@@ -90,8 +86,7 @@ test('quiet streams get keepalives, and the pages ignore them', async ({ as, sta
 			(m) => !m.data.length && !m.exited)
 	]);
 
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open();
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	await page.waitForTimeout(3000);
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();

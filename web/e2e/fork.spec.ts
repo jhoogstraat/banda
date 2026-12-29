@@ -4,8 +4,7 @@ import { expect, refused, repo, Status, test } from './fixtures.ts';
 
 test('a teammate forks a thread with commits: the fork is theirs, starts from the source’s changes on another model, and both link each other', async ({ as }) => {
 	const bob = as('bob');
-	const src = await as('alice').create();
-	await src.waitForStatus(Status.AWAITING_INPUT);
+	const src = await as('alice').ready();
 	expect(await src.terminal('git add -A && git commit -qm e2e-commit && echo e2e-committed')).toContain('e2e-committed');
 	const { threads } = await bob.threads.fork({ threadId: src.id, prompt: 'e2e: carry on', tries: [{ model: 'claude-haiku-5-5' }] });
 	const fork = bob.thread(threads[0].id);
@@ -33,7 +32,7 @@ test('a race of 2 runs both tries on their models; compare shows them; picking o
 		expect(e.costUsd).toBeGreaterThan(0);
 		expect(e.thread?.diff).toContain('hello1.txt');
 	}
-	await refused(bob.threads.racePick({ threadId: a.id }));
+	await refused(bob.threads.racePick({ threadId: a.id }), 'only the thread owner can do this');
 	await alice.threads.racePick({ threadId: a.id });
 	const other = await b.get();
 	expect([other.settled, other.status]).toEqual([true, Status.SUSPENDED]);

@@ -1,16 +1,12 @@
 // The web app end to end, one browser context per user: the template for UI tests.
-import { devices } from '@playwright/test';
-import { PermissionMode } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { expect, repo, Status, test } from './fixtures.ts';
+import { expect, iphone, PermissionMode, pickRepo, test } from './fixtures.ts';
 
 const composer = 'Ask the agent…'; // the owner's, in agent mode
 
 test('a thread created from the home page streams the agent’s reply in', { tag: '@key' }, async ({ as }) => {
 	const page = await as('alice').page();
 	await page.goto('/');
-	await page.getByRole('button', { name: 'Choose repository' }).click();
-	await page.getByLabel('Repository URL').fill(repo());
-	await page.getByRole('button', { name: 'Use' }).click();
+	await pickRepo(page);
 	await page.getByPlaceholder('Describe the task.').fill('e2e: from the browser');
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/t\/[a-z0-9]+$/);
@@ -19,8 +15,7 @@ test('a thread created from the home page streams the agent’s reply in', { tag
 
 test('bob opens alice’s thread and sees her next message and the agent’s reply live', { tag: '@key' }, async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	const [alicePage, bobPage] = [await alice.page(), await bob.page()];
 	await bobPage.goto(`/t/${t.id}`);
 	await expect(bobPage.getByText('Created hello1.txt')).toBeVisible();
@@ -33,11 +28,9 @@ test('bob opens alice’s thread and sees her next message and the agent’s rep
 
 test('the owner answers a permission card in the browser', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const t = await alice.ready();
+	await t.update({ permissionMode: PermissionMode.ASK });
+	const page = await t.open();
 	await t.send('e2e-ask from the browser');
 	await page.getByRole('button', { name: 'Allow once' }).click();
 	await expect(page.getByText('Ran it')).toBeVisible({ timeout: 60_000 });
@@ -48,10 +41,8 @@ test('the owner answers a permission card in the browser', async ({ as }) => {
 test('a teammate’s page reconnects after losing the API and catches up on what it missed', async ({ as, startApi }) => {
 	const api = await startApi();
 	const [alice, bob] = [as('alice', api), as('bob', api)];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await bob.page();
-	await page.goto(`/t/${t.id}`);
+	const t = await alice.ready();
+	const page = await t.as(bob).open();
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	await page.context().setOffline(true);
 	await api.restart();
@@ -66,11 +57,8 @@ test('a teammate’s page reconnects after losing the API and catches up on what
 
 test('phone: the thread page fits the screen and its composer works', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
-	const page = await alice.page(phone);
-	await page.goto(`/t/${t.id}`);
+	const t = await alice.ready();
+	const page = await t.open(iphone);
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 	await page.getByPlaceholder(composer).fill('e2e: from the phone');

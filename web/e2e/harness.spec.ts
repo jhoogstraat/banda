@@ -9,8 +9,7 @@ const said = (text: string) => (e: { kind: { case?: string; value?: unknown } })
 	e.kind.case === 'agentText' && (e.kind.value as { text: string }).text === text;
 
 test('e2e-echo: the agent says the prompt it received', async ({ as }) => {
-	const t = await as('alice').create({ prompt: 'e2e-echo hello there' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await as('alice').ready({ prompt: 'e2e-echo hello there' });
 	expect(await t.prompts()).toEqual([expect.stringContaining('e2e-echo hello there')]);
 });
 
@@ -25,7 +24,7 @@ test('e2e-hold keeps the turn open until released; an interrupt ends a held turn
 
 	await t.send('e2e-hold:two');
 	await t.waitForEvent(said('Holding two'), 'the second held turn');
-	await t.user.threads.interrupt({ threadId: t.id });
+	await t.interrupt();
 	await t.waitForEvent((e) => e.kind.case === 'turnEnded' && e.kind.value.isError, 'the interrupted turn');
 	await t.waitForStatus(Status.AWAITING_INPUT);
 	expect((await t.of('turnEnded')).length).toBe(2);
@@ -39,8 +38,7 @@ test('e2e-crash exits the CLI mid-turn: the container restarts', async ({ as }) 
 });
 
 test('e2e-mcp calls a Banda MCP tool from inside the sandbox', async ({ as }) => {
-	const t = await as('alice').create({ prompt: mcpDirective('list_children', {}) });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await as('alice').ready({ prompt: mcpDirective('list_children', {}) });
 	expect(await t.reply()).toMatch(/^MCP list_children: /);
 	expect((await t.of('toolCall')).map((c) => c.name)).toContain('mcp__banda__list_children');
 });
@@ -49,7 +47,7 @@ test('the git server holds a branch’s push until released', async ({ as }) => 
 	const t = await as('alice').create({ prompt: 'e2e: commit' });
 	await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED);
 	await t.holdPush();
-	await t.turn(() => t.send('commit again'));
+	await t.say('commit again');
 	await new Promise((r) => setTimeout(r, 3000));
 	const branch = (await t.get()).branch;
 	expect(await t.origin(`log --format=%s ${branch}`)).not.toContain('hello 2');
@@ -76,8 +74,7 @@ test('a test’s API stays on the kind cluster when kubeconfig’s current conte
 
 test('a test’s own API restarts mid-test; the runner reconnects to it', async ({ as, startApi }) => {
 	const api = await startApi();
-	const t = await as('alice', api).create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await as('alice', api).ready();
 	await api.restart();
 	await t.turn(() => t.send('after the restart'), 180_000);
 	expect(await t.reply()).toContain('Created hello2.txt');

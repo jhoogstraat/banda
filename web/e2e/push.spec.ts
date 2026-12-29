@@ -1,9 +1,8 @@
 // Web push (internal/api/push.go): alerts reach browsers with no Banda tab in use, through a fake push service
 // (push.ts) in place of the browsers' real ones. Real delivery (FCM, Mozilla, Apple) is checked by hand (todo.md).
 import { readFile } from 'node:fs/promises';
-import { PermissionDecision, PermissionMode } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { createPrivateKey } from 'node:crypto';
-import { API, type Api, exists, expect, kube, refused, sql, Status, test, type Thread, type User } from './fixtures.ts';
+import { API, exists, expect, kube, PermissionDecision, PermissionMode, refused, sql, Status, test, type Api, type Thread, type User } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 import { signInApp } from './app.ts';
 import { FakePush, type Device } from './push.ts';
@@ -22,9 +21,8 @@ const titles = (push: FakePush, d: Device) => push.to(d).map((p) => p.message.ti
 
 /** A thread of u's whose agent asks before running a command. */
 async function asking(u: User, prompt = 'e2e: push') {
-	const t = await u.create({ prompt });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await u.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
+	const t = await u.ready({ prompt });
+	await t.update({ permissionMode: PermissionMode.ASK });
 	return t;
 }
 const ask = async (t: Thread) => {
@@ -50,7 +48,7 @@ test('push: alerts reach a closed browser with the action and the title only, en
 	expect(finished.headers).toMatchObject({ urgency: 'normal', ttl: '86400', 'content-encoding': 'aes128gcm' });
 	expect(finished.headers.topic).toMatch(/^[A-Za-z0-9_-]{32}$/);
 
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
+	await t.update({ permissionMode: PermissionMode.ASK });
 	await ask(t);
 	await expect.poll(() => titles(push, all)).toContain('Your agent asks to use Bash');
 	expect(push.to(all).at(-1)!.headers.urgency).toBe('high');
@@ -157,7 +155,7 @@ test('push: a signed-in phone gets alerts through Expo, until it is signed out o
 	const rows = () => sql(`select endpoint from push_subscriptions where user_id = '${alice.id}' order by created_at`, api.db).then((s) => s.split('\n').filter(Boolean));
 
 	// Only the app's own session, and only a token.
-	expect(await refused(alice.threads.pushSubscribe({ endpoint: phone, kinds }))).toContain('permission_denied');
+	await refused(alice.threads.pushSubscribe({ endpoint: phone, kinds }), 'permission_denied');
 	for (const bad of ['ExponentPushToken[]', `${phone}x`, `ExponentPushToken[${'a'.repeat(500)}]`, 'https://exp.host/x']) expect((await subscribe(here.token, bad)).status, bad).toBe(400);
 	expect((await subscribe(here.token, phone, { auth: 'AAAA' })).status).toBe(400);
 	// A phone's new token takes the place of its old one.
@@ -180,7 +178,7 @@ test('push: a signed-in phone gets alerts through Expo, until it is signed out o
 
 	// Busy, then not: tried again.
 	push.tickets[phone] = 503;
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
+	await t.update({ permissionMode: PermissionMode.ASK });
 	await ask(t);
 	await expect.poll(() => readFile(api.log, 'utf8')).toContain('503');
 	delete push.tickets[phone];
@@ -274,9 +272,7 @@ test('push: a gone subscription is forgotten, a browser changes hands, an unknow
 	push.signedBy((await alice.users.me({})).pushKey, api.url);
 	const rows = (endpoint: string) => sql(`select user_id from push_subscriptions where endpoint = '${endpoint}'`, api.db);
 
-	expect(await refused(alice.threads.pushSubscribe({ ...push.device().subscription(), endpoint: 'https://push.evil.example/x' }))).toContain(
-		"this browser's push service (push.evil.example) isn't one Banda knows"
-	);
+	await refused(alice.threads.pushSubscribe({ ...push.device().subscription(), endpoint: 'https://push.evil.example/x' }), "this browser's push service (push.evil.example) isn't one Banda knows");
 
 	const [gone, shared, witness] = [push.device(), push.device(), push.device()];
 	push.status[new URL(gone.endpoint).pathname] = 410;

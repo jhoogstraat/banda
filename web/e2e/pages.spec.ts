@@ -1,8 +1,8 @@
 // The app's other pages in a browser: home (a race), compare, the team board, the sidebar's inbox, search and the
 // command palette, and settings. The thread page is thread-page.spec.ts; sign-in and out through Dex, oidc.spec.ts.
 import { randomBytes } from 'node:crypto';
-import { devices, type Page } from '@playwright/test';
-import { expect, repo, Status, test, type User } from './fixtures.ts';
+import type { Page } from '@playwright/test';
+import { expect, iphone, pickRepo, repo, Status, test, type User } from './fixtures.ts';
 
 const word = () => `zebracorn${[...randomBytes(4)].map((b) => String.fromCharCode(97 + (b % 26))).join('')}`;
 
@@ -14,9 +14,7 @@ test('home: a prompt raced two ways opens compare; picking one settles the other
 	const alice = as('alice');
 	const page = await alice.page();
 	await page.goto('/');
-	await page.getByRole('button', { name: 'Choose repository' }).click();
-	await page.getByLabel('Repository URL').fill(repo());
-	await page.getByRole('button', { name: 'Use' }).click();
+	await pickRepo(page);
 	await page.getByRole('button', { name: 'Options' }).click();
 	await page.getByRole('button', { name: 'Try N ways: 1 try' }).click();
 	await page.getByRole('menuitemradio', { name: '2 tries' }).click();
@@ -86,8 +84,8 @@ test('compare: tries go by model, update live without polling, show replies and 
 	await expect(opus.getByText('Ready', { exact: true })).toBeVisible();
 	await expect(opus.getByText('1 turn', { exact: true })).toBeVisible();
 	// Different second turns, and a third in one try only.
-	await Promise.all([a.turn(() => a.send('e2e: alpha')), b.turn(() => b.send('e2e: beta'))]);
-	await a.turn(() => a.send('e2e: gamma'));
+	await Promise.all([a.say('e2e: alpha'), b.say('e2e: beta')]);
+	await a.say('e2e: gamma');
 	await expect(page.getByText('What differs: 3 files')).toBeVisible();
 	const row = (path: string) => page.getByRole('group', { name: 'What differs' }).getByRole('button', { name: new RegExp(`^${path.replace('.', '\\.')}`) });
 	await expect(row('hello2.txt')).toContainText('Differs');
@@ -110,7 +108,6 @@ test('compare: tries go by model, update live without polling, show replies and 
 	for (const s of ['## Try 1: opus-5-5 · high', '## Try 2: sonnet-5-5 · high', 'with claude-sonnet-5-5', 'hello3.txt', 'e2e: beta']) expect(first.text).toContain(s);
 
 	// A phone stacks the tries under a switcher.
-	const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
 	const phone = await alice.page(iphone);
 	await phone.goto(`/compare?race=${threads[0].raceId}`);
 	const tries = phone.getByRole('navigation', { name: 'Tries' });
@@ -159,8 +156,7 @@ test('the sidebar’s inbox: my finished thread under Ready; a teammate’s ment
 test('search finds a teammate’s words and opens the thread at them; the palette finds threads, messages and actions', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const secret = word();
-	const t = await bob.create({ prompt: `e2e: about the ${secret}` });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await bob.ready({ prompt: `e2e: about the ${secret}` });
 	await alice.users.me({});
 	const page = await alice.page();
 
@@ -228,9 +224,7 @@ test('settings: secrets are added, replaced and deleted, never shown; the accoun
 
 test('a phone, dark and light: no page scrolls sideways, and a thread’s send button stays in reach', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'e2e: on a phone' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
+	const t = await alice.ready({ prompt: 'e2e: on a phone' });
 	for (const mode of ['dark', 'light']) {
 		const page = await alice.page(iphone);
 		await page.addInitScript((m) => localStorage.setItem('mode-watcher-mode', m), mode);

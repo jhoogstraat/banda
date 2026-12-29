@@ -1,7 +1,27 @@
 // The e2e harness: `mise run e2e` starts a world of its own (see e2e() in deploy/dev.sh) and passes
 // it in E2E_* variables. Every test gets its own users, so tests run in parallel and never see each
 // other's threads, settings or volumes.
-import { test as base, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
+//
+// The helpers. An RPC that several specs call has one here, so that a change of the contract is made here only.
+//   u.ready(req)          a thread after its first turn; u.create(req) doesn't wait
+//   u.seed({ status, prompt, … })   a finished thread that nobody runs, in no time: for what only looks at threads
+//   u.race(tries, req)    threads started together
+//   u.login(action)       the login terminal's output; u.inbox(), u.team(): the live lists (see listen)
+//   u.subscription(), u.apiKey(), u.defaults(d)   how their Claude Code and new threads run
+//   t.as(u)               the thread as someone else: who calls is always the thread's own user
+//   t.say(text)           send, then wait for a turn to end; t.send(text) only posts, asking the agent if it says @agent
+//   t.asks(prompt)        send, then the id of the permission request it leads to; t.answer(id, decision, more)
+//   t.request(text)       a teammate's turn request: its seq; t.resolve(seq, approve, note)
+//   t.update({ mode, model, effort, profile, permissionMode, trusted, teamIdentity, title })
+//   t.settle(on), t.snooze(), t.read(), t.interrupt(), t.recreate(), t.offer(u, note), t.takeOver(), t.decline()
+//   t.fork(req), t.spawn(req), t.spawns(args)   the thread started: by a person, or by its agent over MCP
+//   t.holding(name)       waits for an e2e-hold:<name>; t.release(name) ends it
+//   t.open(options)       the thread's page in a browser; composer(page), menu(page, item), pickRepo(page), iphone
+//   settled(page)         waits until a page has loaded what it shows
+//   refused(call, why)    the call fails for that reason (a code or part of the message), not for any other
+//   e2eCmd(command)       the directive for a command of the test's choosing, after e2e-ask
+//   getPod(name), runnerToken(pod)
+import { test as base, devices, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
 import { create, toJsonString, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { createClient, type Interceptor } from '@connectrpc/connect';
@@ -14,9 +34,16 @@ import {
 	AuthMethod,
 	CreateThreadsRequestSchema,
 	EventSchema,
+	ForkRequestSchema,
+	LoginAction,
 	MessageSchema,
+	PermissionAnswerRequestSchema,
+	PermissionDecision,
+	PermissionMode,
 	SettingsService,
 	Status,
+	ThreadDefaultsSchema,
+	Mode,
 	ThreadService,
 	UserService,
 	type Event,
@@ -24,9 +51,7 @@ import {
 } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { freePort } from './ports.ts';
 
-export { expect };
-export { Status };
-export { freePort };
+export { expect, freePort, LoginAction, Mode, PermissionDecision, PermissionMode, Status };
 export const API = env('E2E_API');
 export const OIDC_API = env('E2E_OIDC_API');
 export const NAMESPACE = env('E2E_NAMESPACE');
@@ -71,21 +96,27 @@ export const exists = (kind: string, name: string) =>
 export const sql = (query: string, db = DB) =>
 	run('kubectl', ['--context', 'kind-banda', '-n', 'banda', 'exec', 'postgres-0', '--', 'psql', '-U', 'banda', '-d', db, '-tAc', query]).then((s) => s.trim());
 
+/** A pod as Kubernetes has it. */
+export const getPod = async (name: string, ns = NAMESPACE) => JSON.parse(await kubeIn(ns, 'get', 'pod', name, '-o', 'json'));
+/** The runner token of a thread's or login environment's pod. */
+export const runnerToken = (pod: string, ns = NAMESPACE) => kexec(pod, 'printf %s "$BANDA_RUNNER_TOKEN"', ns);
+
 /** The name suffix of the sandbox, volume and secrets of a user's own objects (see internal/sandbox). */
 export const userHash = (id: string) => createHash('sha256').update(id).digest('hex').slice(0, 16);
 
 /** Polls fn until it returns something truthy; fails with what() if it doesn't within timeout. */
-export async function until<T>(fn: () => Promise<T | undefined>, what: () => string | Promise<string>, timeout = 60_000): Promise<T> {
+export async function until<T>(fn: () => Promise<T | undefined | false>, what: () => string | Promise<string>, timeout = 60_000, every = 500): Promise<T> {
 	const end = Date.now() + timeout;
 	for (;;) {
 		const v = await fn().catch(() => undefined);
 		if (v) return v;
 		if (Date.now() > end) throw new Error(`timed out after ${timeout / 1000}s: ${await what()}`);
-		await new Promise((r) => setTimeout(r, 500));
+		await new Promise((r) => setTimeout(r, every));
 	}
 }
 
-const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x))?.slice(0, 1000);
+/** JSON of a message: a seq is a bigint, which JSON.stringify refuses. */
+export const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? x.toString() : x)) ?? '';
 
 /** Reads a server stream in the background: got holds what it sent so far. */
 export function listen<T>(open: (signal: AbortSignal) => AsyncIterable<T>) {
@@ -110,7 +141,7 @@ export function listen<T>(open: (signal: AbortSignal) => AsyncIterable<T>) {
 		until: (ok: (m: T) => unknown, what: string, timeout = 30_000) =>
 			until(
 				async () => got.find(ok),
-				() => `${what}: ${got.length} messages, the last ${json(got.at(-1))}${error ? `, then ${error}` : ''}`,
+				() => `${what}: ${got.length} messages, the last ${json(got.at(-1)).slice(0, 1000)}${error ? `, then ${error}` : ''}`,
 				timeout
 			)
 	};
@@ -134,7 +165,15 @@ export const describe = (events: Event[]) =>
 
 export type User = ReturnType<typeof newUser>;
 
-function newUser(id: string, browser: () => Promise<Browser>, api = API) {
+/** The events of a finished first turn. */
+const firstTurn = (owner: string, prompt: string): MessageInitShape<typeof EventSchema>[] => [
+	{ actor: owner, kind: { case: 'message', value: { text: prompt } } },
+	{ actor: 'agent', kind: { case: 'agentText', value: { text: 'Created hello1.txt with claude-opus-5-5 · high' } } },
+	{ actor: 'agent', kind: { case: 'turnEnded', value: { durationMs: 1000n, costUsd: 0.01, prompts: 1 } } },
+	{ actor: 'system', kind: { case: 'statusChanged', value: { status: Status.AWAITING_INPUT } } }
+];
+
+function newUser(id: string, browser: () => Promise<Browser>, api = API, db = DB) {
 	const as: Interceptor = (next) => async (req) => {
 		req.header.set('X-Banda-User', id);
 		try {
@@ -150,6 +189,7 @@ function newUser(id: string, browser: () => Promise<Browser>, api = API) {
 	const user = {
 		id,
 		api,
+		db,
 		threads: createClient(ThreadService, transport),
 		settings: createClient(SettingsService, transport),
 		users: createClient(UserService, transport),
@@ -158,6 +198,41 @@ function newUser(id: string, browser: () => Promise<Browser>, api = API) {
 			const r = await user.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e', ...req });
 			return user.thread(r.threads[0].id);
 		},
+		/** Starts a thread and waits for its first turn to end. */
+		async ready(req?: MessageInitShape<typeof CreateThreadsRequestSchema>) {
+			const t = await user.create(req);
+			await t.waitForStatus(Status.AWAITING_INPUT);
+			return t;
+		},
+		/**
+		 * A finished thread straight into the database, with no pod: it shows, takes posts and changes hands, but runs no
+		 * turn (a suspended one wakes for real). events replace its first turn; columns are of the table threads.
+		 * Only for a state that another test reaches with a real agent. Everything here knows the schema, nothing else does.
+		 */
+		async seed({ prompt = 'e2e', events = firstTurn(id, prompt), ...columns }: { prompt?: string; events?: MessageInitShape<typeof EventSchema>[]; [column: string]: unknown } = {}) {
+			const threadId = Array.from(randomBytes(26), (b) => String.fromCharCode(97 + (b % 26))).join('');
+			const now = Date.now() - events.length;
+			const bodies = events.map((e, i) =>
+				toJsonString(EventSchema, create(EventSchema, { threadId, seq: BigInt(i + 1), time: timestampFromDate(new Date(now + i)), ...e }))
+			);
+			const row = {
+				id: threadId, owner_id: id, title: prompt.split('\n')[0], repo_url: repo(), base_branch: 'main', branch: `banda/${threadId}`, model: 'claude-opus-5-5',
+				effort: 'high', status: 'awaiting_input', mode: 'agent', last_seq: events.length, ...columns
+			};
+			const text = (v: unknown) => `$seed$${v}$seed$`;
+			await sql(
+				`INSERT INTO users (id, name) VALUES (${text(id)}, ${text(id)}) ON CONFLICT DO NOTHING;
+				 INSERT INTO threads (${Object.keys(row)}) VALUES (${Object.values(row).map(text)});
+				 INSERT INTO events (thread_id, seq, body) SELECT '${threadId}', n, e FROM unnest(ARRAY[${bodies.map(text)}]::jsonb[]) WITH ORDINALITY x(e, n)`,
+				db
+			);
+			return user.thread(threadId);
+		},
+		/** Threads started together on one prompt, one per try. */
+		async race(tries: NonNullable<MessageInitShape<typeof CreateThreadsRequestSchema>['tries']>, req: MessageInitShape<typeof CreateThreadsRequestSchema> = {}) {
+			const { threads } = await user.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', tries, ...req });
+			return threads.map((t) => user.thread(t.id));
+		},
 		/** A thread as this user sees it. */
 		thread: (threadId: string) => new Thread(user, threadId),
 		/** Runs Claude Code on an API key: only then may teammates request turns or be trusted. */
@@ -165,6 +240,16 @@ function newUser(id: string, browser: () => Promise<Browser>, api = API) {
 			await user.settings.setAuthMethod({ harness: 'claude', authMethod: AuthMethod.API_KEY, apiKey: 'key-e2e' });
 			return user;
 		},
+		/** Runs Claude Code on their Claude subscription, as everyone does at first: only they run the agent then. */
+		subscription: () => user.settings.setAuthMethod({ harness: 'claude', authMethod: AuthMethod.SUBSCRIPTION }),
+		/** The settings of their new threads that name none. */
+		defaults: (d: MessageInitShape<typeof ThreadDefaultsSchema>) => user.settings.setThreadDefaults(d),
+		/** Their live lists: what the sidebar shows, and the team board. */
+		inbox: () => listen((signal) => user.threads.inboxWatch({}, { signal })),
+		team: () => listen((signal) => user.threads.teamWatch({}, { signal })),
+		/** Runs a login or logout in the login environment and returns the terminal's output. */
+		login: (action = LoginAction.LOGIN, timeout?: number) =>
+			user.terminal((signal) => user.threads.openTerminal({ target: { kind: { case: 'login', value: action } }, cols: 80, rows: 24 }, { signal }), timeout),
 		/** POST /files: the response, its JSON is the attachment. */
 		upload: (name: string, type: string, body: Uint8Array | string) =>
 			fetch(`${api}/files?name=${encodeURIComponent(name)}`, {
@@ -207,7 +292,9 @@ function newUser(id: string, browser: () => Promise<Browser>, api = API) {
 	return user;
 }
 
-/** A thread as one user sees it. */
+type Update = Partial<Pick<ThreadInfo, 'title' | 'mode' | 'model' | 'effort' | 'profile' | 'permissionMode' | 'trusted' | 'teamIdentity'>>;
+
+/** A thread as one user sees it, and what they do with it. */
 export class Thread {
 	/** Everything WatchThread sent since watch(). */
 	readonly seen: Event[] = [];
@@ -224,9 +311,7 @@ export class Thread {
 		return user.thread(this.id);
 	}
 
-	async get(): Promise<ThreadInfo> {
-		return await this.user.threads.getThread({ threadId: this.id });
-	}
+	get = (): Promise<ThreadInfo> => this.user.threads.getThread({ threadId: this.id });
 
 	/** Polls GetThread until ok; the failure says what the thread was doing. */
 	async waitFor(what: string, ok: (t: ThreadInfo) => boolean, timeout = 90_000): Promise<ThreadInfo> {
@@ -237,7 +322,8 @@ export class Thread {
 				return ok(last) ? last : undefined;
 			},
 			async () => `thread ${this.id} ${what}; it is ${Status[last?.status ?? 0]}, its last events:\n${describe((await this.events()).slice(-15))}`,
-			timeout
+			timeout,
+			200
 		);
 	}
 
@@ -246,19 +332,27 @@ export class Thread {
 	}
 
 	/** Waits until the thread's agent finished a turn that started after this call. */
-	async turn(send: () => Promise<unknown>, timeout?: number) {
-		const before = await this.turns();
+	async turn(send: () => Promise<unknown>, timeout = 90_000) {
+		const last = async () => (await this.history(1))[0]?.seq ?? 0n;
+		const before = await last();
 		await send();
 		await until(
-			async () => (await this.turns()) > before,
+			async () => (await this.history(500)).some((e) => e.seq > before && e.kind.case === 'turnEnded'),
 			async () => `no turn ended in thread ${this.id}:\n${describe((await this.events()).slice(-15))}`,
-			timeout ?? 90_000
+			timeout,
+			200
 		);
 		return this.waitForStatus(Status.AWAITING_INPUT);
 	}
 
-	private async turns() {
-		return (await this.events()).filter((e) => e.kind.case === 'turnEnded').length;
+	/** Posts text and waits for a turn to end. */
+	say(text: string, message?: MessageInitShape<typeof MessageSchema>, timeout?: number) {
+		return this.turn(() => this.send(text, message), timeout);
+	}
+
+	/** The latest stored events, long outputs cut. */
+	private async history(limit: number) {
+		return (await this.user.threads.history({ threadId: this.id, beforeSeq: BigInt(Number.MAX_SAFE_INTEGER), limit })).events;
 	}
 
 	/** Subscribes to WatchThread (stored events first, then live ones, ephemeral ones included) into seen. */
@@ -322,13 +416,97 @@ export class Thread {
 		return (await this.of('agentText')).at(-1)?.text ?? '';
 	}
 
+	/** Posts text, as the web does: @agent in it asks the agent. */
 	send(text: string, message: MessageInitShape<typeof MessageSchema> = {}) {
-		return this.user.threads.sendMessage({ threadId: this.id, message: create(MessageSchema, { text, ...message }) });
+		return this.user.threads.sendMessage({ threadId: this.id, message: create(MessageSchema, { text, mentionsAgent: /@agent\b/.test(text), ...message }) });
 	}
 
-	/** Snoozes the thread for good, which suspends its environment. */
-	snooze() {
-		return this.user.threads.snooze({ threadId: this.id, until: timestampFromDate(new Date('2099-01-01')) });
+	/** Posts text and waits for the agent's permission request (or question, or plan); returns its id. */
+	async asks(text: string) {
+		await this.send(text);
+		await this.waitFor('to ask for permission', (i) => i.permissionPending);
+		return (await this.of('permissionRequested')).at(-1)!.id;
+	}
+
+	/** Answers a permission request; more: the note, the mode a plan is approved in, answers, a rule or an edited input. */
+	answer(requestId: string, decision: PermissionDecision, more: Omit<MessageInitShape<typeof PermissionAnswerRequestSchema>, 'threadId' | 'requestId' | 'decision' | '$typeName'> = {}) {
+		return this.user.threads.permissionAnswer({ threadId: this.id, requestId, decision, ...more });
+	}
+
+	/** A teammate asks the agent in a thread on an API key; returns the seq of the turn request. */
+	async request(text: string, message?: MessageInitShape<typeof MessageSchema>) {
+		const waiting = (await this.get()).turnRequests;
+		await this.send(text, message);
+		await this.waitFor('to have the turn request', (i) => i.turnRequests > waiting);
+		return (await this.events()).filter((e) => e.kind.case === 'turnRequest').at(-1)!.seq;
+	}
+
+	/** Changes how the thread runs. */
+	async update({ title, mode, permissionMode, trusted, teamIdentity, ...agent }: Update) {
+		const [api, threadId] = [this.user.threads, this.id];
+		if (title !== undefined) await api.renameThread({ threadId, title });
+		if (mode !== undefined) await api.setMode({ threadId, mode });
+		if (permissionMode !== undefined) await api.permissionSetMode({ threadId, mode: permissionMode });
+		if (trusted !== undefined) await api.trust({ threadId, trusted });
+		if (teamIdentity !== undefined) await api.setTeamIdentity({ threadId, on: teamIdentity });
+		if (Object.keys(agent).length) await api.setAgentSettings({ threadId, ...agent });
+	}
+
+	/** Snoozes the thread for good; its owner's snooze suspends its environment. */
+	snooze = () => this.user.threads.snooze({ threadId: this.id, until: timestampFromDate(new Date('2099-01-01')) });
+	settle = (settled = true) => this.user.threads.settle({ threadId: this.id, settled });
+	read = () => this.user.threads.inboxMarkRead({ threadId: this.id });
+	interrupt = () => this.user.threads.interrupt({ threadId: this.id });
+	/** Makes a deleted environment again. */
+	recreate = () => this.user.threads.environmentRecreate({ threadId: this.id });
+	/** Offers the thread to someone; they take it over or decline, and the owner withdraws with decline too. */
+	offer = (to: { id: string }, note = '') => this.user.threads.handoffOffer({ threadId: this.id, toUserId: to.id, note });
+	takeOver = () => this.user.threads.handoffAccept({ threadId: this.id });
+	decline = () => this.user.threads.handoffDecline({ threadId: this.id });
+	/** Approves or declines a turn request. */
+	resolve = (requestSeq: bigint, approve: boolean, note = '') => this.user.threads.resolveTurn({ threadId: this.id, requestSeq, approve, note });
+
+	/** Forks the thread, as this user's own. */
+	async fork(req: Omit<MessageInitShape<typeof ForkRequestSchema>, 'threadId' | '$typeName'> = {}) {
+		return this.user.thread((await this.user.threads.fork({ threadId: this.id, ...req })).threads[0].id);
+	}
+
+	/** Starts a sub-thread, as this user's own. */
+	async spawn(req: MessageInitShape<typeof CreateThreadsRequestSchema> = {}) {
+		return this.user.thread((await this.user.threads.createThreads({ parentId: this.id, prompt: 'e2e', ...req })).threads[0].id);
+	}
+
+	/** Starts a sub-thread as the thread's agent does (create_thread). */
+	async spawns(args: object = {}) {
+		const out = await this.mcp('create_thread', { prompt: 'e2e', ...args });
+		const id = out.match(/thread_id[^a-z0-9]+([a-z0-9]{26})/)?.[1];
+		if (!id) throw new Error(`create_thread started no thread: ${out}`);
+		return this.user.thread(id);
+	}
+
+	/** Its sub-threads. */
+	async children() {
+		return (await this.user.threads.lineageChildren({ threadId: this.id })).threads;
+	}
+
+	/** The thread's page, once its header shows the thread. */
+	async open(options?: BrowserContextOptions) {
+		const page = await this.user.page(options);
+		await page.goto(`/t/${this.id}`);
+		await expect(page.getByRole('heading', { name: (await this.get()).title, exact: true })).toBeVisible();
+		return page;
+	}
+
+	/** What the thread's work changed, once it holds text. */
+	diff(text = '') {
+		return until(
+			async () => {
+				const { diff } = await this.get();
+				return diff.includes(text) ? { diff } : undefined;
+			},
+			async () => `"${text}" in the diff of thread ${this.id}:\n${(await this.get()).diff.slice(-2000)}`,
+			30_000
+		).then((r) => r.diff);
 	}
 
 	/** Waits until the thread's pod runs and isn't terminating. It may not exist yet: expect.poll gives up when kubectl
@@ -339,13 +517,18 @@ export class Thread {
 	}
 
 	/** Waits until the thread's pod is gone (suspended or deleted). */
-	podGone(timeout = 90_000) {
-		return until(async () => !(await exists('pod', this.pod)), () => `pod ${this.pod} is still there`, timeout);
+	podGone() {
+		return kube('wait', '--for=delete', `pod/${this.pod}`, '--timeout=90s');
 	}
 
 	/** Runs command in the thread's terminal and returns its output. */
 	terminal(command: string, timeout?: number) {
 		return this.user.terminal((signal) => this.user.threads.openTerminal({ target: { kind: { case: 'threadId', value: this.id } }, cols: 80, rows: 24, command }, { signal }), timeout);
+	}
+
+	/** Waits until the fake agent holds a turn (e2e-hold:<name>); its pod may take a while. */
+	holding(name: string) {
+		return until(async () => (await this.of('agentText')).some((a) => a.text === `Holding ${name}`), () => `thread ${this.id} to hold ${name}`, 120_000, 200);
 	}
 
 	/** Ends an e2e-hold:<name> of the fake agent (see deploy/fake-claude). */
@@ -362,15 +545,8 @@ export class Thread {
 		return (await this.of('agentText')).filter((a) => a.text.startsWith('Received: ')).map((a) => a.text.slice(10));
 	}
 
-	/** Kills the runner (the container's PID 1): the container restarts and reconnects. */
-	killRunner() {
-		return kexec(this.pod, 'kill 1');
-	}
-
 	/** Deletes the pod: the controller recreates it on the same volumes. */
-	deletePod() {
-		return kube('delete', 'pod', this.pod, '--wait=false');
-	}
+	deletePod = () => kube('delete', 'pod', this.pod, '--wait=false');
 
 	/** Holds pushes of the thread's branch at the git server until releasePush (deploy/e2e-pre-receive). */
 	async holdPush() {
@@ -408,14 +584,52 @@ export class Thread {
 /** A directive for the fake agent that calls a Banda MCP tool (see deploy/fake-claude). */
 export const mcpDirective = (tool: string, args: object) => `e2e-mcp:${tool}:${Buffer.from(JSON.stringify(args)).toString('base64')}`;
 
-/** Expects the call to fail (a refused RPC); returns the error message. */
-export async function refused(call: Promise<unknown>): Promise<string> {
-	try {
-		await call;
-	} catch (e) {
-		return String(e);
-	}
-	throw new Error('the call succeeded but should have been refused');
+/** The directive for the command e2e-ask asks to run. */
+export const e2eCmd = (command: string) => `e2e-cmd:${Buffer.from(command).toString('base64')}`;
+
+/** Expects the call to fail for this reason: a code (permission_denied) or what the message says. what names the call in a loop. */
+export async function refused(call: Promise<unknown>, why: string | RegExp, what = 'the call') {
+	const error = await call.then(() => undefined, String);
+	if (error === undefined) throw new Error(`${what} succeeded but should have been refused`);
+	if (typeof why === 'string') expect(error, what).toContain(why);
+	else expect(error, what).toMatch(why);
+}
+
+/** A phone: devices['iPhone 13'] without the browser it names, which a context doesn't take. */
+export const { defaultBrowserType: _, ...iphone } = devices['iPhone 13'];
+/** A thread page's composer; its placeholder (the accessible name) says what a post does, for the owner or a teammate. */
+export const composer = (page: Page) => page.getByRole('textbox', { name: /^(Ask the agent…|Message the team|Reply to |Only )/ });
+/** Posts text from a thread's page. */
+export async function post(page: Page, text: string) {
+	await composer(page).fill(text);
+	await composer(page).press('Enter');
+	await expect(composer(page)).toHaveValue('');
+}
+/** Waits until a page has loaded what it shows: no skeletons, its text at rest. Its streams never let the network idle. */
+export async function settled(page: Page) {
+	let last = '';
+	await until(
+		async () => {
+			const now = (await page.locator('body').innerText()).replace(/\d+/g, ''); // ages tick
+			const same = now === last && !(await page.locator('[data-testid$=skeleton]').count());
+			last = now;
+			return same;
+		},
+		() => `${page.url()} to come to rest, shows:\n${last.slice(0, 500)}`,
+		30_000,
+		300
+	);
+}
+/** Picks an item of the thread header's menu. */
+export async function menu(page: Page, item: string | RegExp) {
+	await page.getByRole('button', { name: 'More actions' }).click();
+	await page.getByRole('menuitem', { name: item }).click();
+}
+/** Picks a repository in the new-thread composer. */
+export async function pickRepo(page: Page, url = repo()) {
+	await page.getByRole('button', { name: 'Choose repository' }).click();
+	await page.getByLabel('Repository URL').fill(url);
+	await page.getByRole('button', { name: 'Use' }).click();
 }
 
 /** Bytes of a 1x1 PNG. */
@@ -536,7 +750,7 @@ export const test = base.extend<Fixtures>({
 		const users = new Map<string, { user: User; api?: Api }>();
 		await use((name, api) => {
 			const key = `${name} ${api?.url ?? API}`;
-			if (!users.has(key)) users.set(key, { user: newUser(`${name}-${suffix}`, async () => browser, api?.url), api });
+			if (!users.has(key)) users.set(key, { user: newUser(`${name}-${suffix}`, async () => browser, api?.url, api?.db), api });
 			return users.get(key)!.user;
 		});
 		const ids = [...new Set([...users.values()].map((u) => u.user.id))];

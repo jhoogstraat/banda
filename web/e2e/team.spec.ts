@@ -1,7 +1,7 @@
 // The team board at scale (each person's threads by what matters, quiet people hidden, the phone list) and the
 // morning brief at its top. The board's live updates are in pages.spec.ts.
-import { devices, type Page } from '@playwright/test';
-import { expect, sql, Status, test, until, type User } from './fixtures.ts';
+import type { Page } from '@playwright/test';
+import { expect, iphone, sql, Status, test, until, type User } from './fixtures.ts';
 
 /** A person on the team board. */
 const person = (page: Page, user: User | 'You') =>
@@ -33,7 +33,7 @@ test('team board: alice’s threads grouped by what needs her, paused ones folde
 		alice.create({ prompt: 'e2e: done last week' })
 	]);
 	await Promise.all([waiting, done, older].map((t) => t.waitForStatus(Status.AWAITING_INPUT)));
-	await waiting.as(bob).send('@agent e2e: from bob', { mentionsAgent: true }); // a turn request: blocked on alice
+	await waiting.as(bob).send('@agent e2e: from bob'); // a turn request: blocked on alice
 	await Promise.all([done, older].map((t) => t.snooze()));
 	await Promise.all([done, older].map((t) => t.waitForStatus(Status.SUSPENDED)));
 	// Paused 3 days ago; again if the suspend's last events (the push report) land after it.
@@ -72,7 +72,7 @@ test('brief: bob reads what alice’s agent finished and what she settled, once;
 	await visit(page); // bob was here: the brief starts now
 	const [t, settled] = await Promise.all([alice.create({ prompt: 'e2e: for the brief' }), alice.create({ prompt: 'e2e: settled for the brief' })]);
 	await Promise.all([t, settled].map((x) => x.waitForStatus(Status.AWAITING_INPUT)));
-	await alice.threads.settle({ threadId: settled.id, settled: true });
+	await settled.settle();
 	const words = (await t.reply()).split('\n')[0];
 
 	await visit(page);
@@ -97,8 +97,7 @@ test('phone: the team board is a list of people, each unfolding to their threads
 	const [alice, bob] = [as('alice'), as('bob')];
 	const [mine, theirs] = await Promise.all([bob.create({ prompt: 'e2e: bob on the phone' }), alice.create({ prompt: 'e2e: alice on the phone' })]);
 	await Promise.all([mine, theirs].map((t) => t.waitForStatus(Status.AWAITING_INPUT)));
-	const { defaultBrowserType: _, ...phone } = devices['iPhone 13'];
-	const page = await bob.page(phone);
+	const page = await bob.page(iphone);
 	await page.goto('/team');
 	await expect(person(page, 'You').getByRole('link', { name: /bob on the phone/ })).toBeVisible(); // mine unfolded
 	const fold = person(page, alice).getByRole('button', { name: new RegExp(alice.id) });

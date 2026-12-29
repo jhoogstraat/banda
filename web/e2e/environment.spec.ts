@@ -1,28 +1,26 @@
 // A thread's environment over time: push, suspend and resume, settle, delete and recreate.
 import net from 'node:net';
-import { AutoPushState, LoginAction, PermissionDecision, PermissionMode } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { exists, expect, freePort, HOST, kexec, kube, png, refused, repo, sql, Status, test, until, type Api, type Thread } from './fixtures.ts';
+import { AutoPushState } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { exists, expect, freePort, HOST, kexec, kube, LoginAction, PermissionDecision, PermissionMode, png, refused, repo, sql, Status, test, until, type Api, type Thread } from './fixtures.ts';
 
 test('push reports its result as a notice', async ({ as }) => {
-	const t = await as('alice').create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await as('alice').ready();
 	await t.user.threads.push({ threadId: t.id });
 	await t.waitForEvent((e) => e.kind.case === 'notice' && e.kind.value.text.startsWith('Push'), 'the push notice', 20_000);
 });
 
 test('snoozing suspends the environment; a prompt resumes it with the checkout intact, the settings changed while paused and its images', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	await t.snooze();
 	expect((await t.get()).status).toBe(Status.SUSPENDED);
 	await t.podGone();
 	expect(await exists('pvc', `home-${t.pod}`)).toBe(true); // volumes kept
 
 	await test.step('a prompt resumes the environment with the checkout intact and the settings changed while paused', async () => {
-		await alice.threads.setAgentSettings({ threadId: t.id, effort: 'max' });
+		await t.update({ effort: 'max' });
 		const image = await alice.attach('wake.png', 'image/png', png);
-		const info = await t.turn(() => t.send('wake up', { attachments: [{ id: image }] }));
+		const info = await t.say('wake up', { attachments: [{ id: image }] });
 		expect(await t.reply()).toContain('with claude-opus-5-5 · max');
 		expect(info.diff).toContain('hello2.txt');
 	});
@@ -35,14 +33,13 @@ test('a start that can’t succeed (an image that can’t be pulled) ends as err
 	const api = await startApi({ SANDBOX_IMAGE: 'localhost/banda-sandbox:e2e-missing' }); // its own database: its threads only
 	const alice = as('alice', api);
 	const t = await alice.create({ prompt: 'e2e: never runs' });
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open();
 	await t.waitForStatus(Status.ERRORED, 90_000);
 	const card = page.getByRole('alert').filter({ hasText: "Can't pull the sandbox image" });
 	await expect(card).toContainText('banda-sandbox:e2e-missing');
 	await expect(card.getByRole('button', { name: 'Retry' })).toBeVisible();
-	const login = alice.terminal((signal) => alice.threads.openTerminal({ target: { kind: { case: 'login', value: LoginAction.LOGIN } }, cols: 80, rows: 24 }, { signal }), 90_000);
-	expect(await refused(login)).toContain("Can't pull the sandbox image");
+	const login = alice.login(LoginAction.LOGIN, 90_000);
+	await refused(login, "Can't pull the sandbox image");
 });
 
 test('a login terminal says which step its environment is at: the runner it waits for has started and is connecting', async ({ as, startApi }) => {
@@ -74,11 +71,9 @@ async function unschedulable(t: Thread, api: Api) {
 test('a start that waits on Kubernetes (no node fits) says why on the thread, the sidebar and the team board, and keeps waiting; once a node fits it starts, and later ones forget the selector', async ({ as, startApi }) => {
 	const api = await startApi();
 	const [alice, bob] = [as('alice', api), as('bob', api)];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	await unschedulable(t, api);
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open();
 	const phone = await alice.page(); // no hover there, so the board shows the reason whole, live
 	await phone.setViewportSize({ width: 390, height: 800 });
 	await phone.goto('/team');
@@ -108,14 +103,13 @@ test('a start that waits on Kubernetes (no node fits) says why on the thread, th
 	await t.snooze();
 	await t.podGone();
 	await api.restart({ SANDBOX_NODE_SELECTOR: '' });
-	await t.turn(() => t.send('wake up again'));
+	await t.say('wake up again');
 });
 
 test('a start without a runner after START_DEADLINE ends errored and a late runner still rescues it; a login terminal gives up the same way', async ({ as, startApi }) => {
 	const api = await startApi({ START_DEADLINE: '1ms' }); // past at the first look, if no runner beat it there
 	const alice = as('alice', api);
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT, 120_000);
+	const t = await alice.ready();
 	await unschedulable(t, api); // this start has no runner to beat it
 	await t.send('wake up');
 	await t.waitForStatus(Status.ERRORED, 30_000);
@@ -123,18 +117,16 @@ test('a start without a runner after START_DEADLINE ends errored and a late runn
 	await kube('patch', 'sandbox', t.pod, '--type', 'merge', '-p', '{"spec":{"podTemplate":{"spec":{"nodeSelector":null}}}}');
 	await kube('delete', 'pod', t.pod, '--wait=false');
 	await t.waitForStatus(Status.AWAITING_INPUT, 120_000);
-	const login = alice.terminal((signal) => alice.threads.openTerminal({ target: { kind: { case: 'login', value: LoginAction.LOGIN } }, cols: 80, rows: 24 }, { signal }), 90_000);
-	expect(await refused(login)).toContain("The environment didn't start within 1ms");
+	const login = alice.login(LoginAction.LOGIN, 90_000);
+	await refused(login, "The environment didn't start within 1ms");
 });
 
 test('the start deadline counts from the thread’s start across an API restart, and ends it with Kubernetes’ last reason and Retry', async ({ as, startApi }) => {
 	const api = await startApi({ START_DEADLINE: '30m', IDLE_SWEEP_EVERY: '1s' });
 	const alice = as('alice', api);
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	await unschedulable(t, api);
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open();
 	await t.send('wake up');
 	await expect(page.locator('[aria-live=polite]').getByText(/Waiting for room on a node/)).toBeVisible({ timeout: 30_000 });
 	await api.stop();
@@ -149,29 +141,28 @@ const sandbox = (id: string, field: string) => kube('get', 'sandbox', `t-${id}`,
 
 test('auto-push and settling: commits reach origin; settling schedules deletion, unsettling cancels it; after the delay the owner recreates the environment from the pushed branch', { tag: '@key' }, async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.create({ prompt: 'e2e: commit a file' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'e2e: commit a file' });
 	await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 30_000);
 	expect(await t.origin(`log --format=%s ${(await t.get()).branch}`)).toMatch(/^hello 1$/m);
 
 	await test.step('settling a pushed thread schedules its environment’s deletion; unsettling cancels it', async () => {
-		await alice.threads.settle({ threadId: t.id, settled: true });
+		await t.settle();
 		expect(await sandbox(t.id, 'shutdownPolicy')).toBe('Delete');
 		expect(await sandbox(t.id, 'shutdownTime')).not.toBe('');
-		await alice.threads.settle({ threadId: t.id, settled: false });
+		await t.settle(false);
 		expect(await sandbox(t.id, 'shutdownTime')).toBe('');
 		expect(await sandbox(t.id, 'shutdownPolicy')).not.toBe('Delete'); // the CRD defaults it back to Retain
 	});
 
 	await test.step('after the delay the environment and its volume are deleted; the owner recreates it from the pushed branch', async () => {
 		// The run's API deletes settled environments after DELETE_SETTLED_AFTER=20s (deploy/dev.sh).
-		await alice.threads.settle({ threadId: t.id, settled: true });
+		await t.settle();
 		await until(async () => !(await exists('sandbox', t.pod)), () => 'the settled environment is still there', 120_000);
 		await until(async () => !(await exists('pvc', `home-${t.pod}`)), () => 'its volume is still there', 60_000);
 		// The API goes by its own clock, the controller by the node's: they may disagree by a few seconds.
 		await t.waitFor('to report its environment deleted', (i) => i.environmentDeleted, 30_000);
-		await refused(bob.threads.environmentRecreate({ threadId: t.id }));
-		await alice.threads.environmentRecreate({ threadId: t.id });
+		await refused(t.as(bob).recreate(), 'only the thread owner can do this');
+		await t.recreate();
 		const info = await t.waitForStatus(Status.AWAITING_INPUT);
 		expect(info.environmentDeleted).toBe(false);
 		expect((await alice.threads.listFiles({ threadId: t.id })).paths).toContain('hello1.txt');
@@ -181,17 +172,17 @@ test('auto-push and settling: commits reach origin; settling schedules deletion,
 test('a thread that can’t push reports it, and settling it keeps its environment', async ({ as }) => {
 	const t = await as('alice').create({ repoUrl: repo('readonly') });
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
-	await t.user.threads.settle({ threadId: t.id, settled: true });
+	await t.settle();
 	expect(await sandbox(t.id, 'shutdownTime')).toBe('');
 });
 
-const settle = (t: Thread) => t.user.threads.settle({ threadId: t.id, settled: true });
+const settle = (t: Thread) => t.settle();
 
 test('B2: settling while the last turn’s push is still running waits for it, then schedules the deletion of pushed work', async ({ as }) => {
 	const t = await as('alice').create({ prompt: 'e2e: commit one' });
 	await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 90_000);
 	await t.holdPush();
-	await t.turn(() => t.send('commit two'));
+	await t.say('commit two');
 	const settling = settle(t);
 	await t.waitForStatus(Status.SUSPENDED);
 	await new Promise((r) => setTimeout(r, 2000)); // the push is held: the environment waits for it
@@ -218,9 +209,8 @@ test('B2: a commit made in the terminal is pushed when the thread is settled; un
 
 test('B5: settling a thread whose agent waits for permission denies it with a reason the agent sees, then suspends', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'e2e: permissions' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
+	const t = await alice.ready({ prompt: 'e2e: permissions' });
+	await t.update({ permissionMode: PermissionMode.ASK });
 	await t.send('e2e-ask please');
 	await t.waitFor('to ask for permission', (i) => i.permissionPending, 30_000);
 	await settle(t);
@@ -241,7 +231,7 @@ for (const [how, prompt, mode] of [
 		const alice = as('alice');
 		const t = await alice.create({ prompt: 'e2e: permissions' });
 		await t.waitForStatus(Status.AWAITING_INPUT);
-		await alice.threads.permissionSetMode({ threadId: t.id, mode });
+		await t.update({ permissionMode: mode });
 		await t.send(prompt);
 		await t.waitFor('to ask', (i) => i.permissionPending, 30_000);
 		await (how === 'snoozing' ? t.snooze() : settle(t));
@@ -256,9 +246,8 @@ for (const [how, prompt, mode] of [
 
 test('settling a working thread whose agent asks afterwards denies the request, interrupts the turn and suspends', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'e2e: permissions' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.ASK });
+	const t = await alice.ready({ prompt: 'e2e: permissions' });
+	await t.update({ permissionMode: PermissionMode.ASK });
 	await t.send('e2e-hold:late e2e-ask please');
 	await t.waitForStatus(Status.WORKING);
 	await settle(t);
@@ -273,8 +262,7 @@ test('B6: a terminal open during Retry ends; the thread is then idle-suspended w
 	const api = await startApi({ IDLE_SUSPEND_AFTER: '90s', IDLE_SWEEP_EVERY: '1s' }); // longer than a start under load
 	const alice = as('alice', api);
 	const t = await alice.create({ repoUrl: repo('setup-fails') });
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open();
 	await t.waitForStatus(Status.ERRORED, 120_000);
 	await page.getByRole('button', { name: 'Toggle right pane' }).click();
 	await page.getByRole('tab', { name: 'Terminal' }).click();
@@ -317,8 +305,7 @@ test('B18: the deletion of a settled environment reaches an open page: the banne
 	const alice = as('alice');
 	const t = await alice.create({ prompt: 'e2e: commit a file' });
 	await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 150_000);
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open();
 	await settle(t);
 	await expect(page.getByText('Environment paused.')).toBeVisible();
 	// DELETE_SETTLED_AFTER=20s on the run's API (deploy/dev.sh).
@@ -334,8 +321,7 @@ test('an unsettled environment unused for DELETE_IDLE_AFTER with all its work on
 	for (const t of [pushed, dirty]) await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 150_000);
 	await dirty.terminal('echo by-hand > by-hand.txt && echo done');
 	expect(await kube('get', 'secret', `${pushed.pod}-token`, '-o', 'jsonpath={.metadata.ownerReferences[0].kind}')).toBe('Sandbox');
-	const page = await alice.page();
-	await page.goto(`/t/${pushed.id}`);
+	const page = await pushed.open();
 	await Promise.all([pushed.snooze(), dirty.snooze()]);
 	await expect(page.getByText('Environment paused.')).toBeVisible();
 
@@ -363,8 +349,7 @@ test('an unsettled environment unused for DELETE_IDLE_AFTER with all its work on
 test('the metrics port reports threads by status, sandboxes and connected runners', async ({ as, startApi }) => {
 	const port = await freePort();
 	const api = await startApi({ METRICS_ADDR: `:${port}` }); // a database of its own: its threads only
-	const t = await as('alice', api).create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	await as('alice', api).ready();
 	const res = await fetch(`http://localhost:${port}/metrics`);
 	expect(res.headers.get('content-type')).toContain('text/plain; version=0.0.4');
 	const text = await res.text();

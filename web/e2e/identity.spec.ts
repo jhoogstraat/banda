@@ -2,9 +2,9 @@
 // audiences the team adds in Settings (internal/identity, internal/api/identity.go, cmd/runner/idtokens.go).
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
-import { LoginAction, RunnerService } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { RunnerService } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { recipes } from '../src/lib/identity-recipes.ts';
-import { expect, kexec, kube, OIDC_API, sql, Status, test, until, userHash, type Api, type User } from './fixtures.ts';
+import { expect, getPod, kexec, OIDC_API, runnerToken, sql, Status, test, until, userHash, type Api, type User } from './fixtures.ts';
 
 const dir = '/run/banda/id-tokens';
 const issuer = 'https://banda.e2e.example';
@@ -67,7 +67,7 @@ const token = (pod: string, file: string) => kexec(pod, `cat ${dir}/${file} 2>/d
 /** RunnerService as the pod's runner, with its runner token. */
 const asRunner = async (api: Api, pod: string) => {
 	const runner = createClient(RunnerService, createConnectTransport({ baseUrl: api.url }));
-	return { runner, token: await kexec(pod, 'printf %s "$BANDA_RUNNER_TOKEN"') };
+	return { runner, token: await runnerToken(pod) };
 };
 
 test('discovery and the public keys are served at PUBLIC_URL, publicly', async () => {
@@ -186,9 +186,9 @@ test('the login environment gets no identity tokens', async ({ as, startApi }) =
 	const api = await startApi({ PUBLIC_URL: issuer });
 	const alice = await signedIn(as('alice', api), api);
 	await alice.settings.addIdTokenAudience({ audience: 'vault' });
-	await alice.terminal((signal) => alice.threads.openTerminal({ target: { kind: { case: 'login', value: LoginAction.LOGIN } }, cols: 80, rows: 24 }, { signal }));
+	await alice.login();
 	const pod = `login-${userHash(alice.id)}`;
-	const spec = JSON.parse(await kube('get', 'pod', pod, '-o', 'json')).spec;
+	const spec = (await getPod(pod)).spec;
 	expect(spec.volumes.map((v: { name: string }) => v.name)).not.toContain('id-tokens');
 	expect(spec.containers[0].env.map((e: { name: string }) => e.name)).not.toContain('BANDA_ID_TOKEN_DIR');
 	expect(await kexec(pod, `ls ${dir} 2>&1 || true`)).toMatch(/No such file/);
@@ -198,8 +198,7 @@ test('after a handoff the next token names the new owner, and the old pod mints 
 	const api = await startApi({ PUBLIC_URL: issuer });
 	const [alice, bob] = [await signedIn(as('alice', api), api), await signedIn(as('bob', api), api)];
 	await alice.settings.addIdTokenAudience({ audience: 'sts.amazonaws.com' });
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	const before = await until(() => token(t.pod, 'sts.amazonaws.com').then((s) => s || undefined), () => 'no token', 30_000);
 	expect((await verified(api, before)).sub).toBe(`user:${alice.id}@e2e.example`);
 	const old = await asRunner(api, t.pod);
@@ -209,7 +208,7 @@ test('after a handoff the next token names the new owner, and the old pod mints 
 		expect(b.tokens[0].token).toBe(a.tokens[0].token);
 	});
 
-	await alice.threads.handoffOffer({ threadId: t.id, toUserId: bob.id });
+	await t.offer(bob);
 	await until(async () => ((await t.of('turnEnded')).length >= 2 ? true : undefined), () => 'no briefing turn', 90_000);
 
 	// The old pod asks for tokens in a loop while bob accepts: none it gets may name bob.
@@ -222,7 +221,7 @@ test('after a handoff the next token names the new owner, and the old pod mints 
 		}
 	};
 	const askers = Array.from({ length: 8 }, ask);
-	await t.as(bob).turn(() => bob.threads.handoffAccept({ threadId: t.id }));
+	await t.as(bob).turn(() => t.as(bob).takeOver());
 	accepting = false;
 	await Promise.all(askers);
 	expect([...subs], 'subjects the old pod got').not.toContain(`user:${bob.id}@e2e.example`);
@@ -241,8 +240,7 @@ test('an owner whose email the IdP left unverified, or who shares it with anothe
 	const [alice, bob] = [await signedIn(as('alice', api), api), await signedIn(as('bob', api), api)];
 	await alice.settings.addIdTokenAudience({ audience: 'vault' });
 	await sql(`UPDATE users SET email_verified = false WHERE id = '${alice.id}'`, api.db);
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	const { runner, token: rt } = await asRunner(api, t.pod);
 	await expect(runner.idTokens({ threadId: t.id, token: rt })).rejects.toThrow(/hasn't verified the email/);
 	await t.waitForEvent((e) => e.kind.case === 'notice' && e.kind.value.text.includes("hasn't verified the email"), 'the notice', 30_000);
@@ -261,8 +259,7 @@ test('a local repository gives an empty repo claim: file:// names no host', asyn
 	const api = await startApi({ PUBLIC_URL: issuer });
 	const alice = await signedIn(as('alice', api), api);
 	await alice.settings.addIdTokenAudience({ audience: 'vault' });
-	const t = await alice.create({ repoUrl: 'file:///opt/e2e/plain.git' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ repoUrl: 'file:///opt/e2e/plain.git' });
 	const tk = await until(() => token(t.pod, 'vault').then((s) => s || undefined), () => 'no token', 30_000);
 	expect((await verified(api, tk)).repo).toBe('');
 });

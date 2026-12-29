@@ -1,8 +1,7 @@
 // The interface's floor: what holds on every screen (contrast, touch targets, theme, motion) and the layouts that broke.
 import { devices, type Page } from '@playwright/test';
-import { PermissionMode } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { themes } from '../src/lib/themes.ts';
-import { expect, repo, Status, test } from './fixtures.ts';
+import { expect, iphone, menu, PermissionMode, refused, repo, Status, test } from './fixtures.ts';
 
 /** Text under 4.5:1 (3:1 when large) against what is painted behind it, as "ratio size text". */
 const lowContrast = (page: Page) =>
@@ -53,8 +52,7 @@ const lowContrast = (page: Page) =>
 test('all text reads at 4.5:1 in every theme and mode, on the cards, lists and diffs of a busy day', async ({ as }) => {
 	test.setTimeout(480_000);
 	const alice = as('alice');
-	const asking = await alice.create({ prompt: 'Run the check', permissionMode: PermissionMode.ASK });
-	await asking.waitForStatus(Status.AWAITING_INPUT);
+	const asking = await alice.ready({ prompt: 'Run the check', permissionMode: PermissionMode.ASK });
 	asking.send('e2e-ask please').catch(() => {});
 	const question = await alice.create({ prompt: 'e2e-question' });
 	const { threads: race } = await alice.threads.createThreads({ baseBranch: 'main', repoUrl: 'git://e2e-git/plain.git', prompt: 'Try two ways', tries: [{}, {}] });
@@ -82,12 +80,10 @@ test('all text reads at 4.5:1 in every theme and mode, on the cards, lists and d
 
 test('buttons and selects are at least 36px tall on a touch screen', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'Run the check', permissionMode: PermissionMode.ASK });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'Run the check', permissionMode: PermissionMode.ASK });
 	t.send('e2e-ask please').catch(() => {});
 	await t.waitFor('its question', (i) => !!i.permissionPending);
-	const page = await alice.page(devices['iPhone 13']);
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open(iphone);
 	await expect(page.getByRole('button', { name: 'Allow once' })).toBeVisible();
 	const small = await page.evaluate(() =>
 		[...document.querySelectorAll<HTMLElement>('[data-slot=button], [data-slot=native-select]')]
@@ -113,19 +109,15 @@ test('buttons and selects are at least 36px tall on a touch screen', async ({ as
 
 test('a small inline link in the chat is easy to hit on a touch screen', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ repoUrl: repo(), prompt: 'e2e: commit' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await alice.page(devices['iPhone 13']);
-	await page.goto(`/t/${t.id}`);
+	const t = await alice.ready({ repoUrl: repo(), prompt: 'e2e: commit' });
+	const page = await t.open(iphone);
 	expect((await page.getByRole('button', { name: 'View diff' }).boundingBox())!.height).toBeGreaterThanOrEqual(36);
 });
 
 test('what was typed survives a reload, until it is sent', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'Draft here' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const t = await alice.ready({ prompt: 'Draft here' });
+	const page = await t.open();
 	const box = page.getByPlaceholder('Ask the agent…');
 	await box.fill('half a thought');
 	await page.reload();
@@ -148,8 +140,7 @@ test('on a phone Stop sits by the composer', async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.create({ prompt: 'e2e-hold:stop' });
 	await t.waitForStatus(Status.WORKING);
-	const page = await alice.page(devices['iPhone 13']);
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open(iphone);
 	const stop = page.getByRole('button', { name: 'Stop', exact: true });
 	const box = (await stop.boundingBox())!;
 	expect(box.y).toBeGreaterThan(page.viewportSize()!.height / 2);
@@ -176,10 +167,8 @@ test('failures say so instead of looking empty', async ({ as }) => {
 
 test('coming back to a thread shows what is new since you last looked', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'First part' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const t = await alice.ready({ prompt: 'First part' });
+	const page = await t.open();
 	const mark = page.getByRole('separator').filter({ hasText: 'New since you last looked' });
 	await expect(page.getByRole('heading', { name: 'First part' })).toBeVisible();
 	await expect(mark).toHaveCount(0); // the first visit has no last look
@@ -195,8 +184,7 @@ test('coming back to a thread shows what is new since you last looked', async ({
 
 test('a reply copies with one click', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'Say something' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'Say something' });
 	const page = await alice.page({ permissions: ['clipboard-read', 'clipboard-write'] });
 	await page.goto(`/t/${t.id}`);
 	const copy = page.getByRole('button', { name: 'Copy this reply' }).first();
@@ -209,17 +197,13 @@ test('a reply copies with one click', async ({ as }) => {
 test('the owner renames a thread: everyone sees it, and nobody else can', async ({ as }) => {
 	const alice = as('alice');
 	const bob = as('bob');
-	const t = await alice.create({ prompt: 'A poor title' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await expect(bob.threads.renameThread({ threadId: t.id, title: 'Taken over' })).rejects.toThrow();
-	await expect(alice.threads.renameThread({ threadId: t.id, title: '   ' })).rejects.toThrow();
+	const t = await alice.ready({ prompt: 'A poor title' });
+	await refused(t.as(bob).update({ title: 'Taken over' }), 'only the thread owner can do this');
+	await refused(t.update({ title: '   ' }), 'a title is required');
 
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
-	const bobPage = await bob.page();
-	await bobPage.goto(`/t/${t.id}`);
-	await page.getByRole('button', { name: 'More actions' }).click();
-	await page.getByRole('menuitem', { name: 'Rename' }).click();
+	const page = await t.open();
+	const bobPage = await t.as(bob).open();
+	await menu(page, 'Rename');
 	await page.getByRole('dialog').getByLabel('Title').fill('A better title');
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { name: 'A better title' })).toBeVisible();
@@ -247,10 +231,9 @@ test('the theme reaches the browser, and reduced motion stops what repeats but n
 
 test('a long thread opens at its end, with no arrow to get there', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'A first turn' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await t.turn(() => t.send(`${'A long message about the work. '.repeat(60)}\n\nThe last line`));
-	await t.turn(() => t.send('The very last word'));
+	const t = await alice.ready({ prompt: 'A first turn' });
+	await t.say(`${'A long message about the work. '.repeat(60)}\n\nThe last line`);
+	await t.say('The very last word');
 	const page = await alice.page(devices['iPhone SE']);
 	await page.goto(`/t/${t.id}`);
 	await expect(page.getByText('The very last word', { exact: true })).toBeInViewport();
@@ -261,8 +244,7 @@ test('a long thread opens at its end, with no arrow to get there', async ({ as }
 
 test('a thread still loading shows no empty thread, and the team no empty person', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'Loading slowly' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'Loading slowly' });
 	const page = await alice.page();
 	let release = () => {};
 	const held = new Promise<void>((r) => (release = r));
@@ -285,10 +267,8 @@ test('a thread still loading shows no empty thread, and the team no empty person
 
 test('on a phone a long divider keeps its rules, the send button sits at the bottom, and a date range stays together', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT); // its push line is a long divider: on a phone it wraps
-	const page = await alice.page(devices['iPhone 13']);
-	await page.goto(`/t/${t.id}`);
+	const t = await alice.ready(); // its push line is a long divider: on a phone it wraps
+	const page = await t.open(iphone);
 	const rule = page.getByText(/^Pushed /).locator('..').locator('> div').first();
 	expect((await rule.boundingBox())!.width).toBeGreaterThanOrEqual(16);
 
@@ -305,8 +285,7 @@ test('on a phone a long divider keeps its rules, the send button sits at the bot
 
 test('a message from an earlier day says its day', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create({ prompt: 'An old message' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'An old message' });
 	const page = await alice.page();
 	await page.clock.setFixedTime(new Date(Date.now() + 3 * 86_400_000));
 	await page.goto(`/t/${t.id}`);

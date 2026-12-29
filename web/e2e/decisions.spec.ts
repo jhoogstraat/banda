@@ -1,6 +1,6 @@
 // What needs me: the decisions queue, the honest sidebar sections and the blocked status.
-import { PermissionDecision, PermissionMode, type InboxWatchResponse } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { expect, listen, repo, Status, test, until, type User } from './fixtures.ts';
+import { type InboxWatchResponse } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { expect, PermissionDecision, PermissionMode, repo, Status, test, until, type User } from './fixtures.ts';
 
 /** The decisions in an inbox snapshot: tool names, or "turn" for a turn request. */
 const asked = (r: InboxWatchResponse) =>
@@ -8,7 +8,7 @@ const asked = (r: InboxWatchResponse) =>
 
 /** The user's inbox stream; latest() waits until its newest snapshot is as wanted. */
 function inbox(u: User) {
-	const l = listen((signal) => u.threads.inboxWatch({}, { signal }));
+	const l = u.inbox();
 	const last = () => l.got.filter((r) => !r.keepalive).at(-1);
 	const latest = (want: string, timeout = 30_000) =>
 		until(async () => (last() && asked(last()!) === want) || undefined, () => `${u.id}'s decisions "${want}", got "${last() && asked(last()!)}"`, timeout);
@@ -19,8 +19,7 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	// A world of its own: a trusted thread's requests are every user's decisions, other tests' users too.
 	const api = await startApi();
 	const [alice, bob] = [await as('alice', api).apiKey(), as('bob', api)];
-	const t = await alice.create({ prompt: 'e2e: permissions', permissionMode: PermissionMode.ASK });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'e2e: permissions', permissionMode: PermissionMode.ASK });
 	const [mine, theirs] = [inbox(alice), inbox(bob)];
 	await mine.latest('');
 
@@ -31,14 +30,14 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	expect([d.thread?.id, d.thread?.title]).toEqual([t.id, (await t.get()).title]);
 	await theirs.latest('');
 
-	await alice.threads.trust({ threadId: t.id, trusted: true });
+	await t.update({ trusted: true });
 	await theirs.latest('Bash');
 	const id = (await t.of('permissionRequested')).at(-1)!.id;
-	await bob.threads.permissionAnswer({ threadId: t.id, requestId: id, decision: PermissionDecision.ALLOW });
+	await t.as(bob).answer(id, PermissionDecision.ALLOW);
 	await Promise.all([mine.latest(''), theirs.latest('')]);
 	await t.waitForStatus(Status.AWAITING_INPUT);
 
-	await alice.threads.permissionSetMode({ threadId: t.id, mode: PermissionMode.PLAN });
+	await t.update({ permissionMode: PermissionMode.PLAN });
 	await t.send('e2e-plan please');
 	await mine.latest('ExitPlanMode');
 	await new Promise((r) => setTimeout(r, 1000));
@@ -47,12 +46,12 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	await mine.latest('');
 	await t.waitForStatus(Status.AWAITING_INPUT);
 
-	await alice.threads.trust({ threadId: t.id, trusted: false });
-	await t.as(bob).send('@agent e2e: from bob', { mentionsAgent: true });
+	await t.update({ trusted: false });
+	await t.as(bob).send('@agent e2e: from bob');
 	await mine.latest('turn');
 	await theirs.latest('');
 	const seq = mine.last()!.decisions[0].request!.seq;
-	await alice.threads.resolveTurn({ threadId: t.id, requestSeq: seq });
+	await t.resolve(seq, false);
 	await mine.latest('');
 	mine.stop();
 	theirs.stop();
@@ -61,8 +60,7 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 test('the Decisions page: requests appear live; y allows, n denies with a note, a always allows, o opens the thread at the card; the header says what the thread waits for', async ({ as, startApi }) => {
 	const api = await startApi(); // only this test's decisions: other tests trust teammates
 	const [alice, bob] = [await as('alice', api).apiKey(), as('bob', api)];
-	const t = await alice.create({ prompt: 'e2e: permissions', permissionMode: PermissionMode.ASK });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'e2e: permissions', permissionMode: PermissionMode.ASK });
 	const page = await alice.page();
 	await page.goto('/decisions');
 	await expect(page.getByText('Nothing to decide')).toBeVisible();
@@ -92,7 +90,7 @@ test('the Decisions page: requests appear live; y allows, n denies with a note, 
 	});
 
 	await test.step('a teammate’s turn request, declined with a note from the keyboard', async () => {
-		await t.as(bob).send('@agent e2e: from bob', { mentionsAgent: true });
+		await t.as(bob).send('@agent e2e: from bob');
 		await expect(card.getByText('asks the agent', { exact: true })).toBeVisible();
 		await expect(card).toContainText(bob.id);
 		await page.keyboard.press('n');
@@ -120,8 +118,8 @@ test('the Decisions page: requests appear live; y allows, n denies with a note, 
 	await test.step('j/k move between decisions, o opens the selected one in its thread', async () => {
 		const other = await alice.create({ prompt: 'e2e: permissions', permissionMode: PermissionMode.ASK });
 		await other.waitForStatus(Status.AWAITING_INPUT);
-		await t.as(bob).send('@agent e2e: first', { mentionsAgent: true });
-		await other.as(bob).send('@agent e2e: second', { mentionsAgent: true });
+		await t.as(bob).send('@agent e2e: first');
+		await other.as(bob).send('@agent e2e: second');
 		await expect(card).toHaveCount(2);
 		await page.keyboard.press('j');
 		await expect(card.nth(1)).toHaveAttribute('aria-current', 'true');
@@ -132,11 +130,10 @@ test('the Decisions page: requests appear live; y allows, n denies with a note, 
 
 test('the Decisions page works on a phone: the cards’ own buttons answer', async ({ as }) => {
 	const [alice, bob] = [await as('alice').apiKey(), as('bob')];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready();
 	const page = await alice.page({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 	await page.goto('/decisions');
-	await t.as(bob).send('@agent e2e: from bob', { mentionsAgent: true });
+	await t.as(bob).send('@agent e2e: from bob');
 	const card = page.getByRole('article', { name: 'Decision in e2e', exact: true });
 	await card.getByRole('button', { name: 'Approve', exact: true }).tap();
 	await expect(card).toHaveCount(0);

@@ -4,7 +4,7 @@
 // share the namespace and must not see it.
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { test as base, expect, kube, kexec, refused, until, userHash, type Api, type User } from './fixtures';
+import { test as base, expect, kexec, kube, refused, runnerToken, until, userHash, type Api, type User } from './fixtures.ts';
 import { FakeForge } from './forge';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
@@ -149,12 +149,12 @@ test('connected, a pull request goes out as the user, and git in the pod gets a 
 	expect(forge.minted.at(-1)!.permissions.workflows).toBeUndefined();
 
 	// A runner token taken from the pod gets nothing once the pod is gone.
-	const stolen = (await kexec(t.pod, 'printf %s "$BANDA_RUNNER_TOKEN"')).trim();
+	const stolen = (await runnerToken(t.pod)).trim();
 	await t.snooze();
 	await t.podGone();
 	const minted = forge.minted.length;
 	const runner = createClient(RunnerService, createConnectTransport({ baseUrl: api.url }));
-	expect(await refused(runner.gitCredential({ threadId: t.id, token: stolen }))).toContain('the environment is not running');
+	await refused(runner.gitCredential({ threadId: t.id, token: stolen }), 'the environment is not running');
 	expect(forge.minted).toHaveLength(minted);
 });
 
@@ -167,7 +167,7 @@ test('not connected, and the app not installed: each says what to do, with the b
 	// bob hasn't connected: his thread can't push, his pull requests can't open, his repositories aren't listed.
 	const t = await bob.create({ repoUrl, prompt: 'e2e: commit' });
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
-	expect(await refused(bob.threads.pullRequestCreate({ threadId: t.id, title: 'x' }))).toContain('Connect GitHub in Settings to do this on github.com');
+	await refused(bob.threads.pullRequestCreate({ threadId: t.id, title: 'x' }), 'Connect GitHub in Settings to do this on github.com');
 	let page = await open(bob, `/t/${t.id}`);
 	const connectButton = page.getByRole('link', { name: 'Connect GitHub' });
 	// Straight to GitHub, and back to the thread once connected.
@@ -198,7 +198,7 @@ test('not connected, and the app not installed: each says what to do, with the b
 
 	// Installed: the next push goes through.
 	forge.installedOn.push('e2e');
-	await u.turn(() => u.send('e2e: commit'));
+	await u.say('e2e: commit');
 	await u.waitFor('its work to be pushed', (i) => i.autoPush === AutoPushState.PUSHED);
 });
 
@@ -227,7 +227,7 @@ test('refresh tokens rotate: one refresh, the new pair saved; a token GitHub rev
 		forge.userTokenTTL = 60;
 		await connect(api, alice, forge, 'alice'); // a token about to expire again
 		const kept = await stored(alice);
-		expect(await refused(alice.settings.disconnectGitHub({}))).toContain(says); // it needs her token to revoke it
+		await refused(alice.settings.disconnectGitHub({}), says); // it needs her token to revoke it
 		expect((await alice.settings.getGitHub({})).connection?.broken).toBe(false);
 		expect(await stored(alice)).toEqual(kept);
 	}
@@ -291,7 +291,7 @@ test('with an app in place, another needs asking for; replacing it revokes every
 	await connect(api, alice, forge, 'alice');
 	await connect(api, bob, forge, 'bob');
 	const tokens = [forge.userToken('alice')!, forge.userToken('bob')!];
-	expect(await refused(bob.settings.gitHubAppManifest({ organization: 'e2e' }))).toContain('the team already has the GitHub App banda-e2e');
+	await refused(bob.settings.gitHubAppManifest({ organization: 'e2e' }), 'the team already has the GitHub App banda-e2e');
 
 	const page = await open(bob, '/settings#github-app');
 	const app = section(page, 'GitHub App');
@@ -386,7 +386,7 @@ test('an app GitHub made other than Banda asked for isn’t kept; one made by ha
 	const first = forge.makeApp(manifest, 'e2e', 'Organization');
 	await kube('create', 'secret', 'generic', secret, ...Object.entries(first).map(([k, v]) => `--from-literal=${k}=${v}`));
 	await until(async () => (await alice.settings.getGitHub({})).app?.slug === first.slug, () => 'the app made by hand to show', 45_000);
-	expect(await refused(alice.settings.gitHubAppManifest({ organization: 'e2e', replace: true }))).toContain(`the GitHub App ${first.slug} comes from the deployment`);
+	await refused(alice.settings.gitHubAppManifest({ organization: 'e2e', replace: true }), `the GitHub App ${first.slug} comes from the deployment`);
 	await page.reload();
 	await expect(app).toContainText('Set up by the deployment (the Secret banda-github-app): it is changed there, not here.');
 	await expect(app.getByRole('button', { name: 'Replace the app…' })).toHaveCount(0);

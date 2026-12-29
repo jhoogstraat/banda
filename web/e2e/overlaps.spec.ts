@@ -1,5 +1,5 @@
 // Collision radar: threads on one repository and base branch whose diffs change the same files see each other.
-import { expect, Status, test, until } from './fixtures';
+import { expect, Status, test, until } from './fixtures.ts';
 
 // The shared world turns overlaps off (every plain thread writes hello1.txt), so this test has an API of its own.
 test('threads changing the same file see each other, in the API, chat, prompt, MCP, page and board; settling ends it', async ({ as, startApi }) => {
@@ -22,7 +22,7 @@ test('threads changing the same file see each other, in the API, chat, prompt, M
 	await until(async () => (await notices(b)).length > 0, () => 'no overlap notice in b');
 	expect(await notices(a)).toEqual([[b.id, ['src/shared.ts']]]);
 	expect(await notices(b)).toEqual([[a.id, ['src/shared.ts']]]);
-	await a.turn(() => a.send('e2e-echo again'));
+	await a.say('e2e-echo again');
 	expect((await a.prompts()).at(-1)).toContain(`[Now overlaps with thread ${b.id} "Bob’s part" by ${bob.id}, which changes the same files: src/shared.ts]`);
 	// That turn added hello1.txt, which b doesn't change: no new notice for the pair.
 	await a.waitFor('to have hello1.txt', (t) => t.diff.includes('hello1.txt'));
@@ -32,8 +32,7 @@ test('threads changing the same file see each other, in the API, chat, prompt, M
 	const read = await a.mcp('read_thread', {});
 	expect(read).toContain(`${b.id} \\"Bob’s part\\" by ${bob.id} (awaiting_input): src/shared.ts`);
 
-	const page = await alice.page();
-	await page.goto(`/t/${a.id}`);
+	const page = await a.open();
 	await expect(page.getByText(/^Now overlaps with Bob’s part by/)).toBeVisible();
 	await page.getByRole('button', { name: /Overlaps with 1 thread/ }).click();
 	const overlaps = page.getByRole('region', { name: 'Overlaps' });
@@ -50,7 +49,7 @@ test('threads changing the same file see each other, in the API, chat, prompt, M
 	await expect(page.getByRole('link', { name: /Alice’s part/ }).getByRole('img', { name: 'Overlaps with Bob’s part' })).toBeVisible();
 	await expect(page.getByRole('link', { name: /Bob’s other part/ }).getByRole('img', { name: /^Overlaps/ })).toHaveCount(0);
 
-	await bob.threads.settle({ threadId: b.id, settled: true });
+	await b.settle();
 	expect((await a.get()).overlaps).toEqual([]);
 	await expect(page.getByRole('link', { name: /Alice’s part/ }).getByRole('img', { name: /^Overlaps/ })).toHaveCount(0);
 });

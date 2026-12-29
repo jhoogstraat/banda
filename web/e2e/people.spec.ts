@@ -5,9 +5,8 @@ import { expect, Status, test } from './fixtures.ts';
 test('a teammate’s page: bob follows alice’s name there, sees her thread work and finish live, her settled one folded, and her here', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	await alice.users.me({}); // known to the team before bob looks
-	const settled = await alice.create({ prompt: 'e2e: settled by alice' });
-	await settled.waitForStatus(Status.AWAITING_INPUT);
-	await alice.threads.settle({ threadId: settled.id, settled: true });
+	const settled = await alice.ready({ prompt: 'e2e: settled by alice' });
+	await settled.settle();
 	const t = await alice.create({ prompt: 'e2e-hold:person' });
 	const page = await bob.page();
 
@@ -56,8 +55,7 @@ test('a teammate’s page: bob follows alice’s name there, sees her thread wor
 
 test('account menu: my avatar opens my profile, Settings (also G S), notifications, shortcuts and sign-out', async ({ as }) => {
 	const bob = as('bob');
-	const mine = await bob.create({ prompt: 'e2e: bob’s own' });
-	await mine.waitForStatus(Status.AWAITING_INPUT);
+	await bob.ready({ prompt: 'e2e: bob’s own' });
 	const page = await bob.page({ permissions: ['notifications'] }); // answered: no Enable entry
 	await page.goto('/');
 	const menu = async () => {

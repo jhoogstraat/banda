@@ -1,16 +1,15 @@
 // Attachments: uploads, how they are served, and how they reach the agent.
-import { API, expect, png, refused, repo, Status, test } from './fixtures.ts';
+import { API, expect, pickRepo, png, refused, repo, Status, test } from './fixtures.ts';
 
 test('attachments: a chat message’s image is folded into the next prompt as an image block, an approved request’s text file is inlined; older pages keep them', async ({ as }) => {
 	const bob = as('bob');
-	const t = await (await as('alice').apiKey()).create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await (await as('alice').apiKey()).ready();
 	const bobs = t.as(bob);
 	await bobs.send('nice, carol what do you think?', { attachments: [{ id: await bob.attach('dot.png', 'image/png', png) }] });
-	await bobs.send('@agent one more', { mentionsAgent: true, attachments: [{ id: await bob.attach('notes.md', '', '# Notes\nuse ``` fences\n') }] });
+	await bobs.send('@agent one more', { attachments: [{ id: await bob.attach('notes.md', '', '# Notes\nuse ``` fences\n') }] });
 	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
 	const seq = (await t.events()).filter((e) => e.kind.case === 'turnRequest').at(-1)!.seq;
-	await t.turn(() => t.user.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }));
+	await t.turn(() => t.resolve(seq, true));
 	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 1 text files');
 	expect((await t.of('message')).find((m) => m.attachments.length)?.attachments[0].name).toBe('dot.png');
 	const { events } = await t.user.threads.history({ threadId: t.id, beforeSeq: 1000000n, limit: 500 });
@@ -30,15 +29,14 @@ test('files are served as uploaded, sandboxed; binaries, files over 5 MB and oth
 	expect((await alice.upload('blob.bin', 'application/octet-stream', new Uint8Array([0, 1, 2, 98, 105, 110]))).status).toBe(415);
 	expect((await alice.upload('big.png', 'image/png', new Uint8Array(5 * 1024 * 1024 + 1))).status).toBe(413);
 	const t = await alice.create();
-	await refused(t.send('mine now', { attachments: [{ id: pngId }] }));
+	await refused(t.send('mine now', { attachments: [{ id: pngId }] }), 'unknown attachment');
 });
 
 test('a new thread’s and a race’s first message take attachments: images wait with the first prompt while the environment starts, text files are inlined', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const image = { id: await alice.attach('dot.png', 'image/png', png) };
 	const text = { id: await alice.attach('notes.md', '', '# Notes\n') };
-	const t = await alice.create({ prompt: 'e2e: look at these', attachments: [image, text] });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'e2e: look at these', attachments: [image, text] });
 	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 1 text files');
 	expect((await t.of('message'))[0].attachments.map((a) => a.name)).toEqual(['dot.png', 'notes.md']);
 
@@ -48,16 +46,14 @@ test('a new thread’s and a race’s first message take attachments: images wai
 		await tr.waitForStatus(Status.AWAITING_INPUT);
 		expect((await tr.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 0 text files');
 	}
-	await refused(bob.create({ attachments: [image] })); // only the poster’s own uploads
+	await refused(bob.create({ attachments: [image] }), 'unknown attachment'); // only the poster’s own uploads
 });
 
 test('browser: the new-thread composer takes attachments like the thread composer', async ({ as }) => {
 	const alice = as('alice');
 	const page = await alice.page();
 	await page.goto('/');
-	await page.getByRole('button', { name: 'Choose repository' }).click();
-	await page.getByLabel('Repository URL').fill(repo());
-	await page.getByRole('button', { name: 'Use' }).click();
+	await pickRepo(page);
 	await page.locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
 	await page.getByPlaceholder('Describe the task.').fill('e2e: what is in the picture');
 	await page.keyboard.press('Enter');
@@ -69,8 +65,7 @@ test('browser: the new-thread composer takes attachments like the thread compose
 });
 
 test('the Files tab of a thread without a repository applies the .gitignore files in its folder, as git would', async ({ as }) => {
-	const t = await as('alice').create({ repoUrl: '', prompt: 'e2e: write a file' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await as('alice').ready({ repoUrl: '', prompt: 'e2e: write a file' });
 	await t.terminal("mkdir -p node_modules/x notes && echo x > node_modules/x/index.js && echo 'node_modules/' > .gitignore && echo '*.log' > notes/.gitignore && echo x > notes/run.log && echo x > notes/a.md && echo x > run.log && echo done");
 	expect((await t.user.threads.listFiles({ threadId: t.id })).paths).toEqual(['.gitignore', 'hello1.txt', 'notes/.gitignore', 'notes/a.md', 'run.log']);
 	const page = await t.user.page();

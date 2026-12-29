@@ -1,10 +1,9 @@
 // Team secrets: environment variables in every teammate's threads, set by anyone in Settings.
 import { randomBytes } from 'node:crypto';
-import { expect, refused, Status, test } from './fixtures.ts';
+import { expect, json, refused, test } from './fixtures.ts';
 
 // Every test of the run shares the team's secrets, so each names its own.
 const unique = (name: string) => `${name}_${randomBytes(3).toString('hex').toUpperCase()}`;
-const json = (v: unknown) => JSON.stringify(v, (_, x) => (typeof x === 'bigint' ? `${x}` : x));
 
 test('team secrets: anyone sets, replaces and deletes them; the list says who set them last, never their values', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
@@ -12,8 +11,8 @@ test('team secrets: anyone sets, replaces and deletes them; the list says who se
 	const value = `e2e-team-${Date.now()}`;
 	await alice.settings.setSecret({ name, value, team: true });
 	for (const n of ['ANTHROPIC_API_KEY', 'CLAUDE_X', 'BANDA_THREAD_ID', 'PATH', 'lower', '1X'])
-		await refused(alice.settings.setSecret({ name: n, value: 'x', team: true }));
-	await refused(alice.settings.setSecret({ name: unique('E2E_OAUTH'), value: 'sk-ant-oat01-e2e', team: true }));
+		await refused(alice.settings.setSecret({ name: n, value: 'x', team: true }), /is reserved|a secret name is/, n);
+	await refused(alice.settings.setSecret({ name: unique('E2E_OAUTH'), value: 'sk-ant-oat01-e2e', team: true }), 'looks like a Claude subscription token');
 	const listed = async () => (await bob.settings.getSettings({})).teamSecrets.find((s) => s.name === name);
 	expect((await listed())?.updatedBy).toBe(alice.id);
 	await bob.settings.setSecret({ name, value: `${value}-bob`, team: true });
@@ -31,12 +30,11 @@ test('a team secret reaches a teammate’s thread, below their own of the same n
 	await alice.settings.setSecret({ name: team, value, team: true });
 	await alice.settings.setSecret({ name: both, value: 'e2e-team-loses', team: true });
 	await bob.settings.setSecret({ name: both, value: 'e2e-bob-wins' });
-	const t = await bob.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await bob.ready();
 	expect(await t.terminal(`echo team-$${team} both-$${both}`)).toContain(`team-${value} both-e2e-bob-wins`);
 
 	await test.step('the value is redacted from what the agent reports', async () => {
-		await t.turn(() => t.send(`e2e-echo ${value}`));
+		await t.say(`e2e-echo ${value}`);
 		expect((await t.prompts()).at(-1)).toContain('e2e-echo [redacted]');
 		expect(json(await t.of('agentText'))).not.toContain(value);
 	});
@@ -44,7 +42,7 @@ test('a team secret reaches a teammate’s thread, below their own of the same n
 		await alice.settings.deleteSecret({ name: team, team: true });
 		await t.snooze();
 		await t.podGone();
-		await t.turn(() => t.send('wake up'));
+		await t.say('wake up');
 		expect(await t.terminal(`echo team-\${${team}:-none} both-$${both}`)).toContain('team-none both-e2e-bob-wins');
 	});
 });

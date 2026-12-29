@@ -101,7 +101,7 @@ test('anyone comments with their own token: a teammate without one is told how, 
 	await alice.threads.pullRequestCreate({ threadId: t.id, title: 'Hello', body: 'B' });
 	forge.comment(1, { login: 'carol', body: 'Why this name?', path: 'hello1.txt', line: 1 });
 
-	expect(await refused(bob.threads.pullRequestComment({ threadId: t.id, body: 'hi' }))).toContain('You have no token for github.com: add GIT_TOKEN in Settings');
+	await refused(bob.threads.pullRequestComment({ threadId: t.id, body: 'hi' }), 'You have no token for github.com: add GIT_TOKEN in Settings');
 	let page = await open(bob, t.id);
 	await page.getByRole('button', { name: /^PR #1/ }).click();
 	await expect(pane(page).getByText('Comments go out as you: connect GitHub, or add a GIT_TOKEN secret')).toBeVisible();
@@ -124,8 +124,8 @@ test('the owner merges with a merge method; a teammate is refused and sees who m
 	const { alice, bob, t } = await world(as, startApi, forge);
 	await alice.threads.pullRequestCreate({ threadId: t.id, title: 'Hello', body: '', draft: true });
 	expect(forge.pull(1).draft).toBe(true);
-	expect(await refused(bob.threads.pullRequestMerge({ threadId: t.id, method: 'merge' }))).toContain('only the thread owner can do this');
-	expect(await refused(bob.threads.pullRequestUpdate({ threadId: t.id, draft: false }))).toContain('only the thread owner can do this');
+	await refused(bob.threads.pullRequestMerge({ threadId: t.id, method: 'merge' }), 'only the thread owner can do this');
+	await refused(bob.threads.pullRequestUpdate({ threadId: t.id, draft: false }), 'only the thread owner can do this');
 
 	const bobs = await open(bob, t.id);
 	await bobs.getByRole('button', { name: /^PR #1 · Draft/ }).click();
@@ -148,7 +148,7 @@ test('the owner merges with a merge method; a teammate is refused and sees who m
 test('a self-hosted GitLab (FORGE_HOSTS): link the open merge request of the branch, an approval and the pipeline, merged squashed', async ({ as, startApi, forge }) => {
 	const { alice, t } = await world(as, startApi, forge, { FORGE_HOSTS: 'github.com=gitlab' });
 	const { branch } = await t.get();
-	expect(await refused(alice.threads.pullRequestLink({ threadId: t.id }))).toContain(`no open pull request has ${branch} as its branch`);
+	await refused(alice.threads.pullRequestLink({ threadId: t.id }), `no open pull request has ${branch} as its branch`);
 	await forge.open(branch, 'From the forge');
 	const pullRequest = await alice.threads.pullRequestLink({ threadId: t.id });
 	expect(pullRequest?.summary).toMatchObject({ forge: 'gitlab', number: 1, title: 'From the forge' });

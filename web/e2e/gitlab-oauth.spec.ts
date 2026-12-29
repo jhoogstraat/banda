@@ -4,7 +4,7 @@
 // (./forge.ts), with application Secrets of its own: the run's other APIs share the namespace.
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { test as base, expect, kube, kexec, refused, sql, until, userHash, type Api, type User } from './fixtures';
+import { test as base, expect, kexec, kube, refused, sql, until, userHash, type Api, type User } from './fixtures.ts';
 import { FakeForge } from './forge';
 import { toJsonString } from '@bufbuild/protobuf';
 import { AutoPushState, GetGitLabResponseSchema } from '../src/lib/gen/banda/v1/banda_pb.js';
@@ -257,7 +257,7 @@ test('no application, then not connected: each says what to do, with the button 
 	const u = await bob.create({ repoUrl, prompt: 'e2e: commit' });
 	await u.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
 	await expect.poll(async () => (await u.of('autoPush')).at(-1)?.detail).toContain('connect GitLab in Settings, so Banda can push as you');
-	expect(await refused(bob.threads.pullRequestCreate({ threadId: u.id, title: 'x' }))).toContain('Connect GitLab in Settings to do this on gitlab.com');
+	await refused(bob.threads.pullRequestCreate({ threadId: u.id, title: 'x' }), 'Connect GitLab in Settings to do this on gitlab.com');
 	expect(await credentialFill(u.pod)).toContain('Banda: connect GitLab in Settings');
 	page = await open(bob, `/t/${u.id}`);
 	await expect(page.getByRole('link', { name: 'Connect GitLab' })).toHaveAttribute('href', `/gitlab/connect?host=gitlab.com&back=${encodeURIComponent(`/t/${u.id}`)}`);
@@ -274,7 +274,7 @@ test('no application, then not connected: each says what to do, with the button 
 	expect(landed.pathname + landed.search).toBe(`/t/${u.id}`);
 	page = await open(bob, `/t/${u.id}`);
 	await expect(page.getByText('Connected as @bob')).toBeVisible();
-	await u.turn(() => u.send('e2e: commit'));
+	await u.say('e2e: commit');
 	await u.waitFor('its work to be pushed', (i) => i.autoPush === AutoPushState.PUSHED);
 });
 
@@ -344,7 +344,7 @@ test('revoked on GitLab with nothing polling: a thread’s next push says to rec
 
 	forge.gitlabRevokeAll('alice');
 	expect(await credentialFill(t.pod)).toContain('Banda: reconnect GitLab in Settings');
-	await t.turn(() => t.send('e2e: commit'));
+	await t.say('e2e: commit');
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
 	await expect.poll(async () => (await t.of('autoPush')).at(-1)?.detail).toContain('reconnect GitLab');
 	const page = await open(alice, `/t/${t.id}`);
@@ -398,9 +398,7 @@ test('replacing the application is asked for, ends every connection through the 
 	forge.gitlabApp = next; // made on GitLab by carol
 
 	// Not without asking for it.
-	expect(await refused(carol.settings.setGitLabApp({ host: 'gitlab.com', applicationId: next.clientId, secret: next.clientSecret }))).toContain(
-		'the team already has a GitLab application for gitlab.com: replacing it ends everyone\'s connection, so it has to be asked for'
-	);
+	await refused(carol.settings.setGitLabApp({ host: 'gitlab.com', applicationId: next.clientId, secret: next.clientSecret }), 'the team already has a GitLab application for gitlab.com: replacing it ends everyone\'s connection, so it has to be asked for');
 	expect(forge.grants.every((g) => !g.revoked)).toBe(true);
 
 	// Settings says what replacing does before the form.
@@ -455,9 +453,7 @@ test('an application made by hand can’t be replaced from Settings, and another
 	const alice = as('alice', api);
 	await kube('create', 'secret', 'generic', secret, `--from-literal=application-id=${appId}`, `--from-literal=secret=${appSecret}`);
 	await until(async () => (await alice.settings.getGitLab({})).hosts[0].app?.applicationId === appId, () => 'the application made by hand to show', 45_000);
-	expect(await refused(alice.settings.setGitLabApp({ host: 'gitlab.com', applicationId: appId, secret: appSecret, replace: true }))).toContain(
-		'the GitLab application for gitlab.com comes from the deployment'
-	);
+	await refused(alice.settings.setGitLabApp({ host: 'gitlab.com', applicationId: appId, secret: appSecret, replace: true }), 'the GitLab application for gitlab.com comes from the deployment');
 	const page = await open(alice, '/settings#gitlab-app');
 	const app = section(page, 'GitLab application');
 	await expect(app).toContainText('Set up by the deployment');
@@ -567,7 +563,7 @@ test('the git token is redacted from what the pod sends: terminal output, the ag
 	const out = await t.terminal(`printf 'protocol=https\\nhost=gitlab.com\\npath=e2e/plain.git\\n\\n' | git credential fill`);
 	expect(out).toContain('password=[redacted]');
 	expect(out).not.toContain(token);
-	await t.turn(() => t.send(`e2e-echo e2e-noop the token is ${token}`));
+	await t.say(`e2e-echo e2e-noop the token is ${token}`);
 	const said = (await t.of('agentText')).map((x) => x.text).join('\n');
 	expect(said).toContain('the token is [redacted]');
 	expect(said).not.toContain(token);
