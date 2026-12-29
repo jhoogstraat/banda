@@ -5,52 +5,23 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
-	neturl "net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jhoogstraat/banda/internal/store/storetest"
 )
 
-// testDB makes an empty database on TEST_DATABASE_URL (default: the dev Postgres) and drops it after the
-// test; it skips the test without Postgres.
+// testDB is an empty database, see storetest.URL.
 func testDB(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		url = "postgres://banda:banda@localhost:5432/banda"
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	admin, err := pgxpool.New(ctx, url)
-	if err == nil {
-		err = admin.Ping(ctx)
-	}
-	if err != nil {
-		t.Skipf("no Postgres at %s: %v", url, err)
-	}
-	name := fmt.Sprintf("banda_migrate_test_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	u, err := neturl.Parse(url)
+	db, err := pgxpool.New(context.Background(), storetest.URL(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.Path = "/" + name
-	db, err := pgxpool.New(context.Background(), u.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		db.Close()
-		admin.Exec(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)")
-		admin.Close()
-	})
+	t.Cleanup(db.Close)
 	return db
 }
 

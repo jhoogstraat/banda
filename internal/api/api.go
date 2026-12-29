@@ -209,8 +209,10 @@ func (s *Service) applyBecause(ctx context.Context, id string, a thread.Action, 
 	return effect, nil
 }
 
-// do carries out an effect. StartTurn needs a prompt, so callers handle it.
+// do carries out an effect, also when the caller goes away meanwhile: the
+// thread's new state is stored. StartTurn needs a prompt, so callers handle it.
 func (s *Service) do(ctx context.Context, id string, e thread.Effect) {
+	ctx = context.WithoutCancel(ctx)
 	switch e {
 	case thread.StopTurn:
 		s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Stop{Stop: &emptypb.Empty{}}})
@@ -219,7 +221,6 @@ func (s *Service) do(ctx context.Context, id string, e thread.Effect) {
 			s.provision(ctx, t)
 		}
 	case thread.SuspendEnv:
-		ctx = context.WithoutCancel(ctx) // a caller going away must not leave it half done
 		pushed := s.pushAll(id)
 		time.Sleep(s.SuspendPause)
 		// Under the thread's lock: a post or wake since Suspend wins, and its

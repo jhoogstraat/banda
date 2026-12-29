@@ -64,7 +64,7 @@ func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.
 		notes = append(notes, &bandav1.Event{Actor: by, Kind: &bandav1.Event_ForkNote{ForkNote: &bandav1.ForkNote{
 			ThreadId: t.ID, Title: t.Title, Turn: int32(turn)}}})
 	}
-	if _, err := s.apply(ctx, src.ID, nil, notes...); err != nil {
+	if _, err := s.apply(context.WithoutCancel(ctx), src.ID, nil, notes...); err != nil {
 		slog.Error("note forks", "thread", src.ID, "err", err)
 	}
 	return threadList(forks), nil
@@ -130,14 +130,10 @@ func (s *Service) RacePick(ctx context.Context, req *bandav1.ThreadRef) (*emptyp
 		if t.CheckOwner(by) != nil {
 			continue
 		}
-		if err := s.store.SetSettled(ctx, by, t.ID, t.ID != won.ID); err != nil {
+		if err := s.settle(ctx, t.ID, t.ID != won.ID); err != nil {
 			return nil, err
 		}
-		if t.ID != won.ID {
-			s.suspendIfOwner(ctx, t.ID, "settled")
-		}
 	}
-	s.pokeInbox(by)
 	return &emptypb.Empty{}, nil
 }
 

@@ -33,18 +33,24 @@ func (s *Service) Snooze(ctx context.Context, req *bandav1.SnoozeRequest) (*empt
 }
 
 func (s *Service) Settle(ctx context.Context, req *bandav1.SettleRequest) (*emptypb.Empty, error) {
-	if err := s.store.SetSettled(ctx, user(ctx), req.ThreadId, req.Settled); err != nil {
-		return nil, err
+	return &emptypb.Empty{}, s.settle(ctx, req.ThreadId, req.Settled)
+}
+
+// settle settles or unsettles the thread for the caller. Its owner's choice
+// also pauses the environment and has it deleted later, or keeps it.
+func (s *Service) settle(ctx context.Context, id string, settled bool) error {
+	if err := s.store.SetSettled(ctx, user(ctx), id, settled); err != nil {
+		return err
 	}
 	s.pokeInbox(user(ctx))
-	if req.Settled {
-		s.suspendIfOwner(ctx, req.ThreadId, "settled")
-		s.scheduleDelete(ctx, req.ThreadId) // also when it was suspended already
+	if settled {
+		s.suspendIfOwner(ctx, id, "settled")
+		s.scheduleDelete(ctx, id) // also when it was suspended already
 	} else {
-		s.unpark(ctx, req.ThreadId)
-		s.cancelDelete(ctx, req.ThreadId)
+		s.unpark(ctx, id)
+		s.cancelDelete(ctx, id)
 	}
-	return &emptypb.Empty{}, nil
+	return nil
 }
 
 // scheduleDelete has a suspended environment deleted DeleteSettledAfter its

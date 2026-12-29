@@ -131,7 +131,7 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 	}
 	name := or(s.names(ctx)[u], u)
 	for _, t := range threads {
-		if t.Requests == 0 && !t.Trusted {
+		if t.APIKey || t.Requests == 0 && !t.Trusted { // on the team's identity still
 			continue
 		}
 		_, stored, err := s.store.Update(ctx, t.ID, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {

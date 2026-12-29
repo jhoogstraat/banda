@@ -21,7 +21,7 @@ func (s *Service) LineageChildren(ctx context.Context, req *bandav1.ThreadRef) (
 // spawn creates req's sub-threads of parent, owned by owner, and announces
 // them in the parent as actor. Repo, model, effort and profile default to the
 // parent's. The base defaults to the parent's branch once it was pushed (its
-// commits are on origin), else to the parent's base branch; for another repo, see start.
+// commits are on origin), else to the parent's base branch; for another repo, see startTries.
 // With wake, their reports also wake the parent's agent (see wakeParent).
 func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor string, req *bandav1.CreateThreadsRequest, wake bool) ([]store.Thread, error) {
 	repo, base := or(req.RepoUrl, parent.RepoURL), req.BaseBranch
@@ -48,7 +48,7 @@ func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor s
 		BaseBranch: base, Model: parent.Model, Effort: parent.Effort, Profile: or(req.Profile, parent.Profile),
 		PermissionMode: parent.PermissionMode, WakeParent: wake}, by, req) // an agent's sub-thread asks no less than it does
 	for _, child := range children {
-		s.lineage(ctx, child, actor, bandav1.Status_STATUS_STARTING, "")
+		s.lineage(context.WithoutCancel(ctx), child, actor, bandav1.Status_STATUS_STARTING, "")
 	}
 	return children, err
 }

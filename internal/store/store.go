@@ -455,6 +455,11 @@ func (s *Store) listWithView(ctx context.Context, where, viewerID string, args .
 	return out, rows.Err()
 }
 
+// Tx runs fn in a transaction: all it does through tx is saved, or with an error none of it.
+func (s *Store) Tx(ctx context.Context, fn func(tx *Store) error) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return fn(&Store{tx}) })
+}
+
 // Update locks the thread, lets fn change it and return events to append,
 // then saves both atomically. It returns the stored events with seq and time
 // set. If fn returns an error nothing is saved. fn reads through tx, the

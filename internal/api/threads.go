@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -48,7 +49,7 @@ func threadList(threads []store.Thread) *bandav1.ThreadList {
 }
 
 // create starts a thread per try of req with its prompt and attachments as the
-// first message, posted by `by`. Everything else comes from t (see start).
+// first message, posted by `by`. Everything else comes from t (see startTries).
 func (s *Service) create(ctx context.Context, t store.Thread, by string, req *bandav1.CreateThreadsRequest) ([]store.Thread, error) {
 	first := &bandav1.Message{Text: req.Prompt, Attachments: req.Attachments}
 	var err error
@@ -61,9 +62,11 @@ func (s *Service) create(ctx context.Context, t store.Thread, by string, req *ba
 
 const maxTries = 4
 
-// startTries starts t (see start) once per try, with the try's model and
-// effort where it names them. Several share a race id. With an error it returns
-// those already started.
+// startTries starts t once per try, with the try's model and effort where it
+// names them, and first (if any) as its first message, posted by `by` (the
+// owner, or the agent that spawned it). Several share a race id. It sets the
+// ids and branches, and the defaults for what t leaves empty (the owner's from
+// Settings, else Banda's). They are stored together or not at all.
 func (s *Service) startTries(ctx context.Context, t store.Thread, by string, first *bandav1.Message, tries []*bandav1.RaceTry) ([]store.Thread, error) {
 	if len(tries) == 0 {
 		tries = []*bandav1.RaceTry{{}}
@@ -74,20 +77,60 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	if len(tries) > 1 {
 		t.RaceID = strings.ToLower(rand.Text())
 	}
-	t.Status, t.Mode = thread.Starting, thread.AgentMode
-	var started []store.Thread
-	for i, try := range tries {
-		next := t
-		next.Model, next.Effort = or(try.Model, t.Model), or(try.Effort, t.Effort)
-		if len(tries) > 1 {
-			next.Title += fmt.Sprintf(" (%d/%d)", i+1, len(tries))
-		}
-		next, err := s.start(ctx, next, by, first)
-		if err != nil {
-			return started, err
-		}
-		started = append(started, next)
+	d, err := s.store.Defaults(ctx, t.OwnerID)
+	if err != nil {
+		return nil, err
 	}
+	t.Status, t.Mode, t.BaseBranch = thread.Starting, thread.AgentMode, or(t.BaseBranch, "main")
+	t.PermissionMode, t.Profile = or(t.PermissionMode, or(d.PermissionMode, "bypass")), or(t.Profile, d.Profile)
+	// Here, so forks of a thread created with a credentialed URL are refused too.
+	if err := checkRepoURL(t.RepoURL); err != nil {
+		return nil, err
+	}
+	if err := checkProfile(t.Profile); err != nil {
+		return nil, err
+	}
+	started := make([]store.Thread, len(tries))
+	events := make([][]*bandav1.Event, len(tries))
+	ctx = context.WithoutCancel(ctx) // a closed tab must not leave them half started
+	err = s.store.Tx(ctx, func(tx *store.Store) error {
+		for i, try := range tries {
+			next := t
+			next.Model, next.Effort = or(or(try.Model, t.Model), or(d.Model, "claude-opus-5-5")), or(or(try.Effort, t.Effort), or(d.Effort, "high"))
+			if len(tries) > 1 {
+				next.Title += fmt.Sprintf(" (%d/%d)", i+1, len(tries))
+			}
+			next.ID = strings.ToLower(rand.Text())
+			next.Branch = "banda/" + next.ID
+			if t.RepoURL == "" {
+				next.BaseBranch, next.Branch = "", ""
+			}
+			if err := tx.Create(ctx, next); err != nil {
+				return err
+			}
+			var err error
+			started[i], events[i], err = tx.Update(ctx, next.ID, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
+				if first == nil {
+					return nil, nil
+				}
+				t.DeliveredSeq = t.LastSeq + 1 // the pending prompt holds it
+				return []*bandav1.Event{messageEvent(by, first)}, nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var wg sync.WaitGroup
+	for i, t := range started {
+		s.broadcast(t.ID, events[i])
+		wg.Go(func() { s.provision(ctx, t) })
+	}
+	wg.Wait()
 	return started, nil
 }
 
@@ -135,47 +178,6 @@ func checkRepoURL(repo string) error {
 	return nil
 }
 
-// start stores a new thread, posts its first message (if any) as `by` (the
-// owner, or the agent that spawned it) and provisions its environment. It sets the id and branch,
-// and the defaults for what t leaves empty (the owner's from Settings, else Banda's).
-// A thread without a repository has no branches.
-func (s *Service) start(ctx context.Context, t store.Thread, by string, first *bandav1.Message) (store.Thread, error) {
-	d, err := s.store.Defaults(ctx, t.OwnerID)
-	if err != nil {
-		return t, err
-	}
-	t.BaseBranch, t.Model, t.Effort = or(t.BaseBranch, "main"), or(t.Model, or(d.Model, "claude-opus-5-5")), or(t.Effort, or(d.Effort, "high"))
-	t.PermissionMode, t.Profile = or(t.PermissionMode, or(d.PermissionMode, "bypass")), or(t.Profile, d.Profile)
-	// Here, so forks of a thread created with a credentialed URL are refused too.
-	if err := checkRepoURL(t.RepoURL); err != nil {
-		return t, err
-	}
-	if err := checkProfile(t.Profile); err != nil {
-		return t, err
-	}
-	t.ID = strings.ToLower(rand.Text())
-	t.Branch = "banda/" + t.ID
-	if t.RepoURL == "" {
-		t.BaseBranch, t.Branch = "", ""
-	}
-	if err := s.store.Create(ctx, t); err != nil {
-		return t, err
-	}
-	t, events, err := s.store.Update(ctx, t.ID, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if first == nil {
-			return nil, nil
-		}
-		t.DeliveredSeq = t.LastSeq + 1 // the pending prompt holds it
-		return []*bandav1.Event{messageEvent(by, first)}, nil
-	})
-	if err != nil {
-		return t, err
-	}
-	s.broadcast(t.ID, events)
-	s.provision(ctx, t)
-	return t, nil
-}
-
 func (s *Service) provision(ctx context.Context, t store.Thread) {
 	// Ensure also cancels a scheduled deletion, or recreates a deleted environment.
 	if err := s.store.ResetEnv(ctx, t.ID); err != nil {
@@ -213,7 +215,7 @@ func (s *Service) provision(ctx context.Context, t store.Thread) {
 	}
 	if err != nil {
 		slog.Error("provision sandbox", "thread", t.ID, "err", err)
-		s.applyBecause(context.WithoutCancel(ctx), t.ID, thread.EnvLost{}, reasonProvision)
+		s.applyBecause(ctx, t.ID, thread.EnvLost{}, reasonProvision)
 		return
 	}
 	s.watchStart(t.ID)
@@ -393,11 +395,8 @@ func (s *Service) SetTeamIdentity(ctx context.Context, req *bandav1.SetTeamIdent
 			text = "This thread runs on its owner's own Claude login again."
 		}
 		events := []*bandav1.Event{{Actor: by, Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}}}
-		if !t.APIKey {
-			withdrawn, err := withdrawTurns(ctx, tx, t, or(names[by], by))
-			return append(events, withdrawn...), err
-		}
-		return events, nil
+		withdrawn, err := withdrawTurns(ctx, tx, t, or(names[by], by))
+		return append(events, withdrawn...), err
 	})
 	if err != nil {
 		return nil, err

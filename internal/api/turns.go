@@ -286,6 +286,7 @@ func (s *Service) movedPrompt(ctx context.Context, id string) string {
 // Without one the environment is gone: keep the prompt for the next runner,
 // which delivers it once it is ready, if it may run a teammate's turn.
 func (s *Service) deliver(ctx context.Context, id, prompt string, images []string, teammate bool) {
+	ctx = context.WithoutCancel(ctx) // the prompt is marked delivered
 	if moved, err := s.store.TakeSessionMoved(ctx, id); err != nil {
 		slog.Error("read session move", "thread", id, "err", err)
 	} else if moved {
@@ -308,7 +309,7 @@ func (s *Service) deliver(ctx context.Context, id, prompt string, images []strin
 		}
 		return
 	}
-	_, events, err := s.store.Update(context.WithoutCancel(ctx), id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
+	_, events, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 		t.PendingPrompt = strings.TrimSpace(t.PendingPrompt + "\n\n" + prompt)
 		t.PendingImages = lastImages(append(t.PendingImages, images...))
 		t.PendingTeammate = t.PendingTeammate || teammate
@@ -338,10 +339,13 @@ func messages(events []*bandav1.Event) []*bandav1.Message {
 }
 
 // withdrawTurns withdraws t's open turn requests, with a line saying why,
-// and turns its trust off: its owner (name) runs Claude Code on a
-// subscription, so only they run the agent. Trust stays off if they switch
-// back. Call it inside the thread's Update.
+// and turns its trust off if it runs on the subscription of its owner (name),
+// so only they run the agent. Trust stays off if they switch back. Call it
+// inside the thread's Update.
 func withdrawTurns(ctx context.Context, tx *store.Store, t *store.Thread, name string) ([]*bandav1.Event, error) {
+	if t.APIKey {
+		return nil, nil
+	}
 	t.Trusted = false
 	if t.Requests == 0 {
 		return nil, nil
