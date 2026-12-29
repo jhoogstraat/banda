@@ -243,6 +243,17 @@ test('menus and dialogs work by keyboard alone', async ({ as }) => {
 	await expect(options).toBeFocused();
 });
 
+test('a second click on a menu’s button closes it', async ({ as }) => {
+	const page = await as('alice').page();
+	await page.goto('/');
+	const account = page.getByRole('button', { name: 'Account' });
+	await account.click();
+	await expect(page.getByRole('menuitem', { name: 'Your profile' })).toBeFocused();
+	await account.click();
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(account).toBeFocused();
+});
+
 test('a reply copies with one click', async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.ready({ prompt: 'Say something' });

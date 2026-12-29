@@ -2,7 +2,7 @@
 	import type { KeyboardEventHandler, MouseEventHandler } from 'svelte/elements';
 
 	/** What the button that opens a popover gets: spread it onto the button. */
-	export type Opener = { popovertarget: string; onclick: MouseEventHandler<HTMLElement>; 'aria-expanded': boolean; 'aria-haspopup'?: 'menu'; onkeydown?: KeyboardEventHandler<HTMLElement> };
+	export type Opener = { popovertarget: string; onclick: MouseEventHandler<HTMLElement>; 'aria-expanded': boolean; 'aria-haspopup'?: 'menu'; onkeydown?: KeyboardEventHandler<HTMLElement>; onmousedown?: MouseEventHandler<HTMLElement> };
 </script>
 
 <script lang="ts">

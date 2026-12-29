@@ -12,6 +12,9 @@
 		e.currentTarget.click();
 	}
 
+	// Pressing the button of an open menu would take the focus out of it, which closes it, and the click would open it again.
+	const stay = (e: MouseEvent) => e.preventDefault();
+
 	let typed = '';
 	let typedAt = 0;
 
@@ -44,5 +47,5 @@
 	onopen={(el) => (el.querySelector<HTMLElement>('[aria-checked=true][role=menuitemradio]') ?? el.querySelector<HTMLElement>('[role^=menuitem]:not(:disabled)'))?.focus()}
 	onfocusout={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node) && e.currentTarget.hidePopover()}
 >
-	{#snippet button(opener)}{@render button({ ...opener, 'aria-haspopup': 'menu', onkeydown: arrow })}{/snippet}
+	{#snippet button(opener)}{@render button({ ...opener, 'aria-haspopup': 'menu', onkeydown: arrow, onmousedown: stay })}{/snippet}
 </Popover>
