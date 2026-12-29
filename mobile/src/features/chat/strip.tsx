@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet } from 'react-native';
 import { router, type Href } from 'expo-router';
 import type { Overlap } from '@web/gen/banda/v1/banda_pb.js';
+import { titleOf } from '@web/projects.ts';
 import { api } from '@/api/client';
 import { inbox, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
@@ -31,7 +32,7 @@ export function Strip() {
 			{!!race && <Pill icon="rectangle.split.2x1" text="Compare tries" onPress={() => router.push(`/compare?race=${race}`)} />}
 			{overlaps.length > 0 && <Pill icon="exclamationmark.triangle" tone="warning" text={`Overlaps with ${overlaps.length} thread${overlaps.length > 1 ? 's' : ''}`} onPress={() => setOverlapping(true)} />}
 			{children.map((c) => (
-				<Pill key={c.id} mark={<StatusDot status={c.status} waiting={c.permissionPending} />} text={c.title || 'Untitled thread'} bold={c.unread} onPress={() => router.push(`/t/${c.id}`)} />
+				<Pill key={c.id} mark={<StatusDot status={c.status} waiting={c.permissionPending} />} text={titleOf(c)} bold={c.unread} onPress={() => router.push(`/t/${c.id}`)} />
 			))}
 			{overlapping && <Overlaps list={overlaps} onClose={() => setOverlapping(false)} />}
 		</ScrollView>
@@ -79,7 +80,7 @@ function Overlaps({ list, onClose }: { list: Overlap[]; onClose: () => void }) {
 								<Avatar name={name(o.ownerId)} size={28} />
 								<Column gap={0} fill>
 									<Text kind="callout" weight="600" numberOfLines={2}>
-										{o.title || 'Untitled thread'}
+										{titleOf(o)}
 									</Text>
 									<Text kind="foot" tone="muted">
 										{name(o.ownerId)}

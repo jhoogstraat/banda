@@ -10,7 +10,7 @@ import { since } from '@web/format.ts';
 import { AuthMethod, GitIdentitySchema, LoginAction, LoginState, type AppSession, type GitIdentity, type HarnessAccount } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models } from '@web/options.ts';
 import { permissionModes } from '@web/permissions.ts';
-import { profiles } from '@web/profiles.ts';
+import { profileOptions, profiles } from '@web/profiles.ts';
 import { accountState, commitsBy, defaultsOf, type Defaults } from '@web/settings.ts';
 import { color, confirm, useCall } from '@/ui';
 import { ActRow, FormPage, Group, Hint, Line, PickRow, Problem, TextRow } from '@/ui/form';
@@ -138,7 +138,7 @@ export function DefaultsScreen() {
 						<Problem text={error} />
 					</Group>
 					<Group title="Agent profile" note={current.note}>
-						<PickRow label="Agent profile" value={current.name} options={profiles.map((p) => [p.name, p.label] as const)} inline onPick={(profile) => set({ profile })} />
+						<PickRow label="Agent profile" value={current.name} options={profileOptions} inline onPick={(profile) => set({ profile })} />
 					</Group>
 				</>
 			)}

@@ -3,6 +3,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Button as Item, Host, Menu, RNHostView, Section } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
+import { titleOf } from '@web/projects.ts';
 import { noun } from '@web/pullrequests.ts';
 import { isSnoozed } from '@web/snooze.ts';
 import { threadActions } from '@/features/run';
@@ -67,7 +68,7 @@ function Title({ open }: { open: OpenThread }) {
 	if (!thread) return null;
 	const groups = threadActions(thread, me?.id, 'thread');
 	const state = offline ? 'Reconnecting…' : waiting || [thread.ownerId !== me?.id && name(thread.ownerId), thread.settled ? 'Settled' : isSnoozed(thread) ? 'Snoozed' : statusWord(thread.status)].filter(Boolean).join(' · ');
-	const title = thread.title || 'Untitled thread';
+	const title = titleOf(thread);
 	const label = (
 		<View style={[styles.title, { width: width - (thread.repoUrl ? 190 : 140) }]} accessible accessibilityRole={groups.length ? 'button' : 'header'} accessibilityLabel={`${title}, ${state}`} accessibilityHint={groups.length ? 'Opens the thread’s menu' : undefined}>
 			<Row gap={5}>

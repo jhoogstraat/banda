@@ -15,7 +15,7 @@ import { leaveFor } from '@/ui/form';
 import { PermissionMode } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models, raceTries, tryOptions } from '@web/options.ts';
 import { permissionModes } from '@web/permissions.ts';
-import { profiles } from '@web/profiles.ts';
+import { profileOptions } from '@web/profiles.ts';
 import { noRepo, projectName } from '@web/projects.ts';
 import { choices, remember, startOver, useChoices } from './choices';
 
@@ -121,7 +121,7 @@ export function NewThreadScreen() {
 					)}
 					<ChoiceMenu label="Model" icon="cpu" value={c.model} options={models} onPick={(model) => set({ model })} short={(m) => m.replace(/^claude-/, '')} />
 					<ChoiceMenu label="Effort" icon="brain" value={c.effort} options={efforts} onPick={(effort) => set({ effort })} />
-					<ChoiceMenu label="Profile" icon="person.text.rectangle" value={c.profile} options={profiles.map((p) => [p.name, p.label] as const)} onPick={(profile) => set({ profile })} />
+					<ChoiceMenu label="Profile" icon="person.text.rectangle" value={c.profile} options={profileOptions} onPick={(profile) => set({ profile })} />
 					<ChoiceMenu label="Permissions" icon="shield" value={c.permissions} options={Object.keys(permissionModes)} onPick={(permissions) => set({ permissions })} />
 					<ChoiceMenu label="Try N ways" icon="flag.checkered" value={c.tries} options={tryOptions} onPick={(tries) => set({ tries })} />
 				</ScrollView>

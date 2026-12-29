@@ -7,7 +7,7 @@ import { color, useCall } from '@/ui';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models } from '@web/options.ts';
 import { permissionLabel, permissionModes, ruleLabel } from '@web/permissions.ts';
-import { profileLabel, profileLabels, profileName, profiles } from '@web/profiles.ts';
+import { profileOptions, profiles } from '@web/profiles.ts';
 import { Group, Line, PickRow, Sheet, SwitchRow } from '@/ui/form';
 import { threadSheet } from '@/ui/thread-gate';
 
@@ -17,30 +17,28 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 	const teamIdentity = useStore(inbox, (s) => s.teamIdentity);
 	const { error, run } = useCall();
 
-	async function apply(change: Partial<Thread>, call: () => Promise<unknown>) {
+	async function update(change: Partial<Pick<Thread, 'model' | 'effort' | 'profile' | 'permissionMode' | 'teamIdentity' | 'trusted' | 'allowedTools'>>, call = () => api.updateThread({ threadId, ...change })) {
 		open.assume(change);
 		if (!(await run(call, { always: true }))) open.revert();
 	}
-	const update = (change: Partial<Pick<Thread, 'model' | 'effort' | 'profile' | 'permissionMode' | 'teamIdentity' | 'trusted'>>) =>
-		apply(change, () => api.updateThread({ threadId, ...change }));
 	const mayRevoke = owner || t.trusted;
-	const profile = profileLabel(t.profile);
+	const profile = profiles.find((p) => p.name === t.profile) ?? profiles[0];
 	const permissions = permissionLabel(t.permissionMode);
 
 	return (
 		<Sheet error={error}>
-			<Group title="Agent" note={[profiles.find((p) => p.label === profile)?.note, owner && 'A change applies once the agent’s turns have ended.'].filter(Boolean).join(' ')}>
+			<Group title="Agent" note={[profile.note, owner && 'A change applies once the agent’s turns have ended.'].filter(Boolean).join(' ')}>
 				{owner ? (
 					<>
 						<PickRow label="Model" value={t.model} options={models} onPick={(model) => update({ model })} />
 						<PickRow label="Effort" value={t.effort} options={efforts} onPick={(effort) => update({ effort })} />
-						<PickRow label="Profile" value={profile} options={profileLabels} onPick={(label) => update({ profile: profileName(label) })} />
+						<PickRow label="Profile" value={profile.name} options={profileOptions} onPick={(profile) => update({ profile })} />
 					</>
 				) : (
 					<>
 						<Line title="Model" value={t.model} />
 						<Line title="Effort" value={t.effort} />
-						<Line title="Profile" value={profile} />
+						<Line title="Profile" value={profile.label} />
 					</>
 				)}
 			</Group>
@@ -66,7 +64,7 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 								<Button
 									label="Remove"
 									systemImage="xmark.circle.fill"
-									onPress={() => apply({ allowedTools: t.allowedTools.filter((r) => r !== rule) }, () => api.permissionRevoke({ threadId, rule }))}
+									onPress={() => update({ allowedTools: t.allowedTools.filter((r) => r !== rule) }, () => api.permissionRevoke({ threadId, rule }))}
 									modifiers={[labelStyle('iconOnly'), buttonStyle('borderless'), foregroundStyle(color.mutedFg), accessibilityLabel(`Stop allowing ${ruleLabel(rule)}`)]}
 								/>
 							)}

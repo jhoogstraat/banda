@@ -6,7 +6,7 @@ import { attachFrom, removeFile, retryUpload, type Source } from '@/state/attach
 import { composeOf } from '@/state/compose';
 import { useStore } from '@/state/store';
 import { color, Sources, useCall } from '@/ui';
-import { profileLabel, profileLabels, profileName } from '@web/profiles.ts';
+import { profileOptions, profiles } from '@web/profiles.ts';
 import { Group, leaveFor, PickRow, Prose, Sheet } from '@/ui/form';
 import { threadSheet } from '@/ui/thread-gate';
 
@@ -16,12 +16,12 @@ export const SpawnSheet = threadSheet(function Spawn({ thread: t, owner }) {
 	const box = composeOf(`${t.id}.spawn`);
 	const { text, files } = useStore(box, (s) => s);
 	const [picked, setPicked] = useState('');
-	const profile = picked || profileLabel(t.profile); // starts at the parent's, as in the API
+	const profile = picked || t.profile || profiles[0].name; // starts at the parent's, as in the API
 
 	const spawn = () =>
 		run(
 			async () => {
-				const { threads } = await api.createThreads({ parentId: t.id, prompt: text, profile: profileName(profile), attachments: files.map((f) => f.sent!) });
+				const { threads } = await api.createThreads({ parentId: t.id, prompt: text, profile, attachments: files.map((f) => f.sent!) });
 				if (box.get().text === text) box.set({ text: '', files: [] });
 				return threads[0].id;
 			},
@@ -44,7 +44,7 @@ export const SpawnSheet = threadSheet(function Spawn({ thread: t, owner }) {
 				<Prose value={text} onChange={(text) => box.set({ text })} placeholder="What should it work on?" focus />
 			</Group>
 			<Group>
-				<PickRow label="Profile" value={profile} options={profileLabels} onPick={setPicked} />
+				<PickRow label="Profile" value={profile} options={profileOptions} onPick={setPicked} />
 			</Group>
 			<Group>
 				{files.map((f) => (
