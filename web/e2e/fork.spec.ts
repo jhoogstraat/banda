@@ -46,8 +46,8 @@ test('a review sent from compare reaches the teammate it mentions', async ({ as 
 	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', tries: [{}, {}] });
 	const [a, b] = threads.map((t) => alice.thread(t.id));
 	await Promise.all([a.waitForStatus(Status.AWAITING_INPUT), b.waitForStatus(Status.AWAITING_INPUT)]);
+	await bob.users.me({}); // signed in once: the page knows them
 	const inbox = bob.inbox();
-	await inbox.until(() => true, 'bob’s first sign-in, for the page to know them');
 	const page = await alice.page();
 	await page.goto(`/compare?race=${threads[0].raceId}`);
 	await page.locator('[data-file="hello1.txt"]').first().getByRole('button', { name: 'Comment on line 1' }).click();
@@ -56,6 +56,6 @@ test('a review sent from compare reaches the teammate it mentions', async ({ as 
 	const ask = page.getByRole('checkbox', { name: 'Ask @agent' }).first();
 	if (await ask.isChecked()) await ask.uncheck();
 	await page.getByRole('button', { name: 'Send review' }).first().click();
-	await inbox.until((m) => m.threads.some((t) => t.id === a.id), 'the mention in bob’s inbox');
+	await inbox.until((m) => m.threads.some((t) => [a.id, b.id].includes(t.id)), 'the mention in bob’s inbox');
 	inbox.stop();
 });

@@ -234,7 +234,7 @@ test('the app runs no script but its own, and says so to the browser without bre
 	page.on('console', (m) => void (/Content Security Policy/.test(m.text()) && blocked.push(m.text())));
 	for (const path of ['/', '/settings', '/compare', `/t/${t.id}`]) {
 		await page.goto(path);
-		await expect(page.getByRole('navigation').first()).toBeVisible();
+		await expect(page.getByRole('main').getByRole('button', { name: 'Toggle Sidebar' })).toBeVisible();
 	}
 	await page.getByRole('button', { name: 'Toggle right pane' }).click();
 	await page.getByRole('tab', { name: 'Terminal' }).click();
