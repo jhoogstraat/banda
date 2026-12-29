@@ -1,5 +1,5 @@
 // Short texts for people and times. Shared with the mobile app.
-import { timestampMs, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { timestampDate, timestampMs, type Timestamp } from '@bufbuild/protobuf/wkt';
 
 export const initials = (name: string) =>
 	(name.match(/[\p{L}\p{N}]+/gu) ?? [])
@@ -7,6 +7,9 @@ export const initials = (name: string) =>
 		.map((w) => w[0])
 		.join("")
 		.toUpperCase();
+
+/** A person keeps their color everywhere, so faces are told apart before names are read: its hue. */
+export const hue = (name: string) => [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) % 360, 0);
 
 // Relative age of a timestamp: "now", "5m", "2h", "3d".
 export function ago(ts?: Timestamp, now = Date.now()) {
@@ -22,7 +25,10 @@ export const usd = (n: number) =>
 	new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: n > 0 && n < 0.01 ? 4 : 2 }).format(n);
 
 /** ago as words: "just now", "2h ago". */
-export function since(ts?: Timestamp) {
-	const a = ago(ts);
+export function since(ts?: Timestamp, now?: number) {
+	const a = ago(ts, now);
 	return a === "now" ? "just now" : `${a} ago`;
 }
+
+/** The date and time an age stands for, to hover over. */
+export const exactly = (ts?: Timestamp) => ts && timestampDate(ts).toLocaleString();

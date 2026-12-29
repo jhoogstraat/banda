@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet } from 'react-native';
 import { LegendList } from '@legendapp/list/react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { useStore } from '@/state/store';
+import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { color, Empty, gutter, Icon, Row, space, Text } from '@/ui';
+import { color, Empty, gutter, Icon, ListRow, Row, space, Text } from '@/ui';
 import { EnvironmentState } from '@/ui/environment';
 import { ThreadGate } from '@/ui/thread-gate';
 import { entries, search, type Entry } from './tree';
@@ -18,32 +20,16 @@ export function FilesScreen() {
 }
 
 /** Changes whenever the files may have: with the diff, and as the environment comes and goes. */
-export const versionOf = (t: Thread) => `${t.status}:${t.diff}`;
+export const useVersion = (open: OpenThread) => useStore(open.state, (s) => `${s.thread?.status}:${s.diff}`);
 
 function Files({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const threadId = thread.id;
-	const version = versionOf(thread);
-	const [files, setFiles] = useState<{ paths: string[]; truncated: boolean }>();
-	const [error, setError] = useState('');
+	const version = useVersion(open);
+	const { data: files, error, reload } = useLoad((signal) => api.listFiles({ threadId }, { signal }), [threadId, version]);
 	const [text, setText] = useState('');
 	const [folders, setFolders] = useState<Record<string, boolean>>({});
-	const [tries, setTries] = useState(0);
 
-	useEffect(() => {
-		const ctrl = new AbortController();
-		api.listFiles({ threadId }, { signal: ctrl.signal }).then(
-			({ paths, truncated }) => {
-				setFiles({ paths, truncated });
-				setError('');
-			},
-			(e) => {
-				if (!ctrl.signal.aborted) setError(errorText(e));
-			}
-		);
-		return () => ctrl.abort();
-	}, [threadId, version, tries]);
-
-	if (error || !files) return <EnvironmentState open={open} thread={thread} error={error && error[0].toUpperCase() + error.slice(1)} retry={() => setTries(tries + 1)} />;
+	if (error || !files) return <EnvironmentState open={open} thread={thread} error={error} retry={reload} />;
 
 	const { paths, truncated } = files;
 	const searching = !!text.trim();
@@ -77,14 +63,14 @@ function Files({ open, thread }: { open: OpenThread; thread: Thread }) {
 function FileRow({ entry: e, onPress }: { entry: Entry; onPress: (e: Entry) => void }) {
 	const at = e.name.lastIndexOf('/') + 1;
 	return (
-		<Row
+		<ListRow
 			style={{ paddingLeft: gutter + Math.min(e.depth, 8) * space.l }}
-			accessibilityLabel={e.folder ? `${e.name}, folder, ${e.open ? 'open' : 'closed'}` : e.path}
+			label={e.folder ? `${e.name}, folder, ${e.open ? 'open' : 'closed'}` : e.path}
 			leading={
-				<View style={styles.lead}>
+				<Row gap={6} style={styles.lead}>
 					{e.folder && <Icon name={e.open ? 'chevron.down' : 'chevron.right'} size={11} tone="muted" weight="semibold" style={styles.chevron} />}
 					<Icon name={e.folder ? 'folder.fill' : 'doc.text'} size={16} color={e.folder ? color.mutedFg : color.faint} />
-				</View>
+				</Row>
 			}
 			title={
 				<Text kind="callout" numberOfLines={1} ellipsizeMode="head">
@@ -99,6 +85,6 @@ function FileRow({ entry: e, onPress }: { entry: Entry; onPress: (e: Entry) => v
 
 const styles = StyleSheet.create({
 	count: { paddingHorizontal: gutter, paddingVertical: space.s },
-	lead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, minWidth: 40 },
+	lead: { justifyContent: 'flex-end', minWidth: 40 },
 	chevron: { width: 14, alignItems: 'center' }
 });

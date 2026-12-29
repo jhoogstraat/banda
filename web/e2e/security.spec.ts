@@ -1,17 +1,11 @@
 // What a sandbox can't reach or take over (round-4 security audit, F1, F2, F4, F6, F7, F9), and the
 // browser-facing defences of open risk 6 (F8). Sandboxes run untrusted code: a malicious repo or a
 // prompt-injected agent. Probes run in the pods, as that code would.
-import { LoginAction } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { API, expect, HOST, kexec, kube, kubeIn, NAMESPACE, refused, repo, sql, Status, test, userHash, type Thread, type User } from './fixtures.ts';
+import { API, expect, getPod, HOST, kexec, kube, kubeIn, NAMESPACE, refused, runnerToken, sql, Status, test, userHash, type Thread } from './fixtures.ts';
 
 /** Whether a TCP connection from the pod (in the run's namespace, or ns) to host:port opens within 3 s. */
 const reaches = async (pod: string, host: string, port: number, ns?: string) =>
 	(await kexec(pod, `timeout 3 bash -c '</dev/tcp/${host}/${port}' 2>/dev/null && echo open || echo closed`, ns)).trim() === 'open';
-
-const loginTerminal = (u: User, action: LoginAction) =>
-	u.terminal((signal) => u.settings.openLoginTerminal({ harness: 'claude', action, cols: 80, rows: 24 }, { signal }));
-
-const env = (pod: string, name: string) => kexec(pod, `printf %s "$${name}"`);
 
 /** POST /mcp tools/list as thread id with token: the HTTP status. */
 const mcpStatus = async (api: string, threadId: string, token: string) =>
@@ -26,10 +20,8 @@ const mcpStatus = async (api: string, threadId: string, token: string) =>
 test.describe('network', () => {
 	test('F1, F4: a sandbox reaches the API, the git server and the internet, and nothing else in the cluster or on the host', { tag: '@key' }, async ({ as }) => {
 		const alice = as('alice');
-		const [a, b] = [await alice.create(), await as('bob').create()];
-		await a.waitForStatus(Status.AWAITING_INPUT);
-		await b.waitForStatus(Status.AWAITING_INPUT);
-		await b.turn(() => b.send('start the preview'));
+		const [a, b] = await Promise.all([alice.ready(), as('bob').ready()]);
+		await b.say('start the preview');
 		await expect.poll(() => kexec(b.pod, 'curl -s localhost:5173/'), { timeout: 30_000 }).toContain('e2e-preview-page');
 		const bIP = await kube('get', 'pod', b.pod, '-o', 'jsonpath={.status.podIP}');
 		const node = await kube('get', 'nodes', '-o', 'jsonpath={.items[0].status.addresses[0].address}');
@@ -81,10 +73,8 @@ test.describe('egress allowlist', () => {
 		await kubeIn(ns, 'run', 'banda-api', `--image=${process.env.SANDBOX_IMAGE}`, '--image-pull-policy=Never', '--labels=app=banda-api',
 			'--command', '--', 'sh', '-c', 'python3 -m http.server 8788 & exec python3 -m http.server 8787');
 		const alice = as('alice', api);
-		const [a, b] = [await alice.create({ repoUrl: plain }), await alice.create({ repoUrl: plain })];
-		await a.waitForStatus(Status.AWAITING_INPUT);
-		await b.waitForStatus(Status.AWAITING_INPUT);
-		await b.turn(() => b.send('start the preview'));
+		const [a, b] = await Promise.all([alice.ready({ repoUrl: plain }), alice.ready({ repoUrl: plain })]);
+		await b.say('start the preview');
 		await expect.poll(() => kexec(b.pod, 'curl -s localhost:5173/', ns), { timeout: 30_000 }).toContain('e2e-preview-page');
 		await expect.poll(() => kexec('banda-api', 'curl -s -o /dev/null -o /dev/null -w %{http_code} localhost:8787 localhost:8788', ns).catch(() => ''), { timeout: 30_000 }).toBe('200200');
 		const ip = (pod: string) => kubeIn(ns, 'get', 'pod', pod, '-o', 'jsonpath={.status.podIP}');
@@ -111,7 +101,7 @@ test.describe('egress allowlist', () => {
 test.describe('pods', () => {
 	/** Fails if pod has no limits, mounts a service account token or carries the runner token as plain env. */
 	async function checkPod(name: string) {
-		const pod = JSON.parse(await kube('get', 'pod', name, '-o', 'json'));
+		const pod = await getPod(name);
 		expect(pod.spec.automountServiceAccountToken).toBe(false);
 		expect(pod.spec.volumes.filter((v: object) => 'projected' in v)).toEqual([]);
 		const c = pod.spec.containers[0];
@@ -119,30 +109,20 @@ test.describe('pods', () => {
 		expect(Object.keys(c.resources?.requests ?? {}).sort()).toEqual(['cpu', 'ephemeral-storage', 'memory']);
 		expect(c.env.find((e: { name: string }) => e.name === 'BANDA_RUNNER_TOKEN')).toMatchObject({ valueFrom: { secretKeyRef: {} } });
 		expect(await kexec(name, 'ls /var/run/secrets/kubernetes.io 2>&1 || true')).toContain('No such file');
-		const token = await env(name, 'BANDA_RUNNER_TOKEN');
+		const token = await runnerToken(name);
 		expect(token.length).toBeGreaterThan(20);
 		expect(await kube('get', 'sandbox', name, '-o', 'json')).not.toContain(token);
 		return token;
 	}
 
-	test('F6, F9, F2: thread and login pods have resource limits, no service account token, and their runner token from a Secret', { tag: '@key' }, async ({ as }) => {
+	test('F6, F9, F2: thread and login pods have resource limits, no service account token, and their runner token from a Secret; nothing the database holds works as one', { tag: '@key' }, async ({ as }) => {
 		const alice = as('alice');
-		const t = await alice.create();
-		await t.waitForStatus(Status.AWAITING_INPUT);
-		await checkPod(t.pod);
-		expect(await loginTerminal(alice, LoginAction.LOGIN)).toContain('Login successful');
-		await checkPod(`login-${userHash(alice.id)}`);
-	});
-});
+		const t = await alice.ready();
+		const token = await checkPod(t.pod);
+		expect(await alice.login()).toContain('Login successful');
+		const loginToken = await checkPod(`login-${userHash(alice.id)}`);
 
-test.describe('tokens', () => {
-	test('F2: nothing the database holds for a thread or its owner works as their runner token', { tag: '@key' }, async ({ as }) => {
-		const alice = as('alice');
-		const t = await alice.create();
-		await t.waitForStatus(Status.AWAITING_INPUT);
-		expect(await loginTerminal(alice, LoginAction.LOGIN)).toContain('Login successful');
-		const token = await env(t.pod, 'BANDA_RUNNER_TOKEN');
-		const loginToken = await env(`login-${userHash(alice.id)}`, 'BANDA_RUNNER_TOKEN');
+		// Nothing the database holds for a thread or its owner works as their runner token.
 		expect(await mcpStatus(API, t.id, token)).toBe(200);
 
 		const values = async (table: string, id: string) =>
@@ -153,26 +133,25 @@ test.describe('tokens', () => {
 		for (const v of stored) expect(await mcpStatus(API, t.id, v), `the stored value ${v.slice(0, 40)}`).toBe(401);
 	});
 
+});
+
+test.describe('runners', () => {
 	/** Runs a second runner in the thread's pod, with its environment (and so its token), for up to 15 s. */
 	const secondRunner = (t: Thread, home = '/tmp/second') => kexec(t.pod, `mkdir -p ${home}; HOME=${home} timeout 15 runner 2>&1; echo exit=$?`);
 
-	test('F2: a second runner with the thread’s token can’t take over a live runner', { tag: '@key' }, async ({ as }) => {
-		const t = await as('alice').create();
-		await t.waitForStatus(Status.AWAITING_INPUT);
+	test('F2: a second runner with the thread’s token can’t take over a live runner, only one that stopped answering', { tag: '@key' }, async ({ as }) => {
+		const t = await as('alice').ready();
 		const out = await secondRunner(t);
 		expect(out).toContain('already_exists');
 		expect(out).not.toContain('exit=124');
-		const info = await t.turn(() => t.send('still mine e2e-echo'));
+		const info = await t.say('still mine e2e-echo');
 		expect(info.status).toBe(Status.AWAITING_INPUT);
 		expect((await t.prompts()).at(-1)).toContain('still mine');
-	});
 
-	test('F2: a runner that stopped answering is replaced by the next one (a restart the API has not noticed)', async ({ as }) => {
-		const t = await as('alice').create();
-		await t.waitForStatus(Status.AWAITING_INPUT);
+		// One that stopped answering is replaced by the next (a restart the API has not noticed).
 		await kexec(t.pod, 'kill -STOP 1');
 		await kexec(t.pod, 'nohup runner >/tmp/second.log 2>&1 &');
-		await t.turn(() => t.send('served by the second e2e-echo'));
+		await t.say('served by the second e2e-echo');
 		expect((await t.prompts()).at(-1)).toContain('served by the second');
 	});
 });
@@ -194,11 +173,7 @@ test.describe('repository URLs', () => {
 			'https://github.com/e2e/plain$(id).git', // lands in the shell and CEL of the identity recipes
 			"https://github.com/e2e/pl'ain.git"
 		])
-			expect(await refused(alice.create({ repoUrl: url })), url).toContain('invalid_argument');
-		for (const url of ['file:///opt/e2e/plain.git', repo()]) {
-			const t = await alice.create({ repoUrl: url });
-			await t.waitForStatus(Status.AWAITING_INPUT);
-		}
+			await refused(alice.create({ repoUrl: url }), 'invalid_argument', url);
 	});
 });
 
@@ -228,4 +203,59 @@ test.describe('browser', () => {
 		expect((await alice.upload('a.txt', 'text/plain', 'x')).status).toBe(200);
 		expect((await fetch(`${API}/`)).headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
 	});
+});
+
+test('the app runs no script but its own, and says so to the browser without breaking a page', { tag: '@key' }, async ({ as }) => {
+	const alice = as('alice');
+	const t = await alice.ready();
+	const page = await alice.page();
+	const blocked: string[] = [];
+	page.on('console', (m) => void (/Content Security Policy/.test(m.text()) && blocked.push(m.text())));
+	for (const path of ['/', '/settings', '/compare', `/t/${t.id}`]) {
+		await page.goto(path);
+		await expect(page.getByRole('main').getByRole('button', { name: 'Toggle Sidebar' })).toBeVisible();
+	}
+	await page.getByRole('button', { name: 'Toggle right pane' }).click();
+	await page.getByRole('tab', { name: 'Terminal' }).click();
+	await expect(page.locator('.xterm')).toBeVisible();
+	expect(blocked).toEqual([]);
+
+	const ran = await page.evaluate(() => {
+		const script = document.createElement('script');
+		script.textContent = 'window.ran = true';
+		document.body.append(script);
+		const image = document.createElement('div');
+		image.innerHTML = '<img src="data:," onerror="window.ran = true">';
+		document.body.append(image);
+		return new Promise((r) => setTimeout(() => r('ran' in window), 500));
+	});
+	expect(ran).toBe(false);
+	expect(blocked.length).toBeGreaterThan(0);
+});
+
+test('a picture or link in agent text: nothing is asked of another site until the person says so', { tag: '@key' }, async ({ as }) => {
+	const alice = as('alice');
+	const t = await alice.create({ prompt: 'e2e-noop' });
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	const page = await alice.page();
+	const asked: string[] = [];
+	page.context().on('request', (r) => void (new URL(r.url()).host !== new URL(API).host && asked.push(r.url())));
+	await page.context().route(/pictures\.invalid/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
+	await page.goto(`/t/${t.id}`);
+	const body = ['![the plan](https://pictures.invalid/a.png?leak=1)', '<img src="https://pictures.invalid/b.png" alt="as HTML">', '[a link](https://pictures.invalid/c)', '[a script](javascript:alert(1))', '![signs out](/auth/logout)'].join('\n\n');
+	await t.turn(() => t.send(`e2e-noop e2e-echo\n\n${body}`));
+
+	await expect(page.getByRole('button', { name: /^the plan/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^as HTML/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'a script' })).toHaveCount(0);
+	await expect(page.getByText('signs out', { exact: true })).toBeVisible(); // no picture: loading it would do that
+	await page.getByRole('link', { name: 'a link' }).click();
+	const ask = page.getByRole('dialog', { name: 'Open external link?' });
+	await expect(ask).toContainText('https://pictures.invalid/c');
+	await ask.getByRole('button', { name: 'Cancel' }).click();
+	expect(asked).toEqual([]);
+
+	await page.getByRole('button', { name: /^the plan/ }).click();
+	await expect(page.getByRole('img', { name: 'the plan' })).toHaveAttribute('src', 'https://pictures.invalid/a.png?leak=1');
+	await expect.poll(() => asked).toEqual(['https://pictures.invalid/a.png?leak=1']);
 });

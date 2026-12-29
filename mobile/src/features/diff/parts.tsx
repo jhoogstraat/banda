@@ -1,11 +1,11 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { DiffFile } from '@web/diff.ts';
+import type { DiffFile, Note } from '@web/diff.ts';
 import { usePeople } from '@/state/inbox';
 import { useStore, type Store } from '@/state/store';
-import { color, gutter as edge, hairline, Icon, IconButton, languageOf, radius, space, Text, touch, type } from '@/ui';
+import { color, Column, Counts, gutter as edge, hairline, Icon, IconButton, radius, Row, space, Tap, Text, touch, type } from '@/ui';
 import { CodeLine, codeLines, useCodeSize, type Lines } from '@/ui/code-lines';
-import type { Note, Row } from './rows';
+import type { Row as DiffRow } from './rows';
 
 /** The lines being picked for a comment, or shown after a jump. */
 export type Marked = { path: string; from: number; to: number };
@@ -15,36 +15,25 @@ const known = new WeakMap<DiffFile, Lines>();
 /** A file's lines without their +, - and space, highlighted as they are shown. */
 export function linesOf(file: DiffFile): Lines {
 	let lines = known.get(file);
-	if (!lines) known.set(file, (lines = codeLines(file.lines.map((l) => ((l.new ?? l.old) === undefined ? '' : l.text.slice(1))), languageOf(file.path))));
+	if (!lines) known.set(file, (lines = codeLines(file.lines.map((l) => ((l.new ?? l.old) === undefined ? '' : l.text.slice(1))), file.path)));
 	return lines;
 }
 
-const counts = (f: DiffFile) => `${f.add} added, ${f.del} removed`;
+const counts = (f: DiffFile) => (f.add || f.del) > 0 && `${f.add} added, ${f.del} removed`;
 
-/** "+17 −1", in the diff's colors. */
-export function Counts({ add, del }: { add: number; del: number }) {
-	return (
-		<Text kind="foot" maxFontSizeMultiplier={1.6} style={styles.counts}>
-			{add > 0 && <Text kind="foot" style={{ color: color.diffAddFg }}>+{add}</Text>}
-			{add > 0 && del > 0 && ' '}
-			{del > 0 && <Text kind="foot" style={{ color: color.diffDelFg }}>−{del}</Text>}
-		</Text>
-	);
-}
-
-export const FileHeader = memo(function FileHeader({ file, open, notes, shared, onPress }: Omit<Extract<Row, { type: 'file' }>, 'type' | 'key'> & { onPress: (f: DiffFile) => void }) {
+export const FileHeader = memo(function FileHeader({ file, open, notes, shared, onPress }: Omit<Extract<DiffRow, { type: 'file' }>, 'type' | 'key'> & { onPress: (f: DiffFile) => void }) {
 	const name = file.path.slice(file.path.lastIndexOf('/') + 1);
 	const also = shared.length ? `Also changed in ${shared.join(', ')}` : '';
 	return (
-		<Pressable
-			accessibilityRole="button"
-			accessibilityState={{ expanded: open }}
-			accessibilityLabel={[file.path, counts(file), notes && `${notes} comment${notes > 1 ? 's' : ''}`, also].filter(Boolean).join(', ')}
+		<Tap
+			fills
+			open={open}
+			label={[file.path, counts(file), notes && `${notes} comment${notes > 1 ? 's' : ''}`, also].filter(Boolean).join(', ')}
 			onPress={() => onPress(file)}
-			style={({ pressed }) => [styles.file, pressed && { backgroundColor: color.pressed }]}
+			style={styles.file}
 		>
 			<Icon name={open ? 'chevron.down' : 'chevron.right'} size={12} tone="muted" weight="semibold" style={styles.chevron} />
-			<View style={styles.path}>
+			<Column gap={0} fill>
 				<Text kind="sub" numberOfLines={1} ellipsizeMode="head" maxFontSizeMultiplier={1.6}>
 					<Text kind="sub" tone="muted">{file.path.slice(0, -name.length)}</Text>
 					<Text kind="sub" weight="600">{name}</Text>
@@ -54,10 +43,10 @@ export const FileHeader = memo(function FileHeader({ file, open, notes, shared, 
 						{also}
 					</Text>
 				)}
-			</View>
+			</Column>
 			{notes > 0 && <Icon name="text.bubble" size={13} tone="muted" />}
 			<Counts add={file.add} del={file.del} />
-		</Pressable>
+		</Tap>
 	);
 });
 
@@ -111,9 +100,9 @@ export function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit: (index
 	const { index, by = '' } = note;
 	return (
 		<View style={styles.note}>
-			<View style={styles.noteHead}>
+			<Row gap={6} style={styles.noteHead}>
 				<Icon name="text.bubble" size={13} tone={index === undefined ? 'muted' : 'warning'} />
-				<Text kind="foot" weight="600" tone={index === undefined ? 'default' : 'warning'} style={styles.path}>
+				<Text kind="foot" weight="600" tone={index === undefined ? 'default' : 'warning'} fill>
 					{index === undefined ? name(by) : 'Pending'}
 				</Text>
 				{index !== undefined && (
@@ -122,7 +111,7 @@ export function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit: (index
 						<IconButton icon="xmark" label="Remove the comment" size={14} tone="muted" onPress={() => onRemove(index)} />
 					</>
 				)}
-			</View>
+			</Row>
 			<Text kind="sub">{note.c.body}</Text>
 		</View>
 	);
@@ -131,12 +120,10 @@ export function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit: (index
 const styles = StyleSheet.create({
 	file: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: touch, paddingLeft: space.m, paddingRight: edge, paddingVertical: 6, backgroundColor: color.card, borderTopWidth: hairline, borderBottomWidth: hairline, borderColor: color.border },
 	chevron: { width: 16, alignItems: 'center' },
-	path: { flex: 1 },
-	counts: { fontVariant: ['tabular-nums'] },
 	hunk: { justifyContent: 'center', paddingRight: edge },
 	line: { flexDirection: 'row' },
 	bar: { width: BAR },
 	number: { ...type.code, textAlign: 'right', paddingRight: space.s, fontVariant: ['tabular-nums'] },
 	note: { marginHorizontal: space.m, marginVertical: space.s, padding: space.m, paddingTop: space.s, gap: 2, borderRadius: radius.m, borderCurve: 'continuous', borderWidth: hairline, borderColor: color.border, backgroundColor: color.card },
-	noteHead: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 }
+	noteHead: { minHeight: 32 }
 });

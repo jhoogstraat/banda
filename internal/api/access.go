@@ -5,12 +5,15 @@ import (
 	"crypto/subtle"
 	"errors"
 	"log/slog"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/jhoogstraat/banda/internal/store"
-	"github.com/jhoogstraat/banda/internal/thread"
 )
 
 // Who may do what: everyone signed in reads every thread (events, files,
@@ -33,10 +36,17 @@ func (s *Service) owned(ctx context.Context, id string) (store.Thread, error) {
 // runnerThread returns the thread if token is its runner token.
 func (s *Service) runnerThread(ctx context.Context, id, token string) (store.Thread, error) {
 	t, err := s.store.Get(ctx, id)
-	if errors.Is(err, store.ErrNotFound) || err == nil && (t.RunnerHash == "" || subtle.ConstantTimeCompare([]byte(t.RunnerHash), []byte(store.TokenHash(token))) != 1) {
-		return t, connect.NewError(connect.CodeUnauthenticated, "unknown thread or bad token")
+	if errors.Is(err, store.ErrNotFound) || err == nil && !isRunner(t, token) {
+		return t, errBadToken
 	}
 	return t, err
+}
+
+var errBadToken = connect.NewError(connect.CodeUnauthenticated, "unknown thread or bad token")
+
+// isRunner reports whether token is t's runner token.
+func isRunner(t store.Thread, token string) bool {
+	return t.RunnerHash != "" && subtle.ConstantTimeCompare([]byte(t.RunnerHash), []byte(store.TokenHash(token))) == 1
 }
 
 // Errors maps what handlers return to what clients see; see publicError.
@@ -49,40 +59,68 @@ func Errors() connect.ServerInterceptor {
 	}
 }
 
+// Keepalives sends an empty message on every server stream that said nothing
+// for s.Keepalive. It wraps the handler alone, so it goes last.
+func (s *Service) Keepalives(next connect.ServerFunc) connect.ServerFunc {
+	return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+		if spec.StreamType != connect.StreamTypeServer {
+			return next(ctx, spec, stream)
+		}
+		empty, err := protoregistry.GlobalTypes.FindMessageByName(spec.Schema.(protoreflect.MethodDescriptor).Output().FullName())
+		if err != nil {
+			return err
+		}
+		k := &keptAlive{ServerStream: stream, every: s.Keepalive}
+		k.timer = time.AfterFunc(k.every, func() { k.Send(empty.New().Interface()) })
+		defer k.stop()
+		return next(ctx, spec, k)
+	}
+}
+
+// keptAlive is a server stream that a timer sends on too, one at a time.
+type keptAlive struct {
+	connect.ServerStream
+	every time.Duration
+	timer *time.Timer
+	mu    sync.Mutex
+	over  bool
+}
+
+func (k *keptAlive) Send(msg any) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.over { // the timer fired as the handler returned
+		return nil
+	}
+	err := k.ServerStream.Send(msg)
+	if err == nil {
+		k.timer.Reset(k.every)
+	}
+	return err
+}
+
+func (k *keptAlive) stop() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.over = true
+	k.timer.Stop()
+}
+
 // internalErrors counts the errors clients saw as CodeInternal (/metrics).
 var internalErrors atomic.Int64
 
-// codes are the errors clients may see, with their code.
-var codes = map[error]connect.Code{
-	store.ErrNotFound:     connect.CodeNotFound,
-	store.ErrNoAttachment: connect.CodeNotFound,
-	store.ErrNoAppSession: connect.CodeNotFound,
-	thread.ErrForbidden:   connect.CodePermissionDenied,
-	thread.ErrNotReady:    connect.CodeFailedPrecondition,
-	thread.ErrNoRequest:   connect.CodeFailedPrecondition,
-	thread.ErrNoHandoff:   connect.CodeFailedPrecondition,
-	thread.ErrHandoff:     connect.CodeInvalidArgument,
-	thread.ErrBusy:        connect.CodeFailedPrecondition,
-	thread.ErrRepoKept:    connect.CodeFailedPrecondition,
-	thread.ErrNoTrust:     connect.CodeFailedPrecondition,
-	thread.ErrOnLogin:     connect.CodeFailedPrecondition,
-
-	context.Canceled:         connect.CodeCanceled, // the client went away
-	context.DeadlineExceeded: connect.CodeDeadlineExceeded,
-}
-
-// publicError passes a *connect.Error on and gives a known error its code.
-// Anything else, e.g. a database error, is logged with the call (op) and
-// becomes a generic CodeInternal.
+// publicError passes a *connect.Error on. Anything else, e.g. a database error,
+// is logged with the call (op) and becomes a generic CodeInternal.
 func publicError(ctx context.Context, op string, err error) error {
 	var ce *connect.Error
 	if err == nil || errors.As(err, &ce) {
 		return err
 	}
-	for known, code := range codes {
-		if errors.Is(err, known) {
-			return connect.NewError(code, known.Error())
-		}
+	if errors.Is(err, context.Canceled) { // the client went away
+		return connect.NewError(connect.CodeCanceled, "canceled")
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return connect.NewError(connect.CodeDeadlineExceeded, "deadline exceeded")
 	}
 	internalErrors.Add(1)
 	slog.Error("internal error", "op", op, "user", user(ctx), "err", err)

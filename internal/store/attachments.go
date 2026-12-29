@@ -2,13 +2,13 @@ package store
 
 import (
 	"context"
-	"errors"
 	"slices"
 
+	"connectrpc.com/connect/v2"
 	"github.com/jackc/pgx/v5"
 )
 
-var ErrNoAttachment = errors.New("attachment not found")
+var ErrNoAttachment = connect.NewError(connect.CodeNotFound, "attachment not found")
 
 type Attachment struct {
 	ID        string

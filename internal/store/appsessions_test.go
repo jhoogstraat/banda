@@ -20,7 +20,7 @@ func TestAppSessions(t *testing.T) {
 		}
 	}
 	for _, u := range []string{"alice", "bob"} {
-		must(s.EnsureUser(ctx, u))
+		must(s.SetUser(ctx, u, nil))
 	}
 	in := func(d time.Duration) time.Time { return time.Now().Add(d) }
 	must(s.CreateAppSession(ctx, AppSession{ID: "a1", UserID: "alice", TokenHash: "h1", Device: "iPhone", ExpiresAt: in(time.Hour)}))

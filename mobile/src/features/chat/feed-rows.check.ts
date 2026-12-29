@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import type { Row } from '../../state/chat-view.ts';
+import type { Item } from '../../../../web/src/lib/events.ts';
 import { emptyFeed, feedOf } from './feed-rows.ts';
 
-const text = (key: number, text = 'x'): Row => ({ key, rev: '', item: { key, kind: 'text', text } });
+const text = (key: number, text = 'x'): Item => ({ key, seq: BigInt(key), actor: 'agent', kind: 'text', text });
 const ids = (f: { list: { id: string }[] }) => f.list.map((r) => r.id);
 
 const one = [text(1)];

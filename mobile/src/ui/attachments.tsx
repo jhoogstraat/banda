@@ -10,17 +10,24 @@ import { Icon } from './icon';
 import { Text } from './text';
 import { color, radius, space, touch } from './theme';
 
-/** The "+" beside a message: where a file comes from. */
+/** Where a file comes from, as the items of a menu. */
+export const Sources = ({ onPick }: { onPick: (source: Source) => void }) => (
+	<>
+		<Button label="Photo library" systemImage="photo.on.rectangle" onPress={() => onPick('photos')} />
+		<Button label="Camera" systemImage="camera" onPress={() => onPick('camera')} />
+		<Button label="Files" systemImage="folder" onPress={() => onPick('files')} />
+		<Button label="Paste picture" systemImage="doc.on.clipboard" onPress={() => onPick('paste')} />
+	</>
+);
+
+/** The "+" beside a message. */
 export const AttachMenu = ({ onPick, disabled }: { onPick: (source: Source) => void; disabled?: boolean }) => (
 	<Host style={styles.plus}>
 		<Menu
 			label={<SwiftImage systemName="plus" size={18} modifiers={[foregroundStyle(color.fg), frame({ width: touch, height: touch })]} />}
 			modifiers={[accessibilityLabel('Attach images or text files'), off(!!disabled)]}
 		>
-			<Button label="Photo library" systemImage="photo.on.rectangle" onPress={() => onPick('photos')} />
-			<Button label="Camera" systemImage="camera" onPress={() => onPick('camera')} />
-			<Button label="Files" systemImage="folder" onPress={() => onPick('files')} />
-			<Button label="Paste picture" systemImage="doc.on.clipboard" onPress={() => onPick('paste')} />
+			<Sources onPick={onPick} />
 		</Menu>
 	</Host>
 );

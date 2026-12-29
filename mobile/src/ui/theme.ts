@@ -1,3 +1,4 @@
+import type { Kind } from '@web/chat/highlight.ts';
 import { Appearance, DynamicColorIOS, Platform, StyleSheet, type ColorValue, type TextStyle } from 'react-native';
 import { PullState } from '@web/gen/banda/v1/banda_pb.js';
 
@@ -60,7 +61,7 @@ export const pullColors: Record<PullState, ColorValue> = {
 };
 
 /** Code, by highlight.js class. */
-export const syntax: Record<string, ColorValue> = {
+export const syntax: Record<Kind, ColorValue> = {
 	keyword: pair('#A0005A', '#FF9BD0'),
 	string: pair('#0B6B2E', '#8FE3A8'),
 	number: pair('#8A4B00', '#FFC777'),

@@ -1,11 +1,17 @@
 package api
 
 import (
+	"context"
+	"encoding/base64"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/internal/identity"
+	"github.com/jhoogstraat/banda/internal/store"
+	"github.com/jhoogstraat/banda/internal/thread"
 )
 
 func TestAudienceFile(t *testing.T) {
@@ -57,25 +63,62 @@ func TestIdentityRefusal(t *testing.T) {
 	}
 }
 
-// Changes within a second reach each runner as one IdTokensChanged.
-func TestIdTokensChangedCoalesces(t *testing.T) {
-	s := &Service{runners: map[string]*runner{}}
-	r := &runner{ch: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{})}
-	s.runners["thread"] = r
-	s.runners[loginKey("ana")] = &runner{ch: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{})}
-	for range 10 {
-		s.idTokensChanged()
+// While a handoff is accepted, the old owner's pod asks as fast as it can: no
+// token it gets names the new owner, and then it gets none.
+func TestOldPodGetsNoTokensOfTheNewOwner(t *testing.T) {
+	s := testService(t, nil)
+	keys, err := identity.FirstKey()
+	if err != nil {
+		t.Fatal(err)
 	}
-	time.Sleep(1500 * time.Millisecond)
-	if n := len(r.ch); n != 1 {
-		t.Fatalf("%d messages, want 1", n)
+	if s.Identity, err = identity.New("https://banda.example", keys); err != nil {
+		t.Fatal(err)
 	}
-	if n := len(s.runners[loginKey("ana")].ch); n != 0 {
-		t.Fatalf("the login environment got %d", n)
+	for _, u := range []string{"alice", "bob"} {
+		if err := s.store.SetUser(t.Context(), u, map[string]any{"email": u + "@acme.io"}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	s.idTokensChanged()
-	time.Sleep(1500 * time.Millisecond)
-	if n := len(r.ch); n != 2 {
-		t.Fatalf("%d messages after a later change, want 2", n)
+	if err := s.store.AddAudience(t.Context(), "vault", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	r := running(t, s, store.Thread{ID: "t", State: thread.State{Status: thread.AwaitingInput, HandoffTo: "bob"}})
+
+	var pods, asking sync.WaitGroup
+	asking.Add(8)
+	for range 8 {
+		pods.Go(func() {
+			for n := 0; ; n++ {
+				files, _, err := s.idTokens(t.Context(), "t", "token-t")
+				if err != nil {
+					if err != errBadToken {
+						t.Error(err)
+					}
+					return
+				}
+				payload, _ := base64.RawURLEncoding.DecodeString(strings.Split(files["vault"], ".")[1])
+				if !strings.Contains(string(payload), `"sub":"user:alice@acme.io"`) {
+					t.Errorf("the old pod got %s", payload)
+					return
+				}
+				if n == 0 {
+					asking.Done()
+				}
+			}
+		})
+	}
+	asking.Wait()
+	if _, err := s.HandoffAnswer(WithUser(t.Context(), "bob"), &bandav1.HandoffAnswerRequest{ThreadId: "t", Accept: true}); err != nil {
+		t.Fatal(err)
+	}
+	pods.Wait()
+	for len(r.out) > 0 {
+		<-r.out
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	s.pushIdTokens(ctx, "t", "token-t", r)
+	if ctx.Err() != nil || len(r.out) > 0 {
+		t.Errorf("the old pod still gets tokens: %v, %d messages", ctx.Err(), len(r.out))
 	}
 }

@@ -4,29 +4,51 @@ import (
 	"context"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // diffPath is a file's path in a unified diff header, as web/src/lib/diff.ts reads it.
-var diffPath = regexp.MustCompile(`(?m)^diff --git a/.* b/(.*)$`)
+var diffPath = regexp.MustCompile(`^diff --git a/.* b/(.*)$`)
 
-// DiffPaths are the files a unified diff changes, sorted.
-func DiffPaths(diff string) []string {
-	var paths []string
-	for _, m := range diffPath.FindAllStringSubmatch(diff, -1) {
-		paths = append(paths, m[1])
+// readDiff is the files a unified diff changes, sorted, and how many lines it adds and removes.
+func readDiff(diff string) (paths []string, additions, deletions int) {
+	hunk := false // else a file's header
+	for line := range strings.Lines(diff) {
+		switch line = strings.TrimSuffix(line, "\n"); {
+		case strings.HasPrefix(line, "diff --git "):
+			hunk = false
+			if m := diffPath.FindStringSubmatch(line); m != nil {
+				paths = append(paths, m[1])
+			}
+		case strings.HasPrefix(line, "@@"):
+			hunk = true
+		case hunk && strings.HasPrefix(line, "+"):
+			additions++
+		case hunk && strings.HasPrefix(line, "-"):
+			deletions++
+		}
 	}
 	slices.Sort(paths)
-	return slices.Compact(paths)
+	return slices.Compact(paths), additions, deletions
 }
 
-// SetPaths records the files the thread's diff changes; call it in the Update that stores the diff.
-func (s *Store) SetPaths(ctx context.Context, id string, paths []string) error {
-	if _, err := s.db.Exec(ctx, `DELETE FROM thread_paths WHERE thread_id = $1`, id); err != nil {
-		return err
+// SetDiff stores the thread's diff and the files it changes, and reports whether it differs from the last
+// one. Call it in the Update of t.
+func (s *Store) SetDiff(ctx context.Context, t *Thread, diff string) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE threads SET diff = $2 WHERE id = $1 AND diff <> $2`, t.ID, diff)
+	if err != nil || tag.RowsAffected() == 0 {
+		return false, err
 	}
-	_, err := s.db.Exec(ctx, `INSERT INTO thread_paths (thread_id, path) SELECT $1, unnest($2::text[])`, id, paths)
-	return err
+	var paths []string
+	paths, t.Additions, t.Deletions = readDiff(diff)
+	if _, err := s.db.Exec(ctx, `DELETE FROM thread_paths WHERE thread_id = $1`, t.ID); err != nil {
+		return false, err
+	}
+	_, err = s.db.Exec(ctx, `INSERT INTO thread_paths (thread_id, path) SELECT $1, unnest($2::text[])`, t.ID, paths)
+	return true, err
 }
 
 // Overlap is another thread whose diff changes some of the same files.
@@ -43,7 +65,25 @@ type Overlap struct {
 // change some of the same files. Both must have changed since since and not be settled by their owners;
 // the threads of one race or fork, and a fork and its source, are alternatives, not overlaps.
 func (s *Store) Overlaps(ctx context.Context, ids []string, since time.Time) ([]Overlap, error) {
-	rows, err := s.db.Query(ctx, `SELECT me.id, o.id, o.title, o.owner_id, o.status, array_agg(p.path ORDER BY p.path)
+	return all[Overlap](ctx, s, `SELECT me.id, o.id, o.title, o.owner_id, o.status, array_agg(p.path ORDER BY p.path)`+overlapping+`
+		GROUP BY me.id, o.id ORDER BY o.updated_at DESC`, ids, since)
+}
+
+// OverlapCount is how many threads the thread ID overlaps with, and the titles of the newest three.
+type OverlapCount struct {
+	ID     string
+	N      int32
+	Titles []string
+}
+
+// OverlapCounts are the Overlaps of many threads in short, for a list; those without any are left out.
+func (s *Store) OverlapCounts(ctx context.Context, ids []string, since time.Time) ([]OverlapCount, error) {
+	// Planned for these ids each time: the plan Postgres would keep expects ten, and takes many times longer for a board.
+	return all[OverlapCount](ctx, s, `SELECT id, count(*), (array_agg(title ORDER BY created_at DESC, other COLLATE "C"))[:3]
+		FROM (SELECT DISTINCT me.id, o.id AS other, o.title, o.created_at`+overlapping+`) x GROUP BY id`, pgx.QueryExecModeCacheDescribe, ids, since)
+}
+
+const overlapping = `
 		FROM threads me
 		JOIN thread_paths mp ON mp.thread_id = me.id
 		JOIN thread_paths p ON p.path = mp.path AND p.thread_id <> me.id
@@ -52,22 +92,7 @@ func (s *Store) Overlaps(ctx context.Context, ids []string, since time.Time) ([]
 			AND me.updated_at > $2 AND o.updated_at > $2
 			AND NOT EXISTS (SELECT 1 FROM thread_views v WHERE v.user_id = me.owner_id AND v.thread_id = me.id AND v.settled_at IS NOT NULL)
 			AND NOT EXISTS (SELECT 1 FROM thread_views v WHERE v.user_id = o.owner_id AND v.thread_id = o.id AND v.settled_at IS NOT NULL)
-			AND NOT (me.race_id <> '' AND me.race_id = o.race_id) AND me.forked_from <> o.id AND o.forked_from <> me.id
-		GROUP BY me.id, o.id ORDER BY o.updated_at DESC`, ids, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Overlap
-	for rows.Next() {
-		var o Overlap
-		if err := rows.Scan(&o.Of, &o.ID, &o.Title, &o.OwnerID, &o.Status, &o.Paths); err != nil {
-			return nil, err
-		}
-		out = append(out, o)
-	}
-	return out, rows.Err()
-}
+			AND NOT (me.race_id <> '' AND me.race_id = o.race_id) AND me.forked_from <> o.id AND o.forked_from <> me.id`
 
 // ClaimOverlap reports whether threads a and b share a file they weren't told about yet, and records
 // that they were told about paths.

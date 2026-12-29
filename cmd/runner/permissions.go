@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
@@ -21,9 +20,8 @@ var cliModes = map[bandav1.PermissionMode]string{
 
 // permissions holds the agent's pending can_use_tool requests until the
 // API answers them, and the tools and rules the thread always allows, which
-// it answers itself. See docs/research/claude-headless.md §4.
+// it answers itself. Only the relay uses it. See docs/research/claude-headless.md, Permissions.
 type permissions struct {
-	mu       sync.Mutex
 	pending  map[string]json.RawMessage // request id -> the tool input, echoed back as updatedInput
 	allowed  []string
 	mode     string // the CLI mode last asked for or entered, set again when claude restarts
@@ -37,8 +35,6 @@ func newPermissions() *permissions {
 // ask records a request. It reports an answer to send right away, without
 // asking anyone, if the thread always allows the call.
 func (p *permissions) ask(r *bandav1.PermissionRequested) (auto map[string]any) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	input := json.RawMessage(r.InputJson)
 	if slices.ContainsFunc(p.allowed, func(rule string) bool { return allows(rule, r.ToolName, input) }) {
 		return controlResponse(r.Id, map[string]any{"behavior": "allow", "updatedInput": input})
@@ -86,10 +82,8 @@ func allows(rule, tool string, input json.RawMessage) bool {
 
 // agentMode reports the agent entering plan mode itself (EnterPlanMode
 // succeeded), as an event for the API, which shows it as the agent's.
-// The CLI switches without asking the host; see docs/research/claude-headless.md §4.
+// The CLI switches without asking the host; see docs/research/claude-headless.md, Permissions.
 func (p *permissions) agentMode(e *bandav1.Event) *bandav1.Event {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	if c := e.GetToolCall(); c != nil && c.Name == "EnterPlanMode" && c.ParentToolCallId == "" {
 		p.entering = c.Id
 	}
@@ -102,27 +96,12 @@ func (p *permissions) agentMode(e *bandav1.Event) *bandav1.Event {
 		return nil
 	}
 	p.mode = "plan"
-	return &bandav1.Event{Kind: &bandav1.Event_PermissionModeChanged{PermissionModeChanged: &bandav1.PermissionModeChanged{Mode: bandav1.PermissionMode_PERMISSION_MODE_PLAN}}}
-}
-
-func (p *permissions) drop(id string) {
-	p.mu.Lock()
-	delete(p.pending, id)
-	p.mu.Unlock()
-}
-
-// clear forgets all pending requests, e.g. when the turn has ended.
-func (p *permissions) clear() {
-	p.mu.Lock()
-	clear(p.pending)
-	p.mu.Unlock()
+	return event(&bandav1.PermissionModeChanged{Mode: bandav1.PermissionMode_PERMISSION_MODE_PLAN})
 }
 
 // apply turns a command from the API into the lines for claude's stdin: the
 // answer to a pending request, if it still is, then the mode switch.
 func (p *permissions) apply(c *bandav1.PermissionCommand) (lines []map[string]any) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.allowed = c.AllowedTools
 	if input, ok := p.pending[c.RequestId]; ok {
 		delete(p.pending, c.RequestId)
@@ -159,8 +138,6 @@ func answered(input json.RawMessage, c *bandav1.PermissionCommand) json.RawMessa
 
 // modeLine sets the mode again, for a new claude process, if one was asked for.
 func (p *permissions) modeLine() map[string]any {
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.mode == "" {
 		return nil
 	}

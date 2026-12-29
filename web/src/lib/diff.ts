@@ -1,4 +1,5 @@
-import type { ReviewComment } from './gen/banda/v1/banda_pb.js';
+import type { Overlap, ReviewComment } from './gen/banda/v1/banda_pb.js';
+import { titleOf } from './projects.ts';
 
 // A diff line numbered in the base (`old`) and the branch (`new`) version of its file.
 // Hunk headers and "\ No newline" lines have neither.
@@ -36,6 +37,15 @@ export function locate(lines: Line[], from: number, to: number) {
 	return { startLine: nums[0], endLine: nums.at(-1)!, old, code: sel.map((l) => l.text).join('\n') };
 }
 
+/** The lines two touches of one file span, without the hunk headers at the ends, which have no line number. */
+export function range(lines: Line[], a: number, b: number): { from: number; to: number } | undefined {
+	let [from, to] = [Math.min(a, b), Math.max(a, b)];
+	const numbered = (l: Line) => l.new !== undefined || l.old !== undefined;
+	while (from <= to && !numbered(lines[from])) from++;
+	while (to >= from && !numbered(lines[to])) to--;
+	return from <= to ? { from, to } : undefined;
+}
+
 // Whether a comment ends at this line and the line still reads as it did when commented.
 export const endsAt = (c: Comment, l: Line) =>
 	(c.old ? l.new === undefined && l.old : l.new) === c.endLine && c.code.slice(c.code.lastIndexOf('\n') + 1) === l.text;
@@ -51,3 +61,30 @@ export const tone = (l: string) =>
 			: l[0] === '-'
 				? 'bg-diff-del/15 text-diff-del-foreground'
 				: 'text-muted-foreground';
+
+/** Longer files start folded. */
+const BIG = 400;
+export const startsOpen = (f: DiffFile) => f.lines.length <= BIG;
+
+const CUT = /\n… (diff truncated at [^\n]+)\n?$/;
+
+/** What a thread's `diff` holds (cmd/runner/push.go): its files and whether it was cut, or the sentence git failed with. */
+export function readDiff(diff: string): { files: DiffFile[]; cut: string; error: string } {
+	if (diff && !diff.startsWith('diff --git ')) return { files: [], cut: '', error: diff.trim() };
+	return { files: parseDiff(diff.replace(CUT, '\n')), cut: CUT.exec(diff)?.[1] ?? '', error: '' };
+}
+
+/** A comment as the diff shows it: `by` posted it, or it is the pending review's `index`th. */
+export type Note = { c: Comment; by?: string; index?: number };
+/** The comments whose lines still read as they did, by the index of the line they end at. */
+export function notesOf(file: DiffFile, notes: Note[]) {
+	const at = new Map<number, Note[]>();
+	for (const n of notes) {
+		const i = n.c.path === file.path ? file.lines.findIndex((l) => endsAt(n.c, l)) : -1;
+		if (i >= 0) at.set(i, [...(at.get(i) ?? []), n]);
+	}
+	return at;
+}
+
+/** What the threads that also change a file are called. */
+export const sharedWith = (path: string, overlaps: Overlap[]) => overlaps.filter((o) => o.paths.includes(path)).map(titleOf);

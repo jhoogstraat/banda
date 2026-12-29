@@ -127,44 +127,19 @@ func TestDeviceName(t *testing.T) {
 	}
 }
 
+// That a code works once, and a wrong verifier uses it up: app-session.spec.ts.
 func TestAppCode(t *testing.T) {
-	a := appSessions{codes: map[string]appCode{}}
-	code := a.newCode(appCode{user: "alice", expires: time.Now().Add(time.Minute)})
-	if c, ok := a.takeCode(code); !ok || c.user != "alice" {
-		t.Fatalf("got %+v, %v", c, ok)
-	}
-	if _, ok := a.takeCode(code); ok {
-		t.Error("a code worked twice")
-	}
-	old := a.newCode(appCode{user: "alice", expires: time.Now().Add(-time.Second)})
-	if _, ok := a.takeCode(old); ok {
+	s := New(nil, nil)
+	old := s.apps.newCode(appCode{expires: time.Now().Add(-time.Second)})
+	if _, ok := s.apps.takeCode(old); ok {
 		t.Error("an expired code worked")
 	}
-	a.newCode(appCode{expires: time.Now().Add(-time.Second)})
-	a.newCode(appCode{expires: time.Now().Add(time.Minute)})
-	if len(a.codes) != 1 {
-		t.Errorf("%d codes kept, want the unexpired one", len(a.codes))
+	s.apps.newCode(appCode{expires: time.Now().Add(-time.Second)})
+	s.apps.newCode(appCode{expires: time.Now().Add(time.Minute)})
+	if len(s.apps.codes) != 1 {
+		t.Errorf("%d codes kept, want the unexpired one", len(s.apps.codes))
 	}
-}
-
-// A wrong verifier uses the code up, and every refusal reads the same.
-func TestAppTokenRefused(t *testing.T) {
-	s := New(nil, nil)
-	code := s.apps.newCode(appCode{user: "alice", challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", expires: time.Now().Add(time.Minute)})
-	answers := map[string]bool{}
-	for _, body := range []string{`{"code":"` + code + `","verifier":"wrong"}`,
-		`{"code":"` + code + `","verifier":"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"}`, `{"code":"","verifier":""}`, `{}`} {
-		w := httptest.NewRecorder()
-		s.AppTokenHandler()(w, httptest.NewRequest("POST", "/auth/app/token", strings.NewReader(body)))
-		if w.Code != http.StatusBadRequest {
-			t.Errorf("%s: %d", body, w.Code)
-		}
-		answers[w.Body.String()] = true
-	}
-	if len(answers) != 1 {
-		t.Errorf("refusals differ: %v", answers)
-	}
-	for _, body := range []string{"", "code=x", `{"code":"` + strings.Repeat("x", 5<<10) + `"}`} {
+	for _, body := range []string{"", "code=x", "{}", `{"code":"` + strings.Repeat("x", 5<<10) + `"}`} {
 		w := httptest.NewRecorder()
 		s.AppTokenHandler()(w, httptest.NewRequest("POST", "/auth/app/token", strings.NewReader(body)))
 		if w.Code != http.StatusBadRequest {
@@ -192,9 +167,9 @@ func TestBearer(t *testing.T) {
 func TestAppAuthorizeNeedsFreshSignIn(t *testing.T) {
 	o := &OIDC{signer: signer("secret")}
 	for age, fresh := range map[time.Duration]bool{time.Minute: true, 11 * time.Minute: false, sessionTTL - time.Minute: false} {
-		id, at, ok := o.session("banda_session=" + o.sign("alice", time.Now().Add(sessionTTL-age)))
-		if !ok || id != "alice" || time.Since(at).Round(time.Minute) != age {
-			t.Fatalf("session of %v ago: %q since %v, %v", age, id, at, ok)
+		id, at := o.Session(http.Header{"Cookie": {"banda_session=" + o.sign("alice", time.Now().Add(sessionTTL-age))}})
+		if id != "alice" || time.Since(at).Round(time.Minute) != age {
+			t.Fatalf("session of %v ago: %q since %v", age, id, at)
 		}
 		// Without a challenge a fresh one is refused too, later and for that.
 		_, err := (&Service{}).AppAuthorize(context.WithValue(WithUser(t.Context(), id), signedInKey{}, at), &bandav1.AppAuthorizeRequest{})

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"log"
@@ -10,14 +9,11 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
 // idTokens keeps the thread's workload identity tokens in dir, a file per
-// audience, in memory (the pod's id-tokens volume): fetched when the API says
-// they changed (also on connect) and before they run out. Their values are
-// redacted like secrets.
+// audience, in memory (the pod's id-tokens volume). The API sends new ones
+// before they run out. Their values are redacted like secrets.
 type idTokens struct {
 	dir   string
 	mu    sync.Mutex
@@ -26,62 +22,22 @@ type idTokens struct {
 
 var ids = &idTokens{dir: os.Getenv("BANDA_ID_TOKEN_DIR"), known: map[string]time.Time{}}
 
-// run fetches on every nudge and every refresh until ctx ends. A failed
-// fetch keeps the tokens until they expire, and retries sooner.
-func (it *idTokens) run(ctx context.Context, fetch func(context.Context) (*bandav1.IdTokensResponse, error), nudge <-chan struct{}) {
-	timer := time.NewTimer(time.Hour)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-nudge:
-		case <-timer.C:
-		}
-		next := time.Minute
-		res, err := fetch(ctx)
-		if err != nil {
-			log.Print("identity tokens: ", err)
-			it.scan(time.Now())
-		} else {
-			it.write(res)
-			next = max(time.Duration(res.RefreshSeconds)*time.Second, time.Second)
-		}
-		timer.Reset(next)
-	}
-}
-
-// write replaces the files with res's tokens, each atomically, and removes
-// the rest.
-func (it *idTokens) write(res *bandav1.IdTokensResponse) {
-	keep := map[string]bool{}
-	for _, t := range res.Tokens {
-		name := filepath.Base(t.File)
-		if name != t.File || strings.HasPrefix(name, ".") {
-			continue // the API names plain files
-		}
-		it.remember(t.Token, t.ExpiresAt.AsTime())
-		tmp, err := os.CreateTemp(it.dir, ".tmp-")
+// write makes files, by name, the tokens in dir, each replaced atomically.
+func (it *idTokens) write(files map[string]string) {
+	tmp := filepath.Join(it.dir, ".tmp")
+	for name, token := range files {
+		it.remember(token)
+		err := os.WriteFile(tmp, []byte(token), 0o600)
 		if err == nil {
-			_, err = tmp.WriteString(t.Token)
-			if cerr := tmp.Close(); err == nil {
-				err = cerr
-			}
-			if err == nil {
-				err = os.Rename(tmp.Name(), filepath.Join(it.dir, name))
-			}
-			if err != nil {
-				os.Remove(tmp.Name())
-			}
+			err = os.Rename(tmp, filepath.Join(it.dir, name))
 		}
 		if err != nil {
-			log.Print("identity token for ", t.Audience, ": ", err)
-			continue
+			log.Print("identity token ", name, ": ", err)
 		}
-		keep[name] = true
 	}
 	entries, _ := os.ReadDir(it.dir)
 	for _, e := range entries {
-		if !keep[e.Name()] {
+		if _, ok := files[e.Name()]; !ok {
 			os.Remove(filepath.Join(it.dir, e.Name()))
 		}
 	}
@@ -93,20 +49,19 @@ func (it *idTokens) scan(now time.Time) {
 	entries, _ := os.ReadDir(it.dir)
 	for _, e := range entries {
 		p := filepath.Join(it.dir, e.Name())
-		b, err := os.ReadFile(p)
-		exp := jwtExpiry(string(b))
-		if err != nil || !exp.After(now) {
+		b, _ := os.ReadFile(p)
+		if jwtExpiry(string(b)).After(now) {
+			it.remember(string(b))
+		} else {
 			os.Remove(p)
-			continue
 		}
-		it.remember(string(b), exp)
 	}
 }
 
-func (it *idTokens) remember(token string, exp time.Time) {
+func (it *idTokens) remember(token string) {
 	it.mu.Lock()
 	defer it.mu.Unlock()
-	it.known[token] = exp
+	it.known[token] = jwtExpiry(token)
 }
 
 // values are the tokens not yet expired; expired ones are forgotten.

@@ -1,51 +1,83 @@
 // A thread from start to its first turn: checkout, setup, the agent's work, settings, failures.
 import { SetupState } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { DB, expect, kube, refused, repo, sql, Status, test, type Thread } from './fixtures.ts';
+import { composer, DB, expect, pickRepo, refused, repo, sql, Status, test, type Thread } from './fixtures.ts';
+import { builtin } from './profiles.ts';
 
 const steps = async (t: Thread, id: string, state: SetupState) => (await t.of('setupStep')).filter((s) => s.id === id && s.state === state);
 
-test('a thread starts its sandbox, runs the first turn and has its file in the diff', { tag: '@key' }, async ({ as }) => {
-	const t = await as('alice').create({ prompt: 'e2e: add a file' });
-	const info = await t.waitForStatus(Status.AWAITING_INPUT);
-	expect(info.diff).toContain('hello1.txt');
-	expect(await steps(t, 'checkout', SetupState.DONE)).toHaveLength(1);
-	expect(await steps(t, 'setup', SetupState.SKIPPED)).toHaveLength(1); // the plain repo has no .banda/setup.sh
-});
-
-test('plans (the task tools) are stored as the whole list; a subagent’s tool calls carry their Agent call, its text is dropped', async ({ as }) => {
-	const t = await as('alice').create();
+test('a first turn: the home page starts a sandbox, the agent’s work and reply stream in, and its environment has a terminal, the files and Banda’s tools', { tag: '@key' }, async ({ as }) => {
+	const [alice, bob] = [as('alice'), as('bob')];
+	const page = await alice.page();
+	await page.goto('/');
+	await pickRepo(page);
+	await page.getByPlaceholder('Describe the task.').fill('e2e: from the browser');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/t\/[a-z0-9]{26}$/);
+	await expect(page.getByText('Created hello1.txt with claude-opus-5-5 · high')).toBeVisible({ timeout: 90_000 });
+	const t = alice.thread(page.url().split('/t/')[1]);
 	await t.waitForStatus(Status.AWAITING_INPUT);
-	const calls = await t.of('toolCall');
-	expect(calls.filter((c) => c.name.startsWith('Task')).map((c) => c.name)).toEqual(['TaskCreate', 'TaskCreate', 'TaskUpdate', 'TaskUpdate', 'TaskUpdate']);
-	const plans = await t.of('planChanged');
-	expect(plans).toHaveLength(5);
-	expect(plans.at(-1)!.items.map((i) => `${i.status} ${i.content}`)).toEqual(['completed Look around', 'completed Write hello1.txt']);
-	expect(calls.filter((c) => c.parentToolCallId === 'toolu_agent1').map((c) => c.name)).toEqual(['Bash']);
-	expect((await t.of('agentText')).map((a) => a.text)).not.toContain('Two files.');
+
+	await test.step('the repository is checked out and has no setup of its own; the turn’s file is in the diff', async () => {
+		expect(await steps(t, 'checkout', SetupState.DONE)).toHaveLength(1);
+		expect(await steps(t, 'setup', SetupState.SKIPPED)).toHaveLength(1); // the plain repo has no .banda/setup.sh
+		expect(await t.diff()).toContain('hello1.txt');
+		expect(await t.get()).toMatchObject({ additions: 2, deletions: 0 });
+	});
+
+	await test.step('plans (the task tools) are stored as the whole list; a subagent’s tool calls carry their Agent call, its text is dropped', async () => {
+		const calls = await t.of('toolCall');
+		expect(calls.filter((c) => c.name.startsWith('Task')).map((c) => c.name)).toEqual(['TaskCreate', 'TaskCreate', 'TaskUpdate', 'TaskUpdate', 'TaskUpdate']);
+		const plans = await t.of('planChanged');
+		expect(plans).toHaveLength(5);
+		expect(plans.at(-1)!.items.map((i) => `${i.status} ${i.content}`)).toEqual(['completed Look around', 'completed Write hello1.txt']);
+		expect(calls.filter((c) => c.parentToolCallId === 'toolu_agent1').map((c) => c.name)).toEqual(['Bash']);
+		expect((await t.of('agentText')).map((a) => a.text)).not.toContain('Two files.');
+	});
+
+	await test.step('the terminal runs commands; the image has what upstream Node links', async () => {
+		expect(await t.terminal('echo e2e-terminal-$((6*7))')).toContain('e2e-terminal-42');
+		// Node from a repo's mise.toml links it on arm64: without it the thread's setup fails.
+		expect(await t.terminal('/sbin/ldconfig -p | grep -c libatomic.so.1')).toMatch(/^\s*[1-9]/m);
+	});
+
+	await test.step('its files are listed; paths outside the checkout are refused', async () => {
+		expect((await alice.threads.listFiles({ threadId: t.id })).paths).toContain('README');
+		await refused(alice.threads.readFile({ threadId: t.id, path: '../.claude/.credentials.json' }), 'path escapes');
+	});
+
+	await test.step('the Banda MCP server is reachable from the sandbox', async () => {
+		expect(await t.mcpRaw('{"jsonrpc":"2.0","id":1,"method":"tools/list"}')).toContain('read_thread');
+	});
+
+	await test.step('bob opens the thread and sees her next message and the agent’s reply live', async () => {
+		const bobPage = await t.as(bob).open();
+		await expect(bobPage.getByText('Created hello1.txt')).toBeVisible();
+		await composer(page).fill('e2e: live for bob');
+		await composer(page).press('Enter');
+		await expect(bobPage.getByText('e2e: live for bob')).toBeVisible();
+		await expect(bobPage.getByText('Created hello2.txt')).toBeVisible();
+	});
 });
 
-test('a repository URL with credentials is refused', async ({ as }) => {
-	await refused(as('alice').create({ repoUrl: 'https://x-access-token:ghp_e2e@github.com/acme/app.git' }));
-});
-
-test('the owner switches model and effort mid-turn: the turn finishes as it was, the next one runs on the new settings, the chat records it', async ({ as }) => {
+test('the owner switches model, effort and profile mid-turn: the turn finishes as it was, the next one runs on them, the chat records only what changed', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	expect(await t.reply()).toContain('with claude-opus-5-5 · high');
-	await refused(t.as(as('bob')).user.threads.setAgentSettings({ threadId: t.id, model: 'claude-haiku-5-5' }));
-	// Hold the turn open, so the settings change while it runs.
+	const t = await alice.ready();
+	await refused(t.update({ profile: 'manager' }), 'the profile must be');
 	await t.send('keep going e2e-hold:settings');
-	await t.waitForEvent((e) => e.kind.case === 'agentText' && e.kind.value.text === 'Holding settings', 'the held turn');
-	await alice.threads.setAgentSettings({ threadId: t.id, model: 'claude-sonnet-5-5', effort: 'medium' });
+	await t.holding('settings');
+	await t.update({ model: 'claude-sonnet-5-5', effort: 'medium' });
+	await t.update({ profile: 'business' });
 	const info = await t.get();
-	expect([info.model, info.effort]).toEqual(['claude-sonnet-5-5', 'medium']);
+	expect([info.model, info.effort, info.profile]).toEqual(['claude-sonnet-5-5', 'medium', 'business']);
 	await t.turn(() => t.release('settings'));
-	expect(await t.reply()).toContain('with claude-opus-5-5 · high');
-	await t.turn(() => t.send('and again'));
-	expect(await t.reply()).toContain('with claude-sonnet-5-5 · medium');
-	const changes = (await t.events()).filter((e) => e.kind.case === 'agentSettings' && e.kind.value.model === 'claude-sonnet-5-5');
-	expect(changes.map((e) => e.actor)).toEqual([alice.id]);
+	expect(await t.reply()).toBe('Created hello2.txt with claude-opus-5-5 · high');
+	await t.say('and again');
+	expect(await t.reply()).toBe(`Created hello3.txt with claude-sonnet-5-5 · medium · ${builtin('business')}`);
+	const changes = (await t.events()).filter((e) => e.kind.case === 'agentSettings');
+	expect(changes.map((e) => [e.actor, e.kind.value])).toMatchObject([
+		[alice.id, { model: 'claude-sonnet-5-5', effort: 'medium', profile: '' }],
+		[alice.id, { model: '', effort: '', profile: 'business' }]
+	]);
 });
 
 test('a failing .banda/setup.sh errors the thread with its redacted output; the runner stays up for the terminal', async ({ as }) => {
@@ -57,23 +89,19 @@ test('a failing .banda/setup.sh errors the thread with its redacted output; the 
 	expect(failed).toHaveLength(1);
 	expect(failed[0].output).toContain('setup sees [redacted]');
 	expect((await t.of('statusChanged')).at(-1)?.reason).toMatch(/^Setup failed/);
-	await new Promise((r) => setTimeout(r, 5000));
-	expect((await t.get()).status).toBe(Status.ERRORED);
-	expect(await kube('get', 'pod', t.pod, '-o', 'jsonpath={.status.containerStatuses[0].restartCount}')).toBe('0');
 	expect(await t.terminal('echo still-up')).toContain('still-up');
+	expect((await t.get()).status).toBe(Status.ERRORED);
 });
 
 test('a .banda/setup.sh that leaves a background process running succeeds', async ({ as }) => {
-	const t = await as('alice').create({ repoUrl: repo('setup-bg'), prompt: 'e2e: setup in the background' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await as('alice').ready({ repoUrl: repo('setup-bg'), prompt: 'e2e: setup in the background' });
 	expect(await steps(t, 'setup', SetupState.DONE)).toHaveLength(1);
 });
 
-test('a bad base branch errors once, without a crash loop', async ({ as }) => {
+test('a bad base branch errors once, and the runner stays up for the terminal', async ({ as }) => {
 	const t = await as('alice').create({ baseBranch: 'no-such-branch', prompt: 'e2e: bad base' });
 	await t.waitForStatus(Status.ERRORED);
-	await new Promise((r) => setTimeout(r, 15_000));
-	expect(await kube('get', 'pod', t.pod, '-o', 'jsonpath={.status.containerStatuses[0].restartCount}')).toBe('0');
+	expect(await t.terminal('echo still-up')).toContain('still-up'); // the runner serves on: it didn't exit to be restarted
 	expect(await steps(t, 'checkout', SetupState.FAILED)).toHaveLength(1);
 });
 

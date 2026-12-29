@@ -1,39 +1,27 @@
 import { useState } from 'react';
-import { Button, TextField, useNativeState } from '@expo/ui/swift-ui';
-import { accessibilityLabel, autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { Button } from '@expo/ui/swift-ui';
+import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { router } from 'expo-router';
 import { api } from '@/api/client';
 import { projects } from '@/state/inbox';
-import { Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { Status } from '@web/gen/banda/v1/banda_pb.js';
 import { noRepo, projectName } from '@web/projects.ts';
-import { Group, Hint, Sheet } from '@/ui/sheet';
-import { useSubmit } from '@/ui/use-submit';
-import { useSheetThread } from './sheet-thread';
+import { Group, Sheet, TextRow } from '@/ui/form';
+import { useCall } from '@/ui';
+import { threadSheet } from '@/ui/thread-gate';
 
 /** Gives my thread without a repository one, or changes or removes one whose checkout failed. */
-export function RepoSheet() {
-	const { thread, loadError } = useSheetThread();
-	return thread ? <RepoForm t={thread} /> : <Sheet error={loadError} />;
-}
-
-const address = [keyboardType('url'), textInputAutocapitalization('never'), autocorrectionDisabled()];
-
-function RepoForm({ t }: { t: Thread }) {
-	const { open, owner } = useSheetThread();
-	const { busy, error, submit } = useSubmit();
-	// Prefilled once: a refresh of the thread doesn't type over what was changed.
+export const RepoSheet = threadSheet(function Repo({ thread: t, owner }) {
+	const { busy, error, run } = useCall();
+	// Prefilled once: a change of the thread doesn't type over what was changed.
 	const [url, setUrl] = useState(t.repoUrl);
 	const [branch, setBranch] = useState(t.baseBranch || 'main');
-	const urlField = useNativeState(url);
-	const branchField = useNativeState(branch);
+	const [picks, setPicks] = useState(0);
 	const [known] = useState(() => projects().filter((p) => p !== noRepo));
 	const working = t.status === Status.WORKING;
 
 	const save = (repoUrl: string) =>
-		submit(async () => {
-			await api.addRepository({ threadId: t.id, repoUrl, baseBranch: branch.trim() });
-			open.refresh();
-		}, () => router.back());
+		run(() => api.addRepository({ threadId: t.id, repoUrl, baseBranch: branch.trim() }), { then: () => router.back() });
 
 	return (
 		<Sheet
@@ -41,9 +29,7 @@ function RepoForm({ t }: { t: Thread }) {
 			action={{ title: t.repoUrl ? 'Change' : 'Add', busy, disabled: !url.trim() || working || !owner, run: () => save(url.trim()) }}
 		>
 			<Group title="Repository URL">
-				<TextField text={urlField} onTextChange={setUrl} modifiers={[...address, accessibilityLabel('Repository URL')]}>
-					<Hint>https://github.com/org/repo.git</Hint>
-				</TextField>
+				<TextRow bare label="Repository URL" placeholder="https://github.com/org/repo.git" keyboard="url" start={url} round={picks} onChange={setUrl} />
 			</Group>
 			<Group
 				title="Base branch"
@@ -55,9 +41,7 @@ function RepoForm({ t }: { t: Thread }) {
 							: 'The environment restarts with the agent’s folder as a checkout of this thread’s own branch. The files already in it are kept as uncommitted changes, and from then on its work is pushed like any thread’s.'
 				}
 			>
-				<TextField text={branchField} onTextChange={setBranch} modifiers={[...address, accessibilityLabel('Base branch')]}>
-					<Hint>main</Hint>
-				</TextField>
+				<TextRow bare label="Base branch" placeholder="main" keyboard="url" start={branch} onChange={setBranch} />
 			</Group>
 			{known.length > 0 && (
 				<Group title="Projects">
@@ -67,8 +51,8 @@ function RepoForm({ t }: { t: Thread }) {
 							label={projectName(p)}
 							systemImage={p === url ? 'checkmark' : 'folder'}
 							onPress={() => {
-								urlField.value = p;
 								setUrl(p);
+								setPicks(picks + 1);
 							}}
 						/>
 					))}
@@ -81,4 +65,4 @@ function RepoForm({ t }: { t: Thread }) {
 			)}
 		</Sheet>
 	);
-}
+});

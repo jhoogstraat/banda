@@ -1,6 +1,6 @@
 // Command runner runs inside each thread's sandbox pod. It dials the API,
 // prepares the environment (setup.go), waits for a Claude Code login and then
-// drives one long-lived `claude` process in stream-json mode.
+// drives one long-lived `claude` process in stream-json mode (agent.go).
 // See docs/research/claude-headless.md.
 //
 // With BANDA_LOGIN_USER_ID set it runs a user's login environment instead:
@@ -8,21 +8,23 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
-	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/emptypb"
+
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/internal/tunnel"
+	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
+	"github.com/jhoogstraat/banda/internal/wire"
 )
 
 var (
@@ -58,6 +60,25 @@ func main() {
 	}
 }
 
+// runner is the connection to the API and what works over it.
+type runner struct {
+	api    bandav1connect.RunnerServiceClient
+	stream interface {
+		Send(*bandav1.ConnectRequest) error
+		Receive() (*bandav1.ConnectResponse, error)
+	}
+	sendMu sync.Mutex // the terminal, pushes and claude's output send from their own goroutines
+
+	want atomic.Pointer[settings] // what claude should run with
+	// cmds are the prompts, stops and answers for claude: they wait here while setup and the login do.
+	// ponytail: past 10,000 the terminal and previews wait too.
+	cmds chan *bandav1.ConnectResponse
+	term terminal
+
+	pushMu   sync.Mutex
+	lastPush *bandav1.AutoPush // as reported
+}
+
 func run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -66,333 +87,146 @@ func run(ctx context.Context) error {
 	}
 	ids.scan(time.Now())
 
-	api := newAPI()
-	stream, err := api.Connect(ctx)
+	r := &runner{api: newAPI(), cmds: make(chan *bandav1.ConnectResponse, 10_000)}
+	r.want.Store(&settings{os.Getenv("BANDA_MODEL"), os.Getenv("BANDA_EFFORT"), os.Getenv("BANDA_PROFILE"), ""})
+	r.term.send = r.send
+	defer r.term.close()
+	stream, err := r.api.Connect(ctx)
 	if err != nil {
 		return err
 	}
 	defer stream.Close()
-	// The terminal, push and claude's output all send, from different goroutines.
-	var sendMu sync.Mutex
-	sendReq := func(r *bandav1.ConnectRequest) error {
-		sendMu.Lock()
-		defer sendMu.Unlock()
-		return stream.Send(r)
-	}
-	send := func(e *bandav1.Event) error {
-		scrub(e)
-		return sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Event{Event: e}})
-	}
-	notice := func(text string) error {
-		return send(&bandav1.Event{Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}})
-	}
-	loginStatus := func(ok bool) error {
-		return sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_LoginStatus{LoginStatus: &bandav1.LoginStatus{Harness: "claude", LoggedIn: ok}}})
-	}
-	if err := sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Hello{Hello: &bandav1.Hello{
-		ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN"), LoginUserId: loginUser}}}); err != nil {
+	r.stream = stream
+	if err := r.send(message(&bandav1.Hello{
+		ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN"), LoginUserId: loginUser, Contract: wire.Contract})); err != nil {
 		return err
 	}
-
-	// API -> runner. The terminal works from here on, so the user can log in
-	// while we wait for it; prompts and stops queue until claude is up.
-	// Losing the API stops claude gracefully and the runner exits.
-	// ponytail: no reconnect loop, the container restart is the reconnect.
-	// queueCmd never blocks: setup and the login wait can take long, and the
-	// terminal, files and previews keep working meanwhile.
-	queueCmd, cmds := unbounded[*bandav1.ConnectResponse]()
-	idTokensChanged := make(chan struct{}, 1)
-	want := &wanted{s: settings{os.Getenv("BANDA_MODEL"), os.Getenv("BANDA_EFFORT"), os.Getenv("BANDA_PROFILE")}}
-	pushes := &pusher{report: send}
-	lastDiff := "" // the first turn after a start always pushes
-	term := &terminal{send: sendReq}
 	if loginUser != "" {
-		term.exited = func() { loginStatus(loggedIn(ctx)) }
+		r.term.exited = func() { r.loginStatus(loggedIn(ctx)) }
+		r.term.exited()
+		r.receive(ctx)
+		return nil
 	}
-	defer term.close()
-	tunnels := tunnel.NewMux(func(t *bandav1.HttpTunnel) error {
-		return sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_HttpTunnel{HttpTunnel: t}})
-	})
-	defer tunnels.CloseAll()
 	// The API sends its first message once it has taken the stream as this
 	// thread's runner: only then does it give git credentials (GitCredential).
-	registered := make(chan struct{})
-	var once sync.Once
+	first, err := r.stream.Receive()
+	if err != nil {
+		return err
+	}
+	r.take(ctx, first)
+	// The terminal works from here on, so the user can log in while the setup
+	// waits for it. Losing the API stops claude gracefully and the runner exits.
+	// ponytail: no reconnect loop, the container restart is the reconnect.
 	go func() {
 		defer cancel()
-		for {
-			msg, err := stream.Receive()
-			if err != nil {
-				log.Print("API connection: ", err)
-				return
-			}
-			once.Do(func() { close(registered) })
-			switch k := msg.Kind.(type) {
-			case *bandav1.ConnectResponse_IdTokensChanged:
-				select {
-				case idTokensChanged <- struct{}{}:
-				default: // a fetch is due anyway
-				}
-			case *bandav1.ConnectResponse_Ping:
-				go sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pong{Pong: &bandav1.Pong{}}})
-			case *bandav1.ConnectResponse_Prompt, *bandav1.ConnectResponse_Stop, *bandav1.ConnectResponse_Permission:
-				queueCmd(msg)
-			case *bandav1.ConnectResponse_AgentSettings:
-				// Set now so a claude that hasn't started yet starts with them;
-				// queued so a running one restarts after the prompts sent before.
-				want.set(settings{k.AgentSettings.Model, k.AgentSettings.Effort, k.AgentSettings.Profile})
-				queueCmd(msg)
-			case *bandav1.ConnectResponse_Push:
-				if k.Push.Suspend {
-					go func() {
-						sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pushed{Pushed: pushes.push(ctx)}})
-					}()
-				} else {
-					go pushes.manualPush(ctx, notice)
-				}
-			case *bandav1.ConnectResponse_TerminalOpen:
-				term.open(k.TerminalOpen)
-			case *bandav1.ConnectResponse_TerminalInput:
-				term.input(k.TerminalInput.Data)
-			case *bandav1.ConnectResponse_TerminalResize:
-				term.resize(k.TerminalResize.Cols, k.TerminalResize.Rows)
-			case *bandav1.ConnectResponse_TerminalClose:
-				term.close()
-			case *bandav1.ConnectResponse_FileRequest:
-				if loginUser == "" { // a login environment has no checkout
-					go files(ctx, k.FileRequest, sendReq)
-				}
-			case *bandav1.ConnectResponse_HttpTunnel:
-				if t := k.HttpTunnel; t.Port != 0 && loginUser == "" { // the API opens a preview connection
-					go dialPort(ctx, tunnels.Open(t.Id), t.Port)
-				} else {
-					tunnels.Deliver(t)
-				}
-			}
-		}
+		r.receive(ctx)
 	}()
-
-	if loginUser != "" {
-		loginStatus(loggedIn(ctx))
-		<-ctx.Done()
-		return nil
-	}
-	select {
-	case <-registered:
-	case <-ctx.Done():
-		return nil
-	}
-	go reportPorts(ctx, sendReq) // the preview works during setup and after it failed
-	if ids.dir != "" {           // setup scripts may use them too
-		go ids.run(ctx, func(ctx context.Context) (*bandav1.IdTokensResponse, error) {
-			return api.IdTokens(ctx, &bandav1.IdTokensRequest{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
-		}, idTokensChanged)
-	}
-	forkPatch := func(ctx context.Context) (*bandav1.ForkPatchResponse, error) {
-		return api.ForkPatch(ctx, &bandav1.ForkPatchRequest{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
-	}
-	if err := prepare(ctx, send, notice, loginStatus, forkPatch); err != nil {
+	go r.reportPorts(ctx) // the preview works during setup and after it failed
+	if err := r.prepare(ctx); err != nil {
 		// Reported as a failed step. Stay connected without the agent so the
 		// owner can debug in the terminal; exiting would only crash-loop.
 		log.Print(err)
 		<-ctx.Done()
 		return nil
 	}
-	if repoURL != "" { // the diff as it is now: a folder that just got its repository shows its files as changes
-		if err := sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Diff{Diff: &bandav1.Diff{Diff: redact(diff(ctx))}}}); err != nil {
-			return err
-		}
+	// The diff as it is now: a folder that just got its repository shows its files as changes.
+	if err := r.sendDiff(ctx); err != nil {
+		return err
 	}
-	// Every way out of here stops claude gracefully and waits for it: a kill
-	// in the middle of a token refresh would log the user out everywhere.
-	var claude *claudeProc
-	defer func() {
-		cancel()
-		if claude != nil {
-			go io.Copy(io.Discard, claude.stdout)
-			claude.cmd.Wait()
-		}
-	}()
-	perms := newPermissions()
-	for first := true; ; first = false {
-		running := want.get()
-		if claude, err = startClaude(ctx, running); err != nil {
-			claude = nil
-			notice("Could not start Claude Code: " + err.Error())
-			return fmt.Errorf("%w: %w", errSetup, err)
-		}
-		if l := perms.modeLine(); l != nil { // a new process starts in default mode
-			claude.write(l)
-		}
-		if first {
-			if err := sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Ready{Ready: &bandav1.Ready{NewSession: claude.newSession}}}); err != nil {
-				return err
-			}
-		}
-		lines := make(chan []byte)
-		go func(stdout io.Reader) {
-			defer close(lines)
-			out := bufio.NewReaderSize(stdout, 1<<20)
-			for {
-				raw, err := out.ReadBytes('\n')
-				if len(raw) > 0 {
-					select {
-					case lines <- raw:
-					case <-ctx.Done():
-						return
-					}
-				}
-				if err != nil {
-					return
-				}
-			}
-		}(claude.stdout)
+	return r.drive(ctx)
+}
 
-		// Relay until the settings changed and no turn is running: claude
-		// takes new flags only at start, and a turn is never cut short.
-		pending := 0 // prompts written whose turn hasn't ended
-		restart := false
-		authNoticed := false
-		for !restart || pending > 0 {
-			select {
-			case <-ctx.Done():
-				return nil
-			case msg := <-cmds:
-				var err error
-				switch k := msg.Kind.(type) {
-				case *bandav1.ConnectResponse_Prompt:
-					err = claude.write(userMessage(k.Prompt))
-					pending++
-				case *bandav1.ConnectResponse_Stop:
-					err = claude.interrupt()
-				case *bandav1.ConnectResponse_AgentSettings:
-					restart = want.get() != running
-				case *bandav1.ConnectResponse_Permission:
-					for _, l := range perms.apply(k.Permission) {
-						if err = claude.write(l); err != nil {
-							break
-						}
-					}
-				}
-				if err != nil {
-					return err
-				}
-			case raw, ok := <-lines:
-				if !ok {
-					return fmt.Errorf("claude exited: %w", claude.cmd.Wait())
-				}
-				events, turnEnded, authFailed := translate(raw)
-				// The diff before the turn's end: whoever sees the turn end sees its changes.
-				d := ""
-				if turnEnded && repoURL != "" { // without a repository there is no diff and nothing to push
-					d = redact(diff(ctx))
-					if err := sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Diff{Diff: &bandav1.Diff{Diff: d}}}); err != nil {
-						return err
-					}
-				}
-				for _, e := range events {
-					if te := e.GetTurnEnded(); te != nil {
-						// The CLI folds prompts into a running turn, so a result can end several.
-						ended := min(endedPrompts(raw), pending)
-						te.Prompts, pending = int32(ended), pending-ended
-					}
-					if r := e.GetPermissionRequested(); r != nil {
-						if auto := perms.ask(r); auto != nil { // always allowed in this thread
-							claude.write(auto)
-							continue
-						}
-					}
-					if r := e.GetPermissionResolved(); r != nil {
-						perms.drop(r.Id)
-					}
-					if err := send(e); err != nil {
-						return err
-					}
-					if m := perms.agentMode(e); m != nil {
-						if err := send(m); err != nil {
-							return err
-						}
-					}
-				}
-				if id, ok := unsupportedRequest(raw); ok { // never leave the CLI waiting
-					claude.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": id, "error": "not supported by Banda"}})
-				}
-				if authFailed && !authNoticed {
-					authNoticed = true
-					claude.interrupt()
-					if apiKey {
-						notice("Claude Code rejected the API key. Set a new one in Settings, then retry.")
-					} else {
-						loginStatus(false)
-						notice(loginHint("Claude Code rejected the login."))
-					}
-				}
-				if turnEnded {
-					authNoticed = false
-					perms.clear()
-				}
-				if turnEnded && repoURL != "" && d != lastDiff { // auto-push, so the work also lives on origin
-					lastDiff = d
-					go pushes.push(ctx)
-				}
-			}
+func (r *runner) receive(ctx context.Context) {
+	for {
+		msg, err := r.stream.Receive()
+		if err != nil {
+			log.Print("API connection: ", err)
+			return
 		}
-
-		// Idle: closing stdin makes claude exit by itself. SIGTERM, still
-		// graceful, only if it doesn't.
-		claude.stdin.Close()
-		proc := claude.cmd.Process
-		t := time.AfterFunc(30*time.Second, func() { proc.Signal(syscall.SIGTERM) })
-		for range lines {
-		}
-		if err := claude.cmd.Wait(); err != nil {
-			log.Print("claude exit for restart: ", err)
-		}
-		t.Stop()
+		r.take(ctx, msg)
 	}
 }
 
-// settings are what claude runs with.
-type settings struct{ model, effort, profile string }
-
-// wanted holds the settings claude should run with. The API sends them on
-// connect and on every change.
-type wanted struct {
-	mu sync.Mutex
-	s  settings
-}
-
-func (w *wanted) get() settings {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.s
-}
-
-func (w *wanted) set(s settings) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.s = s
-}
-
-// unbounded returns a send that never blocks for long and the channel it
-// feeds, in order. Its goroutine lives as long as the process.
-func unbounded[T any]() (func(T), <-chan T) {
-	in, out := make(chan T), make(chan T)
-	go func() {
-		var q []T
-		for {
-			var send chan T // nil, so never ready, while q is empty
-			var next T
-			if len(q) > 0 {
-				send, next = out, q[0]
+// take does what the API asks for, without blocking.
+func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
+	answer := func(m *bandav1.ConnectRequest) {
+		m.RequestId = msg.RequestId
+		r.send(m)
+	}
+	switch k := msg.Kind.(type) {
+	case *bandav1.ConnectResponse_IdTokens:
+		ids.write(k.IdTokens.Files)
+	case *bandav1.ConnectResponse_Ping:
+		go answer(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pong{Pong: &emptypb.Empty{}}})
+	case *bandav1.ConnectResponse_Prompt, *bandav1.ConnectResponse_Stop, *bandav1.ConnectResponse_Permission:
+		r.cmds <- msg
+	case *bandav1.ConnectResponse_AgentSettings:
+		// Set now so a claude that hasn't started yet starts with them;
+		// queued so a running one restarts after the prompts sent before.
+		r.want.Store(&settings{k.AgentSettings.Model, k.AgentSettings.Effort, k.AgentSettings.Profile, k.AgentSettings.Session})
+		r.cmds <- msg
+	case *bandav1.ConnectResponse_Push:
+		go func() {
+			pushed := r.push(ctx, false)
+			if k.Push.Suspend {
+				answer(message(pushed))
+			} else { // the Push button's answer
+				r.notice(pushNotice(pushed))
 			}
-			select {
-			case v := <-in:
-				q = append(q, v)
-			case send <- next:
-				q = q[1:]
-			}
+		}()
+	case *bandav1.ConnectResponse_TerminalOpen:
+		r.term.open(k.TerminalOpen)
+	case *bandav1.ConnectResponse_TerminalInput:
+		if in := k.TerminalInput; in.Cols > 0 && in.Rows > 0 {
+			r.term.resize(in.Cols, in.Rows)
+		} else {
+			r.term.input(in.Data)
 		}
-	}()
-	return func(v T) { in <- v }, out
+	case *bandav1.ConnectResponse_TerminalClose:
+		r.term.close()
+	case *bandav1.ConnectResponse_FileRequest:
+		if loginUser == "" { // a login environment has no checkout
+			go func() { answer(files(ctx, k.FileRequest)) }()
+		}
+	case *bandav1.ConnectResponse_TunnelOpen:
+		go dialPort(k.TunnelOpen)
+	}
+}
+
+// message and event wrap what the runner sends.
+func message(of proto.Message) *bandav1.ConnectRequest {
+	return wire.Set(&bandav1.ConnectRequest{}, of)
+}
+
+func event(of proto.Message) *bandav1.Event { return wire.Set(&bandav1.Event{}, of) }
+
+func (r *runner) send(m *bandav1.ConnectRequest) error {
+	r.sendMu.Lock()
+	defer r.sendMu.Unlock()
+	return r.stream.Send(m)
+}
+
+func (r *runner) event(e *bandav1.Event) error {
+	scrub(e)
+	return r.send(message(e))
+}
+
+func (r *runner) notice(text string) error {
+	return r.event(event(&bandav1.Notice{Text: text}))
+}
+
+func (r *runner) loginStatus(ok bool) error {
+	return r.send(message(&bandav1.LoginStatus{Harness: "claude", LoggedIn: ok}))
+}
+
+func (r *runner) sendDiff(ctx context.Context) error {
+	if repoURL == "" {
+		return nil
+	}
+	d, err := diff(ctx)
+	if err != nil { // the last one stays
+		log.Print("diff: ", err)
+		return nil
+	}
+	return r.send(message(&bandav1.Diff{Diff: clean(d)}))
 }

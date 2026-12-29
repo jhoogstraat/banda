@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -22,76 +24,69 @@ import (
 // Workload identity: each running thread's pod gets short-lived tokens
 // naming its owner, one per audience of the team's, which secret managers and
 // clouds that trust Banda's issuer exchange for their own credentials. Tokens
-// are minted on request and never stored or logged.
+// are never stored or logged.
 
 const maxAudiences = 20
 
-// IdTokens mints the thread's tokens. The owner is read now, so a handoff
-// changes whom they name from the next fetch on. Only a connected runner gets
-// them: a runner token taken from a pod mints nothing once its pod is gone.
-// A set is reused while younger than the refresh interval (so it has more
-// than 10 minutes left), which keeps a runner asking in a loop from making
-// the API sign.
-func (s *Service) IdTokens(ctx context.Context, req *bandav1.IdTokensRequest) (*bandav1.IdTokensResponse, error) {
-	t, err := s.runnerThread(ctx, req.ThreadId, req.Token)
-	if err != nil {
-		return nil, err
+// pushIdTokens keeps thread id's tokens fresh in the pod of its runner r until
+// the connection ends, and with it ctx.
+func (s *Service) pushIdTokens(ctx context.Context, id, runnerToken string, r *conn) {
+	for {
+		files, refusal, err := s.idTokens(ctx, id, runnerToken)
+		next := s.IDTokenRefresh
+		switch {
+		case ctx.Err() != nil || errors.Is(err, errBadToken): // it is another pod's thread now
+			return
+		case err != nil: // the pod keeps those it has until they run out
+			slog.Error("mint identity tokens", "thread", id, "err", err)
+			next = min(next, time.Minute)
+		default:
+			r.send(command(&bandav1.IdTokens{Files: files}))
+			s.refuseIdTokens(ctx, id, refusal)
+			if refusal != "" {
+				next = min(next, time.Minute) // the owner may sign in again with a verified email
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-r.audiences:
+		case <-time.After(next):
+		}
 	}
-	s.mu.Lock()
-	_, up := s.runners[t.ID]
-	s.mu.Unlock()
-	if !up {
-		return nil, errNotRunning
+}
+
+// idTokens mints the thread's tokens, by their file, or says why its owner
+// gets none. The owner is read together with the runner token, so the pod of a
+// thread that was handed over never gets one naming the new owner.
+func (s *Service) idTokens(ctx context.Context, id, runnerToken string) (files map[string]string, refusal string, err error) {
+	t, err := s.runnerThread(ctx, id, runnerToken)
+	if err != nil {
+		return nil, "", err
 	}
 	auds, err := s.store.Audiences(ctx)
 	if err == nil && t.TeamIdentity && s.TeamIdentity {
 		auds = append(auds, store.Audience{Audience: sandbox.TeamAudience})
 	}
 	if err != nil || len(auds) == 0 {
-		return &bandav1.IdTokensResponse{RefreshSeconds: int32(s.IDTokenRefresh / time.Second)}, err
+		return nil, "", err
 	}
 	email, verified, shared, err := s.store.IdentityEmail(ctx, t.OwnerID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if refusal := identityRefusal(email, verified, shared); refusal != "" {
-		s.refuseIdTokens(ctx, t.ID, refusal)
-		return nil, connect.NewError(connect.CodeFailedPrecondition, refusal)
+		return nil, refusal, nil
 	}
 	c := identity.Claims{Email: email, Thread: t.ID, Repo: repoClaim(t.RepoURL), Branch: t.Branch}
-	key := strings.Join([]string{c.Email, c.Thread, c.Repo, c.Branch}, "\x00")
-	for _, a := range auds {
-		key += "\x00" + a.Audience
-	}
-	now := time.Now()
-	s.mu.Lock()
-	m := s.idTokens[t.ID]
-	s.mu.Unlock()
-	if m.key == key && now.Sub(m.at) < s.IDTokenRefresh {
-		return m.res, nil
-	}
-	res := &bandav1.IdTokensResponse{RefreshSeconds: int32(s.IDTokenRefresh / time.Second)}
+	files = map[string]string{}
 	for _, a := range auds {
 		c.Audience, c.NoJTI = a.Audience, a.Audience == sandbox.TeamAudience
-		tok, exp, err := s.Identity.Mint(c, now)
-		if err != nil {
-			return nil, err
+		if files[audienceFile(a.Audience)], err = s.Identity.Mint(c, time.Now()); err != nil {
+			return nil, "", err
 		}
-		res.Tokens = append(res.Tokens, &bandav1.IdToken{Audience: a.Audience, File: audienceFile(a.Audience), Token: tok, ExpiresAt: timestamppb.New(exp)})
 	}
-	s.mu.Lock()
-	s.idTokens[t.ID] = mintedTokens{key: key, at: now, res: res}
-	s.mu.Unlock()
-	return res, nil
-}
-
-// mintedTokens is a thread's latest tokens, for the claims and audiences in
-// key, or why it got none (refused).
-type mintedTokens struct {
-	key     string
-	at      time.Time
-	res     *bandav1.IdTokensResponse
-	refused string
+	return files, "", nil
 }
 
 // identityRefusal says why tokens can't name the owner's email, or "". The
@@ -110,22 +105,20 @@ func identityRefusal(email string, verified, shared bool) string {
 }
 
 // refuseIdTokens tells the thread's chat why it gets no tokens, once per
-// reason, and forgets its cached set (tokens a pod already has run out within 15 minutes).
+// reason; "": it gets them.
 func (s *Service) refuseIdTokens(ctx context.Context, id, why string) {
+	l := s.live(id)
 	s.mu.Lock()
-	seen := s.idTokens[id].refused == why
-	s.idTokens[id] = mintedTokens{refused: why}
+	told := l.noTokens == why
+	l.noTokens = why
 	s.mu.Unlock()
-	if seen {
+	if told || why == "" {
 		return
 	}
-	e := &bandav1.Event{Actor: "system", Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: why}}}
-	if _, err := s.apply(ctx, id, nil, e); err != nil {
-		slog.Error("report refused identity tokens", "thread", id, "err", err)
-	}
+	logged("report refused identity tokens", id, s.post(ctx, id, "system", &bandav1.Notice{Text: why}))
 }
 
-func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *bandav1.GetWorkloadIdentityRequest) (*bandav1.GetWorkloadIdentityResponse, error) {
+func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *emptypb.Empty) (*bandav1.GetWorkloadIdentityResponse, error) {
 	auds, err := s.store.Audiences(ctx)
 	if err != nil {
 		return nil, err
@@ -134,11 +127,11 @@ func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *bandav1.GetWorkloa
 	if err != nil {
 		return nil, err
 	}
-	who, err := s.store.GitIdentity(ctx, user(ctx))
+	who, err := s.store.User(ctx, user(ctx))
 	if err != nil {
 		return nil, err
 	}
-	res := &bandav1.GetWorkloadIdentityResponse{Issuer: s.Identity.URL, JwksUrl: s.Identity.URL + identity.JWKSPath, Email: who.SignInEmail}
+	res := &bandav1.GetWorkloadIdentityResponse{Issuer: s.Identity.URL, JwksUrl: s.Identity.URL + identity.JWKSPath, Email: who.Email}
 	for _, a := range auds {
 		res.Audiences = append(res.Audiences, &bandav1.IdTokenAudience{Audience: a.Audience, Path: path.Join(sandbox.IDTokenDir, audienceFile(a.Audience)),
 			AddedAt: timestamppb.New(a.AddedAt), AddedBy: a.AddedBy})
@@ -153,7 +146,7 @@ func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *bandav1.GetWorkloa
 	return res, nil
 }
 
-func (s *Service) AddIdTokenAudience(ctx context.Context, req *bandav1.AddIdTokenAudienceRequest) (*bandav1.AddIdTokenAudienceResponse, error) {
+func (s *Service) AddIdTokenAudience(ctx context.Context, req *bandav1.AudienceRef) (*emptypb.Empty, error) {
 	aud := strings.TrimSpace(req.Audience)
 	if aud == "" || len(aud) > 200 || badAudience.MatchString(aud) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "an audience is up to 200 characters without spaces, such as sts.amazonaws.com or vault")
@@ -167,7 +160,7 @@ func (s *Service) AddIdTokenAudience(ctx context.Context, req *bandav1.AddIdToke
 	}
 	for _, a := range auds {
 		if a.Audience == aud {
-			return &bandav1.AddIdTokenAudienceResponse{}, nil
+			return &emptypb.Empty{}, nil
 		}
 		if audienceFile(a.Audience) == audienceFile(aud) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Sprintf("its token file would be %s's, %s", a.Audience, audienceFile(aud)))
@@ -180,39 +173,24 @@ func (s *Service) AddIdTokenAudience(ctx context.Context, req *bandav1.AddIdToke
 		return nil, err
 	}
 	slog.Info("identity token audience added", "audience", aud, "by", user(ctx))
-	s.idTokensChanged()
-	return &bandav1.AddIdTokenAudienceResponse{}, nil
+	s.audiencesChanged()
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) RemoveIdTokenAudience(ctx context.Context, req *bandav1.RemoveIdTokenAudienceRequest) (*bandav1.RemoveIdTokenAudienceResponse, error) {
+func (s *Service) RemoveIdTokenAudience(ctx context.Context, req *bandav1.AudienceRef) (*emptypb.Empty, error) {
 	if err := s.store.RemoveAudience(ctx, req.Audience); err != nil {
 		return nil, err
 	}
 	slog.Info("identity token audience removed", "audience", req.Audience, "by", user(ctx))
-	s.idTokensChanged()
-	return &bandav1.RemoveIdTokenAudienceResponse{}, nil
+	s.audiencesChanged()
+	return &emptypb.Empty{}, nil
 }
 
-// idTokensChanged tells every connected thread runner to fetch its tokens,
-// a second later: changes in that second go out together.
-func (s *Service) idTokensChanged() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.idTokensDue {
-		return
+// audiencesChanged has every connected thread get its tokens again.
+func (s *Service) audiencesChanged() {
+	for _, r := range s.runners() {
+		r.audiences.wake()
 	}
-	s.idTokensDue = true
-	time.AfterFunc(time.Second, func() {
-		msg := &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_IdTokensChanged{IdTokensChanged: &bandav1.IdTokensChanged{}}}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.idTokensDue = false
-		for key, r := range s.runners {
-			if !strings.HasPrefix(key, loginPrefix) {
-				go r.send(msg) // may wait for a slow runner; not under mu
-			}
-		}
-	})
 }
 
 var (

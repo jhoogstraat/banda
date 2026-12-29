@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { StyleSheet, Text as Native, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture, useSimultaneousGestures, type PanGesture } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useDerivedValue, useSharedValue, withDecay, type SharedValue } from 'react-native-reanimated';
-import { highlight, spans, type Span } from './code';
+import { highlight, type Span } from '@web/chat/highlight.ts';
+import { spans } from './code';
 import { color, type } from './theme';
 
 // Code as the rows of a virtualized list, for texts too long for one block (Code): a diff, a file. Lines highlight as
@@ -14,7 +15,8 @@ const LONGEST = 2000;
 
 export type Lines = { count: number; /** The widest line, in characters. */ columns: number; at: (i: number) => Span[] };
 
-export function codeLines(texts: string[], lang: string): Lines {
+/** `name`: the file's, for its language. */
+export function codeLines(texts: string[], name: string): Lines {
 	const shown = texts.map((t) => {
 		const s = t.replace(/\t/g, '  ').replace(/\r$/, '');
 		return s.length > LONGEST ? `${s.slice(0, LONGEST)} … cut here, the line has ${s.length} characters` : s;
@@ -26,7 +28,7 @@ export function codeLines(texts: string[], lang: string): Lines {
 		at(i) {
 			const b = Math.floor(i / BLOCK);
 			let block = blocks.get(b);
-			if (!block) blocks.set(b, (block = highlight(shown.slice(b * BLOCK, (b + 1) * BLOCK).join('\n'), lang)));
+			if (!block) blocks.set(b, (block = highlight(shown.slice(b * BLOCK, (b + 1) * BLOCK).join('\n'), name)));
 			return block[i - b * BLOCK] ?? [];
 		}
 	};

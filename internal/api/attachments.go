@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -33,14 +34,13 @@ var imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/g
 
 // FilesHandler serves uploads, POST /files?name=<name> with the file as the
 // body (the reply is the Attachment as JSON), and downloads, GET /files/<id>.
-// browser authenticates a browser's request ("" = signed out); the phone app
-// sends its bearer token, which decides alone (AppAuth). Everyone signed in
-// may read every attachment, like every thread.
-func (s *Service) FilesHandler(browser func(*http.Request) string) http.Handler {
+// The phone app sends its bearer token, which decides alone (Auth). Everyone
+// signed in may read every attachment, like every thread.
+func (s *Service) FilesHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var by string
 		if token, ok := bearer(r.Header); !ok {
-			by = browser(r)
+			by = s.browser(r)
 		} else if a, err := s.tokenSession(r.Context(), token); err == nil {
 			by = a.UserID
 		} else if !errors.Is(err, store.ErrNoAppSession) { // a 401 would sign the app out
@@ -108,7 +108,7 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request, by string) {
 	if r := []rune(a.Name); len(r) > 200 {
 		a.Name = string(r[:200])
 	}
-	a.Name = or(a.Name, "file")
+	a.Name = cmp.Or(a.Name, "file")
 	if err := s.store.CreateAttachment(r.Context(), a); err != nil {
 		slog.Error("store attachment", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)

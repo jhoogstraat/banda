@@ -1,15 +1,13 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { ConnectError } from '@connectrpc/connect';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import FilesIcon from '@lucide/svelte/icons/files';
-	import * as Code from '#lib/components/ai-elements/code/index.js';
-	import type { SupportedLanguage } from '#lib/components/ai-elements/code/shiki.js';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
-	import IconButton from '#lib/components/icon-button.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { api } from '#lib/api.js';
+	import Code from '#lib/chat/code.svelte';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
+	import IconButton from '#lib/ui/icon-button.svelte';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import { api, why } from '#lib/api.js';
 	import type { ReadFileResponse } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// Read-only: a filterable list of the checkout's files, and one file's content.
@@ -26,12 +24,6 @@
 	let file = $state<ReadFileResponse>();
 	let fileError = $state('');
 
-	const langs: Record<string, SupportedLanguage> = {
-		sh: 'bash', bash: 'bash', diff: 'diff', patch: 'diff', js: 'javascript', mjs: 'javascript', cjs: 'javascript',
-		json: 'json', svelte: 'svelte', ts: 'typescript', py: 'python', tsx: 'tsx', jsx: 'jsx', css: 'css',
-		go: 'go', yaml: 'yaml', yml: 'yaml', html: 'html'
-	};
-	const lang = $derived(langs[/\.(\w+)$/.exec(open ?? '')?.[1] ?? ''] ?? 'text');
 	const shown = $derived(paths.filter((p) => p.toLowerCase().includes(filter.trim().toLowerCase())));
 
 	async function list() {
@@ -39,7 +31,7 @@
 			({ paths, truncated } = await api.listFiles({ threadId }));
 			error = '';
 		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 		}
 		loaded = true;
 	}
@@ -49,7 +41,7 @@
 			const res = await api.readFile({ threadId, path });
 			if (open === path) [file, fileError] = [res, ''];
 		} catch (e) {
-			if (open === path) [file, fileError] = [undefined, ConnectError.from(e).rawMessage];
+			if (open === path) [file, fileError] = [undefined, why(e)];
 		}
 	}
 
@@ -74,14 +66,11 @@
 	{#if fileError}
 		{@render note(fileError)}
 	{:else if !file}
-		<div class="flex justify-center p-6"><Loader class="text-muted-foreground" /></div>
+		<div class="flex justify-center p-6"><LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" /></div>
 	{:else if file.binary}
 		{@render note('Binary file, not shown.')}
 	{:else}
-		<!-- data-code-overflow lifts the code block's own 650px height cap. -->
-		<Code.Root code={file.content.replace(/\n$/, '')} {lang} data-code-overflow class="rounded-none border-0 bg-transparent">
-			<Code.CopyButton />
-		</Code.Root>
+		<Code code={file.content.replace(/\n$/, '')} name={open} numbers />
 		{#if file.truncated}{@render note('Only the first 512 KiB are shown.')}{/if}
 	{/if}
 {:else if error}
@@ -91,10 +80,10 @@
 		<Button size="sm" variant="outline" onclick={list}>Reload</Button>
 	</div>
 {:else if !loaded}
-	<div class="flex justify-center p-6"><Loader class="text-muted-foreground" /></div>
+	<div class="flex justify-center p-6"><LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" /></div>
 {:else}
 	<div class="sticky top-0 z-10 border-b bg-card p-2">
-		<Input bind:value={filter} placeholder="Filter files" class="h-7 text-xs" />
+		<Input bind:value={filter} placeholder="Filter files" class="h-7" />
 	</div>
 	<p class="px-3 py-1.5 text-xs text-muted-foreground">
 		{shown.length} of {paths.length} files{truncated ? ', the list is truncated' : ''}

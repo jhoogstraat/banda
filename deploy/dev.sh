@@ -26,6 +26,7 @@ until_ok() {
 listening() { lsof -tiTCP:"$1" -sTCP:LISTEN; }
 
 C=${CONTAINER:-podman}
+DEV_IMAGE=${SANDBOX_IMAGE:-localhost/banda-sandbox:dev}
 
 # Podman on macOS runs one VM at a time, so Banda shares the default machine with other projects.
 machine() {
@@ -57,20 +58,34 @@ host_ip() {
 	fi
 }
 
+# setup: the kind cluster with agent-sandbox, Postgres and Dex. Rerun it for a new version of any of them.
+setup() {
+	kind get clusters | grep -qx banda || kind create cluster --config deploy/kind.yaml
+	kc apply -f https://github.com/kubernetes-sigs/agent-sandbox/releases/download/v1.0.8/sandbox.yaml
+	# Each volume takes a helper pod; 4 workers (the default) can't keep up with parallel e2e runs. Nor can
+	# the provisioner's 5 requests a second (it polls each helper pod): a thread's volumes took 25 s, not 3.
+	local f
+	for f in --worker-threads=16 --kube-client-qps=50 --kube-client-burst=100; do
+		kc -n local-path-storage get deploy local-path-provisioner -o jsonpath='{.spec.template.spec.containers[0].command}' | grep -q -- "${f%=*}" ||
+			kc -n local-path-storage patch deploy local-path-provisioner --type json -p '[{"op":"add","path":"/spec/template/spec/containers/0/command/-","value":"'"$f"'"}]'
+	done
+	dex
+}
+# The chart without the API; browsers reach Dex, its issuer on PUBLIC_HOST, through the web server.
+dex() { chart --set api.enabled=false --set "publicUrl=http://${PUBLIC_HOST:-localhost}:5173"; }
+
 cluster() {
 	local clusters
-	# A Podman that doesn't answer is no missing cluster: `mise run cluster` would apply this checkout's controller to it.
+	# A Podman that doesn't answer is no missing cluster: setup would apply this checkout's controller to it.
 	clusters=$(kind get clusters 2>/dev/null) || { echo "kind can't reach the cluster's container engine" >&2; exit 1; }
 	if ! grep -qx banda <<<"$clusters"; then
-		mise run cluster
+		setup
 		# E2E_IMAGE (CI): the e2e suite brings its image, it needs no dev image.
-		[ -n "${E2E_IMAGE:-}" ] || mise run image
+		[ -n "${E2E_IMAGE:-}" ] || image "$DEV_IMAGE" sandbox
 	else
 		$C start banda-control-plane >/dev/null
 		for _ in $(seq 60); do kc get nodes >/dev/null 2>&1 && break; sleep 2; done
 		kc -n agent-sandbox-system rollout status deployment/agent-sandbox-controller --timeout=300s
-		# Clusters made before the chart (`mise run up` upgrades it; parallel e2e runs mustn't race on it).
-		helm --kube-context kind-banda status banda -n banda >/dev/null 2>&1 || chart --set api.enabled=false >/dev/null
 		kc -n banda rollout status statefulset/postgres --timeout=300s
 		kc -n banda rollout status deployment/dex --timeout=300s
 	fi
@@ -107,7 +122,7 @@ EOF
 servers() {
 	export PUBLIC_HOST=${PUBLIC_HOST:-$(ipconfig getifaddr en0 || echo localhost)}
 	local h=$PUBLIC_HOST
-	mise run dex
+	dex
 	free 8787; free 8788; free 5173
 	start web mise run web
 	# The API discovers Dex through the web server, so it starts second.
@@ -120,14 +135,15 @@ servers() {
 }
 
 # mise run e2e [-- <Playwright args>]: the Playwright suite in web/e2e against a world of its own, so
-# runs from several checkouts go side by side: namespace banda-e2e-<run> (sandboxes, volumes, secrets,
+# runs from several checkouts go side by side: namespace banda-e2e-<run>-<pid> (sandboxes, volumes, secrets,
 # a git server and Dex), database banda_e2e_<run>, image localhost/banda-sandbox:fake-<run> and two APIs
 # on free ports (dev auth, and OIDC for the sign-in tests), serving the web build. <run> comes from the
-# checkout path; a rerun wipes its world first. E2E_KEEP=1 keeps the namespace and database.
+# checkout path; a rerun wipes the last world first. E2E_KEEP=1 keeps the namespace and database.
+# Deleting a few hundred volumes takes minutes, so nothing waits for it: hence the pid in the name.
 # E2E_IMAGE names a fake image built already (CI builds it from the images job's layer cache).
 e2e() {
 	run=$(printf %s "$PWD" | shasum | cut -c1-8)
-	LOG=/tmp/banda-e2e-$run ns=banda-e2e-$run db=banda_e2e_$run
+	LOG=/tmp/banda-e2e-$run ns=banda-e2e-$run-$$ db=banda_e2e_$run
 	mkdir -p "$LOG"
 	if [ -f "$LOG/pid" ] && kill -0 "$(cat "$LOG/pid")" 2>/dev/null; then
 		echo "an e2e run of this checkout is still running (pid $(cat "$LOG/pid"))" >&2; exit 1
@@ -136,15 +152,17 @@ e2e() {
 	PIDS=()
 	trap e2e_down EXIT
 	export SANDBOX_IMAGE=${E2E_IMAGE:-localhost/banda-sandbox:fake-$run}
-	TARGET=fake mise run image >"$LOG/image.log" 2>&1 & local image=$!
+	image "$SANDBOX_IMAGE" fake >"$LOG/image.log" 2>&1 & local image=$!
 	go build -o "$LOG/api" ./cmd/api & local api=$!
 	pnpm -C web build >"$LOG/web.log" 2>&1 & local web=$!
 	pnpm -C web exec playwright install chromium >/dev/null & local chromium=$!
+	e2e_volumes 2>"$LOG/volumes.log" & PIDS+=($!)
 	e2e_wipe
 	# The APIs connect as banda_api, as the chart's does: owner of its databases, not a superuser.
 	pg -c "DO \$\$ BEGIN CREATE ROLE banda_api LOGIN PASSWORD 'banda'; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END \$\$" \
 		-c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db OWNER banda_api"
 	kc create ns "$ns" >/dev/null
+	kc label ns "$ns" "banda.dev/e2e-run=$run" >/dev/null
 	kc -n "$ns" apply -f - >/dev/null <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -170,7 +188,8 @@ EOF
 	until_ok dex curl -sf "http://localhost:$dp/dex/.well-known/openid-configuration"
 	wait $api
 	wait $web || { tail -30 "$LOG/web.log"; exit 1; }
-	export DATABASE_URL=postgres://banda_api:banda@localhost:5432/$db SANDBOX_NAMESPACE=$ns WEB_DIR=web/build DELETE_SETTLED_AFTER=20s IDLE_SWEEP_EVERY=2s
+	export DATABASE_URL=postgres://banda_api:banda@localhost:5432/$db SANDBOX_NAMESPACE=$ns WEB_DIR=web/build IDLE_SWEEP_EVERY=2s
+	export SANDBOX_HOME_SIZE=1Mi CLAUDE_VOLUME_SIZE=1Mi # what e2e_volumes makes
 	# Every thread on the plain repo writes hello1.txt: overlaps would tie all tests together. Their test turns them on.
 	export OVERLAP_WINDOW=0
 	host_api "$ns" "$p"; host_api "$ns" "$op"
@@ -185,7 +204,7 @@ EOF
 	kc -n "$ns" wait --for=condition=Ready pod/e2e-git --timeout=120s >/dev/null
 	wait $chromium
 	echo "e2e world $ns: API http://localhost:$p (log $LOG/api.log), OIDC API http://localhost:$op, Dex :$dp"
-	E2E_API=http://localhost:$p E2E_OIDC_API=http://localhost:$op E2E_NAMESPACE=$ns E2E_DB=$db E2E_DIR=$LOG E2E_LOG=$LOG/api.log \
+	E2E_API=http://localhost:$p E2E_OIDC_API=http://localhost:$op E2E_RUN=$run E2E_NAMESPACE=$ns E2E_DB=$db E2E_DIR=$LOG E2E_LOG=$LOG/api.log \
 		pnpm -C web exec playwright test "$@" || { echo "Logs: $LOG. Report: pnpm -C web exec playwright show-report" >&2; exit 1; }
 }
 
@@ -199,10 +218,69 @@ e2e_down() {
 	fi
 	rm -f "$LOG/pid"
 }
-# The run's namespace and those of its tests' own APIs (startApi in web/e2e/fixtures.ts).
-e2e_wipe() {
-	kc delete ns "$ns" --ignore-not-found --timeout=300s >/dev/null
-	kc delete ns -l "banda.dev/e2e-run=$ns" --timeout=300s >/dev/null
+# The namespaces of this checkout's runs and of their tests' own APIs (startApi in web/e2e/fixtures.ts).
+e2e_wipe() { kc delete ns -l "banda.dev/e2e-run=$run" --wait=false >/dev/null; }
+
+# e2e_volumes: keeps 40 free volumes in the kind node while an e2e world runs, more than its workers take in 10 s.
+# Otherwise a thread waits for local-path's helper pods, one to make each volume and one to delete it. The e2e worlds
+# ask for volumes of 1Mi and nothing else does, so only they get these; without a free one a claim gets local-path's.
+e2e_volumes() { while :; do refill_volumes || true; sleep 10; done; }
+refill_volumes() {
+	local dir=/var/local/banda-e2e all used free i new=()
+	all=$(kc get pv -l banda.dev/e2e-volume -o json)
+	used=$(jq -r '[.items[] | select(.status.phase == "Released") | .metadata.name] | join(" ")' <<<"$all")
+	free=$(jq '[.items[] | select(.status.phase | IN("Available", "Pending"))] | length' <<<"$all")
+	for ((i = free; i < 40; i++)); do new+=("e2e-$(date +%s)-$$-$i"); done
+	$C exec banda-control-plane sh -c "mkdir -p $dir && cd $dir && rm -rf ./none $used && mkdir -pm 777 . ${new[*]-}"
+	[ -z "$used" ] || kc delete pv --ignore-not-found --wait=false $used >/dev/null
+	[ ${#new[@]} = 0 ] || printf '%s\n' "${new[@]}" | jq -nR --arg dir "$dir" '{apiVersion: "v1", kind: "List", items: [inputs | {
+		apiVersion: "v1", kind: "PersistentVolume", metadata: {name: ., labels: {"banda.dev/e2e-volume": ""}},
+		spec: {capacity: {storage: "1Mi"}, accessModes: ["ReadWriteOnce"], storageClassName: "standard",
+			persistentVolumeReclaimPolicy: "Retain", hostPath: {path: "\($dir)/\(.)"}}}]}' | kc create -f - >/dev/null
+}
+
+# image <name> <target>: a target of deploy/sandbox.Dockerfile, sandbox or fake (with the e2e agent), in the kind node. It
+# is built and loaded once per version of what goes into it; this checkout's runner and fake-claude are a layer on top.
+image() {
+	[ "$1" != "${E2E_IMAGE:-}" ] || { load "$1"; return; } # built already (CI)
+	local base files
+	base=localhost/banda-sandbox:$2-base-$(cat deploy/sandbox.Dockerfile deploy/e2e-* | shasum | cut -c1-12)
+	if ! $C exec banda-control-plane crictl inspecti -q "$base" >/dev/null 2>&1; then
+		$C build -f deploy/sandbox.Dockerfile --target "$2" -t "$base" .
+		load "$base"
+	fi
+	files=$(mktemp -d); mkdir -p "$files/usr/local/bin"
+	CGO_ENABLED=0 GOOS=linux go build -o "$files/usr/local/bin/runner" ./cmd/runner
+	[ "$2" != fake ] || install -m 755 deploy/fake-claude "$files/usr/local/bin/claude"
+	overlay "$1" "$base" "$files"
+	rm -rf "$files"
+}
+
+# load <image>: from this machine into the kind node.
+load() { $C save "$1" | ctr images import - >/dev/null; }
+ctr() { $C exec -i banda-control-plane ctr -n k8s.io "$@"; }
+
+# overlay <image> <base> <dir>: makes <image> in the kind node out of <base>, which it has, and one more layer with
+# <dir>'s usr/: seconds, where building and loading an image of 900 MB takes minutes on a busy machine.
+overlay() {
+	local d t=application/vnd.docker.image.rootfs.diff.tar base config layer manifest
+	d=$(mktemp -d); mkdir -p "$d/blobs/sha256"
+	# blob <media type>: keeps stdin as a blob and prints its descriptor.
+	blob() {
+		cat >"$d/blob"
+		local h; h=$(shasum -a 256 <"$d/blob" | cut -c1-64)
+		jq -nc --arg t "$1" --arg h "sha256:$h" --argjson s "$(wc -c <"$d/blob")" '{mediaType: $t, digest: $h, size: $s}'
+		mv "$d/blob" "$d/blobs/sha256/$h"
+	}
+	base=$(ctr content get "$(ctr images ls "name==$2" | grep -oE 'sha256:[0-9a-f]{64}' | head -1)")
+	layer=$(COPYFILE_DISABLE=1 tar --uid 0 --gid 0 -C "$3" -cf - usr | blob $t)
+	config=$(ctr content get "$(jq -r .config.digest <<<"$base")" |
+		jq -c --argjson l "$layer" '.rootfs.diff_ids += [$l.digest] | .history += [{created_by: "overlay"}]' | blob "$(jq -r .config.mediaType <<<"$base")")
+	manifest=$(jq -c --argjson c "$config" --argjson l "$layer" '.config = $c | .layers += [$l]' <<<"$base" | blob "$(jq -r .mediaType <<<"$base")")
+	jq -nc --arg i "$1" --argjson m "$manifest" '{schemaVersion: 2, manifests: [$m + {annotations: {"io.containerd.image.name": $i}}]}' >"$d/index.json"
+	echo '{"imageLayoutVersion":"1.0.0"}' >"$d/oci-layout"
+	COPYFILE_DISABLE=1 tar -C "$d" -cf - oci-layout index.json blobs | ctr images import -
+	rm -rf "$d"
 }
 pg() { kc -n banda exec postgres-0 -- psql -U banda -q -v ON_ERROR_STOP=1 "$@"; }
 
@@ -224,7 +302,10 @@ e2e) shift; machine; cluster; e2e "$@" ;;
 clean) clean ;;
 host-api) shift; host_api "$@" ;; # the e2e harness, for an API of a test's own
 policies) shift; policies "$1" ;; # the e2e harness, for a namespace of a test's own
-chart) shift; chart "$@" ;; # mise run dex, deploy
+chart) shift; chart "$@" ;; # mise run deploy
+cluster) setup ;;
+image) image "$DEV_IMAGE" sandbox ;;
+load) load "$2" ;; # mise run deploy
 down) free 8787; free 8788; free 5173; $C stop banda-control-plane ;;
-*) echo "usage: $0 up|e2e|clean|down|chart" >&2; exit 2 ;;
+*) echo "usage: $0 up|e2e|clean|down|cluster|image" >&2; exit 2 ;;
 esac

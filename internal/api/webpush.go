@@ -22,6 +22,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 )
 
 // Web push (RFC 8030): a POST to the browser's push service, with the
@@ -30,7 +33,7 @@ import (
 
 // VAPID is the API's push key, from the Secret banda-push.
 type VAPID struct {
-	key    *ecdsa.PrivateKey
+	signer jose.Signer
 	Public []byte // uncompressed P-256, what browsers subscribe with
 	// Subject is the contact push services see: PUBLIC_URL.
 	Subject string
@@ -59,24 +62,16 @@ func NewVAPID(keys map[string][]byte, subject string) (*VAPID, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &VAPID{key: key, Public: pub.Bytes(), Subject: subject}, nil
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key}, (&jose.SignerOptions{}).WithType("JWT"))
+	return &VAPID{signer, pub.Bytes(), subject}, err
 }
 
 var b64 = base64.RawURLEncoding
 
 // authorization is the VAPID header for a push service's origin.
 func (v *VAPID) authorization(audience string) (string, error) {
-	claims, _ := json.Marshal(map[string]any{"aud": audience, "exp": time.Now().Add(12 * time.Hour).Unix(), "sub": v.Subject})
-	signed := b64.EncodeToString([]byte(`{"typ":"JWT","alg":"ES256"}`)) + "." + b64.EncodeToString(claims)
-	digest := sha256.Sum256([]byte(signed))
-	r, s, err := ecdsa.Sign(rand.Reader, v.key, digest[:])
-	if err != nil {
-		return "", err
-	}
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	return "vapid t=" + signed + "." + b64.EncodeToString(sig) + ", k=" + b64.EncodeToString(v.Public), nil
+	token, err := jwt.Signed(v.signer).Claims(map[string]any{"aud": audience, "exp": time.Now().Add(12 * time.Hour).Unix(), "sub": v.Subject}).Serialize()
+	return "vapid t=" + token + ", k=" + b64.EncodeToString(v.Public), err
 }
 
 // encrypt is RFC 8291's aes128gcm: one record, from a fresh key and salt.
@@ -104,15 +99,11 @@ func encryptWith(key *ecdh.PrivateKey, salt, p256dh, auth, plaintext []byte) ([]
 	if err != nil {
 		return nil, err
 	}
-	prk, err := hkdf.Extract(sha256.New, ikm, salt)
+	cek, err := hkdf.Key(sha256.New, ikm, salt, "Content-Encoding: aes128gcm\x00", 16)
 	if err != nil {
 		return nil, err
 	}
-	cek, err := hkdf.Expand(sha256.New, prk, "Content-Encoding: aes128gcm\x00", 16)
-	if err != nil {
-		return nil, err
-	}
-	nonce, err := hkdf.Expand(sha256.New, prk, "Content-Encoding: nonce\x00", 12)
+	nonce, err := hkdf.Key(sha256.New, ikm, salt, "Content-Encoding: nonce\x00", 12)
 	if err != nil {
 		return nil, err
 	}

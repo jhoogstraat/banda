@@ -26,12 +26,6 @@ export function useWorking() {
 	return useStore(useOpen().state, (s) => s.thread?.status === Status.WORKING);
 }
 
-const opened = new Set<string>();
-
-/** Whether a part of the chat is folded open, kept while its row is scrolled away: the list drops far rows. */
-export const wasOpened = (id: string) => opened.has(id);
-export const setOpened = (id: string, open: boolean) => void (open ? opened.add(id) : opened.delete(id));
-
 const feeds = new WeakMap<OpenThread, Feed>();
 
 /** The rows of the chat, with the text the agent is writing as the last one. */

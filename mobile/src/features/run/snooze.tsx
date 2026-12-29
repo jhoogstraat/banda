@@ -3,14 +3,12 @@ import { Button, DatePicker } from '@expo/ui/swift-ui';
 import { router } from 'expo-router';
 import { isSnoozed, presets } from '@web/snooze.ts';
 import { snooze } from '@/state/shelve';
-import { Group, Sheet } from '@/ui/sheet';
-import { useSheetThread } from './sheet-thread';
+import { Group, Sheet } from '@/ui/form';
+import { threadSheet } from '@/ui/thread-gate';
 
-export function SnoozeSheet() {
-	const { thread: t, loadError } = useSheetThread();
+export const SnoozeSheet = threadSheet(function Snooze({ thread: t }) {
 	const [now] = useState(() => new Date());
 	const [custom, setCustom] = useState(() => presets[2][1]());
-	if (!t) return <Sheet error={loadError} />;
 
 	const pick = (until?: Date) => {
 		snooze(t, until);
@@ -34,4 +32,4 @@ export function SnoozeSheet() {
 			)}
 		</Sheet>
 	);
-}
+});

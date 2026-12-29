@@ -2,6 +2,8 @@ package api
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -11,12 +13,97 @@ import (
 	"testing"
 	"time"
 
-	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/internal/tunnel"
+	"github.com/jhoogstraat/banda/internal/store"
+	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-// TestPreviewProxy runs the preview origin against an app behind a fake
-// runner that relays tunnels the way cmd/runner does.
+// bring answers a TunnelOpen as the runner of thread does, with a connection to
+// app, and returns the API's status.
+func bring(t *testing.T, api, thread, token, id, app string) int {
+	req, _ := http.NewRequest("GET", api+"?"+url.Values{"thread": {thread}, "id": {id}}.Encode(), nil)
+	req.Header = http.Header{"Authorization": {"Bearer " + token}, "Connection": {"Upgrade"}, "Upgrade": {"tunnel"}}
+	res, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		t.Error(err)
+		return 0
+	}
+	if res.StatusCode != http.StatusSwitchingProtocols {
+		res.Body.Close()
+		return res.StatusCode
+	}
+	tcp, err := net.Dial("tcp", app)
+	if err != nil {
+		t.Error(err)
+		return 0
+	}
+	pod := res.Body.(io.ReadWriteCloser)
+	go func() { io.Copy(tcp, pod); tcp.Close() }()
+	go func() { io.Copy(pod, tcp); pod.Close() }()
+	return res.StatusCode
+}
+
+// A connection into a pod is taken once, from the runner that was asked for
+// it, and ends with that runner's: no other thread's pod can answer a preview.
+func TestTunnelIsItsRunners(t *testing.T) {
+	s := testService(t, nil)
+	r := running(t, s, store.Thread{ID: "t", State: thread.State{Status: thread.AwaitingInput}})
+	running(t, s, store.Thread{ID: "other", State: thread.State{Status: thread.AwaitingInput}})
+	api := httptest.NewServer(http.HandlerFunc(s.TunnelHandler))
+	defer api.Close()
+	echo, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer echo.Close()
+	go func() {
+		for c, err := echo.Accept(); err == nil; c, err = echo.Accept() {
+			go io.Copy(c, c)
+		}
+	}()
+	for len(r.out) > 0 {
+		<-r.out // the agent's settings
+	}
+
+	dialed := make(chan net.Conn, 1)
+	go func() {
+		c, err := s.dialPreview(t.Context(), "tcp", "t:5173")
+		if err != nil {
+			t.Error(err)
+		}
+		dialed <- c
+	}()
+	open := (<-r.out).GetTunnelOpen()
+	if open.GetPort() != 5173 {
+		t.Fatalf("the runner was asked for %v", open)
+	}
+	for _, c := range []struct {
+		thread, token string
+		want          int
+	}{
+		{"other", "token-other", http.StatusNotFound},
+		{"t", "token-other", http.StatusUnauthorized},
+		{"t", "token-t", http.StatusSwitchingProtocols},
+		{"t", "token-t", http.StatusNotFound},
+	} {
+		if got := bring(t, api.URL, c.thread, c.token, open.Id, echo.Addr().String()); got != c.want {
+			t.Errorf("thread %s with %s: %d, want %d", c.thread, c.token, got, c.want)
+		}
+	}
+	c := <-dialed
+	c.SetDeadline(time.Now().Add(10 * time.Second))
+	want := bytes.Repeat([]byte("0123456789abcdef"), 1<<16)
+	go c.Write(want)
+	got := make([]byte, len(want))
+	if _, err := io.ReadFull(c, got); err != nil || !bytes.Equal(got, want) {
+		t.Errorf("1 MiB came back as %d bytes: %v", len(got), err)
+	}
+	r.close()
+	if _, err := c.Read(got); !errors.Is(err, net.ErrClosed) {
+		t.Errorf("after its runner went: %v", err)
+	}
+}
+
+// TestPreviewProxy runs the preview origin against an app behind a fake runner.
 func TestPreviewProxy(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -41,34 +128,22 @@ func TestPreviewProxy(t *testing.T) {
 	defer app.Close()
 	_, port, _ := net.SplitHostPort(app.Listener.Addr().String())
 
-	s := New(nil, nil)
-	r := &runner{ch: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{})}
-	pod := tunnel.NewMux(func(m *bandav1.HttpTunnel) error { r.tunnels.Deliver(m); return nil })
-	r.tunnels = tunnel.NewMux(func(m *bandav1.HttpTunnel) error {
-		r.ch <- &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_HttpTunnel{HttpTunnel: m}}
-		return nil
-	})
+	s := testService(t, nil)
+	r := running(t, s, store.Thread{ID: "th", State: thread.State{Status: thread.AwaitingInput}})
+	api := httptest.NewServer(http.HandlerFunc(s.TunnelHandler))
+	defer api.Close()
 	go func() {
-		for msg := range r.ch {
-			m := msg.GetHttpTunnel()
-			if m.Port == 0 {
-				pod.Deliver(m)
-				continue
-			}
-			c := pod.Open(m.Id)
-			go func() {
-				tcp, err := net.Dial("tcp", app.Listener.Addr().String())
-				if err != nil {
-					c.CloseWithError(err)
-					return
+		for {
+			select {
+			case <-r.ctx.Done():
+				return
+			case msg := <-r.out:
+				if open := msg.GetTunnelOpen(); open != nil {
+					go bring(t, api.URL, "th", "token-th", open.Id, app.Listener.Addr().String())
 				}
-				go func() { io.Copy(tcp, c); tcp.Close() }()
-				io.Copy(c, tcp)
-				c.Close()
-			}()
+			}
 		}
 	}()
-	s.runners["th"] = r
 	preview := httptest.NewServer(s.PreviewHandler())
 	defer preview.Close()
 
@@ -127,7 +202,7 @@ func TestPreviewProxy(t *testing.T) {
 		t.Errorf("upgraded connection got %q", line)
 	}
 
-	delete(s.runners, "th")
+	s.detach("th", r)
 	if res, _ := get("/", cookie); res.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("without a runner: %d", res.StatusCode)
 	}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -13,64 +14,38 @@ import (
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func (s *Service) SpawnThread(ctx context.Context, req *bandav1.SpawnThreadRequest) (*bandav1.SpawnThreadResponse, error) {
-	parent, err := s.store.Get(ctx, req.ParentId)
-	if err != nil {
-		return nil, err
-	}
-	child, err := s.spawn(ctx, parent, user(ctx), user(ctx), &bandav1.Message{Text: req.Prompt, Attachments: req.Attachments}, "", req.BaseBranch, req.Model, req.Effort, req.Profile, false)
-	if err != nil {
-		return nil, err
-	}
-	return &bandav1.SpawnThreadResponse{Thread: toProto(child)}, nil
-}
-
-func (s *Service) LineageChildren(ctx context.Context, req *bandav1.LineageChildrenRequest) (*bandav1.LineageChildrenResponse, error) {
-	children, err := s.store.Children(ctx, req.ThreadId, user(ctx))
-	if err != nil {
-		return nil, err
-	}
-	res := &bandav1.LineageChildrenResponse{}
-	for _, t := range children {
-		res.Threads = append(res.Threads, toProto(t))
-	}
-	return res, nil
-}
-
-// spawn creates a sub-thread of parent owned by owner, starting with first,
-// and announces it in the parent as actor. Repo, model, effort and profile default to the parent's. The base
-// defaults to the parent's branch once it was pushed (its commits are on
-// origin), else to the parent's base branch; for another repo, see start.
-// With wake, its reports also wake the parent's agent (see wakeParent).
-func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor string, first *bandav1.Message, repo, base, model, effort, profile string, wake bool) (store.Thread, error) {
-	repo = or(repo, parent.RepoURL)
+// spawn creates req's sub-threads of parent, owned by owner, and announces
+// them in the parent as actor. Repo, model, effort and profile default to the
+// parent's. The base defaults to the parent's branch once it was pushed (its
+// commits are on origin), else to the parent's base branch; for another repo, see startTries.
+// With wake, their reports also wake the parent's agent (see wakeParent).
+func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor string, req *bandav1.CreateThreadsRequest, wake bool) ([]store.Thread, error) {
+	repo, base := cmp.Or(req.RepoUrl, parent.RepoURL), req.BaseBranch
 	if base == "" && repo == parent.RepoURL {
 		base = parent.BaseBranch
 		if pushed, err := s.store.Pushed(ctx, parent.ID); err != nil {
-			return store.Thread{}, err
+			return nil, err
 		} else if pushed {
 			base = parent.Branch
 		}
 	}
-	by := actor
-	team := false
+	by, team := actor, false
 	if actor == "agent" { // the parent's agent wrote the prompt
 		by = "agent:" + parent.ID
 		// Its turn may be a teammate's, so its sub-thread can't run on the
 		// owner's subscription.
 		team = parent.TeamIdentity
 		if parent.EnvAPIKey && !parent.APIKey {
-			return store.Thread{}, connect.NewError(connect.CodeFailedPrecondition, "this thread's owner runs on their Claude subscription now, so only they can start sub-threads: do the work here")
+			return nil, connect.NewError(connect.CodeFailedPrecondition, "this thread's owner runs on their Claude subscription now, so only they can start sub-threads: do the work here")
 		}
 	}
-	child, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: owner}, TeamIdentity: team, ParentID: parent.ID, RepoURL: repo,
-		BaseBranch: base, Model: or(model, parent.Model), Effort: or(effort, parent.Effort), Profile: or(profile, parent.Profile),
-		PermissionMode: parent.PermissionMode, WakeParent: wake}, by, first) // an agent's sub-thread asks no less than it does
-	if err != nil {
-		return child, err
+	children, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: owner}, TeamIdentity: team, ParentID: parent.ID, RepoURL: repo,
+		BaseBranch: base, Model: parent.Model, Effort: parent.Effort, Profile: cmp.Or(req.Profile, parent.Profile),
+		PermissionMode: parent.PermissionMode, WakeParent: wake}, by, req) // an agent's sub-thread asks no less than it does
+	for _, child := range children {
+		logged("report to parent thread", child.ID, s.post(ctx, child.ParentID, actor, &bandav1.LineageUpdate{ThreadId: child.ID, Title: child.Title, Status: bandav1.Status_STATUS_STARTING}))
 	}
-	s.lineage(ctx, child, actor, bandav1.Status_STATUS_STARTING, "")
-	return child, nil
+	return children, err
 }
 
 // checkFanOut refuses a sub-thread by parent's agent beyond the depth and
@@ -99,59 +74,24 @@ func (s *Service) checkFanOut(ctx context.Context, parent store.Thread) error {
 // maxLineage is how much of a reply or an error a LineageUpdate quotes.
 const maxLineage = 200
 
-// lineage posts a LineageUpdate about child into its parent's chat.
-func (s *Service) lineage(ctx context.Context, child store.Thread, actor string, status bandav1.Status, text string) {
-	_, events, err := s.store.Update(ctx, child.ParentID, func(*store.Store, *store.Thread) ([]*bandav1.Event, error) {
-		return []*bandav1.Event{{Actor: actor, Kind: &bandav1.Event_LineageUpdate{LineageUpdate: &bandav1.LineageUpdate{
-			ThreadId: child.ID, Title: child.Title, Status: status, Text: text}}}}, nil
-	})
-	if err != nil {
-		slog.Error("report to parent thread", "thread", child.ID, "parent", child.ParentID, "err", err)
-		return
-	}
-	s.broadcast(child.ParentID, events)
-}
-
-// reportToParent tells a sub-thread's parent when the sub-thread finished
-// its turns or failed, and wakes the parent's agent if the sub-thread asks
-// for it. Called by broadcast, holding s.mu, for every batch of events.
-func (s *Service) reportToParent(id string, events []*bandav1.Event) {
+// reportToParent tells the parent of t, if it has one, when these events of
+// its last change mean that it finished its turns or failed, and wakes the
+// parent's agent if t asks for it.
+func (s *Service) reportToParent(ctx context.Context, t store.Thread, events []*bandav1.Event) {
 	status, text := lineageStatus(events)
-	if status == bandav1.Status_STATUS_UNSPECIFIED {
+	if status == bandav1.Status_STATUS_UNSPECIFIED || t.ParentID == "" {
 		return
 	}
-	// After the report of the batch before, so "finished" and "failed" keep their order.
-	prev, done := s.reports[id], make(chan struct{})
-	s.reports[id] = done
-	go func() {
-		defer func() {
-			close(done)
-			s.mu.Lock()
-			if s.reports[id] == done {
-				delete(s.reports, id)
-			}
-			s.mu.Unlock()
-		}()
-		if prev != nil {
-			<-prev
-		}
-		ctx := context.Background()
-		t, err := s.store.Get(ctx, id)
-		if err != nil || t.ParentID == "" {
-			return
-		}
-		if text == "" {
-			last, err := s.store.LastAgentText(ctx, id)
-			if err != nil {
-				slog.Error("last agent text", "thread", id, "err", err)
-			}
-			text = firstLine(last, maxLineage)
-		}
-		s.lineage(ctx, t, "system", status, text)
-		if t.WakeParent {
-			s.wakeParent(ctx, t, &bandav1.LineageUpdate{ThreadId: t.ID, Title: t.Title, Status: status, Text: text})
-		}
-	}()
+	if text == "" {
+		last, err := s.store.LastAgentText(ctx, t.ID)
+		logged("last agent text", t.ID, err)
+		text = firstLine(last, maxLineage)
+	}
+	u := &bandav1.LineageUpdate{ThreadId: t.ID, Title: t.Title, Status: status, Text: text}
+	logged("report to parent thread", t.ID, s.post(ctx, t.ParentID, "system", u))
+	if t.WakeParent {
+		s.wakeParent(ctx, t, u)
+	}
 }
 
 // wakeParent starts a turn of the parent's agent about a report u of child,
@@ -160,11 +100,7 @@ func (s *Service) reportToParent(id string, events []*bandav1.Event) {
 // A starting or errored parent isn't woken. mayWake is the loop guard.
 func (s *Service) wakeParent(ctx context.Context, child store.Thread, u *bandav1.LineageUpdate) {
 	posted, err := s.store.LastPost(ctx, child.ID, child.ParentID)
-	if err != nil {
-		slog.Error("last post", "thread", child.ID, "err", err)
-		return
-	}
-	if !mayWake(child.WokeParent, posted) {
+	if logged("last post", child.ID, err) || !mayWake(child.WokeParent, posted) {
 		return
 	}
 	_, err = s.SendMessage(WithUser(ctx, "agent:"+child.ID), &bandav1.SendMessageRequest{ThreadId: child.ParentID,
@@ -173,9 +109,8 @@ func (s *Service) wakeParent(ctx context.Context, child store.Thread, u *bandav1
 		slog.Warn("wake parent thread", "thread", child.ID, "parent", child.ParentID, "err", err)
 		return
 	}
-	if err := s.store.SetWokeParent(ctx, child.ID); err != nil {
-		slog.Error("record parent wake", "thread", child.ID, "err", err)
-	}
+	_, err = s.change(ctx, child.ID, func(c *change) error { c.WokeParent = new(time.Now()); return nil })
+	logged("record parent wake", child.ID, err)
 }
 
 // mayWake is the loop guard, so that two agents don't keep each other busy
@@ -213,7 +148,7 @@ func lineageStatus(events []*bandav1.Event) (bandav1.Status, string) {
 			}
 			return sc.Status, ""
 		case bandav1.Status_STATUS_ERRORED:
-			return sc.Status, or(firstLine(sc.Reason, maxLineage), "The environment failed or was lost.")
+			return sc.Status, cmp.Or(firstLine(sc.Reason, maxLineage), "The environment failed or was lost.")
 		}
 	}
 	return bandav1.Status_STATUS_UNSPECIFIED, ""

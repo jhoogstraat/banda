@@ -1,52 +1,43 @@
 <script lang="ts">
-	import { ConnectError } from '@connectrpc/connect';
 	import AppWindowIcon from '@lucide/svelte/icons/app-window';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import RotateCwIcon from '@lucide/svelte/icons/rotate-cw';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
-	import IconButton from '#lib/components/icon-button.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
-	import { api } from '#lib/api.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
+	import IconButton from '#lib/ui/icon-button.svelte';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import Select from '#lib/ui/select.svelte';
+	import { api, why } from '#lib/api.js';
 	import { pickPort } from '#lib/preview.js';
-	import { Status, type PreviewPort } from '#lib/gen/banda/v1/banda_pb.js';
+	import { Status, type Live } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// The app running in the thread's environment, framed from the preview origin (see internal/api/preview.go).
 	// Like Files it never wakes a paused environment; the owner can.
 	// want: a port to show once it listens (a chat link asked for it).
-	let { threadId, status, owner, want = $bindable() }: { threadId: string; status?: Status; owner: boolean; want?: number } = $props();
+	let { threadId, live, status, owner, want = $bindable() }: { threadId: string; live?: Live; status?: Status; owner: boolean; want?: number } = $props();
 
-	let running = $state<boolean>();
-	let ports = $state<PreviewPort[]>([]);
+	const running = $derived(live?.running);
+	const ports = $derived(live?.ports ?? []);
 	let port = $state<number>();
 	let path = $state('/');
 	let src = $state('');
 	let error = $state('');
-	let wake = $state(false);
+	let waking = $state(false);
 
 	$effect(() => {
-		const ctrl = new AbortController();
-		const signal = ctrl.signal;
-		(async () => {
-			while (!signal.aborted) {
-				try {
-					for await (const res of api.previewWatch({ threadId, wake }, { signal })) {
-						if (res.keepalive) continue;
-						[running, ports, error] = [res.running, res.ports, ''];
-						if (!ports.some((p) => p.port === port)) port = pickPort(ports);
-						if (running) wake = false; // woken: don't wake it again on a reconnect
-					}
-				} catch (e) {
-					if (signal.aborted) return;
-					error = ConnectError.from(e).rawMessage;
-				}
-				await new Promise((r) => setTimeout(r, 2000));
-			}
-		})();
-		return () => ctrl.abort();
+		if (!ports.some((p) => p.port === port)) port = pickPort(ports);
 	});
+
+	async function wake() {
+		[waking, error] = [true, ''];
+		try {
+			await api.wake({ threadId });
+		} catch (e) {
+			error = why(e);
+		}
+		waking = false;
+	}
 
 	// A fresh link every time: it also points this browser's preview cookie back at this thread and port.
 	async function go(to = path) {
@@ -55,7 +46,7 @@
 		try {
 			src = (await api.previewOpen({ threadId, port, path })).url;
 		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 		}
 	}
 
@@ -75,7 +66,7 @@
 			w.location.href = (await api.previewOpen({ threadId, port, path })).url;
 		} catch (e) {
 			w.close();
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 		}
 	}
 </script>
@@ -93,12 +84,8 @@
 				go();
 			}}
 		>
-			<NativeSelect size="sm" bind:value={port} aria-label="Port" class="shrink-0">
-				{#each ports as p (p.port)}
-					<NativeSelectOption value={p.port}>Port {p.port}{p.process ? ` · ${p.process}` : ''}</NativeSelectOption>
-				{/each}
-			</NativeSelect>
-			<Input bind:value={path} aria-label="Path" spellcheck="false" class="h-7 min-w-0 flex-1 font-mono text-xs" />
+			<Select small bind:value={port} aria-label="Port" class="shrink-0" options={ports.map((p) => [p.port, `Port ${p.port}${p.process ? ` · ${p.process}` : ''}`] as const)} />
+			<Input bind:value={path} aria-label="Path" spellcheck="false" class="h-7 min-w-0 flex-1 font-mono" />
 			<IconButton icon={RotateCwIcon} label="Reload" type="button" onclick={() => go()} />
 			<IconButton icon={ExternalLinkIcon} label="Open in a new tab" type="button" onclick={newTab} />
 		</form>
@@ -116,7 +103,7 @@
 {:else}
 	<div class="flex flex-col items-center gap-3 p-6">
 		{#if running === undefined && !error}
-			<Loader class="text-muted-foreground" />
+			<LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" />
 		{:else if running}
 			<AppWindowIcon class="size-6 text-muted-foreground" />
 			{@render note('Nothing is listening yet. When the agent starts a dev server, it shows up here.')}
@@ -124,12 +111,13 @@
 			<PauseIcon class="size-6 text-muted-foreground" />
 			{@render note('Environment paused.')}
 			{#if owner}
-				<Button size="sm" variant="outline" disabled={wake} onclick={() => (wake = true)}>Wake it</Button>
+				<Button size="sm" variant="outline" disabled={waking} onclick={wake}>Wake it</Button>
+				{#if error}{@render note(error)}{/if}
 			{:else}
 				{@render note('It resumes when the owner opens it or the agent gets a prompt.')}
 			{/if}
-		{:else if status === Status.STARTING || wake}
-			<Loader class="text-muted-foreground" />
+		{:else if status === Status.STARTING}
+			<LoaderIcon class="size-4 shrink-0 animate-spin text-muted-foreground" />
 			{@render note('Starting environment…')}
 		{:else}
 			<AppWindowIcon class="size-6 text-muted-foreground" />

@@ -1,18 +1,18 @@
 //go:build contract
 
-// Contract tests: the runner's mapping (translate, permissions) against the
-// real `claude` pinned in the sandbox image, driven by a scripted fake
+// Contract tests: the runner's relay (agent.go) against the real `claude` pinned in the sandbox image, driven by a scripted fake
 // Messages API. `mise run contract` runs them inside that image with no
 // network, a throwaway API key and an empty CLAUDE_CONFIG_DIR: no Claude login
 // and no Anthropic. Never run them on a machine with a Claude login.
 package main
 
 import (
-	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -96,6 +97,28 @@ func apiError(status int, typ string) map[string]any {
 }
 func toolUse(id, name, input string) map[string]any {
 	return map[string]any{"type": "tool_use", "id": id, "name": name, "input": json.RawMessage(input)}
+}
+
+// script maps how the last message of a request ends (see last) to the reply.
+type script map[string][]map[string]any
+
+func (s script) reply(r *apiReq) []map[string]any {
+	for end, blocks := range s {
+		if strings.HasSuffix(r.last(), end) {
+			return blocks
+		}
+	}
+	return nil
+}
+
+// calls is the script of a model that makes these calls one after the other.
+func calls(prompt string, calls ...map[string]any) script {
+	s := script{}
+	for _, c := range calls {
+		s[prompt] = []map[string]any{c}
+		prompt = "result:" + c["id"].(string)
+	}
+	return s
 }
 
 // fakeAPI is a Messages API whose replies come from script, and Banda's MCP
@@ -247,13 +270,13 @@ func (f *fakeAPI) requests() []*apiReq {
 	return slices.Clone(f.reqs)
 }
 
-// session is one claude process started by the runner's own startClaude.
+// session is one claude process started and relayed by the runner's own code.
 type session struct {
-	t     *testing.T
-	c     *claudeProc
-	perms *permissions
-	lines chan []byte
-	raw   []string // every line claude wrote, for failure messages
+	*agent
+	t      *testing.T
+	answer answer
+	events []*bandav1.Event // since the last result
+	raw    []string         // every line claude wrote, for failure messages
 }
 
 // contractEnv gives claude a throwaway key and an empty config dir, and the
@@ -278,24 +301,20 @@ func contractEnv(t *testing.T) {
 
 func start(t *testing.T, s settings) *session {
 	ctx, cancel := context.WithCancel(context.Background())
-	c, err := startClaude(ctx, s)
+	c, err := startClaude(ctx, s, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ss := &session{t: t, c: c, perms: newPermissions(), lines: make(chan []byte, 1000)}
-	go func() {
-		defer close(ss.lines)
-		out := bufio.NewReaderSize(c.stdout, 1<<20)
-		for {
-			raw, err := out.ReadBytes('\n')
-			if len(raw) > 0 {
-				ss.lines <- raw
-			}
-			if err != nil {
-				return
-			}
+	ss := &session{t: t}
+	ss.agent = &agent{claudeProc: c, perms: newPermissions(), loggedOut: func() { t.Error("claude's login was rejected") }, send: func(e *bandav1.Event) error {
+		ss.events = append(ss.events, e)
+		if r := e.GetPermissionRequested(); r != nil && ss.answer != nil {
+			answer := ss.answer(r)
+			answer.RequestId = r.Id
+			return ss.permission(answer)
 		}
-	}()
+		return nil
+	}}
 	t.Cleanup(func() {
 		ss.stop()
 		cancel()
@@ -306,90 +325,66 @@ func start(t *testing.T, s settings) *session {
 	return ss
 }
 
-// stop closes stdin and waits for claude to exit, as the runner does before a restart.
-func (s *session) stop() {
-	s.c.stdin.Close()
-	for raw := range s.lines {
-		s.raw = append(s.raw, string(raw))
-	}
-	s.c.cmd.Wait()
-}
-
-func (s *session) write(v any) {
-	if err := s.c.write(v); err != nil {
+func (s *session) check(err error) {
+	s.t.Helper()
+	if err != nil {
 		s.t.Fatal(err)
 	}
 }
 
 // setMode sends what the runner sends when the API sets the thread's mode.
 func (s *session) setMode(m bandav1.PermissionMode) {
-	for _, l := range s.perms.apply(&bandav1.PermissionCommand{Mode: m}) {
-		s.write(l)
-	}
+	s.t.Helper()
+	s.check(s.permission(&bandav1.PermissionCommand{Mode: m}))
 }
 
-// answer decides a permission request; nil leaves it pending.
+// answer decides a permission request; nil leaves them pending.
 type answer func(r *bandav1.PermissionRequested) *bandav1.PermissionCommand
 
-// until relays claude's lines like the runner's loop until n results came,
-// and returns the events and the results' raw lines.
-func (s *session) until(n int, ans answer) (events []*bandav1.Event, results []string) {
-	timeout := time.After(90 * time.Second)
-	for len(results) < n {
-		var raw []byte
-		select {
-		case r, ok := <-s.lines:
-			if !ok {
-				s.t.Fatalf("claude exited after %d of %d results", len(results), n)
-			}
-			raw = r
-		case <-timeout:
-			s.t.Fatalf("no result after 90 s (%d of %d)", len(results), n)
-		}
-		s.raw = append(s.raw, string(raw))
-		evs, ended, _ := translate(raw)
-		for _, e := range evs {
-			if r := e.GetPermissionRequested(); r != nil {
-				if auto := s.perms.ask(r); auto != nil {
-					s.write(auto)
-					continue
-				}
-				if ans != nil {
-					if c := ans(r); c != nil {
-						c.RequestId = r.Id
-						for _, l := range s.perms.apply(c) {
-							s.write(l)
-						}
-					}
-				}
-			}
-			if r := e.GetPermissionResolved(); r != nil {
-				s.perms.drop(r.Id)
-			}
-			events = append(events, e)
-			if m := s.perms.agentMode(e); m != nil {
-				events = append(events, m)
-			}
-		}
-		if id, ok := unsupportedRequest(raw); ok {
-			s.write(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": id, "error": "not supported by Banda"}})
-		}
-		if ended {
-			s.perms.clear()
-			results = append(results, string(raw))
-		}
-	}
-	return events, results
+// result relays claude's lines until one ends a turn, and returns the events
+// up to it and that line.
+func (s *session) result(ans answer) (events []*bandav1.Event, line string) {
+	s.t.Helper()
+	line = s.relay(ans, func(e *bandav1.Event) bool { return e.GetTurnEnded() != nil })
+	events, s.events = s.events, nil
+	return events, line
 }
 
-func (s *session) prompt(text string) {
-	s.write(userMessage(&bandav1.Prompt{Text: text}))
+// relay relays claude's lines until one sends an event that is last, and returns it.
+func (s *session) relay(ans answer, last func(*bandav1.Event) bool) string {
+	s.t.Helper()
+	s.answer = ans
+	timeout := time.After(90 * time.Second)
+	for {
+		select {
+		case raw, ok := <-s.lines:
+			if !ok {
+				s.t.Fatal("claude exited")
+			}
+			s.raw = append(s.raw, string(raw))
+			before := len(s.events)
+			s.check(s.handle(raw))
+			if slices.ContainsFunc(s.events[before:], last) {
+				return string(raw)
+			}
+		case <-timeout:
+			s.t.Fatal("waited 90 s for claude")
+		}
+	}
+}
+
+func isToolCall(e *bandav1.Event) bool { return e.GetToolCall() != nil }
+
+func (s *session) say(text string) {
+	s.t.Helper()
+	s.check(s.prompt(&bandav1.Prompt{Text: text}))
 }
 
 // turn sends a prompt and relays its turn.
 func (s *session) turn(text string, ans answer) []*bandav1.Event {
-	s.prompt(text)
-	events, _ := s.until(1, ans)
+	s.t.Helper()
+	s.say(text)
+	events, _ := s.result(ans)
 	return events
 }
 
@@ -422,21 +417,13 @@ func want(t *testing.T, events []*bandav1.Event, wanted ...string) {
 // nests in its Agent call.
 func TestContractTurn(t *testing.T) {
 	contractEnv(t)
-	api := newFakeAPI(t, func(r *apiReq) []map[string]any {
-		switch l := r.last(); {
-		case strings.HasSuffix(l, "scenario one"):
-			return []map[string]any{thinkingBlock("Let me look."), textBlock("Running it."), toolUse("toolu_bash1", "Bash", `{"command":"echo hi","description":"Print hi"}`)}
-		case l == "result:toolu_bash1": // the model's default: no run_in_background
-			return []map[string]any{toolUse("toolu_agent1", "Agent", `{"description":"Look around","prompt":"List the files please","subagent_type":"general-purpose"}`)}
-		case strings.HasSuffix(l, "List the files please"):
-			return []map[string]any{textBlock("Listing."), toolUse("toolu_sub1", "Bash", `{"command":"ls","description":"List files"}`)}
-		case l == "result:toolu_sub1":
-			return []map[string]any{textBlock("Two files.")}
-		case l == "result:toolu_agent1":
-			return []map[string]any{textBlock("Done.")}
-		}
-		return nil
-	})
+	api := newFakeAPI(t, script{
+		"scenario one":          {thinkingBlock("Let me look."), textBlock("Running it."), toolUse("toolu_bash1", "Bash", `{"command":"echo hi","description":"Print hi"}`)},
+		"result:toolu_bash1":    {toolUse("toolu_agent1", "Agent", `{"description":"Look around","prompt":"List the files please","subagent_type":"general-purpose"}`)}, // the model's default: no run_in_background
+		"List the files please": {textBlock("Listing."), toolUse("toolu_sub1", "Bash", `{"command":"ls","description":"List files"}`)},
+		"result:toolu_sub1":     {textBlock("Two files.")},
+		"result:toolu_agent1":   {textBlock("Done.")},
+	}.reply)
 	s := start(t, settings{})
 	s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
 	events := s.turn("scenario one", nil)
@@ -473,28 +460,13 @@ func TestContractTurn(t *testing.T) {
 // whole list from the CLI's files, also after a restart.
 func TestContractPlan(t *testing.T) {
 	contractEnv(t)
-	calls := []map[string]any{
+	plan := calls("plan",
 		toolUse("toolu_c1", "TaskCreate", `{"subject":"Fix the parser","description":"The config parser","activeForm":"Fixing the parser"}`),
 		toolUse("toolu_c2", "TaskCreate", `{"subject":"Run the tests","description":"All of them","activeForm":"Running the tests"}`),
 		toolUse("toolu_u1", "TaskUpdate", `{"taskId":"1","status":"completed"}`),
-		toolUse("toolu_u2", "TaskUpdate", `{"taskId":"2","status":"in_progress"}`),
-		toolUse("toolu_u3", "TaskUpdate", `{"taskId":"2","status":"deleted"}`),
-	}
-	newFakeAPI(t, func(r *apiReq) []map[string]any {
-		l := r.last()
-		switch {
-		case strings.HasSuffix(l, "plan"):
-			return calls[:1]
-		case strings.HasSuffix(l, "drop it"):
-			return calls[4:5]
-		}
-		for i, c := range calls[:3] {
-			if l == "result:"+c["id"].(string) {
-				return calls[i+1 : i+2]
-			}
-		}
-		return nil
-	})
+		toolUse("toolu_u2", "TaskUpdate", `{"taskId":"2","status":"in_progress"}`))
+	plan["drop it"] = []map[string]any{toolUse("toolu_u3", "TaskUpdate", `{"taskId":"2","status":"deleted"}`)}
+	newFakeAPI(t, plan.reply)
 	s := start(t, settings{})
 	s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
 	want(t, s.turn("plan", nil), "tool_call:TaskCreate", "tool_result:toolu_c1 Task #1 created successfully: Fix the parser",
@@ -539,11 +511,11 @@ func TestContractCompact(t *testing.T) {
 	})
 	s := start(t, settings{})
 	s.turn("first prompt", nil)
-	s.prompt("/compact")
-	events, results := s.until(1, nil)
+	s.say("/compact")
+	events, result := s.result(nil)
 	want(t, events, "notice:Context compacted: the agent now works from a summary", "turn_ended:false")
-	if endedPrompts([]byte(results[0])) != 1 || !strings.Contains(results[0], `"num_turns":0`) {
-		t.Errorf("the compaction's result: %s", results[0])
+	if s.pending != 0 || !strings.Contains(result, `"num_turns":0`) {
+		t.Errorf("the compaction's result: %s", result)
 	}
 	want(t, s.turn("after", nil), "agent_text:ok", "turn_ended:false")
 	reqs := api.requests()
@@ -590,21 +562,6 @@ func TestContractPermissions(t *testing.T) {
 	deny := func(r *bandav1.PermissionRequested) *bandav1.PermissionCommand {
 		return &bandav1.PermissionCommand{Decision: bandav1.PermissionDecision_PERMISSION_DECISION_DENY, Message: "Not now"}
 	}
-	// steps: the calls the model makes one after the other, then "ok".
-	steps := func(calls ...map[string]any) func(r *apiReq) []map[string]any {
-		return func(r *apiReq) []map[string]any {
-			l := r.last()
-			if strings.HasSuffix(l, "go") {
-				return calls[:1]
-			}
-			for i, c := range calls[:len(calls)-1] {
-				if l == "result:"+c["id"].(string) {
-					return calls[i+1 : i+2]
-				}
-			}
-			return nil
-		}
-	}
 	exists := func(t *testing.T, name string, want bool) {
 		t.Helper()
 		if _, err := os.Stat(work + "/" + name); (err == nil) != want {
@@ -612,8 +569,8 @@ func TestContractPermissions(t *testing.T) {
 		}
 	}
 	// Each subtest starts with contractEnv, so that work is its checkout.
-	run := func(t *testing.T, mode bandav1.PermissionMode, ans answer, calls ...map[string]any) []*bandav1.Event {
-		newFakeAPI(t, steps(calls...))
+	run := func(t *testing.T, mode bandav1.PermissionMode, ans answer, uses ...map[string]any) []*bandav1.Event {
+		newFakeAPI(t, calls("go", uses...).reply)
 		s := start(t, settings{})
 		s.setMode(mode)
 		return s.turn("go", ans)
@@ -710,38 +667,36 @@ func TestContractPermissions(t *testing.T) {
 // it ended; its queued_turn_count stays 0 even with a prompt waiting.
 func TestContractFold(t *testing.T) {
 	contractEnv(t)
+	replies := script{
+		"fold first":         {toolUse("toolu_sleep", "Bash", `{"command":"sleep 3","description":"Wait"}`)},
+		"result:toolu_sleep": {textBlock("after sleep")},
+	}
+	asked, answer := make(chan struct{}), make(chan struct{})
 	api := newFakeAPI(t, func(r *apiReq) []map[string]any {
-		switch l := r.last(); {
-		case strings.HasSuffix(l, "fold first"):
-			return []map[string]any{toolUse("toolu_sleep", "Bash", `{"command":"sleep 3","description":"Wait"}`)}
-		case l == "result:toolu_sleep":
-			return []map[string]any{textBlock("after sleep")}
-		case strings.HasSuffix(l, "queue first"):
-			time.Sleep(3 * time.Second)
-			return []map[string]any{textBlock("slow answer")}
+		if strings.HasSuffix(r.last(), "queue first") {
+			close(asked)
+			<-answer
 		}
-		return nil
+		return replies.reply(r)
 	})
 	s := start(t, settings{})
 	s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
-	// ended counts like the runner: the prompts each result ends.
-	ended := func(prompts int) (counts []int) {
-		for pending := prompts; pending > 0; {
-			_, results := s.until(1, nil)
-			n := min(endedPrompts([]byte(results[0])), pending)
+	ended := func() (counts []int32) { // the prompts each result ends
+		for s.pending > 0 {
+			events, line := s.result(nil)
+			n := events[len(events)-1].GetTurnEnded().Prompts
 			if n == 0 {
-				t.Fatalf("a result ended no prompt: %s", results[0])
+				t.Fatalf("a result ended no prompt: %s", line)
 			}
-			pending -= n
 			counts = append(counts, n)
 		}
 		return counts
 	}
 
-	s.prompt("fold first")
-	time.Sleep(1500 * time.Millisecond) // Bash sleeps
-	s.prompt("fold second")
-	if got := ended(2); !slices.Equal(got, []int{2}) {
+	s.say("fold first")
+	s.relay(nil, isToolCall) // Bash sleeps
+	s.say("fold second")
+	if got := ended(); !slices.Equal(got, []int32{2}) {
 		t.Errorf("folded: results ended %v prompts, want [2]", got)
 	}
 	reqs := api.requests()
@@ -749,10 +704,12 @@ func TestContractFold(t *testing.T) {
 		t.Errorf("the second prompt didn't join the tool result's request")
 	}
 
-	s.prompt("queue first")
-	time.Sleep(1500 * time.Millisecond) // the fake API holds the answer
-	s.prompt("queue second")
-	if got := ended(2); !slices.Equal(got, []int{1, 1}) {
+	s.say("queue first")
+	<-asked
+	s.say("queue second")
+	time.Sleep(time.Second) // claude reads it while the answer waits
+	close(answer)
+	if got := ended(); !slices.Equal(got, []int32{1, 1}) {
 		t.Errorf("queued: results ended %v prompts, want [1 1]", got)
 	}
 }
@@ -763,7 +720,7 @@ func TestContractResume(t *testing.T) {
 	contractEnv(t)
 	api := newFakeAPI(t, nil)
 	s := start(t, settings{})
-	if !s.c.newSession {
+	if !s.newSession {
 		t.Error("the first start found a session to resume")
 	}
 	s.turn("first prompt", nil)
@@ -774,8 +731,8 @@ func TestContractResume(t *testing.T) {
 	}
 
 	s = start(t, settings{model: "claude-sonnet-5-5", effort: "low", profile: "spec"})
-	if s.c.newSession || !slices.Contains(s.c.cmd.Args, "--resume") {
-		t.Fatalf("not resumed: %q", s.c.cmd.Args)
+	if s.newSession || !slices.Contains(s.cmd.Args, "--resume") {
+		t.Fatalf("not resumed: %q", s.cmd.Args)
 	}
 	s.turn("second prompt", nil)
 	reqs := api.requests()
@@ -790,6 +747,87 @@ func TestContractResume(t *testing.T) {
 	if r.Model != "claude-sonnet-5-5" || string(r.OutputConfig) != `{"effort":"low"}` || !strings.Contains(string(b), "first prompt") || !strings.Contains(sys, spec) {
 		t.Errorf("resumed request: model %s, output_config %s, has the first prompt %v, has the spec profile %v",
 			r.Model, r.OutputConfig, strings.Contains(string(b), "first prompt"), strings.Contains(sys, spec))
+	}
+}
+
+// Every turn here costs the same, and the runner says so (costs) though claude
+// reports its session's total: over a restart, after a kill, which loses what
+// claude spent since it started, around /clear and in a new session.
+func TestContractCost(t *testing.T) {
+	contractEnv(t)
+	newFakeAPI(t, nil)
+	var got, totals []float64
+	in := "" // the session /clear started last
+	turn := func(s *session, text string) {
+		s.say(text)
+		events, line := s.result(nil)
+		var l struct {
+			Total float64 `json:"total_cost_usd"`
+		}
+		json.Unmarshal([]byte(line), &l)
+		end := events[len(events)-1].GetTurnEnded()
+		got, totals, in = append(got, end.CostUsd), append(totals, l.Total), cmp.Or(end.NewSession, in)
+	}
+	for _, end := range []os.Signal{nil, os.Kill, syscall.SIGTERM, nil} {
+		s := start(t, settings{session: in})
+		turn(s, "hi")
+		turn(s, "hi")
+		if end == nil {
+			turn(s, "/clear")
+			turn(s, "hi")
+		} else {
+			s.cmd.Process.Signal(end)
+		}
+		s.stop()
+	}
+	os.RemoveAll(filepath.Join(configDir(), "projects"))
+	turn(start(t, settings{session: in}), "hi")
+	for i, turns := range []float64{1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1} {
+		if one := got[0]; one <= 0 || math.Abs(got[i]-turns*one) > one/100 {
+			t.Fatalf("the turns cost %v, want the first's cost but for /clear; claude's totals: %v", got, totals)
+		}
+	}
+	if math.Abs(totals[4]-totals[6]) > got[0]/100 {
+		t.Errorf("a killed claude's total goes on: costs needs its file no more; claude's totals: %v", totals)
+	}
+}
+
+// /clear starts another session. The runner says which, and started with it goes
+// on in it, also if claude was killed right after: what was cleared stays gone,
+// and so does the old plan. /compact stays in its session.
+func TestContractClear(t *testing.T) {
+	contractEnv(t)
+	api := newFakeAPI(t, script{
+		"cleared words": {toolUse("toolu_1", "TaskCreate", `{"subject":"Old task","description":"x"}`)},
+		"after clear":   {toolUse("toolu_2", "TaskCreate", `{"subject":"New task","description":"x"}`)},
+	}.reply)
+	cleared := func(events []*bandav1.Event) string { return events[len(events)-1].GetTurnEnded().NewSession }
+	s := start(t, settings{})
+	s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
+	if id := cleared(s.turn("cleared words", nil)) + cleared(s.turn("/compact", nil)); id != "" {
+		t.Errorf("the session became %s without /clear", id)
+	}
+	id := cleared(s.turn("/clear", nil))
+	if id == "" {
+		t.Fatal("/clear started no session")
+	}
+	s.cmd.Process.Kill()
+	s.stop()
+	for i, prompt := range []string{"after clear", "and again"} {
+		s = start(t, settings{session: id})
+		s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
+		if again := cleared(s.turn(prompt, nil)); again != "" {
+			t.Errorf("start %d went on in session %s, not %s", i, again, id)
+		}
+		s.stop()
+	}
+	reqs := api.requests()
+	last, _ := json.Marshal(reqs[len(reqs)-1].Messages)
+	if strings.Contains(string(last), "cleared words") || strings.Contains(string(last), "Old task") || !strings.Contains(string(last), "after clear") {
+		t.Errorf("after /clear and two restarts the model got %s", last)
+	}
+	if p := plan(id); len(p) != 1 || p[0].Content != "New task" {
+		t.Errorf("the plan is %v", p)
 	}
 }
 
@@ -837,12 +875,7 @@ func TestContractFederation(t *testing.T) {
 // result reaches the model.
 func TestContractMCP(t *testing.T) {
 	contractEnv(t)
-	api := newFakeAPI(t, func(r *apiReq) []map[string]any {
-		if strings.HasSuffix(r.last(), "go") {
-			return []map[string]any{toolUse("toolu_mcp", "mcp__banda__create_thread", `{"prompt":"Split this","wake_parent":true}`)}
-		}
-		return nil
-	})
+	api := newFakeAPI(t, calls("go", toolUse("toolu_mcp", "mcp__banda__create_thread", `{"prompt":"Split this","wake_parent":true}`)).reply)
 	s := start(t, settings{})
 	s.setMode(bandav1.PermissionMode_PERMISSION_MODE_ASK)
 	events := s.turn("go", func(r *bandav1.PermissionRequested) *bandav1.PermissionCommand {
@@ -861,44 +894,45 @@ func TestContractMCP(t *testing.T) {
 // and claude takes the next prompt.
 func TestContractInterrupt(t *testing.T) {
 	contractEnv(t)
-	held := false
-	newFakeAPI(t, func(r *apiReq) []map[string]any {
-		if !held {
-			held = true
-			return []map[string]any{toolUse("toolu_hold", "Bash", `{"command":"sleep 30","description":"Wait"}`)}
+	asked := 0
+	api := newFakeAPI(t, func(r *apiReq) []map[string]any {
+		if asked++; asked > 1 {
+			return nil
 		}
-		return nil
+		return []map[string]any{toolUse("toolu_hold", "Bash", `{"command":"sleep 30","description":"Wait"}`)}
 	})
 	s := start(t, settings{})
 	s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
-	s.prompt("hold")
-	time.Sleep(1500 * time.Millisecond)
-	if err := s.c.interrupt(); err != nil {
-		t.Fatal(err)
-	}
-	events, results := s.until(1, nil)
-	if te := events[len(events)-1].GetTurnEnded(); te == nil || !te.IsError || endedPrompts([]byte(results[0])) != 1 || !strings.Contains(results[0], `"terminal_reason":"aborted_tools"`) {
-		t.Errorf("interrupted: %s", results[0])
+	s.say("hold")
+	s.relay(nil, isToolCall)
+	s.check(s.interrupt())
+	events, line := s.result(nil)
+	if !events[len(events)-1].GetTurnEnded().IsError || s.pending != 0 || !strings.Contains(line, `"terminal_reason":"aborted_tools"`) {
+		t.Errorf("interrupted: %s", line)
 	}
 	want(t, s.turn("next", nil), "agent_text:ok", "turn_ended:false")
+	// The CLI sends the prompt in one message with the cancelled call's result.
+	if sent, _ := json.Marshal(api.requests()[1].Messages); !strings.Contains(string(sent), `"next"`) {
+		t.Errorf("after the interrupt the model was asked %s", sent)
+	}
 }
 
 // At a usage limit (a 429 with the unified rate-limit headers) the CLI in
 // API-key mode reads none of them: no rate_limit_event, only api_retry lines
 // and an api_error result without a reset time. It reads them only when signed
 // in to claude.ai, which a contract run never is. If this fails, the CLI now
-// reports the limit here: see docs/research/claude-headless.md, usage limits.
+// reports the limit here: see docs/research/claude-headless.md, Failures.
 func TestContractUsageLimit(t *testing.T) {
 	contractEnv(t)
 	t.Setenv("CLAUDE_CODE_MAX_RETRIES", "1") // 10 by default, about 3 minutes
 	api := newFakeAPI(t, nil)
 	api.limitedUntil = time.Now().Add(2 * time.Hour)
 	s := start(t, settings{})
-	s.prompt("hi")
-	events, results := s.until(1, nil)
-	if te := events[len(events)-1].GetTurnEnded(); te == nil || !te.IsError || te.Error != "API Error: Request rejected (429) · Error" ||
-		!strings.Contains(results[0], `"terminal_reason":"api_error"`) || !strings.Contains(results[0], `"api_error_status":429`) {
-		t.Errorf("result: %s", results[0])
+	s.say("hi")
+	events, line := s.result(nil)
+	if te := events[len(events)-1].GetTurnEnded(); !te.IsError || te.Error != "API Error: Request rejected (429) · Error" ||
+		!strings.Contains(line, `"terminal_reason":"api_error"`) || !strings.Contains(line, `"api_error_status":429`) {
+		t.Errorf("result: %s", line)
 	}
 	all := strings.Join(s.raw, "")
 	if strings.Contains(all, "rate_limit_event") || strings.Contains(all, fmt.Sprint(api.limitedUntil.Unix())) ||
@@ -913,23 +947,23 @@ func TestContractUsageLimit(t *testing.T) {
 // and claude's exit (the CLI starts each command in its own session and
 // doesn't kill it), also when it writes to the inherited stdout (a file the CLI
 // deletes). One in the foreground holds the call until Bash's timeout, which
-// kills it. See docs/research/claude-headless.md, dev servers.
+// kills it. See docs/research/claude-headless.md, Tools.
 func TestContractDevServer(t *testing.T) {
 	contractEnv(t)
-	calls := map[string]string{
+	replies := script{}
+	for prompt, cmd := range map[string]string{
 		"redirected": `nohup python3 -m http.server 4173 >/tmp/srv.log 2>&1 &`,
 		"inherited":  `node -e "require('http').createServer((q,r)=>{console.log('hit',q.url);r.end('node')}).listen(4174)" &`,
 		"foreground": `python3 -m http.server 4175`,
-	}
-	api := newFakeAPI(t, func(r *apiReq) []map[string]any {
-		for p, cmd := range calls {
-			if strings.HasSuffix(r.last(), p) {
-				b, _ := json.Marshal(map[string]any{"command": cmd, "description": "Start the dev server", "timeout": 5000})
-				return []map[string]any{toolUse("toolu_"+p, "Bash", string(b))}
-			}
+	} {
+		timeout := 60_000
+		if prompt == "foreground" {
+			timeout = 5000
 		}
-		return nil
-	})
+		input, _ := json.Marshal(map[string]any{"command": cmd, "description": "Start the dev server", "timeout": timeout})
+		replies[prompt] = []map[string]any{toolUse("toolu_"+prompt, "Bash", string(input))}
+	}
+	api := newFakeAPI(t, replies.reply)
 	// serves waits up to 5 s for the port to answer and the Browser tab's list to have it.
 	serves := func(port uint32) bool {
 		for range 25 {
@@ -948,7 +982,7 @@ func TestContractDevServer(t *testing.T) {
 	for _, p := range []string{"redirected", "inherited"} {
 		t0 := time.Now()
 		want(t, s.turn(p, nil), "tool_call:Bash", "tool_result:toolu_"+p+" (Bash completed with no output)", "turn_ended:false")
-		if d := time.Since(t0); d > 4*time.Second {
+		if d := time.Since(t0); d > 30*time.Second {
 			t.Errorf("%s: the turn took %s", p, d)
 		}
 	}
@@ -967,7 +1001,7 @@ func TestContractDevServer(t *testing.T) {
 	r := api.requests()[0]
 	for _, tl := range r.Tools {
 		if tl.Name == "Bash" && (strings.Contains(tl.Description, "background") || strings.Contains(string(tl.InputSchema), "run_in_background")) {
-			t.Errorf("Bash tells the model about background commands now: update docs/research/claude-headless.md, dev servers:\n%s\n%s", tl.Description, tl.InputSchema)
+			t.Errorf("Bash tells the model about background commands now: update docs/research/claude-headless.md, Tools:\n%s\n%s", tl.Description, tl.InputSchema)
 		}
 	}
 }

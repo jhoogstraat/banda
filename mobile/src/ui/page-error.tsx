@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import type { ErrorBoundaryProps } from 'expo-router';
-import { errorText } from '@/api/client';
+import { errorText } from '@/api/error';
 import { Button } from './button';
 import { Empty } from './empty';
 import { color } from './theme';

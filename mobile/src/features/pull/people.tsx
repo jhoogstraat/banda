@@ -1,7 +1,7 @@
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ReviewState, type PullRequest } from '@web/gen/banda/v1/banda_pb.js';
 import { logins, reviewLabels } from '@web/pullrequests.ts';
-import { Chip, ChoiceMenu, gutter, SectionTitle, space, Text, type Tone } from '@/ui';
+import { ask, Chip, ChoiceMenu, gutter, SectionTitle, space, Text, type Tone } from '@/ui';
 
 export const reviewTones: Record<ReviewState, Tone> = {
 	[ReviewState.UNSPECIFIED]: 'muted',
@@ -24,9 +24,7 @@ export function Labels({ labels, choices, editable, disabled, onAdd, onRemove }:
 					editable ? <Chip key={l} label={l} trailing="xmark" disabled={disabled} accessibilityLabel={`Remove label ${l}`} onPress={() => onRemove(l)} /> : <Chip key={l} label={l} />
 				)}
 				{editable && !!left.length && (
-					<ChoiceMenu key={left.length} value="" options={left.map((l) => [l, l])} onPick={onAdd} accessibilityLabel="Add label">
-						<Chip label="Add label" icon="plus" />
-					</ChoiceMenu>
+					<ChoiceMenu key={left.length} label="Add label" icon="plus" value="" options={left} onPick={onAdd} />
 				)}
 			</View>
 		</>
@@ -40,10 +38,7 @@ const typed = ' '; // no login has a space
 export function Reviewers({ pr, choices, editable, disabled, onAsk }: ReviewersProps) {
 	const left = choices.filter((l) => l !== pr.author && !pr.reviewers.some((r) => r.login === l));
 	const type = () =>
-		Alert.prompt('Ask for review', 'Logins, comma-separated', [
-			{ text: 'Cancel', style: 'cancel' },
-			{ text: 'Ask', onPress: (text?: string) => logins(text ?? '').length && onAsk(logins(text ?? '')) }
-		]);
+		ask('Ask for review', 'Logins, comma-separated', 'Ask', (text) => logins(text).length && onAsk(logins(text)));
 	return (
 		<>
 			<SectionTitle title="Reviewers" />
@@ -65,9 +60,7 @@ export function Reviewers({ pr, choices, editable, disabled, onAsk }: ReviewersP
 			{editable && (
 				<View style={styles.chips}>
 					{left.length ? (
-						<ChoiceMenu key={left.length} value="" options={[...left.map((l): [string, string] => [l, l]), [typed, 'Type a login…']]} onPick={(l) => (l === typed ? type() : onAsk([l]))} accessibilityLabel="Ask for review">
-							<Chip label="Ask for review" icon="plus" disabled={disabled} />
-						</ChoiceMenu>
+						<ChoiceMenu key={left.length} label="Ask for review" icon="plus" value="" options={[...left, [typed, 'Type a login…']]} onPick={(l) => (l === typed ? type() : onAsk([l]))} />
 					) : (
 						<Chip label="Ask for review" icon="plus" disabled={disabled} onPress={type} />
 					)}

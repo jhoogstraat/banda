@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import GitMergeConflictIcon from '@lucide/svelte/icons/git-merge-conflict';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import MessageSquareIcon from '@lucide/svelte/icons/message-square';
 	import XIcon from '@lucide/svelte/icons/x';
-	import IconButton from '#lib/components/icon-button.svelte';
+	import IconButton from '#lib/ui/icon-button.svelte';
 	import MentionText from '#lib/components/mention-text.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { endsAt, locate, parseDiff, tone, type Comment } from '#lib/diff.js';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import Textarea from '#lib/ui/textarea.svelte';
+	import { endsAt, locate, notesOf, readDiff, sharedWith, startsOpen, tone, type Comment, type DiffFile, type Note } from '#lib/diff.js';
 	import type { Overlap } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
 
@@ -35,34 +35,13 @@
 		onsend: (summary: string) => Promise<boolean>;
 	} = $props();
 
-	// Big files start collapsed, so a large diff stays fast.
-	const BIG = 400;
-	const files = $derived(parseDiff(diff));
+	const { files, cut, error } = $derived(readDiff(diff));
 	let open = $state<Record<string, boolean>>({});
-	const isOpen = (f: { path: string; lines: unknown[] }) => open[f.path] ?? f.lines.length <= BIG;
+	const isOpen = (f: DiffFile) => open[f.path] ?? startsOpen(f);
 	let listOpen = $state(false);
-	// Per file, what the threads that also change it are called.
-	const shared = $derived.by(() => {
-		const by = new Map<string, string[]>();
-		for (const o of overlaps) for (const p of o.paths) by.set(p, [...(by.get(p) ?? []), o.title || 'Untitled thread']);
-		return by;
-	});
 	let scroller = $state<HTMLElement>();
 
-	// Comments by file and the index of the line they end at.
-	const notes = $derived.by(() => {
-		const at = new Map<string, Map<number, { c: Comment; by?: string; pending?: number }[]>>();
-		const add = (c: Comment, n: { c: Comment; by?: string; pending?: number }) => {
-			const f = files.find((f) => f.path === c.path);
-			const i = f?.lines.findIndex((l) => endsAt(c, l)) ?? -1;
-			if (i < 0) return;
-			const m = at.get(c.path) ?? at.set(c.path, new Map()).get(c.path)!;
-			m.set(i, [...(m.get(i) ?? []), n]);
-		};
-		posted.forEach((c) => add(c, { c, by: c.by }));
-		pending.forEach((c, i) => add(c, { c, pending: i }));
-		return at;
-	});
+	const notes = $derived<Note[]>([...posted.map((c) => ({ c, by: c.by })), ...pending.map((c, index) => ({ c, index }))]);
 
 	// The line range being selected (dragging) or commented on.
 	let sel = $state<{ path: string; from: number; to: number; anchor: number; drag: boolean }>();
@@ -119,14 +98,15 @@
 <svelte:window onpointerup={() => sel && (sel.drag = false)} />
 
 {#snippet overlapMark(path: string)}
-	{#if shared.has(path)}
-		<span role="img" class="shrink-0 text-warning-foreground" aria-label="Also changed in {shared.get(path)!.join(', ')}" title="Also changed in {shared.get(path)!.join(', ')}">
+	{@const others = sharedWith(path, overlaps)}
+	{#if others.length}
+		<span role="img" class="shrink-0 text-warning-foreground" aria-label="Also changed in {others.join(', ')}" title="Also changed in {others.join(', ')}">
 			<GitMergeConflictIcon class="size-3" />
 		</span>
 	{/if}
 {/snippet}
 
-{#snippet note(c: Comment, by: string | undefined, index: number | undefined)}
+{#snippet note({ c, by, index }: Note)}
 	<div class="my-1 ml-[4.5rem] mr-2 rounded-md border bg-card px-3 py-2 font-sans text-sm {index === undefined ? '' : 'border-warning/50'}">
 		<div class="mb-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
 			<MessageSquareIcon class="size-3" />
@@ -143,7 +123,7 @@
 	{#if pending.length}
 		<div class="flex shrink-0 flex-wrap items-center gap-2 border-b bg-warning/5 px-3 py-2 text-xs">
 			<span class="font-medium">{pending.length} pending comment{pending.length > 1 ? 's' : ''}</span>
-			<Input bind:value={summary} placeholder="Summary (optional)" class="h-7 min-w-32 flex-1 text-xs" />
+			<Input bind:value={summary} placeholder="Summary (optional)" class="h-7 min-w-32 flex-1" />
 			<label class="flex items-center gap-1.5 text-muted-foreground"><input type="checkbox" bind:checked={ask} class="accent-primary" /> Ask @agent</label>
 			<Button size="sm" variant="ghost" onclick={() => (pending = [])}>Discard</Button>
 			<Button size="sm" disabled={sending} onclick={send}>Send review</Button>
@@ -153,7 +133,7 @@
 	<div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto">
 		{#if files.length}
 			<button class="flex w-full items-center gap-1 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted/50" onclick={() => (listOpen = !listOpen)}>
-				<ChevronRightIcon class="size-3.5 transition-transform {listOpen ? 'rotate-90' : ''}" />
+				<Chevron open={listOpen} />
 				{files.length} file{files.length > 1 ? 's' : ''} changed
 				<span class="font-mono text-diff-add-foreground">+{files.reduce((n, f) => n + f.add, 0)}</span>
 				<span class="font-mono text-diff-del-foreground">−{files.reduce((n, f) => n + f.del, 0)}</span>
@@ -173,15 +153,15 @@
 				</ul>
 			{/if}
 			{#each files as f (f.path)}
-				{@const fileNotes = notes.get(f.path)}
+				{@const fileNotes = notesOf(f, notes)}
 				<section data-file={f.path} class="border-t [content-visibility:auto] [contain-intrinsic-size:auto_2.5rem]">
 					<button
 						class="sticky top-0 z-10 flex w-full items-center gap-2 bg-card px-3 py-1.5 text-left text-xs hover:bg-muted"
 						onclick={() => (open[f.path] = !isOpen(f))}
 					>
-						<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform {isOpen(f) ? 'rotate-90' : ''}" />
+						<Chevron open={isOpen(f)} class="text-muted-foreground" />
 						<span class="min-w-0 flex-1 truncate font-mono" title={f.path}>{f.path}</span>
-						{#if fileNotes?.size}<MessageSquareIcon class="size-3 shrink-0 text-muted-foreground" />{/if}
+						{#if fileNotes.size}<MessageSquareIcon class="size-3 shrink-0 text-muted-foreground" />{/if}
 						{@render overlapMark(f.path)}
 						<span class="shrink-0 font-mono text-diff-add-foreground">+{f.add}</span>
 						<span class="shrink-0 font-mono text-diff-del-foreground">−{f.del}</span>
@@ -210,7 +190,7 @@
 									{/if}
 									<span class="min-w-0 flex-1 pr-3 break-all whitespace-pre-wrap">{l.text || ' '}</span>
 								</div>
-								{#each fileNotes?.get(i) ?? [] as x}{@render note(x.c, x.by, x.pending)}{/each}
+								{#each fileNotes.get(i) ?? [] as n}{@render note(n)}{/each}
 								{#if sel && !sel.drag && sel.path === f.path && sel.to === i}
 									<div class="my-1 ml-[4.5rem] mr-2 space-y-2 rounded-md border bg-card p-2 font-sans">
 										<!-- svelte-ignore a11y_autofocus -->
@@ -235,6 +215,9 @@
 					{/if}
 				</section>
 			{/each}
+			{#if cut}<p class="border-t px-3 py-2 text-xs text-muted-foreground">{cut[0].toUpperCase()}{cut.slice(1)}. The rest is in the thread’s files.</p>{/if}
+		{:else if error}
+			<p class="p-4 text-sm text-destructive">The changes couldn’t be read: {error}</p>
 		{:else}
 			<div class="flex flex-col items-center gap-2 p-10 text-sm text-muted-foreground">
 				<GitCompareIcon class="size-6" />

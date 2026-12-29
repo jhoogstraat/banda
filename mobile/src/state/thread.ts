@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { useFocusEffect } from 'expo-router';
-import Storage from 'expo-sqlite/kv-store';
-import { api, errorText } from '@/api/client';
-import { apply, itemAt, newChat, prepend, type Chat } from '@web/events.ts';
-import { Mode, SetupState, Status, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
+import { apply, itemAt, newChat, older, type Chat, type Item } from '@web/events.ts';
+import { type Live, Mode, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { repoFixable } from '@web/chat-text.ts';
 import { retryText } from '@web/compose.ts';
-import { rows, type Row } from './chat-view';
+import { undo } from '@web/projects.ts';
 import { inbox } from './inbox';
+import { seen } from './prefs';
 import { createStore, type Store } from './store';
 import { keepOpen, onScreen } from './stream';
 
@@ -20,74 +22,64 @@ const PAGE = 500;
 
 export type ThreadState = {
 	thread?: Thread;
-	/** GetThread answered: `thread` has its diff, which the list's copy lacks. */
+	/** The stream sent `thread`: it is no longer the list's copy. */
 	loaded?: boolean;
-	rows: Row[];
+	rows: Item[];
 	streaming: string;
 	plan: PlanItem[];
 	commands: SlashCommand[];
 	/** "Anthropic is overloaded · retrying 3/10", or ''. */
 	retry: string;
-	/** What a starting environment waits on. */
-	waiting: string;
-	present: string[];
 	typing: Record<string, number>;
 	/** The oldest loaded event's seq; history starts at 1. */
 	oldest: bigint;
 	loadingOlder: boolean;
-	/** The replay is over: from here on, events are news. */
-	live: boolean;
+	/** Who is here and how the environment is. Set once the replay is over: from here on, events are news. */
+	live?: Live;
 	/** `rows` shows the whole replay: the chat can open where it should. */
 	ready: boolean;
 	offline: boolean;
 	/** There is no such thread. */
 	missing: boolean;
-	/** Why the thread couldn't be loaded; retried every 2 s. */
+	/** Why the thread couldn't be loaded; retried every second. */
 	loadError: string;
 	/** What the last action failed with, for the composer. */
 	error: string;
 	/** The latest status change's reason, e.g. why the environment failed. */
 	reason: string;
-	/** Bumped when sub-threads or the pull request changed, for what loads them. */
+	/** Bumped when the diff, sub-threads or the pull request changed, for what loads them. */
+	diff: number;
 	lineage: number;
 	pull: number;
 	/** The first row since I last looked. */
 	newFrom?: number;
 };
 
-// Events after which the thread itself is loaded again.
-const refreshing = new Set([
-	'diffChanged', 'statusChanged', 'modeChanged', 'turnRequest', 'turnRequestResolved', 'notice', 'agentSettings', 'permissionModeChanged', 'permissionRequested',
-	'permissionResolved', 'forkNote', 'permissionRevoked', 'autoPush', 'overlap', 'handoffOffered', 'handoffResolved', 'repoAdded', 'threadRenamed', 'pullRequestChanged'
-]);
-
 export class OpenThread {
 	readonly id: string;
 	readonly state: Store<ThreadState>;
 	readonly chat: Chat = newChat();
 	private ctrl = new AbortController();
+	private watching = false;
 	private users = 0;
 	/** Its pages in front: what arrives is seen. */
 	private looks = 0;
-	private asked = 0;
-	private answered = 0;
+	/** The thread as the stream last sent it, without what a page shows ahead of its call. */
+	private sent?: Thread;
 	private linger?: ReturnType<typeof setTimeout>;
 	private flushing?: ReturnType<typeof setTimeout>;
-	private loading?: ReturnType<typeof setTimeout>;
 	private reading?: ReturnType<typeof setTimeout>;
 	private seen: number;
 
 	constructor(id: string) {
 		this.id = id;
-		this.seen = Number(Storage.getItemSync(`seen.${id}`) ?? 0);
+		this.seen = seen.get(id);
 		const known = [...inbox.get().list, ...inbox.get().mentioned].find((t) => t.id === id);
 		this.state = createStore<ThreadState>({
-			thread: known, // the list's copy shows the header at once; GetThread adds the diff
-			rows: [], streaming: '', plan: [], commands: [], retry: '', waiting: '', present: [], typing: {},
-			oldest: 0n, loadingOlder: false, live: false, ready: false, offline: false, missing: false, loadError: '', error: '', reason: '', lineage: 0, pull: 0
+			thread: known, // the list's copy shows the header at once; the stream sends the rest
+			rows: [], streaming: '', plan: [], commands: [], retry: '', typing: {},
+			oldest: 0n, loadingOlder: false, ready: false, offline: false, missing: false, loadError: '', error: '', reason: '', diff: 0, lineage: 0, pull: 0
 		});
-		this.load();
-		this.watch();
 	}
 
 	/** Shows the chat as it is now. Coalesced: a burst of events, or of streamed words, is one render. */
@@ -99,74 +91,59 @@ export class OpenThread {
 			const s = this.state.get();
 			let newFrom = s.newFrom;
 			if (s.live && !newFrom && this.seen) {
-				if (this.seen >= Number(s.oldest)) newFrom = c.items.find((i) => i.key > this.seen)?.key;
+				if (this.seen >= Number(c.oldest)) newFrom = c.items.find((i) => i.key > this.seen)?.key;
 				this.seen = 0; // marked once, on opening
 			}
 			this.state.set({
-				ready: s.live,
+				ready: !!s.live,
 				newFrom,
-				rows: rows(c, s.rows),
+				oldest: c.oldest,
+				rows: c.items,
 				streaming: c.streaming,
 				plan: c.plan,
 				commands: c.commands,
 				retry: retryText(c.retry),
-				waiting: c.waiting,
-				present: c.present,
-				typing: { ...c.typing }
+				typing: c.typing
 			});
 		}, this.state.get().live ? 50 : 150);
 	};
 
-	load = async () => {
-		clearTimeout(this.loading);
-		const n = ++this.asked;
-		try {
-			const { thread } = await api.getThread({ threadId: this.id });
-			if (n < this.answered) return; // an older answer than the one shown
-			this.answered = n;
-			this.state.set({ thread, loaded: true, loadError: '' });
-		} catch (e) {
-			if (n < this.asked) return; // the later one says how it is
-			const code = ConnectError.from(e).code;
-			if (code === Code.NotFound || code === Code.PermissionDenied) return this.state.set({ missing: true });
-			this.state.set({ loadError: errorText(e) });
-			if (!this.ctrl.signal.aborted) this.loading = setTimeout(this.load, 2000);
-		}
-	};
-
-	/** Loads the thread again soon: a replay's burst of events makes one call. */
-	refresh = () => {
-		clearTimeout(this.loading);
-		this.loading = setTimeout(this.load, 200);
-	};
-
 	private watch() {
+		this.watching = true;
 		const { chat, state } = this;
-		let seq = 0n;
 		keepOpen(
 			this.ctrl.signal,
 			async (signal) => {
 				chat.streaming = ''; // deltas aren't replayed: drop a half-finished text
-				for await (const { event } of api.watchThread({ threadId: this.id, afterSeq: seq, tail: TAIL }, { signal })) {
-					if (state.get().offline) state.set({ offline: false });
-					if (!event) continue;
-					apply(chat, event);
-					this.flush();
-					if (event.context) continue;
-					if (event.seq) {
-						if (!state.get().oldest) state.set({ oldest: event.seq });
-						seq = event.seq;
-						this.markRead();
+				try {
+					for await (const { event, thread } of api.watchThread({ threadId: this.id, afterSeq: chat.seq, tail: TAIL }, { signal })) {
+						state.set({ offline: false });
+						if (thread) {
+							this.sent = thread;
+							state.set({ thread, loaded: true, loadError: '' });
+						}
+						if (!event) continue;
+						apply(chat, event);
+						this.flush();
+						if (event.context) continue;
+						if (event.seq) this.markRead();
+						const kind = event.kind;
+						if (kind.case === 'live') state.set({ live: kind.value });
+						if (kind.case === 'diffChanged' && state.get().live) state.set({ diff: state.get().diff + 1 }); // not by the replay: what loads it gets the current one
+						if (kind.case === 'lineageUpdate') state.set({ lineage: state.get().lineage + 1 });
+						if (kind.case === 'pullRequestChanged') state.set({ pull: state.get().pull + 1 });
+						if (kind.case === 'statusChanged') state.set({ reason: kind.value.reason });
 					}
-					const kind = event.kind;
-					if (kind.case === 'presenceChanged') state.set({ live: true });
-					if (kind.case === 'lineageUpdate') state.set({ lineage: state.get().lineage + 1 });
-					if (kind.case === 'pullRequestChanged') state.set({ pull: state.get().pull + 1 });
-					if (kind.case === 'statusChanged') state.set({ reason: kind.value.reason });
-					if (kind.case && refreshing.has(kind.case)) this.refresh();
+				} catch (e) {
+					const { code } = ConnectError.from(e);
+					if (code === Code.NotFound || code === Code.PermissionDenied) {
+						this.ctrl.abort(); // nothing to watch
+						state.set({ missing: true, offline: false });
+					} else if (!signal.aborted && !state.get().loaded) state.set({ loadError: errorText(e) });
+					throw e;
 				}
 			},
-			() => state.set({ offline: !state.get().missing })
+			() => state.set({ offline: true })
 		);
 	}
 
@@ -175,8 +152,8 @@ export class OpenThread {
 		clearTimeout(this.reading);
 		this.reading = setTimeout(() => {
 			if (!this.looks || !onScreen()) return;
-			api.inboxMarkRead({ threadId: this.id }).catch(() => {});
-			Storage.setItemSync(`seen.${this.id}`, String(this.chat.seq));
+			api.setView({ threadId: this.id, read: true }).catch(() => {});
+			seen.set(this.id, Number(this.chat.seq));
 		}, 500);
 	};
 
@@ -186,8 +163,8 @@ export class OpenThread {
 		this.state.set({ loadingOlder: true });
 		try {
 			const { events } = await api.history({ threadId: this.id, beforeSeq: oldest, limit });
-			prepend(this.chat, events);
-			this.state.set({ oldest: events[0]?.seq ?? 1n, rows: rows(this.chat, this.state.get().rows) });
+			older(this.chat, events);
+			this.state.set({ oldest: this.chat.oldest, rows: this.chat.items });
 		} catch (e) {
 			this.state.set({ error: errorText(e) });
 		} finally {
@@ -206,34 +183,38 @@ export class OpenThread {
 		return i < 0 ? undefined : this.chat.items[i].key;
 	};
 
-	/** Runs a call, says what it failed with above the composer, and loads the thread again. True when it worked. */
-	act = async (call: Promise<unknown>) => {
+	/** Runs a call and says what it failed with above the composer. True when it worked. */
+	act = async (call: () => Promise<unknown>) => {
 		try {
-			await call;
+			await call();
 			this.state.set({ error: '' });
 			return true;
 		} catch (e) {
 			this.state.set({ error: errorText(e) });
 			return false;
-		} finally {
-			this.refresh(); // also drops what a page showed ahead of the call
 		}
 	};
 
-	/** Shows a change right away, before the API confirms it. */
+	/** Shows a change right away; the stream confirms it. Returns how to take it back when its call failed: what else changed meanwhile stays. */
 	assume = (change: Partial<Thread>) => {
-		const { thread } = this.state.get();
-		if (thread) this.state.set({ thread: { ...thread, ...change } });
+		const show = (change: Partial<Thread>) => {
+			const { thread } = this.state.get();
+			if (thread) this.state.set({ thread: { ...thread, ...change } });
+		};
+		show(change);
+		return () => {
+			const { thread } = this.state.get();
+			if (thread && this.sent) show(undo(thread, change, this.sent));
+		};
 	};
 
-	interrupt = () => this.act(api.interrupt({ threadId: this.id }));
-	retry = () => this.act(api.retry({ threadId: this.id }));
-	push = () => this.act(api.push({ threadId: this.id }));
-	recreate = () => this.act(api.environmentRecreate({ threadId: this.id }));
-	toggleMode = () => this.act(api.setMode({ threadId: this.id, mode: this.state.get().thread?.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
+	interrupt = () => this.act(() => api.interrupt({ threadId: this.id }));
+	toggleMode = () => this.act(() => api.updateThread({ threadId: this.id, mode: this.state.get().thread?.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));
 
+	/** A page shows it now: opening the stream waits for this, since React may throw away what it renders. */
 	hold() {
 		clearTimeout(this.linger);
+		if (!this.watching) this.watch();
 		this.users++;
 	}
 	release() {
@@ -253,7 +234,7 @@ export class OpenThread {
 	};
 	close() {
 		this.ctrl.abort();
-		for (const t of [this.linger, this.flushing, this.loading, this.reading]) clearTimeout(t);
+		for (const t of [this.linger, this.flushing, this.reading]) clearTimeout(t);
 		if (open.get(this.id) === this) open.delete(this.id);
 	}
 }
@@ -283,9 +264,5 @@ export const closeThreads = () => [...open.values()].forEach((t) => t.close());
 
 export const isOwner = (t?: Thread) => !!t && t.ownerId === inbox.get().me?.id;
 
-/** The repository's checkout failed (a wrong URL or base branch): the owner may still change or remove it. */
-export function repoFixable(s: ThreadState) {
-	if (!isOwner(s.thread) || s.thread?.status !== Status.ERRORED || !s.thread.repoUrl || !s.reason.startsWith('Setup failed')) return false;
-	const setup = s.rows.findLast((r) => r.item.kind === 'setup')?.item;
-	return setup?.kind === 'setup' && setup.steps.some((x) => x.id === 'checkout' && x.state === SetupState.FAILED);
-}
+/** I may still change or remove the thread's repository: it was never checked out. */
+export const fixable = (s: ThreadState) => repoFixable(s.thread, inbox.get().me?.id, s.rows, s.reason);

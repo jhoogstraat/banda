@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
 import type { LegendListRef } from '@legendapp/list/react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { locate, type DiffFile } from '@web/diff.ts';
+import { locate, range, readDiff, startsOpen, type DiffFile } from '@web/diff.ts';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { diffStats } from '@web/race.ts';
+import { api } from '@/api/client';
 import { composeOf } from '@/state/compose';
 import { prefs } from '@/state/prefs';
 import { createStore, useStore } from '@/state/store';
+import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { Button, color, Empty, Glass, gutter as edge, haptic, Note, space, Text } from '@/ui';
+import { Below, Button, color, Empty, Glass, gutter as edge, haptic, LoadState, Note, Page, Row, space, Text } from '@/ui';
 import { Sideways, useCodeSize } from '@/ui/code-lines';
 import { ThreadGate } from '@/ui/thread-gate';
 import { FileHeader, gutterOf, linesOf, LineRow, NoteRow, unmarked, wideOf, type Marked } from './parts';
-import { diffRows, range, readDiff, startsOpen, type Row } from './rows';
+import { diffRows, type Row as DiffRow } from './rows';
 
 /** A branch's changes. `?file=` opens at a file, with `&line=` at its line there, or with `&old=1` at the base's. */
 export function DiffScreen() {
@@ -26,8 +28,12 @@ export function DiffScreen() {
 }
 
 function Diff({ open, thread }: { open: OpenThread; thread: Thread }) {
-	const { files, cut, error } = readDiff(thread.diff);
-	const none = !thread.repoUrl ? (
+	const version = useStore(open.state, (s) => s.diff);
+	const { data: diff, error: failed, reload } = useLoad((signal) => api.getDiff({ threadId: thread.id }, { signal }).then((r) => r.diff), [thread.id, version]);
+	const { files, cut, error } = readDiff(diff ?? '');
+	const none = thread.repoUrl && diff === undefined ? (
+		<LoadState error={failed} retry={reload} />
+	) : !thread.repoUrl ? (
 		<Empty icon="folder" title="No repository" text="Without a repository there is no diff: the files are this thread’s work.">
 			<Button title="Show files" onPress={() => router.replace({ pathname: '/t/[id]/files', params: { id: thread.id } })} />
 		</Empty>
@@ -36,7 +42,7 @@ function Diff({ open, thread }: { open: OpenThread; thread: Thread }) {
 	) : !files.length ? (
 		<Empty icon="plus.forwardslash.minus" title="No changes yet" />
 	) : undefined;
-	if (none) return <ScrollView contentInsetAdjustmentBehavior="automatic">{none}</ScrollView>;
+	if (none) return <Page>{none}</Page>;
 	return <Files open={open} thread={thread} files={files} cut={cut} />;
 }
 
@@ -44,7 +50,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 	const { id } = thread;
 	const compose = composeOf(id);
 	const pending = useStore(compose, (c) => c.review);
-	const posted = useStore(open.state, (s) => s.rows.flatMap(({ item: i }) => (i.kind === 'message' || i.kind === 'request' ? i.review.map((c) => ({ c, by: i.actor })) : [])).length);
+	const reviews = useStore(open.state, (s) => s.rows.filter((i) => (i.kind === 'message' || i.kind === 'request') && !!i.review.length));
 	const [marks] = useState(() => createStore<Marked>(unmarked));
 	const [folds, setFolds] = useState<Record<string, boolean>>({});
 	const [target, setTarget] = useState<{ key: string; line: boolean }>();
@@ -52,14 +58,10 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 	const list = useRef<LegendListRef>(null);
 	const { width, line: height, char } = useCodeSize();
 	const insets = useSafeAreaInsets();
-	const header = useHeaderHeight(); // the header floats over the page: file headers stick below it
 	const [bar, setBar] = useState(0);
 
-	// Read when their number changes: a posted comment never does.
-	const notes = [
-		...(posted ? open.state.get().rows.flatMap(({ item: i }) => (i.kind === 'message' || i.kind === 'request' ? i.review.map((c) => ({ c, by: i.actor })) : [])) : []),
-		...pending.map((c, index) => ({ c, index }))
-	];
+	const posted = reviews.flatMap((i) => ('review' in i ? i.review.map((c) => ({ c, by: i.actor })) : []));
+	const notes = [...posted, ...pending.map((c, index) => ({ c, index }))];
 	const rows = diffRows(files, folds, notes, thread.overlaps);
 	const shown = files.filter((f) => folds[f.path] ?? startsOpen(f));
 	const gutter = gutterOf(files, char);
@@ -102,7 +104,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 		haptic.pick();
 		marks.set({ path: f.path, ...r });
 		commenting.current = true;
-		router.push({ pathname: '/t/[id]/comment', params: { id, at: JSON.stringify({ path: f.path, ...locate(f.lines, r.from, r.to) }) } });
+		router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, at: JSON.stringify({ path: f.path, ...locate(f.lines, r.from, r.to) }) } });
 	};
 
 	// Hold a line, then drag: the lines between are picked.
@@ -141,15 +143,15 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 		}
 	});
 
-	const edit = (index: number) => router.push({ pathname: '/t/[id]/comment', params: { id, index: String(index) } });
+	const edit = (index: number) => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, index: String(index) } });
 	const remove = (index: number) => compose.set({ review: pending.filter((_, i) => i !== index) });
 	const fold = (f: DiffFile) => setFolds((x) => ({ ...x, [f.path]: !(x[f.path] ?? startsOpen(f)) }));
 	const foldAll = (to: boolean) => setFolds(Object.fromEntries(files.map((f) => [f.path, to])));
 	const tap = (f: DiffFile, i: number) => comment(f, i);
-	const [add, del] = [files.reduce((n, f) => n + f.add, 0), files.reduce((n, f) => n + f.del, 0)];
+	const { add, del } = diffStats(files);
 	const count = `${files.length} file${files.length > 1 ? 's' : ''} changed`;
 
-	const render = ({ item }: { item: Row }) =>
+	const render = ({ item }: { item: DiffRow }) =>
 		item.type === 'file' ? (
 			<FileHeader file={item.file} open={item.open} notes={item.notes} shared={item.shared} onPress={fold} />
 		) : item.type === 'line' ? (
@@ -159,7 +161,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 		);
 
 	return (
-		<View style={[styles.page, { paddingTop: header }]}>
+		<Below>
 			<Stack.Screen options={{ headerTitle: () => <Title count={count} add={add} del={del} /> }} />
 			<Stack.Toolbar placement="right">
 				<Stack.Toolbar.Menu icon="list.bullet" title={count} accessibilityLabel="Go to a file">
@@ -201,13 +203,15 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 			</Sideways>
 			{pending.length > 0 && (
 				<Glass style={[styles.bar, { bottom: insets.bottom || space.m }]} onLayout={(e) => setBar(e.nativeEvent.layout.height)}>
-					<Text kind="sub" weight="600" style={styles.grow}>
-						{pending.length} pending comment{pending.length > 1 ? 's' : ''}
-					</Text>
-					<Button small look="filled" title="Send review" onPress={() => router.push({ pathname: '/t/[id]/comment', params: { id, review: '1' } })} />
+					<Row gap={space.m}>
+						<Text kind="sub" weight="600" fill>
+							{pending.length} pending comment{pending.length > 1 ? 's' : ''}
+						</Text>
+						<Button small look="filled" title="Send review" onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, review: '1' } })} />
+					</Row>
 				</Glass>
 			)}
-		</View>
+		</Below>
 	);
 }
 
@@ -221,9 +225,7 @@ const Title = ({ count, add, del }: { count: string; add: number; del: number })
 );
 
 const styles = StyleSheet.create({
-	page: { flex: 1, backgroundColor: color.bg },
 	title: { alignItems: 'center' },
 	cut: { padding: edge },
-	bar: { position: 'absolute', left: space.m, right: space.m, flexDirection: 'row', alignItems: 'center', gap: space.m, paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.s },
-	grow: { flex: 1 }
+	bar: { position: 'absolute', left: space.m, right: space.m, paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.s }
 });

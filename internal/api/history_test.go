@@ -10,7 +10,7 @@ import (
 )
 
 func TestSlim(t *testing.T) {
-	small := &bandav1.Event{Kind: &bandav1.Event_ToolResult{ToolResult: &bandav1.ToolResult{Output: "ok"}}}
+	small := event("", &bandav1.ToolResult{Output: "ok"})
 	if slim(small) != small {
 		t.Error("a small result should be sent as is")
 	}
@@ -27,7 +27,7 @@ func TestSlim(t *testing.T) {
 	}
 
 	in, _ := json.Marshal(map[string]any{"file_path": "a.go", "edits": []any{map[string]any{"new_string": long}}})
-	call := &bandav1.Event{Kind: &bandav1.Event_ToolCall{ToolCall: &bandav1.ToolCall{Name: "MultiEdit", InputJson: string(in)}}}
+	call := event("", &bandav1.ToolCall{Name: "MultiEdit", InputJson: string(in)})
 	got = slim(call)
 	var v struct {
 		FilePath string `json:"file_path"`

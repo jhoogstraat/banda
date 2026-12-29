@@ -4,7 +4,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ChecksState, type PullRequest, type PullRequestCheck, type PullRequestSummary } from '@web/gen/banda/v1/banda_pb.js';
 import { checkLabels, checksSummary, duration } from '@web/pullrequests.ts';
 import { openHref } from '@/state/links';
-import { checkLooks, color, gutter, Icon, Row, SectionTitle, Separator, Shelf, space, Text } from '@/ui';
+import { checkLooks, color, gutter, Icon, ListRow, SectionTitle, Separator, Shelf, space, Text } from '@/ui';
 
 const MANY = 6;
 const loud = (c: PullRequestCheck) => c.state === ChecksState.FAILING || c.state === ChecksState.PENDING;
@@ -36,12 +36,12 @@ function Check({ c }: { c: PullRequestCheck }) {
 	const said = [c.status.replaceAll('_', ' '), took].filter(Boolean).join(' · ');
 	return (
 		<>
-			<Row
+			<ListRow
 				leading={<Icon name={icon} size={17} tone={tone} style={styles.icon} />}
 				title={<Text kind="sub">{c.name}</Text>}
 				subtitle={said}
 				trailing={c.url ? <Icon name="arrow.up.right" size={12} color={color.faint} /> : undefined}
-				accessibilityLabel={`${c.name}: ${checkLabels[c.state]}, ${said}`}
+				label={`${c.name}: ${checkLabels[c.state]}, ${said}`}
 				onPress={c.url ? () => openHref(c.url) : undefined}
 			/>
 			<Separator inset={gutter + 38} />

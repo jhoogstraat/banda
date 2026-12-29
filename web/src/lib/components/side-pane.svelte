@@ -1,13 +1,17 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import { phone } from '#lib/phone.js';
 
 	// The right pane: a column next to the page on desktop, a full-screen layer on phones. Closed until asked for.
 	// It is hidden rather than removed, so closing it keeps its contents (the terminal) running.
 	// On desktop a divider resizes it (drag, or arrow keys when focused); this browser remembers the width.
 	let { open = $bindable(false), children }: { open?: boolean; children: Snippet } = $props();
 
-	const mobile = new IsMobile();
+	let opened = $state(false); // its contents are made when it first opens
+	$effect(() => {
+		if (open) opened = true;
+	});
+
 	const key = 'banda.pane-width';
 	const min = 320;
 	const max = () => Math.max(min, Math.round(window.innerWidth * 0.6));
@@ -32,7 +36,7 @@
 	}
 </script>
 
-{#if open && !mobile.current}
+{#if open && !phone.current}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex: a focusable separator is the ARIA window splitter -->
 	<div
 		role="separator"
@@ -49,8 +53,8 @@
 {/if}
 <aside
 	bind:this={aside}
-	class="{open ? 'flex' : 'hidden'} flex-col bg-background {mobile.current ? 'fixed inset-0 z-40' : 'shrink-0'}"
-	style:width={mobile.current ? undefined : `${width}px`}
+	class="{open ? 'flex' : 'hidden'} flex-col bg-background {phone.current ? 'fixed inset-0 z-40' : 'shrink-0'}"
+	style:width={phone.current ? undefined : `${width}px`}
 >
-	{@render children()}
+	{#if opened}{@render children()}{/if}
 </aside>

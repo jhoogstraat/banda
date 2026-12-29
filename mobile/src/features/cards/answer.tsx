@@ -1,78 +1,82 @@
-import { use, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { haptic, Icon, space, Text, touch, type SFSymbol } from '@/ui';
-import { Hold } from './hold';
-
-/** Runs a call and says what it failed with; true when it worked. */
-export type Act = (call: Promise<unknown>) => Promise<boolean>;
-
-/** Sends one answer at a time. It stays busy after the one that worked, until the event that settles the card arrives. */
-export function useAnswer(act: Act) {
-	const [busy, setBusy] = useState(false);
-	async function send(call: Promise<unknown>, { settles = true } = {}) {
-		setBusy(true);
-		const ok = await act(call);
-		if (ok) haptic.done();
-		else haptic.failed();
-		if (!ok || !settles) setBusy(false);
-	}
-	return { busy, send };
-}
+import { useState, type ReactNode } from 'react';
+import { ActivityIndicator, StyleSheet } from 'react-native';
+import { Button, Column, ErrorText, Field, Fold, Icon, Row, space, Text, type SFSymbol } from '@/ui';
 
 /** An answered card: one line that says how it ended; a tap shows what it was about. */
-export function Settled({ good, text, children }: { good: boolean; text: string; children?: ReactNode }) {
-	const hold = use(Hold);
-	const [open, setOpen] = useState(false);
-	return (
-		<View>
-			<Pressable
-				accessibilityRole="button"
-				accessibilityLabel={text}
-				accessibilityState={{ expanded: open }}
-				onPress={() => {
-					haptic.pick();
-					hold();
-					setOpen(!open);
-				}}
-				style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}
-			>
+export const Settled = ({ good, text, children }: { good: boolean; text: string; children: ReactNode }) => (
+	<Fold
+		label={text}
+		style={styles.settled}
+		head={
+			<>
 				<Icon name={good ? 'checkmark' : 'xmark'} size={13} tone={good ? 'success' : 'muted'} style={styles.mark} />
-				<Text kind="sub" tone="muted" style={styles.text}>
+				<Text kind="sub" tone="muted" fill>
 					{text}
 				</Text>
-				<Icon name={open ? 'chevron.down' : 'chevron.right'} size={11} tone="muted" />
-			</Pressable>
-			{open && <View style={styles.body}>{children}</View>}
-		</View>
-	);
-}
+			</>
+		}
+	>
+		{children}
+	</Fold>
+);
 
 /** What the card asks, behind its icon. */
 export const Ask = ({ icon, children }: { icon: SFSymbol; children: ReactNode }) => (
-	<View style={styles.ask}>
-		<Icon name={icon} size={18} style={styles.askIcon} />
-		<Text kind="callout" style={styles.text}>
+	<Row top>
+		<Icon name={icon} size={18} style={styles.icon} />
+		<Text kind="callout" fill>
 			{children}
 		</Text>
-	</View>
+	</Row>
 );
 
-export const WaitingFor = ({ text }: { text: string }) => (
-	<View style={styles.waiting}>
-		<ActivityIndicator size="small" style={styles.spinner} />
-		<Text kind="sub" tone="muted" style={styles.text}>
+/** Small, for a line of text. */
+export const Spinner = () => <ActivityIndicator size="small" style={styles.spinner} />;
+
+export const Waiting = ({ text }: { text: string }) => (
+	<Row>
+		<Spinner />
+		<Text kind="sub" tone="muted" fill>
 			{text}
 		</Text>
-	</View>
+	</Row>
 );
 
+type Props = {
+	busy: boolean;
+	error: string;
+	/** The button that says no, and what its note is for. */
+	no: string;
+	hint: string;
+	onNo: (note: string) => void;
+	/** The buttons that say yes. */
+	children: ReactNode;
+	/** One more beside the no. */
+	more?: ReactNode;
+};
+
+/** The buttons of a card that waits on me: yes in one tap, no with a note if it needs one. */
+export function Answer({ busy, error, no, hint, onNo, children, more }: Props) {
+	const [note, setNote] = useState<string>();
+	const refuse = () => onNo(note?.trim() ?? '');
+	return (
+		<Column>
+			{children}
+			{note !== undefined && <Field value={note} onChangeText={setNote} autoFocus placeholder={hint} accessibilityLabel={hint} returnKeyType="send" onSubmitEditing={refuse} />}
+			<Row wrap>
+				<Button title={no} icon="xmark" disabled={busy} onPress={refuse} style={styles.grow} />
+				{note === undefined && <Button title="Add a note" disabled={busy} accessibilityLabel={`Add a note: ${hint}`} onPress={() => setNote('')} style={styles.grow} />}
+				{more}
+			</Row>
+			<ErrorText text={error} />
+		</Column>
+	);
+}
+
 const styles = StyleSheet.create({
-	line: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: touch },
+	settled: { gap: space.s, paddingLeft: 26, paddingBottom: space.s },
 	mark: { width: 18, alignItems: 'center' },
-	text: { flex: 1 },
-	body: { gap: space.s, paddingLeft: 26, paddingBottom: space.s },
-	ask: { flexDirection: 'row', gap: space.s },
-	askIcon: { paddingTop: 1 },
-	waiting: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-	spinner: { transform: [{ scale: 0.7 }] }
+	icon: { paddingTop: 1 },
+	spinner: { width: 16, height: 16, transform: [{ scale: 0.7 }] },
+	grow: { flexGrow: 1 }
 });

@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/rand"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -13,7 +12,7 @@ import (
 // Everyone can read every thread, so everyone can read its files. The runner
 // redacts the content; it passes through here unlogged.
 
-func (s *Service) ListFiles(ctx context.Context, req *bandav1.ListFilesRequest) (*bandav1.ListFilesResponse, error) {
+func (s *Service) ListFiles(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.ListFilesResponse, error) {
 	res, err := s.fileRequest(ctx, req.ThreadId, &bandav1.FileRequest{List: true})
 	if err != nil {
 		return nil, err
@@ -35,44 +34,22 @@ func (s *Service) fileRequest(ctx context.Context, id string, req *bandav1.FileR
 	if _, err := s.store.Get(ctx, id); err != nil { // also refuses a loginKey
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	req.RequestId = rand.Text()
-	ch := make(chan *bandav1.FileResponse, 1)
-	s.mu.Lock()
-	s.files[req.RequestId] = ch
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		delete(s.files, req.RequestId)
-		s.mu.Unlock()
-	}()
-	if !s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_FileRequest{FileRequest: req}}) {
+	r := s.connected(id)
+	if r == nil {
 		return nil, errNotRunning
 	}
-	select {
-	case res := <-ch:
-		switch res.Error {
-		case "":
-			return res, nil
-		case "not found":
-			return nil, connect.NewError(connect.CodeNotFound, "file not found")
-		}
-		return nil, connect.NewError(connect.CodeFailedPrecondition, res.Error)
-	case <-ctx.Done():
-		return nil, connect.NewError(connect.CodeDeadlineExceeded, "the environment did not answer")
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	msg, err := r.ask(ctx, command(req))
+	if err != nil {
+		return nil, err
 	}
-}
-
-// fileResponse hands a runner's answer to the waiting request, if any.
-func (s *Service) fileResponse(res *bandav1.FileResponse) {
-	s.mu.Lock()
-	ch := s.files[res.RequestId]
-	s.mu.Unlock()
-	if ch != nil {
-		select {
-		case ch <- res:
-		default: // answered twice
-		}
+	switch res := msg.GetFileResponse(); res.GetError() {
+	case "":
+		return res, nil
+	case "not found":
+		return nil, connect.NewError(connect.CodeNotFound, "file not found")
+	default:
+		return nil, connect.NewError(connect.CodeFailedPrecondition, res.Error)
 	}
 }

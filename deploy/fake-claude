@@ -41,8 +41,12 @@
 #                     result follows, like the real CLI folding at a tool boundary.
 #   e2e-crash:<name>  makes a tool call and exits 1 mid-turn, without a result,
 #                     once per thread: a redelivered prompt runs normally.
-#   e2e-cost:<usd>    the turn's result reports this total_cost_usd (default 0.01).
+#   e2e-cost:<usd>    what the turn costs (default 0.01). total_cost_usd adds up over the session and goes on
+#                     after a restart, as TestContractCost shows of the real CLI.
+#   e2e-recall        says "Its session began with: <prompt>".
 #   e2e-deltas:<n>    first streams n text deltas in a burst.
+#   e2e-spell         first streams "It is $E2E_SECRET." a character at a time,
+#                     as a model may.
 #   e2e-noop          replies and ends the turn, changing no file.
 #   e2e-file:<path>   writes <path> instead of hello<n>.txt.
 #   e2e-mcp:<tool>:<base64 JSON arguments>
@@ -61,6 +65,7 @@ if [ "$1" = auth ]; then
   esac
   exit
 fi
+trap 'exit 143' TERM # like the real CLI, which exits by itself (TestContractCost)
 model=default effort=default profile= sid=s
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -72,10 +77,24 @@ while [ $# -gt 0 ]; do
   shift
 done
 mode=default
-# The task list, a file per task, as the real CLI keeps it.
-tasks="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/tasks/$sid"
-# The session's transcript, there from its first prompt on: the runner resumes a session that has one.
-transcript="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/${CLAUDE_CODE_PROJECT_DIR_NAME:-work}/$sid.jsonl"
+# in_session <id>: works in that session from now on.
+in_session() {
+  sid=$1
+  # The task list, a file per task, as the real CLI keeps it.
+  tasks="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/tasks/$sid"
+  # The session's transcript, there from its first prompt on: the runner resumes a session that has one.
+  transcript="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/${CLAUDE_CODE_PROJECT_DIR_NAME:-work}/$sid.jsonl"
+}
+in_session "$sid"
+[ -e "$transcript" ] || rm -f "$transcript.cost" # a new session starts at zero
+# total: the session's cost so far, this turn's ($cost) included, and its id.
+total() {
+  local t
+  t=$(cat "$transcript.cost" 2>/dev/null)
+  t=$(awk "BEGIN { print ${t:-0} + $cost }")
+  echo "$t" > "$transcript.cost"
+  echo "$t,\"session_id\":\"$sid\""
+}
 # task_create <subject> <activeForm>: a TaskCreate call and its result; the id is in $task.
 task_create() {
   mkdir -p "$tasks"
@@ -83,7 +102,7 @@ task_create() {
   echo $task > "$tasks/.highwatermark"
   jq -n --arg id $task --arg s "$1" --arg a "$2" '{id:$id,subject:$s,description:$s,activeForm:$a,status:"pending",blocks:[],blockedBy:[]}' > "$tasks/$task.json"
   jq -cn --arg id $task --arg s "$1" --arg a "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"toolu_tc\($id)",name:"TaskCreate",input:{subject:$s,description:$s,activeForm:$a}}]},parent_tool_use_id:null}'
-  jq -cn --arg id $task --arg s "$1" '{type:"user",message:{role:"user",content:[{tool_use_id:"toolu_tc\($id)",type:"tool_result",content:"Task #\($id) created successfully: \($s)"}]},parent_tool_use_id:null,tool_use_result:{task:{id:$id,subject:$s}}}'
+  jq -cn --arg id $task --arg s "$1" '{type:"user",message:{role:"user",content:[{tool_use_id:"toolu_tc\($id)",type:"tool_result",content:"Task #\($id) created successfully: \($s)"}]},parent_tool_use_id:null,tool_use_result:{task:{id:$id,subject:$s}}}' | sed "s/}$/,\"session_id\":\"$sid\"}/"
 }
 # task_update <id> <status>: a TaskUpdate call and its result.
 task_update() {
@@ -91,7 +110,7 @@ task_update() {
   from=$(jq -r .status "$tasks/$1.json")
   jq --arg st "$2" '.status = $st' "$tasks/$1.json" > "$tasks/$1.tmp" && mv "$tasks/$1.tmp" "$tasks/$1.json"
   jq -cn --arg id "$1" --arg st "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"toolu_tu\($id)_\($st)",name:"TaskUpdate",input:{taskId:$id,status:$st}}]},parent_tool_use_id:null}'
-  jq -cn --arg id "$1" --arg st "$2" --arg from "$from" '{type:"user",message:{role:"user",content:[{tool_use_id:"toolu_tu\($id)_\($st)",type:"tool_result",content:"Updated task #\($id) status"}]},parent_tool_use_id:null,tool_use_result:{success:true,taskId:$id,updatedFields:["status"],statusChange:{from:$from,to:$st}}}'
+  jq -cn --arg id "$1" --arg st "$2" --arg from "$from" '{type:"user",message:{role:"user",content:[{tool_use_id:"toolu_tu\($id)_\($st)",type:"tool_result",content:"Updated task #\($id) status"}]},parent_tool_use_id:null,tool_use_result:{success:true,taskId:$id,updatedFields:["status"],statusChange:{from:$from,to:$st}}}' | sed "s/}$/,\"session_id\":\"$sid\"}/"
 }
 # The runner marshals maps, so keys are sorted: "request" comes before "type".
 setmode() { mode=$(sed 's/.*"mode":"\([A-Za-z]*\)".*/\1/' <<<"$1"); }
@@ -125,13 +144,13 @@ tool() {
 say() {
   echo "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"$1\"}]},\"parent_tool_use_id\":null}"
   queued
-  echo '{"type":"result","subtype":"success","is_error":false,"result":"done","duration_ms":10,"total_cost_usd":0,"user_message_uuids":['$uuids']}'
+  echo '{"type":"result","subtype":"success","is_error":false,"result":"done","duration_ms":10,"total_cost_usd":'$(total)',"user_message_uuids":['$uuids']}'
 }
 # ack <control_request line>: a success control_response to it.
 ack() { echo "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"$(sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p' <<<"$1")\"}}"; }
-interrupted() { queued; echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"interrupted","duration_ms":1,"terminal_reason":"aborted_tools","user_message_uuids":['$uuids']}'; }
+interrupted() { queued; echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"interrupted","duration_ms":1,"total_cost_usd":'$(total)',"terminal_reason":"aborted_tools","user_message_uuids":['$uuids']}'; }
 text() { jq -cn --arg t "$1" '{type:"assistant",message:{content:[{type:"text",text:$t}]},parent_tool_use_id:null}'; }
-result() { queued; echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"done\",\"duration_ms\":10,\"total_cost_usd\":$cost,\"user_message_uuids\":[$uuids]}"; }
+result() { queued; echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"done\",\"duration_ms\":10,\"total_cost_usd\":$(total),\"user_message_uuids\":[$uuids]}"; }
 # uuid <user line>: its uuid, quoted for a JSON list.
 uuid() { jq -c '.uuid // empty' <<<"$1"; }
 # prompt <user line>: its text.
@@ -206,7 +225,13 @@ while next; do
   cost=0.01
   if [[ $line == *'"type":"user"'* ]]; then
     uuids=$(uuid "$line")
-    mkdir -p "${transcript%/*}" && echo "$line" >> "$transcript"
+    if [[ $line == *'"content":"/clear"'* ]]; then # another session, as TestContractClear shows of the real CLI
+      in_session "$(cat /proc/sys/kernel/random/uuid)"
+      cost=0
+    fi
+    mkdir -p "${transcript%/*}"
+    [[ $line == *e2e-recall* ]] && text "Its session began with: $(prompt "$(head -1 "$transcript")")"
+    echo "$line" >> "$transcript"
     [[ $line =~ e2e-cost:([0-9.]+) ]] && cost=${BASH_REMATCH[1]}
     if [[ $line == *e2e-echo* ]]; then
       text "Received: $(prompt "$line")"
@@ -219,6 +244,9 @@ while next; do
       for ((i = 0; i < BASH_REMATCH[1]; i++)); do
         echo '{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}},"parent_tool_use_id":null}'
       done
+    fi
+    if [[ $line == *e2e-spell* ]]; then
+      grep -o . <<<"It is $E2E_SECRET." | jq -R -c '{type:"stream_event",event:{type:"content_block_delta",index:0,delta:{type:"text_delta",text:.}},parent_tool_use_id:null}'
     fi
     if [[ $line =~ e2e-crash:([A-Za-z0-9_-]+) ]] && [ ! -e ~/e2e-crashed/"${BASH_REMATCH[1]}" ]; then
       mkdir -p ~/e2e-crashed && touch ~/e2e-crashed/"${BASH_REMATCH[1]}"
@@ -269,7 +297,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 TS
       printf 'Uploads retry up to five times with exponential backoff.\n' > README
       { git add -A && git commit -qm 'Retry failed uploads with backoff'; } >&2
-      sleep 1; queued
+      queued
       echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s\",\"model\":\"$model\"}"
       tool toolu_grep Grep '{"pattern":"fetch\\(","path":"src"}' 'src/upload.ts:6'
       tool toolu_write Write '{"file_path":"src/upload.ts","content":"export async function upload(...)"}' ok
@@ -279,15 +307,16 @@ TS
 
 All 9 tests pass. I left the cap as a constant: `MAX_TRIES` is at the top of the file if five turns out to be too many.'
       queued
-      echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"done\",\"duration_ms\":52300,\"total_cost_usd\":0.42,\"user_message_uuids\":[$uuids]}"
+      echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"done\",\"duration_ms\":52300,\"total_cost_usd\":$(cost=0.42; total),\"user_message_uuids\":[$uuids]}"
       ;;
+    *'"content":"/clear"'*'"type":"user"'*) result ;;
     *'"content":"/compact'*'"type":"user"'*)
       echo '{"type":"system","subtype":"status","status":"compacting","session_id":"s"}'
       echo '{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"s"}'
       echo '{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"manual","pre_tokens":15,"post_tokens":1133}}'
       echo '{"type":"user","message":{"role":"user","content":"<local-command-stdout>Compacted </local-command-stdout>"},"session_id":"s","parent_tool_use_id":null,"isReplay":true}'
       queued
-      echo '{"type":"result","subtype":"success","is_error":false,"result":"","num_turns":0,"duration_ms":10,"total_cost_usd":0.01,"user_message_uuids":['$uuids']}'
+      echo '{"type":"result","subtype":"success","is_error":false,"result":"","num_turns":0,"duration_ms":10,"total_cost_usd":'$(total)',"user_message_uuids":['$uuids']}'
       ;;
     *e2e-tasks*'"type":"user"'*)
       task_create "Read the code" "Reading the code"; a=$task
@@ -331,13 +360,13 @@ All 9 tests pass. I left the cap as a constant: `MAX_TRIES` is at the top of the
       queued
       cat <<JSON
 {"type":"assistant","message":{"content":[{"type":"text","text":"Serving on :5173"}]},"parent_tool_use_id":null}
-{"type":"result","subtype":"success","is_error":false,"result":"done","duration_ms":10,"total_cost_usd":0,"user_message_uuids":[$uuids]}
+{"type":"result","subtype":"success","is_error":false,"result":"done","duration_ms":10,"total_cost_usd":$(total),"user_message_uuids":[$uuids]}
 JSON
       ;;
     *'"type":"user"'*)
       n=$(( $(ls hello*.txt 2>/dev/null | wc -l) + 1 )); f=hello$n.txt
       [[ $line =~ e2e-file:([A-Za-z0-9_./-]+) ]] && f=${BASH_REMATCH[1]} && mkdir -p "$(dirname "$f")"
-      printf 'hello %s\n%s\n' "$n" "$line" > "$f"; sleep 1
+      printf 'hello %s\n%s\n' "$n" "$line" > "$f"
       case "$line" in *commit*) { git add -A && git commit -qm "hello $n"; } >&2 ;; esac
       # Report the image blocks and inlined text files received, for e2e.
       images=$(grep -o '"type":"image"' <<<"$line" | wc -l | tr -d ' ')
@@ -371,7 +400,7 @@ JSON
       task_update $b completed
       cat <<JSON
 $reply
-{"type":"result","subtype":"success","is_error":false,"result":"done","duration_ms":1000,"total_cost_usd":$cost,"user_message_uuids":[$uuids]}
+{"type":"result","subtype":"success","is_error":false,"result":"done","duration_ms":1000,"total_cost_usd":$(total),"user_message_uuids":[$uuids]}
 JSON
       ;;
   esac

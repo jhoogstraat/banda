@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { inbox } from './inbox';
 import { prefs } from './prefs';
 import { createStore } from './store';

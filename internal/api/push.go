@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
@@ -24,12 +26,16 @@ import (
 // encrypted to the browser: never prompts, agent text, tool inputs or diffs.
 // The phone app is one more device, reached through Expo instead (expopush.go).
 
-// activeFor is how long a ReportActive counts. Tabs report every 15 s while used.
-const activeFor = time.Minute
+var (
+	// activeFor is how long a ReportActive counts. Tabs report every 15 s while used.
+	activeFor = time.Minute
+	// pushRetries are the waits before trying a push again that its service
+	// didn't take for now.
+	pushRetries = []time.Duration{2 * time.Second, 15 * time.Second, time.Minute}
+)
 
-// pushRetries are the waits before trying a push again that its service
-// didn't take for now.
-var pushRetries = []time.Duration{2 * time.Second, 15 * time.Second, time.Minute}
+// PushWait makes every wait of web push d. Only for tests; call it before serving.
+func PushWait(d time.Duration) { activeFor, pushRetries = d, []time.Duration{d, d, d} }
 
 var alertKinds = []string{"asks", "done", "mention", "login"}
 
@@ -66,43 +72,43 @@ func (s *Service) watchPush(ctx context.Context, u string) {
 	s.pushWatchers[u] = true
 	ctx = WithUser(context.WithoutCancel(ctx), u)
 	go func() {
-		var prev *bandav1.InboxWatchResponse
+		names, login := map[string]string{}, false
+		var threads map[string]*bandav1.Thread // the list so far; nil until the first
 		for {
-			w := &inboxWatcher{user: u, poke: make(chan struct{}, 1)}
-			err := follow(ctx, s, w, inboxDelay, func() (*bandav1.InboxWatchResponse, []*bandav1.Thread, error) {
-				return s.inboxSnapshot(ctx)
-			}, func(res *bandav1.InboxWatchResponse) error {
-				if res.Keepalive {
-					return nil
+			err := s.follow(ctx, &list{user: u}, func(res *bandav1.WatchThreadsResponse) error {
+				addNames(names, res)
+				if threads != nil {
+					s.pushAlerts(ctx, u, alerts(threads, login, res, nameIn(names), time.Now()))
 				}
-				if prev != nil {
-					s.pushAlerts(ctx, u, alerts(prev, res, s.nameOf(ctx), time.Now()))
+				if res.All {
+					threads = map[string]*bandav1.Thread{}
 				}
-				prev = res
+				for _, t := range res.Threads {
+					threads[t.Id] = t
+				}
+				for _, id := range res.Gone {
+					delete(threads, id)
+				}
+				if res.LoginNeeded != nil {
+					login = *res.LoginNeeded
+				}
 				return nil
-			}, &bandav1.InboxWatchResponse{Keepalive: true})
+			})
 			slog.Error("push watcher", "user", u, "err", err) // the database is away: try again, alerts since then still come
 			time.Sleep(time.Second)
 		}
 	}()
 }
 
-// nameOf names users as the web client does, looking them up once at most.
-func (s *Service) nameOf(ctx context.Context) func(string) string {
-	var names map[string]string
-	return func(id string) string {
-		if names == nil {
-			names = map[string]string{}
-			users, _ := s.store.Users(ctx)
-			for _, u := range users {
-				names[u.ID] = u.Name
-			}
-		}
-		if n := names[id]; n != "" {
-			return n
-		}
-		return id
+func addNames(names map[string]string, res *bandav1.WatchThreadsResponse) {
+	for _, u := range res.GetUsers() {
+		names[u.Id] = u.Name
 	}
+}
+
+// nameIn names users as the web client does.
+func nameIn(names map[string]string) func(string) string {
+	return func(id string) string { return cmp.Or(names[id], id) }
 }
 
 // pushAlerts sends each alert to the user's devices that want its kind,
@@ -126,10 +132,12 @@ func (s *Service) pushHeld(ctx context.Context, u string, m pushMessage) {
 	if s.onPage(u, m.Href) {
 		return
 	}
-	res, _, err := s.inboxSnapshot(ctx)
+	names := map[string]string{}
+	res, err := s.news(ctx, &list{user: u, all: true})
+	addNames(names, res)
 	if err != nil {
 		slog.Error("held push", "user", u, "err", err) // sent all the same: rather one too many
-	} else if !slices.ContainsFunc(alerts(&bandav1.InboxWatchResponse{}, res, s.nameOf(ctx), time.Now()),
+	} else if !slices.ContainsFunc(alerts(nil, false, res, nameIn(names), time.Now()),
 		func(o pushMessage) bool { return o.Href == m.Href && o.Title == m.Title }) {
 		return
 	}
@@ -212,25 +220,25 @@ func (s *Service) onPage(u, path string) bool {
 		on = on || a.path == path
 	}
 	id, thread := strings.CutPrefix(path, "/t/")
-	return on && (!thread || s.present[id][u] > 0)
+	return on && (!thread || slices.Contains(s.present(id), u))
 }
 
-func (s *Service) ReportActive(ctx context.Context, req *bandav1.ReportActiveRequest) (*bandav1.ReportActiveResponse, error) {
+func (s *Service) ReportActive(ctx context.Context, req *bandav1.ReportActiveRequest) (*emptypb.Empty, error) {
 	u := user(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if req.Path == "" {
 		delete(s.active[u], req.Tab)
-		return &bandav1.ReportActiveResponse{}, nil
+		return &emptypb.Empty{}, nil
 	}
 	if s.active[u] == nil {
 		s.active[u] = map[string]activity{}
 	}
 	s.active[u][req.Tab] = activity{path: req.Path, until: time.Now().Add(activeFor)}
-	return &bandav1.ReportActiveResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeRequest) (*bandav1.PushSubscribeResponse, error) {
+func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeRequest) (*emptypb.Empty, error) {
 	if strings.HasPrefix(req.Endpoint, "Expo") {
 		if !s.ExpoPush {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errExpoOff.Error())
@@ -259,21 +267,21 @@ func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeR
 		}
 	}
 	u := user(ctx)
-	if err := s.store.EnsureUser(ctx, u); err != nil {
+	if err := s.store.SetUser(ctx, u, nil); err != nil {
 		return nil, err
 	}
 	if err := s.store.PutPushSubscription(ctx, store.PushSubscription{Endpoint: req.Endpoint, UserID: u, P256dh: req.P256Dh, Auth: req.Auth, Kinds: kinds, AppSession: appSession(ctx)}); err != nil {
 		return nil, err
 	}
 	s.watchPush(ctx, u)
-	return &bandav1.PushSubscribeResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) PushUnsubscribe(ctx context.Context, req *bandav1.PushUnsubscribeRequest) (*bandav1.PushUnsubscribeResponse, error) {
-	return &bandav1.PushUnsubscribeResponse{}, s.store.DeletePushSubscription(ctx, req.Endpoint, user(ctx))
+func (s *Service) PushUnsubscribe(ctx context.Context, req *bandav1.PushEndpoint) (*emptypb.Empty, error) {
+	return &emptypb.Empty{}, s.store.DeletePushSubscription(ctx, req.Endpoint, user(ctx))
 }
 
-func (s *Service) PushTest(ctx context.Context, req *bandav1.PushTestRequest) (*bandav1.PushTestResponse, error) {
+func (s *Service) PushTest(ctx context.Context, req *bandav1.PushEndpoint) (*emptypb.Empty, error) {
 	subs, err := s.store.PushSubscriptions(ctx, user(ctx))
 	if err != nil {
 		return nil, err
@@ -288,5 +296,5 @@ func (s *Service) PushTest(ctx context.Context, req *bandav1.PushTestRequest) (*
 	} else if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err.Error())
 	}
-	return &bandav1.PushTestResponse{}, nil
+	return &emptypb.Empty{}, nil
 }

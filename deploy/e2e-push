@@ -1,0 +1,7 @@
+#!/bin/bash
+# The e2e origin of https://<host>/e2e/, for pushes: git's ext transport to the git server, once git has a
+# credential for <host>, as a forge asks for one before every push.
+echo "url=https://$1" | git credential fill >/dev/null || exit
+exec 3<>/dev/tcp/e2e-git/9418 4<&0
+cat <&4 >&3 &
+cat <&3

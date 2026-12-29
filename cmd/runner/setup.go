@@ -25,33 +25,37 @@ const (
 	killGrace    = 30 * time.Second
 )
 
+// outputGrace is how long output is read after a command ended: background
+// processes may keep it open.
+var outputGrace = 5 * time.Second
+
 // setup reports the steps that prepare the environment as SetupStep events.
 type setup struct {
-	send  func(*bandav1.Event) error
+	*runner
 	fresh bool // first start: also report the steps with nothing to do
 }
 
 // prepare runs the setup steps. When it returns an error, the failed step
 // has been reported. Without a repository there is only the login: the agent
 // works in an empty folder on the thread's volume.
-func prepare(ctx context.Context, send func(*bandav1.Event) error, notice func(string) error, loginStatus func(bool) error, forkPatch func(context.Context) (*bandav1.ForkPatchResponse, error)) error {
+func (r *runner) prepare(ctx context.Context) error {
 	if repoURL == "" {
 		_, err := os.Stat(work)
-		s := setup{send: send, fresh: err != nil}
+		s := setup{r, err != nil}
 		if err := os.MkdirAll(work, 0o755); err != nil {
 			s.report("folder", "Create the working folder", bandav1.SetupState_SETUP_STATE_FAILED, err.Error())
 			return err
 		}
-		return s.login(ctx, notice, loginStatus)
+		return s.login(ctx)
 	}
 	_, err := os.Stat(filepath.Join(work, ".git"))
-	s := setup{send: send, fresh: err != nil}
+	s := setup{r, err != nil}
 	title := "Check out " + os.Getenv("BANDA_BRANCH")
 	if s.fresh {
 		var kept string
 		err = s.run("checkout", title, func() (string, error) { kept, err = checkout(ctx); return kept, err })
 		if err == nil && kept != "" {
-			notice(kept)
+			r.notice(kept)
 		}
 	} else if _, err = checkout(ctx); err != nil { // quick on a resume, so only reported if it fails
 		s.report("checkout", title, bandav1.SetupState_SETUP_STATE_FAILED, err.Error())
@@ -61,7 +65,7 @@ func prepare(ctx context.Context, send func(*bandav1.Event) error, notice func(s
 	}
 	// A recreated environment continues from the pushed branch, which has the fork's changes.
 	if s.fresh && exec.CommandContext(ctx, "git", "-C", work, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+os.Getenv("BANDA_BRANCH")).Run() != nil {
-		s.fork(ctx, forkPatch, notice)
+		s.fork(ctx)
 	}
 
 	const tools = "Install tools (mise)"
@@ -87,12 +91,12 @@ func prepare(ctx context.Context, send func(*bandav1.Event) error, notice func(s
 	} else if err := s.once(ctx, "setup", script, b, "bash .banda/setup.sh"); err != nil {
 		return err
 	}
-	return s.login(ctx, notice, loginStatus)
+	return s.login(ctx)
 }
 
 // login waits for the subscription login, or checks for the API key or the
-// team's identity token, which comes with the runner's first fetch.
-func (s setup) login(ctx context.Context, notice func(string) error, loginStatus func(bool) error) error {
+// team's identity token, which the API sends once the runner is connected.
+func (s setup) login(ctx context.Context) error {
 	if teamToken != "" {
 		for range 60 {
 			if b, err := os.ReadFile(teamToken); err == nil && len(b) > 0 {
@@ -109,7 +113,7 @@ func (s setup) login(ctx context.Context, notice func(string) error, loginStatus
 		return errors.New("no team identity token")
 	}
 	if !apiKey {
-		return s.waitForLogin(ctx, notice, loginStatus)
+		return s.waitForLogin(ctx)
 	}
 	if os.Getenv("ANTHROPIC_API_KEY") == "" {
 		s.report("login", "Use the API key", bandav1.SetupState_SETUP_STATE_FAILED, "API key mode is on but no API key is stored. Set one in Settings, then retry.")
@@ -124,9 +128,9 @@ func (s setup) login(ctx context.Context, notice func(string) error, loginStatus
 // diff cut at 1 MiB) the fork starts from the base branch and says so: a
 // failed step would stop the thread.
 // ponytail: dying between the checkout and this commit loses the changes; mark it done on the home volume if that bites.
-func (s setup) fork(ctx context.Context, forkPatch func(context.Context) (*bandav1.ForkPatchResponse, error), notice func(string) error) {
+func (s setup) fork(ctx context.Context) {
 	const title = "Apply the forked thread's changes"
-	p, err := forkPatch(ctx)
+	p, err := s.api.ForkPatch(ctx, &bandav1.RunnerAuth{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
 	if err == nil && p.Patch == "" {
 		return // not a fork
 	}
@@ -143,7 +147,7 @@ func (s setup) fork(ctx context.Context, forkPatch func(context.Context) (*banda
 	}
 	if err != nil {
 		s.report("fork", title, bandav1.SetupState_SETUP_STATE_SKIPPED, strings.TrimSpace(string(out)+"\n"+err.Error()))
-		notice("The forked thread's changes could not be applied, so this fork starts from " + os.Getenv("BANDA_BASE_BRANCH") + ". See the setup step for why.")
+		s.notice("The forked thread's changes could not be applied, so this fork starts from " + os.Getenv("BANDA_BASE_BRANCH") + ". See the setup step for why.")
 		return
 	}
 	s.report("fork", title, bandav1.SetupState_SETUP_STATE_DONE, p.Message)
@@ -186,10 +190,10 @@ func (s setup) report(id, title string, state bandav1.SetupState, out string) {
 	if state == bandav1.SetupState_SETUP_STATE_SKIPPED && !s.fresh {
 		return
 	}
-	if out = redact(out); len(out) > maxOutput { // redact first: a cut could split a secret
+	if out = clean(out); len(out) > maxOutput { // clean first: a cut could split a secret
 		out = "…" + out[len(out)-maxOutput:]
 	}
-	s.send(&bandav1.Event{Kind: &bandav1.Event_SetupStep{SetupStep: &bandav1.SetupStep{Id: id, Title: title, State: state, Output: out}}})
+	s.event(event(&bandav1.SetupStep{Id: id, Title: title, State: state, Output: out}))
 }
 
 // runGroup runs a bash command in the checkout in its own process group. On
@@ -209,7 +213,7 @@ func runGroup(ctx context.Context, command string) (string, error) {
 		time.AfterFunc(killGrace, func() { syscall.Kill(pgid, syscall.SIGKILL) })
 		return syscall.Kill(pgid, syscall.SIGTERM)
 	}
-	cmd.WaitDelay = 5 * time.Second // background processes may keep the output open
+	cmd.WaitDelay = outputGrace
 	err := cmd.Run()
 	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success() {
 		err = nil // the script succeeded and left a background process running
@@ -358,7 +362,7 @@ func adopt(git func(...string) error) (err error) {
 
 // waitForLogin waits for a subscription login, reported as the login step
 // only if there is something to wait for.
-func (s setup) waitForLogin(ctx context.Context, notice func(string) error, loginStatus func(bool) error) error {
+func (s setup) waitForLogin(ctx context.Context) error {
 	const title = "Log in to Claude Code"
 	told := false
 	for {
@@ -366,13 +370,13 @@ func (s setup) waitForLogin(ctx context.Context, notice func(string) error, logi
 			if told {
 				s.report("login", title, bandav1.SetupState_SETUP_STATE_DONE, "")
 			}
-			return loginStatus(true)
+			return s.loginStatus(true)
 		}
 		if !told {
 			told = true
-			loginStatus(false)
+			s.loginStatus(false)
 			s.report("login", title, bandav1.SetupState_SETUP_STATE_RUNNING, "")
-			if err := notice(loginHint("Claude Code is not logged in.")); err != nil {
+			if err := s.notice(loginHint("Claude Code is not logged in.")); err != nil {
 				return err
 			}
 		}

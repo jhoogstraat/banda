@@ -1,37 +1,26 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { answerOf, freeVotes, permissionOutcome, questionsOf, voters, type Question } from '@web/chat-text.ts';
+import { StyleSheet, View } from 'react-native';
+import { answerOf, draftOf, freeVotes, permissionOutcome, pick, questionsOf, typeOther, voters, type Draft, type Question } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
 import { PermissionDecision, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { mayAnswer } from '@web/permissions.ts';
 import { api } from '@/api/client';
 import { usePeople } from '@/state/inbox';
-import { Button, Card, Chip, color, Field, haptic, Icon, radius, space, Text, touch } from '@/ui';
-import { Ask, Settled, useAnswer, type Act } from './answer';
+import { Button, Card, Chip, color, Column, ErrorText, Field, haptic, Icon, radius, space, Tap, Text, touch, useCall } from '@/ui';
+import { Answer, Ask, Settled } from './answer';
 
 /**
  * The agent's clarifying questions (AskUserQuestion). Everyone may vote; the owner's answer, or a trusted teammate's,
  * is what the agent gets.
  */
-export function QuestionCard({ item, thread, act }: { item: Extract<Item, { kind: 'permission' }>; thread: Thread; act: Act }) {
+export function QuestionCard({ item, thread }: { item: Extract<Item, { kind: 'permission' }>; thread: Thread }) {
 	const { me, name } = usePeople();
-	const { busy, send } = useAnswer(act);
+	const { busy, error, run } = useCall();
 	const questions = questionsOf(item.req.inputJson);
 	const mine = item.votes[me?.id ?? ''];
-	// Starts from my earlier vote.
-	const [picks, setPicks] = useState<Record<string, string[]>>(() =>
-		mine ? Object.fromEntries(questions.map((q) => [q.question, q.options.map((o) => o.label).filter((label) => voters({ mine }, q, label).length)])) : {}
-	);
-	const [other, setOther] = useState<Record<string, string>>(() => (mine ? Object.fromEntries(questions.map((q) => [q.question, freeVotes({ mine }, q)[0]?.answer ?? ''])) : {}));
-	const [reason, setReason] = useState('');
-	const [noting, setNoting] = useState(false);
-
-	const threadId = thread.id;
-	const requestId = item.req.id;
-	const can = thread.ownerId === me?.id || thread.trusted;
-	const answers = Object.fromEntries(questions.map((q) => [q.question, answerOf(q, picks[q.question], other[q.question])]));
-	const complete = questions.length > 0 && questions.every((q) => answers[q.question]);
-
+	const [drafts, setDrafts] = useState(() => questions.map((q) => draftOf(q, mine)));
 	const { resolved } = item;
+
 	if (resolved)
 		return (
 			<Settled good={resolved.decision === PermissionDecision.ALLOW} text={permissionOutcome('AskUserQuestion', resolved, name)}>
@@ -46,102 +35,92 @@ export function QuestionCard({ item, thread, act }: { item: Extract<Item, { kind
 			</Settled>
 		);
 
-	function pick(q: Question, label: string) {
-		haptic.pick();
-		const was = picks[q.question] ?? [];
-		setPicks({ ...picks, [q.question]: !q.multiSelect ? [label] : was.includes(label) ? was.filter((l) => l !== label) : [...was, label] });
-		if (!q.multiSelect) setOther({ ...other, [q.question]: '' });
-	}
-	function type(q: Question, text: string) {
-		setOther({ ...other, [q.question]: text });
-		if (!q.multiSelect && text) setPicks({ ...picks, [q.question]: [] });
-	}
-	const answer = (decision: PermissionDecision) =>
-		send(api.permissionAnswer({ threadId, requestId, decision, message: reason.trim(), answers: decision === PermissionDecision.ALLOW ? answers : {} }));
+	const ids = { threadId: thread.id, requestId: item.req.id };
+	const can = mayAnswer(thread, me?.id);
+	const answers = Object.fromEntries(questions.map((q, i) => [q.question, answerOf(q, drafts[i].picks, drafts[i].other)]));
+	const complete = questions.length > 0 && Object.values(answers).every(Boolean);
 
 	return (
 		<Card waiting={can} role="group" aria-label="Question">
 			<Ask icon="questionmark.bubble">The agent asks {questions.length > 1 ? `${questions.length} questions` : 'a question'}</Ask>
-			{questions.map((q) => (
-				<View key={q.question} style={styles.question}>
-					{!!q.header && <Chip label={q.header} tone="muted" />}
-					<Text kind="heading">{q.question}</Text>
-					{q.options.map((o) => (
-						<Option
-							key={o.label}
-							label={o.label}
-							description={o.description}
-							several={!!q.multiSelect}
-							on={!!picks[q.question]?.includes(o.label)}
-							votes={voters(item.votes, q, o.label).map(name).join(', ')}
-							disabled={busy}
-							onPress={() => pick(q, o.label)}
-						/>
-					))}
-					<Field value={other[q.question] ?? ''} onChangeText={(text) => type(q, text)} editable={!busy} placeholder="Other…" accessibilityLabel={`Other answer: ${q.header || q.question}`} />
-					{freeVotes(item.votes, q).map((v) => (
-						<Text key={v.user} kind="sub" tone="muted">
-							{name(v.user)}: {v.answer}
-						</Text>
-					))}
-				</View>
+			{questions.map((q, i) => (
+				<Ballot key={q.question} question={q} votes={item.votes} draft={drafts[i]} disabled={busy} onChange={(d) => setDrafts(drafts.map((was, j) => (j === i ? d : was)))} />
 			))}
 			{can ? (
-				<View style={styles.actions}>
-					<Button title="Send answers" icon="checkmark" look="attention" wide busy={busy} disabled={!complete} onPress={() => answer(PermissionDecision.ALLOW)} />
-					{noting && <Field value={reason} onChangeText={setReason} autoFocus placeholder="Why not (optional)" accessibilityLabel="Reason" returnKeyType="send" onSubmitEditing={() => !busy && answer(PermissionDecision.DENY)} />}
-					<View style={styles.row}>
-						<Button title="Decline" icon="xmark" disabled={busy} onPress={() => answer(PermissionDecision.DENY)} style={styles.grow} />
-						{!noting && <Button title="Add a note" disabled={busy} accessibilityLabel="Add a note to the decline" onPress={() => setNoting(true)} style={styles.grow} />}
-					</View>
-				</View>
+				<Answer
+					busy={busy}
+					error={error}
+					no="Decline"
+					hint="Why not (optional)"
+					onNo={(message) => run(() => api.permissionAnswer({ ...ids, decision: PermissionDecision.DENY, message }), { stay: true })}
+				>
+					<Button title="Send answers" icon="checkmark" look="attention" wide busy={busy} disabled={!complete} onPress={() => run(() => api.permissionAnswer({ ...ids, decision: PermissionDecision.ALLOW, answers }), { stay: true })} />
+				</Answer>
 			) : (
-				<View style={styles.actions}>
-					<Button title={mine ? 'Change vote' : 'Vote'} wide busy={busy} disabled={!complete} onPress={() => send(api.permissionVote({ threadId, requestId, answers }), { settles: false })} />
+				<Column>
+					<Button title={mine ? 'Change vote' : 'Vote'} wide busy={busy} disabled={!complete} onPress={() => run(() => api.permissionVote({ ...ids, answers }))} />
 					<Text kind="sub" tone="muted">
 						{mine ? 'Your vote is in.' : 'Your vote shows here;'} {name(thread.ownerId)} sends the answer.
 					</Text>
-				</View>
+					<ErrorText text={error} />
+				</Column>
 			)}
 		</Card>
 	);
 }
 
-type OptionProps = { label: string; description?: string; several: boolean; on: boolean; votes: string; disabled: boolean; onPress: () => void };
+type BallotProps = { question: Question; votes: Extract<Item, { kind: 'permission' }>['votes']; draft: Draft; disabled: boolean; onChange: (d: Draft) => void };
 
-const Option = ({ label, description, several, on, votes, disabled, onPress }: OptionProps) => (
-	<Pressable
-		accessibilityRole={several ? 'checkbox' : 'radio'}
-		accessibilityState={{ checked: on, disabled }}
-		accessibilityLabel={[label, description, votes && `Votes: ${votes}`].filter(Boolean).join(', ')}
-		disabled={disabled}
-		onPress={onPress}
-		style={({ pressed }) => [styles.option, on && styles.on, pressed && { backgroundColor: color.pressed }]}
-	>
-		<Icon name={several ? (on ? 'checkmark.square.fill' : 'square') : on ? 'largecircle.fill.circle' : 'circle'} size={18} tone={on ? 'default' : 'muted'} style={styles.mark} />
-		<View style={styles.words}>
-			<Text kind="callout">{label}</Text>
-			{!!description && (
-				<Text kind="foot" tone="muted">
-					{description}
+/** One question: its options with who voted for them, and room for another answer. */
+function Ballot({ question: q, votes, draft, disabled, onChange }: BallotProps) {
+	const { name } = usePeople();
+	return (
+		<Column>
+			{!!q.header && <Chip label={q.header} tone="muted" />}
+			<Text kind="heading">{q.question}</Text>
+			{q.options.map(({ label, description }) => {
+				const on = draft.picks.includes(label);
+				const who = voters(votes, q, label).map(name).join(', ');
+				return (
+					<Tap
+						key={label}
+						fills
+						accessibilityRole={q.multiSelect ? 'checkbox' : 'radio'}
+						accessibilityState={{ checked: on, disabled }}
+						label={[label, description, who && `Votes: ${who}`].filter(Boolean).join(', ')}
+						disabled={disabled}
+						onPress={() => (haptic.pick(), onChange(pick(q, draft, label)))}
+						style={[styles.option, on && styles.on]}
+					>
+						<Icon name={q.multiSelect ? (on ? 'checkmark.square.fill' : 'square') : on ? 'largecircle.fill.circle' : 'circle'} size={18} tone={on ? 'default' : 'muted'} style={styles.mark} />
+						<Column gap={2} fill>
+							<Text kind="callout">{label}</Text>
+							{!!description && (
+								<Text kind="foot" tone="muted">
+									{description}
+								</Text>
+							)}
+							{!!who && (
+								<Text kind="foot" weight="600">
+									{who}
+								</Text>
+							)}
+						</Column>
+					</Tap>
+				);
+			})}
+			<Field value={draft.other} onChangeText={(text) => onChange(typeOther(q, draft, text))} editable={!disabled} placeholder="Other…" accessibilityLabel={`Other answer: ${q.header || q.question}`} />
+			{freeVotes(votes, q).map((v) => (
+				<Text key={v.user} kind="sub" tone="muted">
+					{name(v.user)}: {v.answer}
 				</Text>
-			)}
-			{!!votes && (
-				<Text kind="foot" weight="600">
-					{votes}
-				</Text>
-			)}
-		</View>
-	</Pressable>
-);
+			))}
+		</Column>
+	);
+}
 
 const styles = StyleSheet.create({
-	question: { gap: space.s },
 	option: { flexDirection: 'row', gap: space.m, minHeight: touch, paddingHorizontal: space.m, paddingVertical: 10, borderRadius: radius.m, borderCurve: 'continuous', borderWidth: 1, borderColor: color.border },
 	on: { borderColor: color.fg, backgroundColor: color.muted },
-	mark: { paddingTop: 1 },
-	words: { flex: 1, gap: 2 },
-	actions: { gap: space.s },
-	row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-	grow: { flexGrow: 1 }
+	mark: { paddingTop: 1 }
 });

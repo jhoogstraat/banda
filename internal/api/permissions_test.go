@@ -1,8 +1,7 @@
 package api
 
 import (
-	"errors"
-	"slices"
+	"fmt"
 	"testing"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -10,89 +9,57 @@ import (
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func TestResolvePermission(t *testing.T) {
+// Who may answer what an agent asks, and what comes of it: ann owns the
+// thread, trusting teammates or not.
+func TestAnswerPermission(t *testing.T) {
 	const (
 		allow  = bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW
 		always = bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW_ALWAYS
 		deny   = bandav1.PermissionDecision_PERMISSION_DECISION_DENY
 		edits  = bandav1.PermissionMode_PERMISSION_MODE_ACCEPT_EDITS
 	)
-	thr := func(trusted bool) *store.Thread {
-		th := &store.Thread{PermissionMode: "plan", Permissions: map[string]string{"r1": "Bash", "p1": exitPlanMode}}
-		th.OwnerID, th.Trusted, th.APIKey, th.EnvAPIKey = "ann", trusted, true, true
-		return th
-	}
-	ans := func(id string, d bandav1.PermissionDecision, m bandav1.PermissionMode) *bandav1.PermissionAnswerRequest {
-		return &bandav1.PermissionAnswerRequest{RequestId: id, Decision: d, Mode: m}
-	}
-
-	th := thr(false)
-	if _, _, err := answerPermission(th, "bob", ans("r1", allow, 0)); !errors.Is(err, thread.ErrForbidden) {
-		t.Errorf("a teammate answered in an untrusted thread: %v", err)
-	}
-	if _, _, err := answerPermission(th, "ann", ans("gone", allow, 0)); !errors.Is(err, errNoPermission) {
-		t.Errorf("answered an unknown request: %v", err)
-	}
-	res, cmd, err := answerPermission(th, "ann", ans("r1", always, 0))
-	if err != nil || res.Decision != always || !slices.Equal(th.AllowedTools, []string{"Bash"}) || !slices.Equal(cmd.AllowedTools, []string{"Bash"}) || th.Permissions["r1"] != "" {
-		t.Errorf("allow always: %v %v %v %v", res, cmd, th.AllowedTools, err)
-	}
-	if _, _, err := answerPermission(th, "ann", ans("r1", allow, 0)); !errors.Is(err, errNoPermission) {
-		t.Error("answered twice")
-	}
-
-	th = thr(true)
-	if _, _, err := answerPermission(th, "bob", ans("r1", deny, 0)); err != nil {
-		t.Errorf("a teammate in a trusted thread: %v", err)
-	}
-	if _, _, err := answerPermission(th, "bob", ans("p1", allow, edits)); !errors.Is(err, thread.ErrForbidden) {
-		t.Error("a teammate approved a plan")
-	}
-	if _, _, err := answerPermission(th, "ann", ans("p1", allow, 0)); err == nil {
-		t.Error("approved a plan without the mode to work in")
-	}
-	res, cmd, err = answerPermission(th, "ann", ans("p1", always, edits))
-	if err != nil || th.PermissionMode != "accept_edits" || res.Mode != edits || cmd.Mode != edits || res.Decision != allow || len(th.AllowedTools) != 0 {
-		t.Errorf("plan approval: %v %v %q %v", res, cmd, th.PermissionMode, err)
-	}
-}
-
-func TestAnswerQuestionsRulesAndEdits(t *testing.T) {
-	const (
-		allow  = bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW
-		always = bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW_ALWAYS
-		deny   = bandav1.PermissionDecision_PERMISSION_DECISION_DENY
-	)
-	th := &store.Thread{Permissions: map[string]string{"q": askUserQuestion, "b": "Bash", "w": "Write", "e": "Bash"}}
-	th.OwnerID, th.Trusted, th.APIKey, th.EnvAPIKey = "ann", true, true, true
+	type req = bandav1.PermissionAnswerRequest
 	answers := map[string]string{"Which?": "A"}
-	for _, r := range []*bandav1.PermissionAnswerRequest{
-		{RequestId: "q", Decision: allow},                    // no answers
-		{RequestId: "q", Decision: always, Answers: answers}, // a question is never always allowed
-		{RequestId: "b", Decision: always, Rule: "Bash(npm test && rm:*)"},
-		{RequestId: "b", Decision: always, Rule: "Edit(src/**)"},
-		{RequestId: "w", Decision: always, Rule: "Edit(../x/**)"},
-		{RequestId: "w", Decision: always, Rule: "Edit(/etc/**)"},
-		{RequestId: "b", Decision: allow, UpdatedInputJson: `"ls"`},
-		{RequestId: "b", Decision: deny, UpdatedInputJson: `{"command":"ls"}`},
+	for _, x := range []struct {
+		what, by string
+		trusted  bool
+		req      *req
+		want     string // the decision, the thread's mode and tools, the answers and input; or "" for refused
+	}{
+		{"a teammate, untrusted", "bob", false, &req{RequestId: "bash", Decision: allow}, ""},
+		{"a teammate, trusted", "bob", true, &req{RequestId: "bash", Decision: deny}, "DENY plan [] map[] "},
+		{"an unknown request", "ann", false, &req{RequestId: "gone", Decision: allow}, ""},
+		{"always allow", "ann", false, &req{RequestId: "bash", Decision: always}, "ALLOW_ALWAYS plan [Bash] map[] "},
+		{"a teammate approves a plan", "bob", true, &req{RequestId: "plan", Decision: allow, Mode: edits}, ""},
+		{"a plan without the mode to work in", "ann", true, &req{RequestId: "plan", Decision: allow}, ""},
+		{"a plan", "ann", true, &req{RequestId: "plan", Decision: always, Mode: edits}, "ALLOW accept_edits [] map[] "},
+		{"a question without answers", "ann", true, &req{RequestId: "ask", Decision: allow}, ""},
+		{"a question, always", "ann", true, &req{RequestId: "ask", Decision: always, Answers: answers}, ""},
+		{"a question", "bob", true, &req{RequestId: "ask", Decision: allow, Answers: answers}, "ALLOW plan [] map[Which?:A] "},
+		{"a rule of two commands", "ann", true, &req{RequestId: "bash", Decision: always, Rule: "Bash(npm test && rm:*)"}, ""},
+		{"a rule of another tool", "ann", true, &req{RequestId: "bash", Decision: always, Rule: "Edit(src/**)"}, ""},
+		{"a rule outside the checkout", "ann", true, &req{RequestId: "write", Decision: always, Rule: "Edit(../x/**)"}, ""},
+		{"a rule of an absolute path", "ann", true, &req{RequestId: "write", Decision: always, Rule: "Edit(/etc/**)"}, ""},
+		{"a rule", "ann", true, &req{RequestId: "bash", Decision: always, Rule: "Bash(npm test:*)"}, "ALLOW_ALWAYS plan [Bash(npm test:*)] map[] "},
+		{"an input that isn't an object", "ann", true, &req{RequestId: "bash", Decision: allow, UpdatedInputJson: `"ls"`}, ""},
+		{"an input of what is denied", "ann", true, &req{RequestId: "bash", Decision: deny, UpdatedInputJson: "{}"}, ""},
+		{"a teammate changes the input", "bob", true, &req{RequestId: "bash", Decision: allow, UpdatedInputJson: "{}"}, ""},
+		{"a rule and an input", "ann", true, &req{RequestId: "write", Decision: always, Rule: "Edit(src/lib/**)", UpdatedInputJson: `{"a":1}`},
+			`ALLOW_ALWAYS plan [Edit(src/lib/**)] map[] {"a":1}`},
 	} {
-		if _, _, err := answerPermission(th, "ann", r); err == nil {
-			t.Errorf("accepted %v", r)
+		th := &store.Thread{State: thread.State{OwnerID: "ann", Trusted: x.trusted, APIKey: true, EnvAPIKey: true}, PermissionMode: "plan",
+			Permissions: map[string]string{"bash": "Bash", "plan": exitPlanMode, "ask": askUserQuestion, "write": "Write"}}
+		res, cmd, err := answerPermission(th, x.by, x.req)
+		got := ""
+		if err == nil {
+			got = fmt.Sprint(res.Decision.String()[len("PERMISSION_DECISION_"):], " ", th.PermissionMode, " ", th.AllowedTools, " ", res.Answers, " ", res.UpdatedInputJson)
+			told := fmt.Sprint(cmd.Decision, cmd.Mode, cmd.AllowedTools, cmd.Answers, cmd.UpdatedInputJson)
+			if want := fmt.Sprint(res.Decision, res.Mode, th.AllowedTools, res.Answers, res.UpdatedInputJson); told != want || res.Mode != x.req.Mode {
+				t.Errorf("%s: the agent is told %s, the chat %s", x.what, told, want)
+			}
 		}
-	}
-	if _, _, err := answerPermission(th, "bob", &bandav1.PermissionAnswerRequest{RequestId: "b", Decision: allow, UpdatedInputJson: `{"command":"ls"}`}); !errors.Is(err, thread.ErrForbidden) {
-		t.Errorf("a teammate changed the command: %v", err)
-	}
-	res, cmd, err := answerPermission(th, "bob", &bandav1.PermissionAnswerRequest{RequestId: "q", Decision: allow, Answers: answers})
-	if err != nil || res.Answers["Which?"] != "A" || cmd.Answers["Which?"] != "A" {
-		t.Errorf("answer: %v %v %v", res, cmd, err)
-	}
-	res, cmd, err = answerPermission(th, "ann", &bandav1.PermissionAnswerRequest{RequestId: "b", Decision: always, Rule: "Bash(npm test:*)"})
-	if err != nil || res.Rule != "Bash(npm test:*)" || !slices.Equal(cmd.AllowedTools, []string{"Bash(npm test:*)"}) {
-		t.Errorf("rule: %v %v %v", res, cmd, err)
-	}
-	res, cmd, err = answerPermission(th, "ann", &bandav1.PermissionAnswerRequest{RequestId: "w", Decision: always, Rule: "Edit(src/lib/**)", UpdatedInputJson: `{"file_path":"src/lib/a"}`})
-	if err != nil || res.UpdatedInputJson == "" || cmd.UpdatedInputJson != `{"file_path":"src/lib/a"}` || !slices.Equal(th.AllowedTools, []string{"Bash(npm test:*)", "Edit(src/lib/**)"}) {
-		t.Errorf("edited: %v %v %v", res, cmd, err)
+		if _, pending := th.Permissions[x.req.RequestId]; got != x.want || pending != (err != nil && x.req.RequestId != "gone") {
+			t.Errorf("%s: got %q (%v), want %q; still pending: %v", x.what, got, err, x.want, pending)
+		}
 	}
 }

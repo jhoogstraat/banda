@@ -86,29 +86,35 @@ func TestPullRequestURL(t *testing.T) {
 	}
 }
 
-// Only an environment suspended with all its work on origin, in a thread
-// with a repository and no deletion scheduled, goes after the idle time.
-func TestIdleDue(t *testing.T) {
+// Only an environment suspended with all its work on origin, in a thread with
+// a repository, is deleted: some time after its owner settled it or without activity.
+func TestDeleteAt(t *testing.T) {
 	now := time.Now()
-	due := store.Thread{Status: thread.Suspended, EnvPushed: true, RepoURL: "git://x/r.git", UpdatedAt: now.Add(-2 * time.Hour)}
-	if !idleDue(due, now, time.Hour) {
-		t.Error("an idle pushed environment is due")
+	s := &Service{DeleteIdleAfter: time.Hour, DeleteSettledAfter: time.Minute}
+	idle := store.Thread{Status: thread.Suspended, EnvPushed: true, RepoURL: "git://x/r.git", UpdatedAt: now.Add(-2 * time.Hour)}
+	if at := s.deleteAt(idle, nil, now); at == nil || !at.Equal(now) {
+		t.Errorf("an idle pushed environment goes now, not at %v", at)
 	}
-	scheduled := now.Add(time.Hour)
+	if at := s.deleteAt(idle, &now, now); at == nil || !at.Equal(now.Add(time.Minute)) {
+		t.Errorf("a settled one goes later: %v", at)
+	}
 	for name, change := range map[string]func(*store.Thread){
-		"recent":        func(t *store.Thread) { t.UpdatedAt = now.Add(-30 * time.Minute) },
 		"unpushed":      func(t *store.Thread) { t.EnvPushed = false },
 		"no repository": func(t *store.Thread) { t.RepoURL = "" },
 		"running":       func(t *store.Thread) { t.Status = thread.AwaitingInput },
-		"scheduled":     func(t *store.Thread) { t.EnvDeleteAt = &scheduled },
 	} {
-		th := due
+		th := idle
 		change(&th)
-		if idleDue(th, now, time.Hour) {
-			t.Errorf("%s: due", name)
+		if at := s.deleteAt(th, &now, now); at != nil {
+			t.Errorf("%s: deleted at %v", name, at)
 		}
 	}
-	if idleDue(due, now, 0) {
+	idle.UpdatedAt = now.Add(-30 * time.Minute)
+	if at := s.deleteAt(idle, nil, now); at != nil {
+		t.Errorf("recent: deleted at %v", at)
+	}
+	idle.UpdatedAt, s.DeleteIdleAfter = time.Time{}, 0
+	if s.deleteAt(idle, nil, now) != nil {
 		t.Error("DELETE_IDLE_AFTER=0 deletes nothing")
 	}
 }

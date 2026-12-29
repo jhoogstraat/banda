@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { Button as Item, Host, Menu, RNHostView, Section } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { parseDiff } from '@web/diff.ts';
+import { titleOf } from '@web/projects.ts';
 import { noun } from '@web/pullrequests.ts';
 import { isSnoozed } from '@web/snooze.ts';
 import { threadActions } from '@/features/run';
 import { usePeople, useWaiting } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import type { OpenThread } from '@/state/thread';
-import { color, haptic, Icon, space, StatusDot, statusWord, Text, touch } from '@/ui';
+import { color, haptic, Icon, Row, space, StatusDot, statusWord, Tap, Text, touch } from '@/ui';
 
 /** The thread's header: its title opens the thread's menu, the buttons on the right what belongs to its work. */
 export function Header({ open }: { open: OpenThread }) {
@@ -68,21 +68,21 @@ function Title({ open }: { open: OpenThread }) {
 	if (!thread) return null;
 	const groups = threadActions(thread, me?.id, 'thread');
 	const state = offline ? 'Reconnecting…' : waiting || [thread.ownerId !== me?.id && name(thread.ownerId), thread.settled ? 'Settled' : isSnoozed(thread) ? 'Snoozed' : statusWord(thread.status)].filter(Boolean).join(' · ');
-	const title = thread.title || 'Untitled thread';
+	const title = titleOf(thread);
 	const label = (
 		<View style={[styles.title, { width: width - (thread.repoUrl ? 190 : 140) }]} accessible accessibilityRole={groups.length ? 'button' : 'header'} accessibilityLabel={`${title}, ${state}`} accessibilityHint={groups.length ? 'Opens the thread’s menu' : undefined}>
-			<View style={styles.line}>
-				<Text kind="callout" weight="600" numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.shrink}>
+			<Row gap={5}>
+				<Text kind="callout" weight="600" numberOfLines={1} maxFontSizeMultiplier={1.3} shrink>
 					{title}
 				</Text>
 				{groups.length > 0 && <Icon name="chevron.down" size={10} tone="muted" weight="bold" />}
-			</View>
-			<View style={styles.line}>
+			</Row>
+			<Row gap={5}>
 				<StatusDot status={thread.status} waiting={!!waiting} size={6} />
-				<Text kind="caption" tone={waiting && !offline ? 'attention' : 'muted'} weight={waiting ? '600' : undefined} numberOfLines={1} maxFontSizeMultiplier={1.3} style={styles.shrink}>
+				<Text kind="caption" tone={waiting && !offline ? 'attention' : 'muted'} weight={waiting ? '600' : undefined} numberOfLines={1} maxFontSizeMultiplier={1.3} shrink>
 					{state}
 				</Text>
-			</View>
+			</Row>
 		</View>
 	);
 	if (!groups.length) return label;
@@ -103,34 +103,30 @@ function Title({ open }: { open: OpenThread }) {
 
 /** Opens the diff; how much it changes, once it does. */
 function Changes({ open }: { open: OpenThread }) {
-	const diff = useStore(open.state, (s) => s.thread?.diff ?? '');
-	const files = parseDiff(diff);
-	const add = files.reduce((n, f) => n + f.add, 0);
-	const del = files.reduce((n, f) => n + f.del, 0);
+	const { add, del } = useStore(open.state, (s) => ({ add: s.thread?.additions ?? 0, del: s.thread?.deletions ?? 0 }));
 	return (
-		<Pressable
-			accessibilityRole="button"
-			accessibilityLabel={add + del ? `Changes, ${add} added, ${del} removed` : 'Changes'}
+		<Tap
+			label={add + del ? `Changes, ${add} added, ${del} removed` : 'Changes'}
 			hitSlop={6}
 			onPress={() => {
 				haptic.pick();
 				router.push({ pathname: '/t/[id]/diff', params: { id: open.id } });
 			}}
-			style={({ pressed }) => [styles.changes, pressed && { opacity: 0.6 }]}
+			style={styles.changes}
 		>
 			{add + del ? (
 				<View>
-					<Text kind="caption" weight="600" maxFontSizeMultiplier={1.2} style={[styles.count, { color: color.diffAddFg }]}>
+					<Text kind="caption" weight="600" maxFontSizeMultiplier={1.2} digits style={[styles.count, { color: color.diffAddFg }]}>
 						+{short(add)}
 					</Text>
-					<Text kind="caption" weight="600" maxFontSizeMultiplier={1.2} style={[styles.count, { color: color.diffDelFg }]}>
+					<Text kind="caption" weight="600" maxFontSizeMultiplier={1.2} digits style={[styles.count, { color: color.diffDelFg }]}>
 						−{short(del)}
 					</Text>
 				</View>
 			) : (
 				<Icon name="plus.forwardslash.minus" size={17} />
 			)}
-		</Pressable>
+		</Tap>
 	);
 }
 
@@ -138,8 +134,6 @@ const short = (n: number) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 1
 
 const styles = StyleSheet.create({
 	title: { minHeight: touch, justifyContent: 'center' },
-	line: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-	shrink: { flexShrink: 1 },
 	changes: { minWidth: 36, height: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xs },
-	count: { fontVariant: ['tabular-nums'], lineHeight: 14 }
+	count: { lineHeight: 14 }
 });

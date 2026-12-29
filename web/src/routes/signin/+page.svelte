@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import { userApi } from '#lib/api.js';
+	import Button from '#lib/ui/button.svelte';
 
-	// Shown without a session, so it calls nothing that needs one (see +layout.svelte).
+	// Shown without a session, so it calls nothing that needs one but Me, below (see +layout.svelte).
 	const q = page.url.searchParams;
 	const next = q.get('next') || '/';
 	const signedOut = q.has('signed-out');
@@ -18,6 +20,9 @@
 		failed: (p) => `Banda couldn’t complete the sign-in with ${p}. Try again; if it keeps failing, the API log says why.`
 	};
 	const error = q.get('error');
+	// Signed in all the same: a tab from before an update was sent here, and this is the new app. Not a load of its
+	// own, which a browser may answer with the old page it kept.
+	if (!signedOut && !error) userApi.me({}).then(() => goto(next, { replaceState: true })).catch(() => {});
 </script>
 
 <svelte:head>

@@ -1,158 +1,88 @@
 <script lang="ts">
-	import { confirmAction } from '#lib/components/confirm-dialog.svelte';
 	import { page } from '$app/state';
-	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import LoginDialog from '#lib/components/login-dialog.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
-	import TeamSecrets from '#lib/components/team-secrets.svelte';
+	import SecretList from '#lib/components/secret-list.svelte';
 	import Phones from '#lib/components/phones.svelte';
 	import WorkloadIdentity from '#lib/components/workload-identity.svelte';
 	import ForgeAccounts from '#lib/components/forge-accounts.svelte';
 	import GitHubApp from '#lib/components/github-app.svelte';
 	import GitLabApp from '#lib/components/gitlab-app.svelte';
-	import SettingsHeading from '#lib/components/settings-heading.svelte';
-	import { github } from '#lib/github.svelte.js';
-	import { gitlab } from '#lib/gitlab.svelte.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { ConnectError } from '@connectrpc/connect';
-	import { api, settingsApi } from '#lib/api.js';
+	import SettingsSection from '#lib/components/settings-section.svelte';
+	import { unconnected } from '#lib/forge.js';
+	import { forges } from '#lib/forges.svelte.js';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import { api, settingsApi, why } from '#lib/api.js';
 	import {
 		AuthMethod,
 		LoginAction,
 		LoginState,
 		PermissionMode,
-		type GitIdentity,
-		type HarnessAccount,
-		type SecretInfo,
-		type ThreadDefaults
+		type HarnessAccount
 	} from '#lib/gen/banda/v1/banda_pb.js';
 	import { profiles } from '#lib/profiles.js';
 	import { efforts, models } from '#lib/options.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import Select from '#lib/ui/select.svelte';
 	import { permissionLabel, permissionModes } from '#lib/permissions.js';
 	import { shortcuts } from '#lib/shortcuts.svelte.js';
 	import { askNotify, notifyKinds, setNotifyKind, threads } from '#lib/threads.svelte.js';
-	import type { AlertKind } from '#lib/inbox.js';
-	import { since } from '#lib/utils.js';
-	import { setMode, setTheme, theme, userPrefersMode } from 'mode-watcher';
+	import { alertKinds } from '#lib/inbox.js';
+	import { Loaded } from '#lib/loaded.svelte.js';
+	import { exactly, since } from '#lib/format.js';
+	import { look, setLook } from '#lib/look.svelte.js';
+	import { accountState, commitsBy, defaultsOf, type Defaults } from '#lib/settings.js';
 	import { themeOf, themes } from '#lib/themes.js';
 
-	let accounts = $state<HarnessAccount[]>([]);
-	let secrets = $state<SecretInfo[]>([]);
-	let defaultProfile = $state('');
-	let gitIdentity = $state<GitIdentity>();
-	let threadDefaults = $state<ThreadDefaults>();
-	let loaded = $state(false);
-	// An error and the section it belongs to.
-	let error = $state('');
-	let errorAt = $state<'accounts' | 'git' | 'defaults' | 'secrets'>('accounts');
+	const settings = new Loaded(() => settingsApi.getSettings({}));
+	const accounts = $derived(settings.value?.accounts ?? []);
+	const gitIdentity = $derived(settings.value?.gitIdentity);
+	// The section whose change failed shows the error; a failed load shows in the first.
+	let changed = $state('claude');
+	const act = (at: string, change: Promise<unknown>) => ((changed = at), settings.act(change));
+	const errorOf = (id: string) => (changed === id ? settings.error : '');
 
-	const message = (e: unknown) => ConnectError.from(e).rawMessage;
-
-	// Only the latest load applies: an earlier one can answer last, with what was there before.
-	let loads = 0;
-	async function load() {
-		const n = ++loads;
-		try {
-			const res = await settingsApi.getSettings({});
-			if (n !== loads) return;
-			({ accounts, secrets, defaultProfile, gitIdentity, threadDefaults } = res);
-			if (!loaded) ({ name: gitName, email: gitEmail } = gitIdentity ?? { name: '', email: '' });
-			loaded = true;
-			error = '';
-		} catch (e) {
-			error = message(e);
-		}
-	}
-	$effect(() => {
-		load();
-	});
-
-	// Runs a change, then reloads. Errors (also the server's validation) show in the section `at`.
-	async function act(at: typeof errorAt, call: Promise<unknown>) {
-		errorAt = at;
-		try {
-			await call;
-		} catch (e) {
-			error = message(e);
-			return false;
-		}
-		await load();
-		return true;
-	}
-
-	// [dot colour, label] of an account.
-	function status(a: HarnessAccount): [string, string] {
-		if (a.authMethod === AuthMethod.API_KEY) return a.apiKeySet ? ['bg-success', 'Connected (API key)'] : ['attention-dot', 'No API key'];
-		if (a.loginState === LoginState.LOGGED_IN) return ['bg-success', 'Connected (subscription)'];
-		if (a.loginState === LoginState.LOGGED_OUT) return ['attention-dot', 'Not logged in'];
-		return ['border border-muted-foreground', 'Not checked yet'];
-	}
+	const dots = { ok: 'bg-success', missing: 'attention-dot', unknown: 'border border-muted-foreground' };
 
 	// The login dialog, and per harness the method picked but not saved yet: being saved, or API key waiting for a key.
 	// Dropping the pick (also when saving fails) shows the server's method again.
-	let login = $state({ open: false, action: LoginAction.LOGIN, harness: '', name: '' });
+	let login = $state<{ action: LoginAction; name: string }>();
 	let chosen = $state<Record<string, AuthMethod>>({});
 	let keys = $state<Record<string, string>>({});
 
 	async function pick(a: HarnessAccount, method: AuthMethod) {
 		chosen[a.harness] = method;
 		if (method === AuthMethod.API_KEY && !a.apiKeySet) return;
-		if (method !== a.authMethod) await act('accounts', settingsApi.setAuthMethod({ harness: a.harness, authMethod: method }));
+		if (method !== a.authMethod) await act('claude', settingsApi.setAuthMethod({ harness: a.harness, authMethod: method }));
 		delete chosen[a.harness];
 	}
 
 	async function saveKey(a: HarnessAccount) {
 		const apiKey = keys[a.harness]?.trim();
 		if (!apiKey) return;
-		if (await act('accounts', settingsApi.setAuthMethod({ harness: a.harness, authMethod: AuthMethod.API_KEY, apiKey }))) {
+		if (await act('claude', settingsApi.setAuthMethod({ harness: a.harness, authMethod: AuthMethod.API_KEY, apiKey }))) {
 			keys[a.harness] = '';
 			delete chosen[a.harness];
 		}
 	}
 
-	// Shows the pick at once, and the saved one again if saving fails.
-	async function setProfile(name: string) {
-		const before = defaultProfile;
-		defaultProfile = name;
-		if (!(await act('defaults', settingsApi.setDefaultProfile({ profile: name })))) defaultProfile = before;
-	}
-
 	// What new threads start with: Banda's default until changed (the API's, as in the composer). The latest pick
 	// shows until it is saved and reloaded, so quick changes build on each other, not on a reload still on its way.
-	type Defaults = { model: string; effort: string; permissions: string };
 	let picked = $state.raw<Defaults>();
-	const shown = $derived<Defaults>(
-		picked ?? {
-			model: threadDefaults?.model || models[0],
-			effort: threadDefaults?.effort || 'high',
-			permissions: permissionLabel(threadDefaults?.permissionMode || PermissionMode.BYPASS)
-		}
-	);
+	const shown = $derived(picked ?? defaultsOf(settings.value?.threadDefaults));
 	async function setDefaults(change: Partial<Defaults>) {
 		const d = (picked = { ...shown, ...change });
-		await act('defaults', settingsApi.setThreadDefaults({ defaults: { model: d.model, effort: d.effort, permissionMode: permissionModes[d.permissions] } }));
+		await act('defaults', settingsApi.updateMe({ threadDefaults: { ...change, permissionMode: change.permissions ? permissionModes[change.permissions] : undefined } }));
 		if (picked === d) picked = undefined; // saved and reloaded, or failed: the server's again
 	}
 
 	// Git identity: empty fields use the sign-in's name and email.
-	let gitName = $state('');
-	let gitEmail = $state('');
+	let typed = $state<{ name?: string; email?: string }>({});
+	const git = $derived({ name: gitIdentity?.name ?? '', email: gitIdentity?.email ?? '', ...typed });
 	async function saveGit(e: SubmitEvent) {
 		e.preventDefault();
-		await act('git', settingsApi.setGitIdentity({ name: gitName, email: gitEmail }));
+		if (await act('git', settingsApi.updateMe({ gitIdentity: git }))) typed = {};
 	}
-	const commitsBy = $derived(
-		`${gitIdentity?.name || gitIdentity?.signInName || 'Banda'} <${gitIdentity?.email || gitIdentity?.signInEmail || 'banda@localhost'}>`
-	);
-
-	const kinds: [AlertKind, string, string][] = [
-		['asks', 'My agent asks or fails', 'a permission, a plan, a question, a teammate asks to run it, or the thread failed'],
-		['done', 'My agent finishes', ''],
-		['mention', 'Mentions', 'also a thread handed to me'],
-		['login', 'Login needed', 'Claude Code needs me to log in again']
-	];
 	// The browser's permission: 'denied' also where there are no notifications. iOS has them only in the app added
 	// to the Home Screen, and browsers only on https (or localhost).
 	const ios = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches;
@@ -177,7 +107,7 @@
 			await api.pushTest({ endpoint: threads.pushEndpoint });
 			pushTested = 'Sent: it shows in a moment.';
 		} catch (e) {
-			pushTested = message(e);
+			pushTested = why(e);
 		}
 	}
 
@@ -212,10 +142,8 @@
 	const sections = groups.flatMap(([, , s]) => s);
 	// What waits on me, marked in the nav: Claude Code to log in, an account to connect to a forge the team set up.
 	const attention = $derived({
-		claude: accounts.some((a) => a.authMethod !== AuthMethod.API_KEY && a.loginState === LoginState.LOGGED_OUT),
-		accounts:
-			(!!github.res?.app && !github.res.app.error && (!github.res.connection || github.res.connection.broken)) ||
-			!!gitlab.res?.hosts.some((h) => h.app && !h.app.error && (!h.connection || h.connection.broken))
+		claude: accounts.some((a) => accountState(a).is === 'missing'),
+		accounts: !!forges.res?.forges.some(unconnected)
 	} as Record<string, boolean>);
 	// The nav marks the section in view: the last whose top has scrolled past the top, the last one at the bottom.
 	let scroller = $state<HTMLElement>();
@@ -229,37 +157,7 @@
 		current = at;
 	}
 	$effect(spy);
-
-	// Secrets: the add form (?secret=NAME fills in the name, e.g. from a thread that needs GIT_TOKEN), and the row being replaced.
-	let name = $state(page.url.searchParams.get('secret') ?? '');
-	let value = $state('');
-	let replacing = $state('');
-	let newValue = $state('');
-	const validName = (n: string) => /^[A-Z_][A-Z0-9_]*$/.test(n);
-
-	async function add(e: SubmitEvent) {
-		e.preventDefault();
-		if (!validName(name)) {
-			errorAt = 'secrets';
-			error = 'Names are environment variables: capital letters, digits and _, not starting with a digit.';
-			return;
-		}
-		if (await act('secrets', settingsApi.setSecret({ name, value }))) name = value = '';
-	}
-
-	async function replace(e: SubmitEvent) {
-		e.preventDefault();
-		if (await act('secrets', settingsApi.setSecret({ name: replacing, value: newValue }))) replacing = newValue = '';
-	}
-
-	async function remove(n: string) {
-		if (await confirmAction({ title: `Delete the secret ${n}?`, body: "Environments started afterwards won't have it.", action: 'Delete secret' })) act('secrets', settingsApi.deleteSecret({ name: n }));
-	}
 </script>
-
-{#snippet heading(at: typeof errorAt | '', text: string, note: string)}
-	<SettingsHeading title={text} {note} error={errorAt === at ? error : ''} />
-{/snippet}
 
 {#snippet group(name: string, note: string)}
 	<div class="-mb-4 border-b pb-2 not-first:mt-10">
@@ -296,22 +194,21 @@
 			<div class="flex min-w-0 flex-1 flex-col gap-10 [&>section]:scroll-mt-4">
 			{@render group('You', '')}
 
-			<section id="claude" aria-label="Claude Code">
-				{@render heading('accounts', 'Claude Code', 'applies to environments started afterwards')}
+			<SettingsSection id="claude" title="Claude Code" note="applies to environments started afterwards" error={errorOf('claude')}>
 				<div class="divide-y rounded-lg border">
 					{#each accounts as a (a.harness)}
-						{@const [dot, label] = status(a)}
+						{@const state = accountState(a)}
 						{@const method = chosen[a.harness] ?? a.authMethod}
 						<div class="space-y-3 p-4">
 							<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 								<!-- One harness: the heading names it already. -->
 								{#if accounts.length > 1}<span class="font-medium">{a.displayName || a.harness}</span>{/if}
 								<span class="inline-flex items-center gap-1.5 text-sm">
-									<span class="size-2 shrink-0 rounded-full {dot}"></span>
-									{label}
+									<span class="size-2 shrink-0 rounded-full {dots[state.is]}"></span>
+									{state.text}
 								</span>
 								{#if a.authMethod !== AuthMethod.API_KEY && a.loginCheckedAt}
-									<span class="text-xs text-muted-foreground" title={timestampDate(a.loginCheckedAt).toLocaleString()}>
+									<span class="text-xs text-muted-foreground" title={exactly(a.loginCheckedAt)}>
 										checked {since(a.loginCheckedAt)}
 									</span>
 								{/if}
@@ -322,12 +219,7 @@
 										variant={out ? 'outline' : 'default'}
 										class="ml-auto"
 										onclick={() =>
-											(login = {
-												open: true,
-												action: out ? LoginAction.LOGOUT : LoginAction.LOGIN,
-												harness: a.harness,
-												name: a.displayName || a.harness
-											})}
+											(login = { action: out ? LoginAction.LOGOUT : LoginAction.LOGIN, name: a.displayName || a.harness })}
 									>
 										{out ? 'Log out' : 'Connect'}
 									</Button>
@@ -362,48 +254,40 @@
 							{/if}
 						</div>
 					{:else}
-						<p class="p-4 text-sm text-muted-foreground">{loaded ? 'No accounts.' : 'Loading…'}</p>
+						<p class="p-4 text-sm text-muted-foreground">{settings.value ? 'No accounts.' : 'Loading…'}</p>
 					{/each}
 				</div>
-			</section>
+			</SettingsSection>
 
 			<ForgeAccounts />
 
-			<section id="git" aria-label="Git identity">
-				{@render heading('git', 'Git identity', 'who your commits are by; applies to environments started afterwards')}
+			<SettingsSection id="git" title="Git identity" note="who your commits are by; applies to environments started afterwards" error={errorOf('git')}>
 				<form class="space-y-3 rounded-lg border p-4" onsubmit={saveGit}>
 					<div class="flex flex-wrap gap-2">
-						<Input class="w-48 flex-auto" aria-label="Name" placeholder={gitIdentity?.signInName || 'Name'} autocomplete="off" bind:value={gitName} />
-						<Input class="w-48 flex-auto" type="email" aria-label="Email" placeholder={gitIdentity?.signInEmail || 'Email'} autocomplete="off" bind:value={gitEmail} />
+						<Input class="w-48 flex-auto" aria-label="Name" placeholder={gitIdentity?.signInName || 'Name'} autocomplete="off" bind:value={() => git.name, (name) => (typed.name = name)} />
+						<Input class="w-48 flex-auto" type="email" aria-label="Email" placeholder={gitIdentity?.signInEmail || 'Email'} autocomplete="off" bind:value={() => git.email, (email) => (typed.email = email)} />
 						<Button type="submit" size="sm" variant="outline">Save</Button>
 					</div>
 					<p class="text-xs text-muted-foreground">
-						Commits are by <span class="font-mono">{commitsBy}</span>. Empty fields use your sign-in’s; a thread handed to you uses yours.
+						Commits are by <span class="font-mono">{commitsBy(git.name, git.email, gitIdentity)}</span>. Empty fields use your sign-in’s; a thread handed to you uses yours.
 					</p>
 				</form>
-			</section>
+			</SettingsSection>
 
-			<section id="defaults" aria-label="New threads">
-				{@render heading('defaults', 'New threads', 'what the new-thread composer starts with; change them per thread there')}
+			<SettingsSection id="defaults" title="New threads" note="what the new-thread composer starts with; change them per thread there" error={errorOf('defaults')}>
 				<div class="divide-y rounded-lg border">
 					<div class="flex flex-wrap gap-x-6 gap-y-3 p-4 text-sm">
 						<label class="flex items-center gap-2">
 							Model
-							<NativeSelect.Root size="sm" value={shown.model} onchange={(e) => setDefaults({ model: e.currentTarget.value })}>
-								{#each models as m (m)}<NativeSelect.Option value={m}>{m}</NativeSelect.Option>{/each}
-							</NativeSelect.Root>
+							<Select small options={models} bind:value={() => shown.model, (model) => setDefaults({ model })} />
 						</label>
 						<label class="flex items-center gap-2">
 							Effort
-							<NativeSelect.Root size="sm" value={shown.effort} onchange={(e) => setDefaults({ effort: e.currentTarget.value })}>
-								{#each efforts as m (m)}<NativeSelect.Option value={m}>{m}</NativeSelect.Option>{/each}
-							</NativeSelect.Root>
+							<Select small options={efforts} bind:value={() => shown.effort, (effort) => setDefaults({ effort })} />
 						</label>
 						<label class="flex items-center gap-2">
 							Permissions
-							<NativeSelect.Root size="sm" value={shown.permissions} onchange={(e) => setDefaults({ permissions: e.currentTarget.value })}>
-								{#each Object.keys(permissionModes) as m (m)}<NativeSelect.Option value={m}>{m}</NativeSelect.Option>{/each}
-							</NativeSelect.Root>
+							<Select small options={Object.keys(permissionModes)} bind:value={() => shown.permissions, (permissions) => setDefaults({ permissions })} />
 						</label>
 					</div>
 					<fieldset class="divide-y">
@@ -411,16 +295,15 @@
 						<p class="px-4 py-3 text-sm text-muted-foreground">Agent profile: how the agent works with you</p>
 						{#each profiles as p (p.name)}
 							<label class="flex items-start gap-3 px-4 py-3 text-sm">
-								<input type="radio" name="profile" class="mt-1 accent-primary" checked={p.name === defaultProfile} onchange={() => setProfile(p.name)} />
+								<input type="radio" name="profile" class="mt-1 accent-primary" checked={p.name === shown.profile} onchange={() => setDefaults({ profile: p.name })} />
 								<span><span class="font-medium">{p.label}</span> <span class="block text-muted-foreground">{p.note}</span></span>
 							</label>
 						{/each}
 					</fieldset>
 				</div>
-			</section>
+			</SettingsSection>
 
-			<section id="notifications" aria-label="Notifications">
-				{@render heading('', 'Notifications', 'in this browser, never for the page on screen')}
+			<SettingsSection id="notifications" title="Notifications" note="in this browser, never for the page on screen">
 				<div class="divide-y rounded-lg border">
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
 						<span>{permission}</span>
@@ -437,7 +320,7 @@
 							{/if}
 						</div>
 					{/if}
-					{#each kinds as [kind, label, note] (kind)}
+					{#each alertKinds as [kind, label, note] (kind)}
 						<label class="flex items-start gap-3 px-4 py-3 text-sm">
 							<input
 								type="checkbox"
@@ -449,17 +332,16 @@
 						</label>
 					{/each}
 				</div>
-			</section>
+			</SettingsSection>
 
 			<Phones />
 
-			<section id="appearance" aria-label="Appearance">
-				{@render heading('', 'Appearance', 'in this browser')}
+			<SettingsSection id="appearance" title="Appearance" note="in this browser">
 				<fieldset class="flex flex-wrap gap-x-6 gap-y-2 rounded-lg border px-4 py-3 text-sm">
 					<legend class="sr-only">Mode</legend>
 					{#each [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']] as const as [m, text] (m)}
 						<label class="flex items-center gap-1.5">
-							<input type="radio" name="mode" class="accent-primary" checked={userPrefersMode.current === m} onchange={() => setMode(m)} />
+							<input type="radio" name="mode" class="accent-primary" checked={look.mode === m} onchange={() => setLook({ mode: m })} />
 							{text}
 						</label>
 					{/each}
@@ -468,61 +350,25 @@
 					<legend class="sr-only">Theme</legend>
 					{#each themes as t (t.id)}
 						<label class="flex items-center gap-1.5">
-							<input type="radio" name="theme" class="accent-primary" checked={themeOf(theme.current) === t} onchange={() => setTheme(t.id)} />
+							<input type="radio" name="theme" class="accent-primary" checked={themeOf(look.theme) === t} onchange={() => setLook({ theme: t.id })} />
 							{t.label}
 						</label>
 					{/each}
 				</fieldset>
-			</section>
+			</SettingsSection>
 
-			<section id="secrets" aria-label="Secrets & variables">
-				{@render heading('secrets', 'Secrets & variables', 'passed to all your threads as environment variables')}
-				<div class="divide-y rounded-lg border">
-					{#each secrets as s (s.name)}
-						<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
-							<span class="min-w-0 truncate font-mono text-sm">{s.name}</span>
-							<span class="text-xs text-muted-foreground" title={s.updatedAt && timestampDate(s.updatedAt).toLocaleString()}>
-								set · {since(s.updatedAt)}
-							</span>
-							{#if replacing === s.name}
-								<form class="flex w-full gap-2" onsubmit={replace}>
-									<!-- svelte-ignore a11y_autofocus -->
-									<Input type="password" autocomplete="off" aria-label="New value of {s.name}" placeholder="New value" autofocus bind:value={newValue} />
-									<Button type="submit" size="sm">Save</Button>
-									<Button size="sm" variant="ghost" onclick={() => (replacing = newValue = '')}>Cancel</Button>
-								</form>
-							{:else}
-								<div class="ml-auto flex gap-1">
-									<Button size="sm" variant="ghost" onclick={() => ((replacing = s.name), (newValue = ''))}>Replace</Button>
-									<Button size="sm" variant="ghost" class="text-destructive" onclick={() => remove(s.name)}>Delete</Button>
-								</div>
-							{/if}
-						</div>
-					{/each}
-					<form class="flex flex-wrap gap-2 p-4" onsubmit={add}>
-						<Input
-							class="w-48 flex-auto font-mono"
-							aria-label="Name"
-							placeholder="NAME"
-							autocomplete="off"
-							aria-invalid={!!name && !validName(name)}
-							bind:value={name}
-						/>
-						<Input class="w-48 flex-[2_1_12rem]" type="password" autocomplete="off" aria-label="Value" placeholder="value" bind:value />
-						<Button type="submit" size="sm" disabled={!name || !value}>Add</Button>
-					</form>
-				</div>
-			</section>
+			<SettingsSection id="secrets" title="Secrets & variables" note="passed to all your threads as environment variables" error={errorOf('secrets')}>
+				<SecretList secrets={settings.value?.secrets ?? []} act={(change) => act('secrets', change)} name={page.url.searchParams.get('secret') ?? ''} />
+			</SettingsSection>
 
-			<section id="shortcuts" aria-label="Keyboard shortcuts">
-				{@render heading('', 'Keyboard shortcuts', 'never while typing; ? shows them anywhere')}
+			<SettingsSection id="shortcuts" title="Keyboard shortcuts" note="never while typing; ? shows them anywhere">
 				<dl class="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 rounded-lg border p-4 text-sm">
 					{#each shortcuts as [keys, what] (keys)}
 						<dt><kbd class="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">{keys}</kbd></dt>
 						<dd class="text-muted-foreground">{what}</dd>
 					{/each}
 				</dl>
-			</section>
+			</SettingsSection>
 
 			{@render group('Team', groups[1][1])}
 
@@ -530,7 +376,9 @@
 
 			<GitLabApp />
 
-			<TeamSecrets />
+			<SettingsSection id="team-secrets" title="Team secrets" note="in every teammate’s threads; a personal secret of the same name wins" error={errorOf('team-secrets')}>
+				<SecretList team secrets={settings.value?.teamSecrets ?? []} act={(change) => act('team-secrets', change)} />
+			</SettingsSection>
 
 			<WorkloadIdentity />
 
@@ -539,4 +387,4 @@
 	</div>
 </div>
 
-<LoginDialog bind:open={login.open} action={login.action} harness={login.harness} name={login.name} onclose={load} />
+{#if login}<LoginDialog {...login} onclose={() => ((login = undefined), settings.load())} />{/if}

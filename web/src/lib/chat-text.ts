@@ -1,11 +1,12 @@
 // What the chat says about its events, and what a question's answers are. Shared with the mobile app.
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { Item } from './events.ts';
-import { Mode, PermissionDecision, Status, type PermissionResolved, type TurnRequestResolved } from './gen/banda/v1/banda_pb.js';
+import { forgeAction } from './forge.ts';
+import { Mode, PermissionDecision, SetupState, Status, type HandoffOffered, type HandoffResolved, type PermissionResolved, type Thread, type TurnRequestResolved } from './gen/banda/v1/banda_pb.js';
 import { permissionLabel, ruleLabel } from './permissions.ts';
 import { profileLabel } from './profiles.ts';
-import { projectName } from './projects.ts';
-import { duration } from './pullrequests.ts';
+import { projectName, titleOf } from './projects.ts';
+import { changeText, duration } from './pullrequests.ts';
 import { usd } from './format.ts';
 import { text } from './tools.ts';
 
@@ -28,33 +29,86 @@ export const lineageVerb = { [Status.STARTING]: 'was spawned', [Status.AWAITING_
 
 /** An event that is one line across the chat, as a sentence; '' for the kinds that show more than a line. */
 export function lineText(item: Item, name: Name): string {
+	const who = name(item.actor);
 	switch (item.kind) {
 		case 'turn':
 			return item.turn.isError ? `Turn failed: ${item.turn.error}` : `Turn finished in ${took(Number(item.turn.durationMs))} · ${usd(item.turn.costUsd)}`;
-		case 'push':
-			return item.text.replaceAll('`', '');
-		case 'mode': {
-			const who = name(item.actor);
-			if (item.reason) return `Chat mode: ${who} ${item.reason}, so the agent answers only @agent`;
-			if (item.actor !== 'system') return item.mode === Mode.CHAT ? `${who} switched to chat mode` : `${who} switched back to agent mode`;
-			return item.mode === Mode.CHAT ? 'Chat mode on' : 'Agent mode';
+		case 'autoPush':
+			return item.value.detail.replaceAll('`', '');
+		case 'modeChanged': {
+			const { mode, reason } = item.value;
+			if (reason) return `Chat mode: ${who} ${reason}, so the agent answers only @agent`;
+			if (item.actor !== 'system') return mode === Mode.CHAT ? `${who} switched to chat mode` : `${who} switched back to agent mode`;
+			return mode === Mode.CHAT ? 'Chat mode on' : 'Agent mode';
 		}
-		case 'settings': {
+		case 'agentSettings': {
 			// The event has the model and effort if they changed, the profile if it did.
-			const s = item.settings;
-			return `${name(item.actor)} switched to ${[s.model && `${s.model} · ${s.effort}`, s.profile && profileLabel(s.profile)].filter(Boolean).join(' · ')}`;
+			const s = item.value;
+			return `${who} switched to ${[s.model && `${s.model} · ${s.effort}`, s.profile && profileLabel(s.profile)].filter(Boolean).join(' · ')}`;
 		}
-		case 'repo':
-			return item.repo.repoUrl ? `${name(item.actor)} added ${projectName(item.repo.repoUrl)} · ${item.repo.baseBranch}` : `${name(item.actor)} removed the repository`;
-		case 'renamed':
-			return `${name(item.actor)} renamed this thread to ${item.title}`;
-		case 'permissionMode':
-			return `${item.actor === 'agent' ? 'The agent' : name(item.actor)} switched to ${permissionLabel(item.mode)}`;
-		case 'revoked':
-			return `${name(item.actor)} no longer always allows ${ruleLabel(item.rule)}`;
+		case 'repoAdded':
+			return item.value.repoUrl ? `${who} added ${projectName(item.value.repoUrl)} · ${item.value.baseBranch}` : `${who} removed the repository`;
+		case 'threadRenamed':
+			return `${who} renamed this thread to ${item.value.title}`;
+		case 'permissionModeChanged':
+			return `${item.actor === 'agent' ? 'The agent' : who} switched to ${permissionLabel(item.value.mode)}`;
+		case 'permissionRevoked':
+			return `${who} no longer always allows ${ruleLabel(item.value.rule)}`;
 	}
 	return '';
 }
+
+/** An event that is a quiet line about something else: `subject` stands out in it, `href` opens it. */
+export type Mention = { before?: string; subject?: string; after?: string; href?: string };
+export function mentionLine(item: Item, name: Name, threadId: string): Mention | undefined {
+	switch (item.kind) {
+		case 'lineageUpdate': {
+			const { title, status, text, threadId: child } = item.value;
+			const by = status === Status.STARTING && item.actor !== 'agent' ? ` by ${name(item.actor)}` : '';
+			return { subject: title, after: ` ${lineageVerb[status] ?? ''}${by}${text ? `: ${text}` : ''}`, href: `/t/${child}` };
+		}
+		case 'overlap': {
+			const o = item.value;
+			return { before: 'Now overlaps with ', subject: titleOf(o), after: ` by ${name(o.ownerId)}: ${o.paths.join(', ')}`, href: `/t/${o.threadId}` };
+		}
+		case 'pullRequestChanged':
+			return { before: `${changeText(item.value, item.actor === 'system' ? '' : name(item.actor))}: `, subject: item.value.pullRequest!.title, href: `/t/${threadId}/pull` };
+		case 'portOpened':
+			return { before: `${item.value.process || 'Something'} is listening on :${item.value.port}`, href: `/t/${threadId}/browser?port=${item.value.port}` };
+		case 'forkNote': {
+			const n = item.value;
+			const who = name(item.actor);
+			if (n.threadId === threadId) return { before: `${who} picked this try.` };
+			return { before: `${who} ${n.picked ? 'picked another try' : `forked this after turn ${n.turn}`}: `, subject: n.title, href: `/t/${n.threadId}` };
+		}
+	}
+}
+
+/** Why the thread's work can't be pushed to origin, and where its owner changes that. */
+export function noPush(why: string): { says: string; action?: { label: string; href: string } } {
+	const says = why.replaceAll('`', '');
+	const action = forgeAction(why);
+	// The button names the action, so the line needn't say where.
+	if (action) return { says: says.replace(/https?:\/\/\S+\/installations\/new/, 'GitHub').replace(/ in Settings\b/i, ''), action };
+	if (!why.includes('GIT_TOKEN')) return { says };
+	return {
+		says: "This thread's work only lives in its environment: pushing to origin needs a GIT_TOKEN.",
+		action: { label: 'Add GIT_TOKEN in Settings', href: '/settings?secret=GIT_TOKEN#secrets' }
+	};
+}
+
+/** The setup step that failed, if that is why the thread stopped (`reason`, from the API). */
+export function failedStep(items: Item[], reason: string) {
+	const setup = reason.startsWith('Setup failed') ? items.findLast((i) => i.kind === 'setup') : undefined;
+	return setup?.steps.find((s) => s.state === SetupState.FAILED);
+}
+
+/** The repository was never checked out (a wrong URL or base branch): the owner may still change or remove it. */
+export const repoFixable = (t: Thread | undefined, me: string | undefined, items: Item[], reason: string) =>
+	!!t?.repoUrl && t.ownerId === me && t.status === Status.ERRORED && failedStep(items, reason)?.id === 'checkout';
+
+/** How a handoff ended. */
+export const handoffOutcome = (offer: HandoffOffered, r: HandoffResolved & { by: string }, name: Name) => `${name(r.by)} ${r.accepted ? 'accepted' : r.by === offer.toUserId ? 'declined' : 'cancelled the handoff'}`;
 
 /** How a teammate's turn request ended. */
 export const requestOutcome = (r: TurnRequestResolved & { by: string }, name: Name) =>
@@ -81,7 +135,7 @@ export function permissionOutcome(tool: string, r: PermissionResolved & { by: st
 }
 
 // The agent's clarifying questions (AskUserQuestion). Answers are the chosen labels, several joined by ", ", or the
-// "Other" text (see docs/research/claude-headless.md §4).
+// "Other" text (see docs/research/claude-headless.md, Permissions).
 export type Question = { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] };
 type Votes = Record<string, Record<string, string>>;
 
@@ -118,6 +172,18 @@ export const freeVotes = (votes: Votes, q: Question) =>
 	Object.entries(votes)
 		.filter(([, a]) => a[q.question] && !q.options.some((o) => a[q.question].split(', ').includes(o.label)))
 		.map(([user, a]) => ({ user, answer: a[q.question] }));
+
+/** What is picked and typed for a question before it is sent. */
+export type Draft = { picks: string[]; other: string };
+/** The draft an earlier vote of mine starts it from. */
+export const draftOf = (q: Question, vote: Record<string, string> = {}): Draft => ({
+	picks: q.options.map((o) => o.label).filter((label) => voters({ vote }, q, label).length),
+	other: freeVotes({ vote }, q)[0]?.answer ?? ''
+});
+/** The draft after a tap on an option, or something typed under "Other": only a question that takes several keeps both. */
+export const pick = (q: Question, { picks, other }: Draft, label: string): Draft =>
+	q.multiSelect ? { picks: picks.includes(label) ? picks.filter((l) => l !== label) : [...picks, label], other } : { picks: [label], other: '' };
+export const typeOther = (q: Question, { picks }: Draft, other: string): Draft => ({ picks: q.multiSelect || !other ? picks : [], other });
 
 /** An attachment's size. */
 export const fileSize = (n: bigint) => (n < 1024n ? `${n} B` : n < 1048576n ? `${(Number(n) / 1024).toFixed(0)} KB` : `${(Number(n) / 1048576).toFixed(1)} MB`);

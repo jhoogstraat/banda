@@ -2,266 +2,239 @@ package forge
 
 import (
 	"context"
-	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"maps"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect/v2"
+	"golang.org/x/oauth2"
 )
 
 var testKey, _ = rsa.GenerateKey(rand.Reader, 2048)
 
-func testApp(t *testing.T, base string) *App {
+// secrets is what each kind's Secret holds.
+var secrets = map[string]map[string][]byte{
+	GitHub: {"app-id": []byte("42"), "slug": []byte("banda"), "client-id": []byte("Iv1.abc"), "client-secret": []byte("shh"),
+		"private-key": pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(testKey)})},
+	GitLab: {"application-id": []byte("Iv1.abc"), "secret": []byte("shh")},
+}
+
+func testApp(t *testing.T, kind, base string) *App {
 	t.Helper()
-	key := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(testKey)})
-	a, err := Config{TestURL: base}.App(map[string][]byte{"app-id": []byte("42"), "slug": []byte("banda"), "client-id": []byte("Iv1.abc"),
-		"client-secret": []byte("shh"), "private-key": key})
+	a, err := Config{TestURL: base}.App(kind, secrets[kind])
 	if err != nil {
 		t.Fatal(err)
 	}
 	return a
 }
 
+func eachKind(t *testing.T, test func(t *testing.T, kind string)) {
+	for _, kind := range []string{GitHub, GitLab} {
+		t.Run(kind, func(t *testing.T) { test(t, kind) })
+	}
+}
+
 func TestAppFromSecret(t *testing.T) {
-	a := testApp(t, "")
-	if a.Host != "github.com" || a.ID != 42 || a.InstallURL() != "https://github.com/apps/banda/installations/new" {
+	a := testApp(t, GitHub, "")
+	if a.Host != "github.com" || a.ID != "42" || a.Name() != "banda" || a.InstallURL() != "https://github.com/apps/banda/installations/new" {
 		t.Errorf("got %+v, install at %s", a, a.InstallURL())
 	}
-	for name, data := range map[string]map[string][]byte{
-		"no key":      {"app-id": []byte("1"), "slug": []byte("s"), "client-id": []byte("c"), "client-secret": []byte("x")},
-		"bad id":      {"app-id": []byte("x")},
-		"gitlab host": {"host": []byte("gitlab.com"), "app-id": []byte("1")},
+	if a := testApp(t, GitLab, ""); a.Host != "gitlab.com" || a.ID != "Iv1.abc" || a.Name() != a.ID {
+		t.Errorf("got %+v", a)
+	}
+	for name, c := range map[string]struct {
+		kind string
+		data map[string][]byte
+	}{
+		"no key":               {GitHub, map[string][]byte{"app-id": []byte("1"), "slug": []byte("s"), "client-id": []byte("c"), "client-secret": []byte("x")}},
+		"another kind of host": {GitHub, map[string][]byte{"host": []byte("gitlab.com"), "app-id": []byte("1")}},
+		"no secret":            {GitLab, map[string][]byte{"application-id": []byte("c")}},
+		"a GitHub host":        {GitLab, map[string][]byte{"host": []byte("github.com"), "application-id": []byte("c"), "secret": []byte("s")}},
 	} {
-		if _, err := (Config{}).App(data); err == nil {
+		if a, err := (Config{}).App(c.kind, c.data); err == nil || a != nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-}
-
-// The JWT is RS256 by the app's key, issued a minute ago against clock drift
-// and valid at most 10 minutes from then.
-func TestAppJWT(t *testing.T) {
-	now := time.Now()
-	jwt, err := testApp(t, "").JWT(now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	parts := strings.Split(jwt, ".")
-	sig, _ := base64.RawURLEncoding.DecodeString(parts[2])
-	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if err := rsa.VerifyPKCS1v15(&testKey.PublicKey, crypto.SHA256, sum[:], sig); err != nil {
-		t.Fatalf("signature: %v", err)
-	}
-	var claims struct {
-		Iat, Exp int64
-		Iss      string
-	}
-	raw, _ := base64.RawURLEncoding.DecodeString(parts[1])
-	json.Unmarshal(raw, &claims)
-	if claims.Iss != "Iv1.abc" || claims.Iat != now.Unix()-60 || claims.Exp-claims.Iat > 600 || claims.Exp <= now.Unix() {
-		t.Errorf("claims %+v", claims)
+	c := Config{Hosts: map[string]string{"a.corp": GitLab, "z.corp": GitLab, "ghe.corp": GitHub}}
+	if got := strings.Join(c.HostsOf(GitLab), " "); got != "gitlab.com a.corp z.corp" {
+		t.Errorf("GitLab hosts %s", got)
 	}
 }
 
-// An installation token reaches one repository: write (with workflows) or
-// read. It is reused until 10 minutes before it expires.
-func TestRepoToken(t *testing.T) {
-	expires := time.Hour
-	mints := 0
-	f, base := newFake(t, map[string]any{
-		"POST /api/v3/app/installations/7/access_tokens": func(r *http.Request) (int, any) {
-			mints++
-			return http.StatusCreated, map[string]any{"token": "ghs_" + strings.Repeat("x", 36), "expires_at": time.Now().Add(expires).Format(time.RFC3339)}
-		},
-	})
-	a := testApp(t, base)
-	ctx := context.Background()
-	for range 2 {
-		if tok, err := a.RepoToken(ctx, "th", 7, "r", true); err != nil || !strings.HasPrefix(tok.Token, "ghs_") {
-			t.Fatalf("got %+v, %v", tok, err)
+// Each grant asks for its one scope with PKCE, and a token with other scopes
+// than asked for (a git token that could call the API), or none, is refused.
+func TestGrants(t *testing.T) {
+	granted := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		if r.Form.Get("code_verifier") != "v" || r.Form.Get("client_secret") != "shh" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
-	}
-	if mints != 1 {
-		t.Errorf("minted %d tokens for one repository, want 1", mints)
-	}
-	if !strings.HasPrefix(f.auth[0], "Bearer ey") {
-		t.Errorf("authenticated with %q, want the app's JWT", f.auth[0])
-	}
-	body, _ := json.Marshal(f.posted["POST /api/v3/app/installations/7/access_tokens"])
-	if want := `{"permissions":{"contents":"write","metadata":"read","workflows":"write"},"repositories":["r"]}`; string(body) != want {
-		t.Errorf("asked for %s, want %s", body, want)
-	}
-	a.RepoToken(ctx, "th", 7, "r", false)
-	body, _ = json.Marshal(f.posted["POST /api/v3/app/installations/7/access_tokens"])
-	if want := `{"permissions":{"contents":"read","metadata":"read"},"repositories":["r"]}`; string(body) != want || mints != 2 {
-		t.Errorf("read: asked for %s (%d mints), want %s", body, mints, want)
-	}
-	if tok, _ := a.RepoToken(ctx, "another thread", 7, "r", false); mints != 3 || tok.Token == "" {
-		t.Errorf("%d mints: another thread got the first thread's token", mints)
-	}
-	expires = 5 * time.Minute // within the 10 minutes: never reused
-	a.RepoToken(ctx, "th", 7, "other", true)
-	a.RepoToken(ctx, "th", 7, "other", true)
-	if mints != 5 {
-		t.Errorf("%d mints, want a new token for one about to expire", mints)
-	}
-}
-
-func TestInstallation(t *testing.T) {
-	calls := 0
-	_, base := newFake(t, map[string]any{
-		"GET /api/v3/repos/o/r/installation": func(*http.Request) (int, any) { calls++; return http.StatusOK, map[string]any{"id": 7} },
-	})
-	a := testApp(t, base)
-	for range 2 {
-		if id, err := a.Installation(context.Background(), "o", "r"); id != 7 || err != nil {
-			t.Fatalf("got %d, %v", id, err)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"access_token": "a", "refresh_token": "r", "expires_in": 7200, "scope": granted})
+	}))
+	defer srv.Close()
+	for kind, scopes := range map[string][]string{GitHub: {""}, GitLab: {"api", "write_repository"}} {
+		a := testApp(t, kind, srv.URL)
+		if a.Grants() != len(scopes) {
+			t.Fatalf("%s: %d grants", kind, a.Grants())
 		}
-	}
-	if calls != 1 {
-		t.Errorf("%d lookups, want 1 (cached)", calls)
-	}
-	if _, err := a.Installation(context.Background(), "o", "x"); !errors.Is(err, ErrNotInstalled) {
-		t.Errorf("not installed: %v", err)
-	}
-}
-
-// A refresh token GitHub refuses (it answers 200 with an error) means the
-// connection is gone; one it can't be asked about is not.
-func TestRefresh(t *testing.T) {
-	answer := map[string]any{"error": "bad_refresh_token"}
-	_, base := newFake(t, map[string]any{"POST /login/oauth/access_token": func(*http.Request) (int, any) { return http.StatusOK, answer }})
-	a := testApp(t, base)
-	if _, err := a.Refresh(context.Background(), "ghr_old"); !errors.Is(err, ErrRevoked) {
-		t.Errorf("refused: %v", err)
-	}
-	answer = map[string]any{"access_token": "ghu_new", "refresh_token": "ghr_new", "expires_in": 28800, "token_type": "bearer"}
-	got, err := a.Refresh(context.Background(), "ghr_old")
-	if err != nil || got.Access != "ghu_new" || got.Refresh != "ghr_new" || time.Until(got.Expiry) < 7*time.Hour {
-		t.Errorf("got %+v, %v", got, err)
-	}
-	if _, err := testApp(t, "http://127.0.0.1:1").Refresh(context.Background(), "ghr_old"); err == nil || errors.Is(err, ErrRevoked) {
-		t.Errorf("unreachable: %v, want an error that keeps the connection", err)
-	}
-	answer = map[string]any{"error": "invalid_grant"}
-	if _, err := a.Refresh(context.Background(), "ghr_old"); !errors.Is(err, ErrRevoked) {
-		t.Errorf("invalid_grant: %v", err)
-	}
-}
-
-// Only the forge refusing the grant ends a connection: the app's own
-// credentials refused, a rate limit or an outage say so and keep it.
-func TestRefreshUnavailable(t *testing.T) {
-	status, answer := http.StatusOK, any(nil)
-	_, base := newFake(t, map[string]any{"POST /login/oauth/access_token": func(*http.Request) (int, any) { return status, answer }})
-	a := testApp(t, base)
-	for name, c := range map[string]struct {
-		status int
-		answer any
-	}{
-		"client credentials": {http.StatusOK, map[string]any{"error": "incorrect_client_credentials"}},
-		"invalid client":     {http.StatusUnauthorized, map[string]any{"error": "invalid_client"}},
-		"rate limited":       {http.StatusTooManyRequests, map[string]any{"message": "slow down"}},
-		"outage":             {http.StatusBadGateway, map[string]any{}},
-		"forbidden":          {http.StatusForbidden, map[string]any{}},
-	} {
-		status, answer = c.status, c.answer
-		var fe *Error
-		if _, err := a.Refresh(context.Background(), "ghr_old"); errors.Is(err, ErrRevoked) || !errors.As(err, &fe) || fe.Code != Unavailable {
-			t.Errorf("%s: %v, want unavailable", name, err)
-		}
-	}
-}
-
-// The app from a manifest is kept only as Banda asked for it: private, its
-// permissions exactly, no events, no webhook elsewhere, owned as asked.
-func TestDiffers(t *testing.T) {
-	public, hook := false, ""
-	_, base := newFake(t, map[string]any{
-		"GET /api/v3/apps/banda": func(r *http.Request) (int, any) {
-			if public && r.Header.Get("Authorization") == "" {
-				return http.StatusOK, map[string]any{"slug": "banda"}
+		for i, scope := range scopes {
+			u, _ := url.Parse(a.AuthorizeURL("https://banda/callback", i, "st", "v"))
+			q := u.Query()
+			if q.Get("scope") != scope || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("client_id") != "Iv1.abc" ||
+				q.Get("state") != "st" || q.Get("client_secret") != "" || q.Get("redirect_uri") != "https://banda/callback" {
+				t.Errorf("%s: %s", kind, u)
 			}
-			return http.StatusNotFound, map[string]any{"message": "Not Found"}
-		},
-		"GET /api/v3/app/hook/config": func(*http.Request) (int, any) { return http.StatusOK, map[string]any{"url": hook} },
+			for _, granted = range []string{"", "api", "write_repository", "api write_repository"} {
+				tok, err := a.Exchange(context.Background(), "https://banda/callback", i, "code", "v")
+				if ok := scope == "" || granted == scope; ok != (err == nil) || ok && tok.RefreshToken != "r" {
+					t.Errorf("%s asked for %q, granted %q: %v", kind, scope, granted, err)
+				}
+			}
+		}
+	}
+}
+
+// Only the forge refusing the grant ends a connection. The app's own
+// credentials refused is the team's app needing attention; that, rate limits,
+// other refusals and outages keep the stored pair.
+func TestRefresh(t *testing.T) {
+	eachKind(t, func(t *testing.T, kind string) {
+		status, body := 0, ""
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			w.Write([]byte(body))
+		}))
+		defer srv.Close()
+		a, ctx := testApp(t, kind, srv.URL), context.Background()
+		for _, c := range []struct {
+			status int
+			body   string
+			want   string // revoked, needs attention, or neither
+		}{
+			{200, `{"error":"bad_refresh_token"}`, "revoked"}, {400, `{"error":"invalid_grant"}`, "revoked"},
+			{200, `{"error":"incorrect_client_credentials"}`, "attention"}, {401, `{"error":"invalid_client"}`, "attention"}, {400, `{"error":"unauthorized_client"}`, "attention"},
+			{429, `slow down`, ""}, {400, `{"error":"invalid_request"}`, ""}, {403, ``, ""}, {502, `bad gateway`, ""},
+		} {
+			status, body = c.status, c.body
+			_, err := a.Refresh(ctx, "r")
+			var fe *Error
+			if errors.Is(err, ErrRevoked) != (c.want == "revoked") || c.want != "revoked" && (!errors.As(err, &fe) || fe.Code != connect.CodeUnavailable) {
+				t.Errorf("%d %s: %v", c.status, c.body, err)
+			}
+			if a.Misconfigured() != (c.want == "attention") {
+				t.Errorf("%d %s: needs attention %v", c.status, c.body, a.Misconfigured())
+			}
+			status, body = 200, `{"access_token":"a","refresh_token":"r2","expires_in":7200}`
+			if got, err := a.Refresh(ctx, "r"); err != nil || got.RefreshToken != "r2" || time.Until(got.Expiry) < time.Hour || a.Misconfigured() {
+				t.Errorf("after %d %s: %+v, %v", c.status, c.body, got, err)
+			}
+		}
+		if _, err := a.Refresh(ctx, ""); !errors.Is(err, ErrRevoked) { // expired, and nothing to renew it with
+			t.Errorf("no refresh token: %v", err)
+		}
+		if _, err := testApp(t, kind, "http://127.0.0.1:1").Refresh(ctx, "r"); err == nil || errors.Is(err, ErrRevoked) {
+			t.Errorf("unreachable: %v", err)
+		}
 	})
-	a := testApp(t, base)
+}
+
+// A token endpoint that never answers gives up: the user's other calls and
+// the pull request poller wait for this one.
+func TestTokenEndpointHangs(t *testing.T) {
+	done := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-done }))
+	defer srv.Close()
+	defer close(done)
+	httpTimeout = 20 * time.Millisecond
+	defer func() { httpTimeout = 30 * time.Second }()
+	eachKind(t, func(t *testing.T, kind string) {
+		a := testApp(t, kind, srv.URL)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if _, err := a.Refresh(ctx, "r"); err == nil || ctx.Err() != nil {
+			t.Errorf("refresh waited for the caller's patience: %v", err)
+		}
+		if _, err := a.Exchange(ctx, "", 0, "c", "v"); err == nil || ctx.Err() != nil {
+			t.Errorf("exchange waited for the caller's patience: %v", err)
+		}
+	})
+}
+
+// Revoking uses the app's credentials: GitHub's takes the access token,
+// GitLab's the refresh token, which outlives it. One already gone is fine.
+// GitLab's also verifies an application's ID and secret, and its token info
+// says whose a token of any scope is.
+func TestRevoke(t *testing.T) {
+	var revoked string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, secret, basic := r.BasicAuth()
+		switch r.Method + " " + r.URL.Path {
+		case "DELETE /api/v3/applications/Iv1.abc/grant":
+			var in map[string]string
+			json.NewDecoder(r.Body).Decode(&in)
+			revoked = in["access_token"]
+			if !basic || id != "Iv1.abc" || secret != "shh" {
+				w.WriteHeader(http.StatusUnauthorized)
+			} else if revoked == "gone" {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+			} else {
+				w.WriteHeader(http.StatusNoContent)
+			}
+		case "POST /oauth/revoke":
+			r.ParseForm()
+			revoked = r.Form.Get("token")
+			if r.Form.Get("client_id") != "Iv1.abc" || r.Form.Get("client_secret") != "shh" {
+				w.WriteHeader(http.StatusForbidden)
+			}
+		case "GET /oauth/token/info":
+			if r.Header.Get("Authorization") != "Bearer a" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Write([]byte(`{"resource_owner_id":42,"scope":["write_repository"],"application":{"uid":"c"}}`))
+		}
+	}))
+	defer srv.Close()
 	ctx := context.Background()
-	asked := func() *NewApp { return &NewApp{Owner: "acme", Permissions: maps.Clone(AppPermissions)} }
-	if why, err := a.Differs(ctx, asked(), "https://b.example", "ACME"); why != "" || err != nil {
-		t.Fatalf("as asked: %q, %v", why, err)
-	}
-	more := asked()
-	more.Permissions["administration"] = "write"
-	events := asked()
-	events.Events = []string{"push"}
-	personal := asked()
-	personal.Personal = true
-	for name, c := range map[string]struct {
-		n         *NewApp
-		org, want string
-		public    bool
-		hook      string
-	}{
-		"more permissions":        {more, "acme", "other permissions", false, ""},
-		"fewer permissions":       {&NewApp{Owner: "acme", Permissions: map[string]string{"contents": "write"}}, "acme", "other permissions", false, ""},
-		"events":                  {events, "acme", "webhook events", false, ""},
-		"another organization":    {asked(), "other", "owned by acme, not the organization other", false, ""},
-		"a user, not the org":     {personal, "acme", "owned by acme, not the organization acme", false, ""},
-		"an org, not a user":      {asked(), "", "owned by the organization acme, not a personal account", false, ""},
-		"public":                  {asked(), "acme", "public", true, ""},
-		"a webhook elsewhere":     {asked(), "acme", "a webhook to https://evil.example/hook", false, "https://evil.example/hook"},
-		"Banda's webhook is fine": {asked(), "acme", "", false, "https://b.example/github/webhook"},
-	} {
-		public, hook = c.public, c.hook
-		if why, err := a.Differs(ctx, c.n, "https://b.example", c.org); why != c.want || err != nil {
-			t.Errorf("%s: %q, %v; want %q", name, why, err, c.want)
+	for kind, want := range map[string]string{GitHub: "a", GitLab: "r"} {
+		a := testApp(t, kind, srv.URL)
+		if err := a.Revoke(ctx, &oauth2.Token{AccessToken: "a", RefreshToken: "r"}); err != nil || revoked != want {
+			t.Errorf("%s revoked %q, %v", kind, revoked, err)
+		}
+		if err := a.Revoke(ctx, &oauth2.Token{AccessToken: "gone"}); err != nil {
+			t.Errorf("%s, one already gone: %v", kind, err)
+		}
+		a.clientSecret = "wrong"
+		if err := a.Revoke(ctx, &oauth2.Token{AccessToken: "a"}); err == nil {
+			t.Errorf("%s revoked with wrong credentials", kind)
 		}
 	}
-}
-
-func TestManifest(t *testing.T) {
-	var m struct {
-		Public      bool
-		RedirectURL string                `json:"redirect_url"`
-		Hook        struct{ Active bool } `json:"hook_attributes"`
-		Permissions map[string]string     `json:"default_permissions"`
-		Events      []string              `json:"default_events"`
+	gl := testApp(t, GitLab, srv.URL)
+	if id, err := gl.TokenOwner(ctx, "a"); id != 42 || err != nil {
+		t.Errorf("owner: %d, %v", id, err)
 	}
-	if err := json.Unmarshal([]byte(Manifest("Banda (b.example)", "https://b.example")), &m); err != nil {
-		t.Fatal(err)
+	if _, err := gl.TokenOwner(ctx, "other"); Status(err) != http.StatusUnauthorized {
+		t.Errorf("owner of a refused token: %v", err)
 	}
-	if m.Public || m.Hook.Active || len(m.Events) != 0 || m.RedirectURL != "https://b.example/github/app" ||
-		m.Permissions["workflows"] != "write" || m.Permissions["contents"] != "write" || len(m.Permissions) != 6 {
-		t.Errorf("manifest %+v", m)
+	if err := gl.Verify(ctx); err != nil {
+		t.Errorf("verify: %v", err)
 	}
-	if got := (Config{}).NewAppURL("github.com", "acme", "s"); got != "https://github.com/organizations/acme/settings/apps/new?state=s" {
-		t.Errorf("NewAppURL: %s", got)
-	}
-}
-
-// What a user's token may do with a repository: push is write, pull read,
-// and a repository the app doesn't reach (404) nothing.
-func TestAccess(t *testing.T) {
-	_, base := newFake(t, map[string]any{
-		"GET /api/v3/repos/o/w": map[string]any{"permissions": map[string]bool{"push": true, "pull": true}},
-		"GET /api/v3/repos/o/r": map[string]any{"permissions": map[string]bool{"pull": true}},
-		"GET /api/v3/repos/o/n": map[string]any{"permissions": map[string]bool{}},
-	})
-	a := testApp(t, base)
-	for name, want := range map[string]string{"w": "write", "r": "read", "n": "", "missing": ""} {
-		if got, err := a.Access(context.Background(), "ghu_x", "o", name); got != want || err != nil {
-			t.Errorf("%s: got %q, %v; want %q", name, got, err, want)
-		}
+	gl.clientSecret = "wrong"
+	var fe *Error
+	if err := gl.Verify(ctx); !errors.As(err, &fe) || fe.Code != connect.CodeFailedPrecondition {
+		t.Errorf("verify a wrong secret: %v", err)
 	}
 }

@@ -3,14 +3,13 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"log/slog"
 	"maps"
 	"path"
 	"slices"
 	"strings"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
@@ -61,54 +60,26 @@ func newPermissionMode(m bandav1.PermissionMode) (string, error) {
 	return mode, nil
 }
 
-func (s *Service) PermissionSetMode(ctx context.Context, req *bandav1.PermissionSetModeRequest) (*bandav1.PermissionSetModeResponse, error) {
-	mode, ok := permissionModeFromProto[req.Mode]
-	if !ok {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown permission mode")
-	}
-	t, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if err := t.CheckOwner(user(ctx)); err != nil {
-			return nil, err
-		}
-		if t.PermissionMode == mode {
-			return nil, nil
-		}
-		t.PermissionMode = mode
-		return []*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_PermissionModeChanged{PermissionModeChanged: &bandav1.PermissionModeChanged{Mode: req.Mode}}}}, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(req.ThreadId, events)
-	s.configure(t) // not running: the runner gets it when it is ready
-	return &bandav1.PermissionSetModeResponse{}, nil
-}
-
-func (s *Service) PermissionAnswer(ctx context.Context, req *bandav1.PermissionAnswerRequest) (*bandav1.PermissionAnswerResponse, error) {
+func (s *Service) PermissionAnswer(ctx context.Context, req *bandav1.PermissionAnswerRequest) (*emptypb.Empty, error) {
 	d := req.Decision
 	if d != bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW && d != bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW_ALWAYS &&
 		d != bandav1.PermissionDecision_PERMISSION_DECISION_DENY {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "decision must be allow, allow always or deny")
 	}
-	by, id := user(ctx), req.ThreadId
-	s.mu.Lock()
-	running := s.runners[id] != nil
-	s.mu.Unlock()
-	if !running { // its request died with the environment; reconnecting marks it lost
-		return nil, errNotRunning
-	}
-	var cmd *bandav1.PermissionCommand
-	_, events, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		res, c, err := answerPermission(t, by, req)
-		cmd = c
-		return []*bandav1.Event{{Actor: by, Kind: &bandav1.Event_PermissionResolved{PermissionResolved: res}}}, err
+	by := user(ctx)
+	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
+		if c.conn == nil { // its request died with the environment; reconnecting marks it lost
+			return errNotRunning
+		}
+		res, cmd, err := answerPermission(c.Thread, by, req)
+		if err != nil {
+			return err
+		}
+		c.emit(by, res)
+		c.tell(command(cmd))
+		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(id, events)
-	s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Permission{Permission: cmd}})
-	return &bandav1.PermissionAnswerResponse{}, nil
+	return &emptypb.Empty{}, err
 }
 
 // answerPermission applies an answer by `by` to t: who may answer, a plan approval
@@ -176,121 +147,47 @@ func validRule(rule, tool string) bool {
 	return false
 }
 
-func (s *Service) PermissionVote(ctx context.Context, req *bandav1.PermissionVoteRequest) (*bandav1.PermissionVoteResponse, error) {
+func (s *Service) PermissionVote(ctx context.Context, req *bandav1.PermissionVoteRequest) (*emptypb.Empty, error) {
 	by := user(ctx)
-	_, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if t.Permissions[req.RequestId] != askUserQuestion {
-			return nil, errNoPermission
+	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
+		if c.Permissions[req.RequestId] != askUserQuestion {
+			return errNoPermission
 		}
-		return []*bandav1.Event{{Actor: by, Kind: &bandav1.Event_PermissionVoted{PermissionVoted: &bandav1.PermissionVoted{Id: req.RequestId, Answers: req.Answers}}}}, nil
+		c.emit(by, &bandav1.PermissionVoted{Id: req.RequestId, Answers: req.Answers})
+		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(req.ThreadId, events)
-	return &bandav1.PermissionVoteResponse{}, nil
+	return &emptypb.Empty{}, err
 }
 
-func (s *Service) PermissionRevoke(ctx context.Context, req *bandav1.PermissionRevokeRequest) (*bandav1.PermissionRevokeResponse, error) {
+func (s *Service) PermissionRevoke(ctx context.Context, req *bandav1.PermissionRevokeRequest) (*emptypb.Empty, error) {
 	by := user(ctx)
-	t, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if !t.Trusts(by) {
-			return nil, thread.ErrForbidden
+	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
+		if !c.Trusts(by) {
+			return thread.ErrForbidden
 		}
-		i := slices.Index(t.AllowedTools, req.Rule)
-		if i < 0 {
-			return nil, nil
+		if i := slices.Index(c.AllowedTools, req.Rule); i >= 0 {
+			c.AllowedTools = slices.Delete(c.AllowedTools, i, i+1)
+			c.emit(by, &bandav1.PermissionRevoked{Rule: req.Rule})
+			c.configure()
 		}
-		t.AllowedTools = slices.Delete(t.AllowedTools, i, i+1)
-		return []*bandav1.Event{{Actor: by, Kind: &bandav1.Event_PermissionRevoked{PermissionRevoked: &bandav1.PermissionRevoked{Rule: req.Rule}}}}, nil
+		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(req.ThreadId, events)
-	if len(events) > 0 {
-		s.configure(t)
-	}
-	return &bandav1.PermissionRevokeResponse{}, nil
-}
-
-// agentMode records the agent entering plan mode itself (EnterPlanMode).
-func (s *Service) agentMode(ctx context.Context, id string, e *bandav1.Event) {
-	mode, ok := permissionModeFromProto[e.GetPermissionModeChanged().Mode]
-	_, events, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if !ok || t.PermissionMode == mode {
-			return nil, nil
-		}
-		t.PermissionMode = mode
-		return []*bandav1.Event{e}, nil
-	})
-	if err != nil {
-		slog.Error("store agent permission mode", "thread", id, "err", err)
-	}
-	s.broadcast(id, events)
+	return &emptypb.Empty{}, err
 }
 
 // configure sends the thread's permission settings to its runner, if any.
-func (s *Service) configure(t store.Thread) {
-	s.sendRunner(t.ID, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Permission{Permission: &bandav1.PermissionCommand{
-		Mode: permissionModeToProto[t.PermissionMode], AllowedTools: t.AllowedTools}}})
+func (c *change) configure() {
+	c.tell(command(&bandav1.PermissionCommand{Mode: permissionModeToProto[c.PermissionMode], AllowedTools: c.AllowedTools}))
 }
 
-// permissionEvent records a request from the runner, or its withdrawal.
-func (s *Service) permissionEvent(ctx context.Context, id string, e *bandav1.Event) {
-	_, events, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if t.Permissions == nil {
-			t.Permissions = map[string]string{}
-		}
-		if r := e.GetPermissionRequested(); r != nil {
-			t.Permissions[r.Id] = r.ToolName
-		} else if _, ok := t.Permissions[e.GetPermissionResolved().GetId()]; ok {
-			delete(t.Permissions, e.GetPermissionResolved().Id)
-		} else {
-			return nil, errNoPermission // answered already
-		}
-		return []*bandav1.Event{e}, nil
-	})
-	if err != nil && !errors.Is(err, errNoPermission) {
-		slog.Error("store permission event", "thread", id, "err", err)
+// resolvePermissions resolves every pending request and returns their ids:
+// CANCELED when the turn ended without them, LOST when the environment went
+// away and the request with it, or DENY with a message the agent sees.
+func (c *change) resolvePermissions(d bandav1.PermissionDecision, message string) []string {
+	ids := slices.Sorted(maps.Keys(c.Permissions))
+	for _, id := range ids {
+		c.emit("system", &bandav1.PermissionResolved{Id: id, Decision: d, Message: message})
 	}
-	s.broadcast(id, events)
-}
-
-// denyPermissions denies every pending request, with a reason the agent sees.
-func (s *Service) denyPermissions(ctx context.Context, id, reason string) {
-	for _, rid := range s.resolvePermissions(ctx, id, bandav1.PermissionDecision_PERMISSION_DECISION_DENY, reason) {
-		s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Permission{Permission: &bandav1.PermissionCommand{
-			RequestId: rid, Decision: bandav1.PermissionDecision_PERMISSION_DECISION_DENY, Message: reason}}})
-	}
-}
-
-// settlePermissions resolves every pending request: CANCELED when the turn
-// ended without them, LOST when the environment went away and the request
-// with it.
-func (s *Service) settlePermissions(ctx context.Context, id string, d bandav1.PermissionDecision) {
-	s.resolvePermissions(ctx, id, d, "")
-}
-
-// resolvePermissions resolves every pending request as d and returns their ids.
-func (s *Service) resolvePermissions(ctx context.Context, id string, d bandav1.PermissionDecision, message string) []string {
-	if t, err := s.store.Get(ctx, id); err != nil || len(t.Permissions) == 0 {
-		return nil
-	}
-	var ids []string
-	_, events, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		var out []*bandav1.Event
-		ids = slices.Sorted(maps.Keys(t.Permissions))
-		for _, rid := range ids {
-			out = append(out, &bandav1.Event{Actor: "system", Kind: &bandav1.Event_PermissionResolved{PermissionResolved: &bandav1.PermissionResolved{Id: rid, Decision: d, Message: message}}})
-		}
-		t.Permissions = nil
-		return out, nil
-	})
-	if err != nil {
-		slog.Error("settle permissions", "thread", id, "err", err)
-		return nil
-	}
-	s.broadcast(id, events)
+	c.Permissions = nil
 	return ids
 }

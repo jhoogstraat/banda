@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Input } from '#lib/components/ui/input/index.js';
+	import Input from '#lib/ui/input.svelte';
 
 	// Logins to ask for a review, typed or picked from the repository's (choices): the Pull request tab's and the
 	// create dialog's. id names the choices' datalist.

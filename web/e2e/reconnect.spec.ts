@@ -3,7 +3,8 @@
 // test's own API restarts to break the open streams while the page is offline.
 import type { Page } from '@playwright/test';
 import { SetupState } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { expect, kexec, listen, repo, Status, test, until, type User } from './fixtures.ts';
+import { signInApp } from './app.ts';
+import { API, expect, kexec, listen, repo, Status, test, until, type User } from './fixtures.ts';
 
 /** The chat as the page shows it: each item's key and text. */
 const chat = (page: Page) =>
@@ -20,13 +21,9 @@ const here = (page: Page, user: User) => page.getByRole('group', { name: 'Here n
 test('a thread page catches up after losing the API: no duplicates, no gaps, presence back', async ({ as, startApi }) => {
 	const api = await startApi();
 	const [alice, bob] = [as('alice', api), as('bob', api)];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	const [alicePage, bobPage] = [await alice.page(), await bob.page()];
-	for (const p of [alicePage, bobPage]) {
-		await p.goto(`/t/${t.id}`);
-		await expect(p.getByText('Created hello1.txt')).toBeVisible();
-	}
+	const t = await alice.ready();
+	const [alicePage, bobPage] = [await t.open(), await t.as(bob).open()];
+	for (const p of [alicePage, bobPage]) await expect(p.getByText('Created hello1.txt')).toBeVisible();
 	await expect(here(alicePage, bob)).toBeVisible();
 	await expect(here(bobPage, alice)).toBeVisible();
 
@@ -36,12 +33,12 @@ test('a thread page catches up after losing the API: no duplicates, no gaps, pre
 	await t.turn(() => t.send('e2e: while bob was away'), 180_000);
 	await bobPage.context().setOffline(false);
 	await expect(bobPage.getByText('reconnecting…')).toBeHidden();
+	await expect(bobPage.getByText('e2e: while bob was away').first()).toBeVisible();
 	await expect(bobPage.getByText('Created hello2.txt')).toBeVisible();
 	await expect(here(alicePage, bob)).toBeVisible();
 	await expect(here(bobPage, alice)).toBeVisible();
 
-	const fresh = await bob.page();
-	await fresh.goto(`/t/${t.id}`);
+	const fresh = await t.as(bob).open();
 	await expect(fresh.getByText('Created hello2.txt')).toBeVisible();
 	await expect.poll(() => same(bobPage, fresh)).toBe('same');
 	await expect.poll(() => same(alicePage, fresh)).toBe('same');
@@ -50,9 +47,7 @@ test('a thread page catches up after losing the API: no duplicates, no gaps, pre
 test('the sidebar’s inbox and the team board catch up after losing the API', async ({ as, startApi }) => {
 	const api = await startApi();
 	const [alice, bob] = [as('alice', api), as('bob', api)];
-	const t = await alice.create({ prompt: 'e2e: the first' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await bob.users.me({});
+	const t = await alice.seed({ prompt: 'e2e: the first' });
 	const page = await bob.page();
 	await page.goto('/team');
 	const board = page.locator('section', { has: page.getByRole('heading', { name: alice.id }) });
@@ -61,7 +56,7 @@ test('the sidebar’s inbox and the team board catch up after losing the API', a
 	await page.context().setOffline(true);
 	await api.restart();
 	await expect(page.getByText('reconnecting…')).toBeVisible();
-	await alice.create({ prompt: 'e2e: the second' });
+	await alice.seed({ prompt: 'e2e: the second' });
 	await t.send(`@${bob.id} look`, { mentionedUserIds: [bob.id] });
 	await page.context().setOffline(false);
 	await expect(page.getByText('reconnecting…')).toBeHidden();
@@ -74,24 +69,20 @@ test('the sidebar’s inbox and the team board catch up after losing the API', a
 test('quiet streams get keepalives, and the pages ignore them', async ({ as, startApi }) => {
 	const api = await startApi({ TEST_KEEPALIVE_EVERY: '1s' });
 	const alice = as('alice', api);
-	const t = await alice.create({ prompt: 'e2e: quiet' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'e2e: quiet' });
 	const keepalive = async <T>(name: string, open: (signal: AbortSignal) => AsyncIterable<T>, ok: (m: T) => boolean) => {
 		const l = listen(open);
 		await l.until(ok, `a keepalive on ${name}`, 10_000);
 		l.stop();
 	};
 	await Promise.all([
-		keepalive('WatchThread', (signal) => alice.threads.watchThread({ threadId: t.id }, { signal }), (m) => !m.event),
-		keepalive('InboxWatch', (signal) => alice.threads.inboxWatch({}, { signal }), (m) => m.keepalive),
-		keepalive('TeamWatch', (signal) => alice.threads.teamWatch({}, { signal }), (m) => m.keepalive),
-		keepalive('PreviewWatch', (signal) => alice.threads.previewWatch({ threadId: t.id }, { signal }), (m) => m.keepalive),
-		keepalive('OpenTerminal', (signal) => alice.threads.openTerminal({ threadId: t.id, cols: 80, rows: 24, command: 'sleep 60' }, { signal }),
+		keepalive('WatchThread', (signal) => alice.threads.watchThread({ threadId: t.id }, { signal }), (m) => !m.event && !m.thread),
+		...[false, true].map((team) => keepalive('WatchThreads', (signal) => alice.threads.watchThreads({ team }, { signal }), (m) => !m.all && !m.threads.length)),
+		keepalive('OpenTerminal', (signal) => alice.threads.openTerminal({ target: { kind: { case: 'threadId', value: t.id } }, cols: 80, rows: 24, command: 'sleep 60' }, { signal }),
 			(m) => !m.data.length && !m.exited)
 	]);
 
-	const page = await alice.page();
-	await page.goto(`/t/${t.id}`);
+	const page = await t.open();
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	await page.waitForTimeout(3000);
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
@@ -115,4 +106,35 @@ test('a prompt posted while the runner reconnects, connected but not ready yet, 
 	await t.waitForStatus(Status.AWAITING_INPUT);
 	expect((await t.of('notice')).map((n) => n.text).filter((x) => x.includes('turn was lost'))).toEqual([]);
 	expect((await t.of('turnEnded')).filter((e) => e.isError)).toEqual([]);
+});
+
+test('after an update: an open tab reloads into the new app and comes back, without a loop; the phone app is told to update, not signed out', { tag: '@key' }, async ({ as }) => {
+	const alice = as('alice');
+	const { token } = await signInApp(alice);
+	const me = (headers: Record<string, string>) => fetch(`${API}/banda.v1.UserService/Me`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}' });
+	expect((await me({ 'X-Banda-User': alice.id })).status).toBe(401);
+	const app = await me({ Authorization: `Bearer ${token}` });
+	expect([app.status, await app.json()]).toMatchObject([400, { code: 'failed_precondition', message: 'Update the Banda app' }]);
+
+	const page = await alice.page();
+	const loads: string[] = [];
+	page.on('request', (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && loads.push(new URL(r.url()).pathname));
+	let old = (path: string) => path !== '/signin'; // which pages are of the app from before
+	await page.route('**/banda.v1.*/*', async (route) => {
+		const headers = route.request().headers();
+		if (loads.length && old(loads.at(-1)!)) headers['banda-contract'] = '1';
+		await route.continue({ headers });
+	});
+	await page.goto('/search?q=hello'); // its first call is refused
+	await expect.poll(() => loads[1]).toBe('/signin');
+	await expect(page).toHaveURL('/search?q=hello');
+	await expect(page.getByRole('heading', { name: 'Search' })).toBeVisible();
+
+	// Nothing newer to load: the sign-in page stays, instead of going back and forth.
+	old = () => true;
+	await page.goto('/team');
+	await expect(page.getByRole('link', { name: /^Sign in/ })).toBeVisible();
+	const before = loads.length;
+	await page.waitForTimeout(1500);
+	expect(loads.slice(before)).toEqual([]);
 });

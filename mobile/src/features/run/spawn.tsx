@@ -5,30 +5,27 @@ import { api } from '@/api/client';
 import { attachFrom, removeFile, retryUpload, type Source } from '@/state/attach';
 import { composeOf } from '@/state/compose';
 import { useStore } from '@/state/store';
-import { color } from '@/ui';
-import { profileLabel, profileLabels, profileName } from '@web/profiles.ts';
-import { Choice, Group, leaveFor, Prose, Sheet } from '@/ui/sheet';
-import { useSubmit } from '@/ui/use-submit';
-import { useSheetThread } from './sheet-thread';
+import { color, Sources, useCall } from '@/ui';
+import { profileOptions, profiles } from '@web/profiles.ts';
+import { Group, leaveFor, PickRow, Prose, Sheet } from '@/ui/form';
+import { threadSheet } from '@/ui/thread-gate';
 
 /** Starts a sub-thread of a thread, with its first prompt. */
-export function SpawnSheet() {
-	const { id, thread: t, owner, loadError } = useSheetThread();
-	const { busy, error, setError, submit } = useSubmit();
-	const box = composeOf(`${id}.spawn`);
+export const SpawnSheet = threadSheet(function Spawn({ thread: t, owner }) {
+	const { busy, error, setError, run } = useCall();
+	const box = composeOf(`${t.id}.spawn`);
 	const { text, files } = useStore(box, (s) => s);
 	const [picked, setPicked] = useState('');
-	if (!t) return <Sheet error={loadError} />;
-	const profile = picked || profileLabel(t.profile); // starts at the parent's, as in the API
+	const profile = picked || t.profile || profiles[0].name; // starts at the parent's, as in the API
 
 	const spawn = () =>
-		submit(
+		run(
 			async () => {
-				const { thread } = await api.spawnThread({ parentId: id, prompt: text, profile: profileName(profile), attachments: files.map((f) => f.sent!) });
+				const { threads } = await api.createThreads({ parentId: t.id, prompt: text, profile, attachments: files.map((f) => f.sent!) });
 				if (box.get().text === text) box.set({ text: '', files: [] });
-				return thread!.id;
+				return threads[0].id;
 			},
-			(child) => leaveFor(`/t/${child}`)
+			{ then: (child) => leaveFor(`/t/${child}`) }
 		);
 	const add = async (source: Source) => setError(await attachFrom(box, source));
 
@@ -47,7 +44,7 @@ export function SpawnSheet() {
 				<Prose value={text} onChange={(text) => box.set({ text })} placeholder="What should it work on?" focus />
 			</Group>
 			<Group>
-				<Choice label="Profile" value={profile} options={profileLabels} onChange={setPicked} />
+				<PickRow label="Profile" value={profile} options={profileOptions} onPick={setPicked} />
 			</Group>
 			<Group>
 				{files.map((f) => (
@@ -64,11 +61,9 @@ export function SpawnSheet() {
 					</HStack>
 				))}
 				<Menu label="Attach images or text files" systemImage="paperclip">
-					<Button label="Photo library" systemImage="photo.on.rectangle" onPress={() => add('photos')} />
-					<Button label="Camera" systemImage="camera" onPress={() => add('camera')} />
-					<Button label="Files" systemImage="folder" onPress={() => add('files')} />
+					<Sources onPick={add} />
 				</Menu>
 			</Group>
 		</Sheet>
 	);
-}
+});

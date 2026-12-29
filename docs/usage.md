@@ -1,101 +1,203 @@
 # Using Banda
 
-How threads behave and how to prepare a repository for them. Settings are in [configuration.md](configuration.md).
+How threads behave, what each part of the app is for, and how to prepare a repository. Setting Banda up is in [configuration.md](configuration.md) and [deployment.md](deployment.md).
 
-## GitHub and GitLab
+## Threads
 
-Once a thread's branch is pushed, its owner opens a pull request (GitLab: merge request) from the header, with reviewers and labels if they like, or links the one already open for the branch. Everyone then sees it in the thread: a chip with its state, checks, review and conflicts (also on sidebar rows and team board cards), a **Pull request** tab with the description, reviewers, checks, mergeability and the conversation, and a quiet line in the chat when it is opened, its checks fail, it is approved or changes are requested, merged or closed, which the agent also reads with its next prompt. A pull request the agent opens itself is linked by itself when its turn ends: with `gh`, or on GitLab with `git push -o merge_request.create` (a thread's git token can't call GitLab's API, so `glab` needs a `GITLAB_TOKEN` secret). The owner edits it, marks it draft or ready, asks for reviews and adds labels (picked from the repository's collaborators and labels) and merges it; anyone with a token of their own comments, replies and resolves review threads. With a token, the repository chip of a new thread also lists your repositories on the forge, filtered as you type and searched on the forge. Agents read it with the `read_pull_request` MCP tool and comment on their own thread's with `comment_pull_request`.
+A thread is one piece of work: one owner, one Claude Code agent and one sandbox with the repository on a branch of its own. The first message creates it. Pick the repository, branch, model, effort, profile and permission mode in the composer; [Settings](#settings) has what they start at. Before your first thread, connect Claude Code once (Settings, or **Log in to Claude Code** in the thread). The login is shared by all your threads.
 
-![The Pull request tab](screenshots/pull-request.png)
+Everyone reads every thread. The sidebar shows yours, by what they need:
 
-On GitHub the team sets up a **GitHub App** once, on GitLab an **application** per host, and everyone connects their account (below). Otherwise Banda acts with each person's own token from their secrets in Settings (the same ones their threads get, so a personal secret beats a team one); where the team has an app that is deprecated, and only used until the person connects:
+| Section | Holds |
+|---|---|
+| **Mentioned** | teammates' threads you are mentioned in and haven't answered, or that are offered to you |
+| **Needs input** | what blocks on you: a permission or a plan, a teammate's request, an error, a login |
+| **Ready** | finished in the last 3 days, or still unread |
+| **Working** | the agent works, or the environment starts |
+| **Earlier**, **Snoozed**, **Settled** | the rest, folded |
 
-| Forge | Secret | Token |
-|---|---|---|
-| GitHub, GitHub Enterprise Server (without the app, or not connected; deprecated) | `GIT_TOKEN` | Fine-grained: Contents read and write (pushes), Pull requests read and write (also labels and resolving review threads), Commit statuses read, Checks read (Actions read for workflow runs), Metadata read (collaborators, search). Classic: `repo`. |
-| GitLab, self-hosted GitLab (without the application, or not connected; deprecated) | `GITLAB_TOKEN`, else `GIT_TOKEN` (git in threads uses `GIT_TOKEN` only) | A personal access token with the `api` scope (`write_repository` alone pushes but can't open merge requests). |
+- **Snooze** puts a thread away until a time, **Settle** until you want it back. Both are yours alone; on your own thread they also pause its environment. A running turn ends first, but a permission it waits for is denied.
+- **Decisions** lists every request you can answer, across all threads. **Team** has the [board](#the-team).
+- `Cmd/Ctrl-K` finds threads and messages and runs the thread's actions; `?` lists the keyboard shortcuts. The **Search** page filters by person, kind, project and date.
+- Opening a thread again takes you to **New since you last looked**, if that is among the latest 500 events. What you typed but didn't send stays in that browser.
+- The owner renames a thread in its **…** menu; a line in the chat says so.
 
-github.com and gitlab.com are known; self-hosted hosts are named in `FORGE_HOSTS` ([configuration](configuration.md#self-hosted-forges)). The API polls linked pull requests every `PULL_REQUEST_POLL` (default `30s`) while someone has the thread open and ten times slower otherwise, with conditional requests on GitHub; no webhooks are needed. In the cluster the API needs `get` on Secrets in the sandbox namespace to read the tokens. Without a known forge or a token, the header links to GitHub's compare page instead.
+**Attachments**: paste, drop or pick up to 5 files a message: images (PNG, JPEG, GIF, WebP, up to 5 MB) and text files (UTF-8, up to 256 KB).
 
-### The GitHub App
+**Slash commands**: type `/` for Claude Code's own, the repository's and your own commands and skills. One works only as the whole message. After `/clear` the agent, and a fork of the thread, know nothing from before it; the page still shows it.
 
-Settings → **GitHub App** walks through it, and anyone signed in can do it, as with team secrets:
+**While the agent works**, your next message joins the running turn or waits for its end. The line above the composer says what it is doing, or that Anthropic is overloaded and it tries again; its task list is pinned there. The round button stops it.
 
-1. **Create the app on GitHub.** Pick the host (github.com, or a GitHub Enterprise Server named in `FORGE_HOSTS`) and who owns it: an organization (the default) or your own account. Whoever owns it reaches every repository it is installed on, whatever their own access there, so for an organization's repositories create it in the organization. GitHub shows its name ("Banda (<your host>)", editable) and permissions before you confirm, then sends you back. It is private, has no webhook, and asks only for what Banda uses: code and workflow files (pushes), pull requests, checks and commit statuses. Banda checks what GitHub made (private, exactly those permissions, no events or webhook elsewhere, the owner you picked) and keeps nothing else: Settings then says how it differs, with a link to delete it on GitHub.
-2. **Install it** on the accounts whose repositories threads use (all repositories or a selection). From then on the section shows the app and where it is installed, with a link to change that on GitHub.
-3. **Connect your account**: Settings → **Accounts** → **Connect GitHub**. Everyone does this once; the nav marks **Accounts** until you have.
-
-From then on pull requests, comments and merges go out as you, the repository chip lists the repositories you reach through the app, and git in your threads gets a token from Banda that lasts an hour and reaches only the thread's repository (read-only if you may only read it). Nothing long-lived enters a sandbox. When something is missing the thread says what, with a button: connect GitHub (straight to GitHub and back to the thread, whose button then says you're connected), reconnect it (you revoked Banda on GitHub, or the connection expired), or install the app for that repository. **Disconnect** revokes Banda's access on GitHub. A `GIT_TOKEN` secret still works for anyone not connected.
-
-Once there is an app, creating another means **Replace the app…** under it, which says first what it does: everyone's connection to the old app is revoked, each teammate connects again, and an owner of each account installs the new app there. **Remove from Banda** ends the connections the same way. Either stays on GitHub, where its owner can delete it. Settings shows everyone the latest change ("Replaced by bob · 2h ago, was banda-acme owned by acme"), and each teammate's **Accounts** says who replaced the app and when. An app made by hand (docs/deployment.md) is changed where it was made, not here.
-
-An app created under your own account can move to an organization: on GitHub, the app's settings → **Advanced** → **Transfer ownership**, to an organization you own. Its id, keys and installations stay, so Banda keeps working, and Settings shows the new owner once it has next asked GitHub where the app is installed.
-
-### GitLab
-
-Settings → **GitLab** walks through it, once per GitLab host, and anyone signed in can do it. A team without GitLab sees one line there, **Set up GitLab**, which opens the walk-through (as do the threads' **Set up GitLab** buttons):
-
-1. **Create an application on GitLab.** Pick the host (gitlab.com, or one named in `FORGE_HOSTS`) and who owns it: a group (recommended: it outlives any one person; only its Owners can open that page, anyone else gets a 404), or on a self-hosted GitLab the instance (an administrator makes it, and can mark it trusted to skip the consent screens). Not a person's account: see below. Settings links to that applications page and shows what to fill in, each with a copy button: a name, the Redirect URI (`$PUBLIC_URL/gitlab/callback`, exactly), Confidential ticked, and only the scopes `api` and `write_repository`.
-2. **Paste its Application ID and Secret** into Settings. GitLab shows the secret only on the page after saving; if you left that page, **Renew secret** there makes a new one. Banda checks them with GitLab before keeping them, where no sandbox can read them.
-3. **Connect your account**: Settings → **Accounts** → **Connect GitLab**, which shows there once the team has an application. GitLab asks twice: once for Banda (`api`: merge requests, your projects), once for git in your threads (`write_repository`: push and pull over git, no API; a push can still open a merge request with a push option). Cancelling either connects nothing. If GitLab stops at "The requested scope is invalid, unknown, or malformed", the application lacks one of the two scopes: tick it there (**Edit**) and connect again.
-
-From then on merge requests, comments and merges go out as you, and git in your threads gets a token from Banda that only does git and lasts at most two hours, renewed as needed. Unlike GitHub's, it isn't limited to the thread's project: GitLab can't narrow a user's token, so it reaches every project you can push to on that host. The `api` token never enters a sandbox. When something is missing the thread says what, with a button: set up GitLab, connect it, or reconnect it (you revoked Banda on GitLab, under **User settings → Applications → Authorized applications**, whose one row ends both tokens; Banda notices at the next call to GitLab or the next git credential a thread asks for). **Disconnect** revokes both of Banda's tokens on GitLab. Both approvals have to come from the same GitLab account: if the second came from another (the browser's GitLab session changed in between), Banda revokes both and says which account to sign in as. Connecting starts only from Settings: a link on another site to `/gitlab/connect` (or `/github/connect`) lands back in Settings without connecting. A `GITLAB_TOKEN` or `GIT_TOKEN` secret still works for anyone not connected.
-
-Whoever can edit the application on GitLab holds more than anyone else: the group's Owners, or on a self-hosted GitLab the instance's administrators, can add a Redirect URI of their own and, since GitLab skips the consent screen for a confidential application someone already approved with the same scopes, get `api` tokens for every connected teammate without them noticing. Own it by a group with few Owners, and keep it there.
-
-Once a host has an application, setting up another means **Replace** on its row, which says first what it does: everyone's connection through the old one is revoked with its credentials and each teammate connects again (a renewed secret of the same application keeps the connections). **Remove from Banda** asks first and ends the connections the same way. Either leaves the application on GitLab, where its owner can delete it. Settings shows everyone the latest change ("Replaced by bob · 2h ago, was 3f9a…"), and the GitLab section of each teammate not connected says who replaced or removed it and when. An application made by hand (docs/deployment.md) is changed where it was made, not here; one whose ID changes there ends the connections through the old one the same way. If GitLab refuses the application's ID or secret when renewing a connection (someone renewed the secret or deleted the application on GitLab), Settings says the application needs attention and connections keep their tokens until it is fixed; only GitLab refusing a person's own grant disconnects them ("Reconnect GitLab").
-
-Banda manages git's credentials in threads: at every start it removes `credential.*`, `include.*` and `includeIf.*` settings from the checkout's `.git/config` and the thread's `~/.gitconfig`, which an agent could have planted to send them elsewhere, before setting its own. Git hooks (`core.hooksPath`, husky) and every file in the checkout stay, and they run with the current owner's credentials: after a handoff, with the new owner's. Accept a handoff only for a thread you would check out yourself. Banda also replaces every git token it gave a thread with `[redacted]` in what the thread reports (its chat, tool output, terminal), for as long as the token is valid.
+**The right pane** has the diff, the files, the pull request, a terminal (the owner's) and a browser on whatever listens on a port in the sandbox, such as a dev server. When one starts, a line in the chat offers **Open preview**.
 
 ## Teammates
 
-Everyone reads every thread, posts into it, mentions people, reviews the diff and forks it. On a Claude subscription only the owner runs the agent (Anthropic's terms): a teammate's `@agent` post, or a review with **Ask @agent** ticked, is a suggested prompt: the owner can **Use as draft**, which puts its text, files and review comments into their message box to edit or remove and send as their own prompt. Only what they send reaches the agent, and a suggestion they don't use never does; ordinary chat reaches it with the owner's next prompt. What a post is doesn't change later: it stays a suggestion, or a turn that ran, if the owner switches between subscription and API key. A teammate's own work belongs in a fork, on their own login. When the owner runs Claude Code on an API key, a teammate's `@agent` post is a turn request the owner approves, or runs right away once the owner trusts teammates (the thread's **…** menu). Switching to a subscription withdraws waiting requests and turns trust off. Switching to an API key restarts the thread's environment once its turn ends, so that teammates' turns run on the key; until then approving and trusting wait.
+Anyone posts into any thread, mentions people with `@name`, reviews the diff and forks the thread.
 
-Where your team set up a Console identity, the thread's **…** menu has **Run on the team's Console account**: that one thread then works as on an API key, paid by the team, while your other threads stay on your own login. Sub-threads its agent starts stay on the team's account, and its agent can't start a turn in your threads on a subscription: such a post waits there as a suggested prompt. A handoff turns it off, for the new owner to decide. Moving a thread between your subscription and a key or the team's account starts a new Claude Code session: the agent gets the conversation in its next prompt, and the personal commands and skills in your subscription's Claude folder aren't there.
+**Chat mode.** In agent mode, every message of the owner goes to the agent. Once someone else posts or a person is mentioned, the thread is in chat mode: people talk, and only a message with `@agent` starts a turn. The owner switches back with the chip above the composer. The agent reads what was said with its next prompt.
+
+**On a Claude subscription only the owner runs the agent** (Anthropic's terms). A teammate's `@agent` post is a suggested prompt. The owner can **Use as draft**, which puts its text, files and review comments into their message box to edit or remove and send as their own. The agent never sees a suggestion that wasn't used. A teammate's own work belongs in a fork, on their own login.
+
+**On an API key** a teammate's `@agent` post is a request, which the owner approves or declines, or which runs at once where the owner trusts teammates (the **…** menu).
+
+- Switching to a subscription withdraws waiting requests and ends the trust.
+- Switching to a key restarts the environment once its turn ends; until then approving and trusting wait.
+- What a post was stays: a suggestion doesn't become a turn later.
+
+**On the team's Console account**, where your team [set one up](configuration.md#team-console-identity): the **…** menu has **Run on the team's Console account**. That one thread then works as on an API key, paid by the team. Its agent's sub-threads stay on that account, and its agent can't start a turn in your threads on a subscription: such a post waits there as a suggestion. A handoff turns it off.
+
+Moving a thread between your subscription and a key or the team's account starts a new Claude Code session. The agent gets the conversation in its next prompt, but not the personal commands and skills in your subscription's Claude folder.
+
+### Reviewing
+
+Click or drag line numbers in the diff to comment. The comments are sent as one message, with **Ask @agent** ticked for the owner. Without it, it is a note that starts no turn.
+
+### Handing a thread over
+
+**Hand off to a teammate** in the **…** menu, with a note if you like. If the agent is idle it writes them a briefing first. They have to accept, and then own the thread: its turns run on their login, with their secrets, in a new session that gets the conversation and the briefing. Branch, files and chat stay; trust and "always allow" don't. It can't be accepted while the agent works. An agent can offer its own thread too, when you ask it to.
+
+Git hooks and every other file in the checkout stay, and run with the new owner's credentials. Accept only a thread you would check out yourself ([why](../PLAN.md#open-risks)).
+
+### The team
+
+The **Team** page shows everyone's threads of the last week, a column per person: what needs them, what works, what was done in the last day. People with nothing current are hidden behind **Show quiet**. On top, the brief says what happened since your last visit. A person's name opens their page, with all their threads.
+
+When two threads change the same files of one repository and base branch, both say so (**Overlaps with …**), and so do the diff and the board.
+
+## Forks, races and sub-threads
+
+- **Fork** any thread to try another way: up to 4 tries, with another model, effort or instruction. A fork is yours. It starts from the source's changes after its last finished turn, committed or not, and its conversation. If the changes no longer apply (the base branch moved on, binary files, a diff over 1 MiB) it starts from the base branch and says so.
+- **Try N ways** in the new-thread composer runs one prompt in 2 to 4 threads, or once per model. The compare page shows them side by side: status, last reply, cost, time, and which files differ. **Pick this one** settles your other tries. **Ask an agent to judge** has a sub-thread of yours rank them.
+- **Spawn a sub-thread** splits work off. It starts from the parent's branch if that was pushed, and with its parent's settings unless you pick others. The parent's chat gets a line when it finishes or fails.
+- **Agents** can do this too: list, read, search and post into threads, and start sub-threads (by default 3 deep and 8 at a time per person). An agent runs only agents of its own owner. Its post in anyone else's thread is chat.
 
 ## Permissions
 
-The permission chip in the composer sets what the agent asks for in that thread: nothing (bypass, the default), edits and commands (ask), commands other than edits (accept edits), or everything until you approve its plan (plan). Requests appear in the chat; you answer them, or, on an API key, your teammates once you trust them. You can change a command or an edit before allowing it. "Always allow" applies to that tool, or to a narrower rule such as `npm test …` or edits in one directory, for the rest of the thread; the composer's "Allowed" chip lists them and takes them back. When the agent asks a question, everyone can vote on the options; your answer (or a trusted teammate's) is what it gets: on a subscription a vote only advises you.
+The permission chip sets what the agent asks you for in that thread:
+
+| Mode | It asks before |
+|---|---|
+| **Bypass permissions** (default) | nothing |
+| **Ask before edits and commands** | edits and commands |
+| **Accept edits** | commands other than edits |
+| **Plan** | everything: it only reads until you approve its plan |
+
+Requests appear in the chat and in Decisions. You answer them, or on an API key your teammates once you trust them; a plan only you. You can change a command or an edit before you allow it. "Always allow" covers that tool, or something narrower such as `npm test …` or edits in one folder, for the rest of the thread; the **Allowed** chip takes it back.
+
+When the agent asks a question, everyone can vote. Your answer is what it gets, or a trusted teammate's; on a subscription a vote only advises you.
+
+A request doesn't survive a restart of the environment: the card says it is gone, and so is its turn.
 
 ## Profiles
 
-The profile chip in the composer sets who the agent works with in that thread: **Engineer** (Claude Code as it is, the default), **Specification** (talks through what you want in plain language and writes it up as a spec with you; once you confirm it, an Engineer sub-thread builds it, and the agent tells you what came of it), **DevOps** (explores and explains production with the credentials in your environment, read-only first, asking before any change) or **Business** (does business work for you, such as documents, data and automation, and shows results, not code). A profile changes how the agent talks and works with you, never what it may do. Settings sets the profile new threads start with; the owner switches it in a thread, applied once the agent's turns have ended. A sub-thread starts with its parent's; the spawn dialog's chip picks another. The spawn dialog takes attachments like the new-thread composer.
+The profile chip sets who the agent works with. It changes how the agent talks and works with you, never what it may do.
 
-## Settings
+- **Engineer** (default): Claude Code as it is.
+- **Specification**: talks through what you want in plain language and writes a spec with you. Once you confirm it, an Engineer sub-thread builds it, and the agent tells you what came of it.
+- **DevOps**: explores and explains production with your environment's credentials. Read-only first; it asks before any change.
+- **Business**: does business work for you, such as documents, data and automation, and shows results, not code.
 
-Settings has two groups of sections, **You** (yours alone) and **Team** (shared: a change applies to every teammate), each section linked from the side nav, which marks the one in view and puts a dot on what waits on you (Claude Code to log in to, an account to connect).
+The owner can switch it, like model and effort, any time. It applies once the agent's turns have ended.
 
-You (`/settings#claude`, `#accounts`, `#git`, `#defaults`, `#notifications`, `#phones`, `#appearance`, `#secrets`, `#shortcuts`):
+## Environments
 
-- **Claude Code**: sign in with your subscription or an API key.
-- **Accounts**: your GitHub and GitLab accounts, a row for each forge and host the team has set up (`#github`, `#gitlab`), to connect, reconnect or disconnect.
-- **Git identity**: the name and email of commits in your threads, by default your sign-in's. A thread handed to you uses yours. Like secrets, it applies when an environment next starts.
-- **New threads**: the model, effort, permission mode and profile the new-thread composer (and a race) starts with, and what threads created through the API without them get (sub-threads keep their parent's).
-- **Notifications** and **Appearance** are per browser. Once allowed, notifications also reach the browser while Banda is closed (web push). An alert for the page you are on is held for a minute and sent if you touched nothing and it still waits; "Send a test notification" checks the whole way. A browser that first allows them starts without "My agent finishes". On an iPhone or iPad, add Banda to the Home Screen (Share → Add to Home Screen), open it from there and sign in, then enable: iOS delivers push only to installed web apps, and only over https. Appearance sets the theme (Highlighter, Logbook or Common room) and the mode (System, Light or Dark; dark by default).
-- **Phones**: where you are signed in with the [phone app](mobile.md). A sign-in lasts 30 days, however much you use it; **Sign out** ends it at once, with what the app has open and its notifications.
-- **Secrets**: environment variables in all your threads, applied when a thread's environment next starts and redacted from everything the agent reports. A personal secret beats a team one of the same name.
-- **Keyboard shortcuts**.
+An environment pauses after 30 minutes without activity and wakes with the next prompt, in seconds. Files stay; running processes don't. Your work is safe:
 
-Team (`#github-app`, `#gitlab-app`, `#team-secrets`, `#workload-identity`):
+- After every turn that changed something, and before every pause, the branch is pushed. Uncommitted changes are never committed for you: they stay in the environment, and a line in the chat says so.
+- An environment is only deleted if all its work was on origin: 7 days after you settle the thread, or after 30 days without activity. **Recreate environment**, or your next prompt, continues from the pushed branch.
 
-- **GitHub App** and **GitLab**: setting them up (see [The GitHub App](#the-github-app) and [GitLab](#gitlab)).
-- **Team secrets**: go to every thread of every teammate, so shared credentials (a kubeconfig, database URLs, observability tokens) need no setup. Anyone can replace or delete them, and Settings shows who set each last. Every agent can use them: prefer read-only credentials, or workload identity where a secret manager or cloud can trust Banda.
-- **Workload identity**: Banda's issuer and the team's token audiences, which give every running thread short-lived tokens naming its owner, and, folded until opened, recipes for OpenBao/Vault, Infisical, AWS, Google Cloud and Kubernetes filled in with this Banda's values. A secret manager that trusts Banda replaces pasted credentials: the agent signs in with the token file and fetches what it needs ([configuration](configuration.md#workload-identity)).
+**When one doesn't start**, the chat says what Kubernetes waits for, such as "Waiting for room on a node: …", and starts once that is over. After 10 minutes it stops with the last reason. A start that can't fix itself (the image can't be pulled, the container can't be configured, the runner keeps exiting) stops at once; that usually needs an admin first. **Retry** starts over. A handed-over thread whose volume is on another node never starts: hand it back, or fork it.
+
+(An admin can change these times: [configuration](configuration.md#environments).)
 
 ## Work without a repository
 
-For work without code, pick **No repository** in the composer's repository chip. The agent starts in an empty folder in the thread's environment; the Files tab and the terminal work on it, but there is no diff, push or pull request. The folder lives only in that environment, so settling the thread never deletes it. A fork gets the conversation but not the files, and sub-threads have no repository either. The Files tab follows the `.gitignore` files in the folder, as git would.
+Pick **No repository** in the composer. The agent starts in an empty folder; the Files tab and the terminal work on it, but there is no diff, push or pull request. The folder lives only in that environment, which is therefore never deleted. A fork gets the conversation but not the files, and sub-threads have no repository either.
 
-The owner can rename a thread from its **…** menu or the command palette; a line in the chat says so. Opening a thread again in the same browser takes you to a **New since you last looked** line, if it is among the latest 500 events. What you typed but didn't send survives a reload there too.
-
-The owner can add a repository later (**Add a repository** in the thread's **…** menu, or click **No repository** in the header), between turns. The environment restarts with the folder as a checkout of the thread's own branch: the files already there are kept as uncommitted changes on top of the base branch (the diff shows them; where the base has the same file, the folder's version stays), and from then on it is a thread like any other. If the checkout fails (a wrong URL or base branch), the folder is left as it was and the thread shows the error: **Change the repository** there (or in the **…** menu) corrects the URL or base branch, or removes the repository to go on without one. Once a checkout succeeded, the repository can't be changed.
-
-## When an environment doesn't start
-
-While a thread's environment starts, the chat says what Kubernetes is waiting on, if anything: "Waiting for room on a node: …" when no node has room (it starts once one does), or "Can't pull the sandbox image, retrying: …". The sidebar and the team board show the same line. A slow start is waited for up to 10 minutes (`START_DEADLINE`); then it ends as errored with what Kubernetes last said, and **Retry** starts over. A start that can't succeed by itself (the image can't be pulled, the container can't be configured, the runner keeps exiting) stops the thread with that reason and **Retry**, which usually needs an admin to fix the cause first. The login terminal in Settings shows the same. A handed-off thread that waits for a node because its volume is on another one won't start: hand it back, or fork it.
+You can add a repository later, between turns: **Add a repository** in the **…** menu, or click **No repository** in the header. The files already there become uncommitted changes on the thread's own branch; where the base has the same file, yours stays. If the checkout fails, the folder is left as it was, and **Change the repository** corrects the URL or the branch, or removes it. Once a checkout succeeded it can't be changed.
 
 ## Preparing a repo
 
-Before the agent starts, a thread installs the tools from the repo's `mise.toml`, `.mise.toml` or `.tool-versions` with [mise](https://mise.jdx.dev), then runs `.banda/setup.sh` with bash in the checkout (once per thread; again when the script changes; 15 min timeout). The chat shows each step. If one fails, the thread stops with its output; the terminal still works, and **Retry** runs the setup again.
+Before the agent starts, a thread installs the tools in the repo's `mise.toml`, `.mise.toml` or `.tool-versions` with [mise](https://mise.jdx.dev), then runs `.banda/setup.sh` with bash in the checkout: once per thread, again when the script changes, for at most 15 minutes. If a step fails, the thread stops with its output; the terminal still works, and **Retry** runs the setup again.
 
-`.banda/profiles/<name>.md` (`engineer`, `spec`, `devops` or `business`) replaces that profile's text in the agent's system prompt for the repo. It is read whenever the agent starts, so an edit applies from its next start (a resume, or a change of model, effort or profile).
+`.banda/profiles/<name>.md` (`engineer`, `spec`, `devops` or `business`) replaces that profile's text for this repo, from the agent's next start.
+
+The sandbox has Node 26 with npm, but no `corepack`. A repo that needs another Node, or pnpm or yarn, names it in its mise config.
+
+## GitHub and GitLab
+
+Once a thread's branch is pushed, its owner opens a pull request (GitLab: merge request) from the header, or links the one that is open. A pull request the agent opened itself is linked when its turn ends: with `gh`, or on GitLab with `git push -o merge_request.create` (the thread's git token can't call GitLab's API, so `glab` needs a `GITLAB_TOKEN` secret).
+
+![The Pull request tab](screenshots/pull-request.png)
+
+- Everyone sees it: a chip with its state, the **Pull request** tab with checks, reviews and the conversation, and a line in the chat when something changes, which the agent reads with its next prompt.
+- The owner edits it, marks it draft or ready, asks for reviews, adds labels and merges it. Anyone with an account connected comments, replies and resolves threads, as themselves.
+- Agents read any thread's pull request, and comment on their own thread's as their owner.
+- Banda asks the forge every 30 seconds while someone has the thread open, less often otherwise. It needs no webhooks.
+
+Without a known forge or a token, the header links to the forge's own page for a new pull request. Self-hosted forges have to be named in [`FORGE_HOSTS`](configuration.md#self-hosted-forges).
+
+**Connect once.** On GitHub the team sets up a GitHub App, on GitLab an application per host; anyone signed in can do it. Then everyone connects their own account under Settings → **Accounts**. When something is missing, the thread says what, with a button that does it.
+
+### The GitHub App
+
+Settings → **GitHub App**:
+
+1. **Create it.** Pick the host and who owns it: an organization (the default) or your own account. The owner reaches every repository it is installed on, whatever their own access, so for an organization's repositories use the organization. Banda checks what GitHub made and keeps nothing if it differs from what it asked for.
+2. **Install it** on the accounts whose repositories threads use.
+3. **Connect your account**: Settings → **Accounts** → **Connect GitHub**.
+
+From then on pull requests, comments and merges go out as you. Git in your threads gets a token that lasts an hour and reaches only the thread's repository, read-only if you may only read it. **Disconnect** revokes Banda's access on GitHub.
+
+- **Replacing or removing the app** ends everyone's connection: each connects again, and an owner of each account installs the new one. The old app stays on GitHub, where its owner can delete it. Settings shows who did it.
+- **Moving it from your account to an organization**: on GitHub, the app's settings → **Advanced** → **Transfer ownership**. Its id, keys and installations stay, so Banda keeps working.
+
+### GitLab
+
+Settings → **GitLab application**, once per GitLab host:
+
+1. **Create an application on GitLab.** Pick the host and who owns it: a group with few Owners (only they can open that page; anyone else gets a 404), or on a self-hosted GitLab the instance (an administrator makes it, and can mark it trusted to skip the consent screens). Not a person's account: whoever can edit the application can get every connected teammate's tokens ([risk 5](../PLAN.md#open-risks)). Settings shows what to fill in: a name, the Redirect URI, Confidential ticked, and only the scopes `api` and `write_repository`.
+2. **Paste its Application ID and Secret.** GitLab shows the secret only once; **Renew secret** there makes a new one.
+3. **Connect your account**: Settings → **Accounts** → **Connect GitLab**. GitLab asks twice: once for Banda (`api`), once for git in your threads (`write_repository`). Approve both, with the same GitLab account. If GitLab says "The requested scope is invalid, unknown, or malformed", the application lacks one of the two scopes: add it there and connect again.
+
+From then on merge requests, comments and merges go out as you. Git in your threads gets a token that only does git and lasts at most two hours. GitLab can't limit it to one project: it reaches **every project you can push to** on that host. The `api` token never enters a sandbox.
+
+- **Disconnect** revokes both tokens. So does revoking Banda on GitLab (User settings → Applications); Banda then notices at its next call.
+- **Replacing or removing the application** ends everyone's connection through it. A renewed secret of the same application keeps them.
+- If Settings says the application needs attention, someone renewed its secret or deleted it on GitLab. Connections keep until it is fixed.
+
+An app that an admin made by hand ([deployment](deployment.md#github-app)) is changed where it was made, not in Settings.
+
+### Tokens instead of an app
+
+Without an app, or until you connect, Banda uses the token in your secrets, the same one your threads get. Where the team has an app this is deprecated.
+
+| Forge | Secret | Token |
+|---|---|---|
+| GitHub, GitHub Enterprise Server | `GIT_TOKEN` | Fine-grained: Contents, Pull requests read and write; Commit statuses, Checks, Metadata read (Actions read for workflow runs). Classic: `repo`. |
+| GitLab, self-hosted GitLab | `GITLAB_TOKEN`, else `GIT_TOKEN` (git in threads uses only `GIT_TOKEN`) | A personal access token with the scope `api` (`write_repository` alone pushes but can't open merge requests). |
+
+### Git in a thread
+
+Banda manages git's credentials. At every start it removes credential helpers and includes (`credential.*`, `include.*`, `includeIf.*`) from the checkout's and the thread's git config, before it sets its own. Hooks stay. It replaces every git token it gave a thread with `[redacted]` in what the thread reports.
+
+## Settings
+
+**You**, yours alone:
+
+- **Claude Code**: your subscription's login, or an API key.
+- **Accounts**: your GitHub and GitLab connections.
+- **Git identity**: who your threads' commits are by; by default your sign-in's name and email.
+- **New threads**: the model, effort, permission mode and profile new threads start with.
+- **Notifications**, per browser: when the agent asks or fails, finishes, someone mentions you, a login is needed. Once allowed they also come while Banda is closed. Never for the page you are on: that one waits a minute, and comes if you did nothing meanwhile. "My agent finishes" starts turned off. **Send a test notification** checks the whole way. On an iPhone or iPad, add Banda to the Home Screen first (Share → Add to Home Screen), open it from there and sign in: iOS delivers only to installed web apps, over https.
+- **Phones**: where you are signed in with the [phone app](mobile.md). A sign-in lasts 30 days; **Sign out** ends it at once.
+- **Appearance**, per browser: the theme (Highlighter, Logbook, Common room) and light or dark.
+- **Secrets & variables**: environment variables in all your threads, redacted from what they report. A personal one beats a team one of the same name.
+
+**Team**, where a change applies to everyone and anyone can make it:
+
+- **GitHub App** and **GitLab application**: [above](#github-and-gitlab).
+- **Team secrets**: in every thread of every teammate, so shared credentials need no setup. Every agent can use them: prefer read-only ones.
+- **Workload identity**: lets a secret manager or cloud trust Banda, so agents fetch what they need instead of getting pasted credentials. Settings has the steps for OpenBao/Vault, Infisical, AWS, Google Cloud and Kubernetes, filled in for your Banda ([how it works](configuration.md#workload-identity)).
+
+Changes to secrets, logins and the git identity apply when an environment next starts.

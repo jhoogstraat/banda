@@ -5,7 +5,7 @@ import type { PullRequest, PullRequestSummary } from '@web/gen/banda/v1/banda_pb
 import { pullLabels } from '@web/pullrequests.ts';
 import { inbox } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { gutter, Icon, Markdown, Note, pullColors, pullIcons, Row, space, Text } from '@/ui';
+import { gutter, Icon, Markdown, Note, pullColors, pullIcons, ListRow, space, Text } from '@/ui';
 import { ForgeAction } from './forge-action';
 
 /** What it is: its state, title, branches and description, and a way to its changes. */
@@ -38,7 +38,7 @@ export function Summary({ pr, s, threadId, owner }: { pr: PullRequest; s: PullRe
 					</Text>
 				)}
 			</View>
-			<Row
+			<ListRow
 				icon="plus.forwardslash.minus"
 				title={files}
 				trailing={
@@ -48,7 +48,7 @@ export function Summary({ pr, s, threadId, owner }: { pr: PullRequest; s: PullRe
 					</View>
 				}
 				chevron
-				accessibilityLabel={`View diff: ${files}, ${pr.additions} added, ${pr.deletions} removed`}
+				label={`View diff: ${files}, ${pr.additions} added, ${pr.deletions} removed`}
 				onPress={() => router.push({ pathname: '/t/[id]/diff', params: { id: threadId } })}
 			/>
 			<View style={styles.body}>

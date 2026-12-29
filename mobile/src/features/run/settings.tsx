@@ -1,64 +1,57 @@
-import { useState } from 'react';
-import { Button, HStack, LabeledContent, Spacer, Text, Toggle } from '@expo/ui/swift-ui';
-import { accessibilityLabel, buttonStyle, font, foregroundStyle, labelStyle, tint } from '@expo/ui/swift-ui/modifiers';
+import { Button, HStack, Spacer, Text } from '@expo/ui/swift-ui';
+import { accessibilityLabel, buttonStyle, font, foregroundStyle, labelStyle } from '@expo/ui/swift-ui/modifiers';
 import { api } from '@/api/client';
 import { inbox } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { color, haptic } from '@/ui';
+import { color, useCall } from '@/ui';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models } from '@web/options.ts';
 import { permissionLabel, permissionModes, ruleLabel } from '@web/permissions.ts';
-import { profileLabel, profileLabels, profileName, profiles } from '@web/profiles.ts';
-import { Choice, Group, Sheet } from '@/ui/sheet';
-import { useSheetThread } from './sheet-thread';
+import { profileOptions, profiles } from '@web/profiles.ts';
+import { Group, Line, PickRow, Sheet, SwitchRow } from '@/ui/form';
+import { threadSheet } from '@/ui/thread-gate';
 
 /** How a thread's agent runs: the owner changes it, everyone else sees it. */
-export function RunSheet() {
-	const { id, open, thread: t, owner, loadError } = useSheetThread();
+export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
+	const threadId = t.id;
 	const teamIdentity = useStore(inbox, (s) => s.teamIdentity);
-	const [error, setError] = useState('');
-	if (!t) return <Sheet error={loadError} />;
+	const { error, run } = useCall();
 
-	/** Shows a change at once; the thread loaded after a failed call takes it back. */
-	async function apply(change: Partial<Thread>, call: Promise<unknown>) {
-		haptic.pick();
-		open.assume(change);
-		const ok = await open.act(call);
-		setError(ok ? '' : open.state.get().error);
-		if (!ok) haptic.failed();
+	async function update(change: Partial<Pick<Thread, 'model' | 'effort' | 'profile' | 'permissionMode' | 'teamIdentity' | 'trusted' | 'allowedTools'>>, call = () => api.updateThread({ threadId, ...change })) {
+		const takeBack = open.assume(change);
+		if (!(await run(call, { always: true }))) takeBack();
 	}
-	const agent = (change: { model?: string; effort?: string; profile?: string }) => apply(change, api.setAgentSettings({ threadId: id, ...change }));
 	const mayRevoke = owner || t.trusted;
-	const profile = profileLabel(t.profile);
+	const profile = profiles.find((p) => p.name === t.profile) ?? profiles[0];
 	const permissions = permissionLabel(t.permissionMode);
 
 	return (
 		<Sheet error={error}>
-			<Group title="Agent" note={[profiles.find((p) => p.label === profile)?.note, owner && 'A change applies once the agent’s turns have ended.'].filter(Boolean).join(' ')}>
+			<Group title="Agent" note={[profile.note, owner && 'A change applies once the agent’s turns have ended.'].filter(Boolean).join(' ')}>
 				{owner ? (
 					<>
-						<Choice label="Model" value={t.model} options={models} onChange={(model) => agent({ model })} />
-						<Choice label="Effort" value={t.effort} options={efforts} onChange={(effort) => agent({ effort })} />
-						<Choice label="Profile" value={profile} options={profileLabels} onChange={(label) => agent({ profile: profileName(label) })} />
+						<PickRow label="Model" value={t.model} options={models} onPick={(model) => update({ model })} />
+						<PickRow label="Effort" value={t.effort} options={efforts} onPick={(effort) => update({ effort })} />
+						<PickRow label="Profile" value={profile.name} options={profileOptions} onPick={(profile) => update({ profile })} />
 					</>
 				) : (
 					<>
-						<Value label="Model" value={t.model} />
-						<Value label="Effort" value={t.effort} />
-						<Value label="Profile" value={profile} />
+						<Line title="Model" value={t.model} />
+						<Line title="Effort" value={t.effort} />
+						<Line title="Profile" value={profile.label} />
 					</>
 				)}
 			</Group>
 			<Group title="Permissions" note={owner ? 'What the agent asks for before it does it. A change applies at once.' : undefined}>
 				{owner ? (
-					<Choice
+					<PickRow
 						label="Mode"
 						value={permissions}
 						options={Object.keys(permissionModes)}
-						onChange={(label) => apply({ permissionMode: permissionModes[label] }, api.permissionSetMode({ threadId: id, mode: permissionModes[label] }))}
+						onPick={(label) => update({ permissionMode: permissionModes[label] })}
 					/>
 				) : (
-					<Value label="Mode" value={permissions} />
+					<Line title="Mode" value={permissions} />
 				)}
 			</Group>
 			{t.allowedTools.length > 0 && (
@@ -71,7 +64,7 @@ export function RunSheet() {
 								<Button
 									label="Remove"
 									systemImage="xmark.circle.fill"
-									onPress={() => apply({ allowedTools: t.allowedTools.filter((r) => r !== rule) }, api.permissionRevoke({ threadId: id, rule }))}
+									onPress={() => update({ allowedTools: t.allowedTools.filter((r) => r !== rule) }, () => api.permissionRevoke({ threadId, rule }))}
 									modifiers={[labelStyle('iconOnly'), buttonStyle('borderless'), foregroundStyle(color.mutedFg), accessibilityLabel(`Stop allowing ${ruleLabel(rule)}`)]}
 								/>
 							)}
@@ -82,36 +75,23 @@ export function RunSheet() {
 			{owner && (teamIdentity || t.teammateTurns) && (
 				<Group title="Team">
 					{teamIdentity && (
-						<Switch
+						<SwitchRow
 							title="Run on the team's Console account"
 							note={t.teamIdentity ? 'Teammates can run the agent here' : 'Runs on your own Claude login'}
 							on={t.teamIdentity}
-							onChange={(on) => apply({ teamIdentity: on }, api.setTeamIdentity({ threadId: id, on }))}
+							onChange={(teamIdentity) => update({ teamIdentity })}
 						/>
 					)}
 					{t.teammateTurns && (
-						<Switch
+						<SwitchRow
 							title="Teammates can run the agent"
 							note={t.trusted ? 'Their @agent posts run right away' : 'Their @agent posts wait for your approval'}
 							on={t.trusted}
-							onChange={(trusted) => apply({ trusted }, api.trust({ threadId: id, trusted }))}
+							onChange={(trusted) => update({ trusted })}
 						/>
 					)}
 				</Group>
 			)}
 		</Sheet>
 	);
-}
-
-const Value = ({ label, value }: { label: string; value: string }) => (
-	<LabeledContent label={label}>
-		<Text modifiers={[foregroundStyle(color.mutedFg)]}>{value}</Text>
-	</LabeledContent>
-);
-
-const Switch = ({ title, note, on, onChange }: { title: string; note: string; on: boolean; onChange: (on: boolean) => void }) => (
-	<Toggle isOn={on} onIsOnChange={onChange} modifiers={[tint(color.success)]}>
-		<Text>{title}</Text>
-		<Text>{note}</Text>
-	</Toggle>
-);
+});

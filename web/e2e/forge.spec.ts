@@ -1,17 +1,10 @@
 // Pull requests through the forges' APIs: each test runs an API of its own against a fake forge (./forge.ts)
 // that knows the run's git server, so a pull request needs the thread's branch really pushed.
 import type { Page } from '@playwright/test';
-import { test as base, expect, refused, sql, type Api, type User } from './fixtures';
-import { FakeForge } from './forge';
-import { AutoPushState } from '../src/lib/gen/banda/v1/banda_pb.js';
-
-const test = base.extend<{ forge: FakeForge }>({
-	forge: async ({}, use) => {
-		const forge = await new FakeForge().start();
-		await use(forge);
-		await forge.stop();
-	}
-});
+import { expect, refused, sql, until, type Api, type User } from './fixtures';
+import type { FakeForge } from './forge';
+import { pushed, test } from './forge-world';
+import { PullState } from '../src/lib/gen/banda/v1/banda_pb.js';
 
 const repoUrl = 'https://github.com/e2e/plain.git'; // the run's git server, for git (deploy/sandbox.Dockerfile)
 
@@ -23,7 +16,7 @@ async function world(as: (name: string, api?: Api) => User, startApi: (env?: Rec
 	forge.tokens = { 'alice-token': 'alice', 'bob-token': 'bob' };
 	await alice.settings.setSecret({ name: 'GIT_TOKEN', value: 'alice-token' }); // pushes over https need it too
 	const t = await alice.create({ repoUrl, prompt });
-	await t.waitFor('its work to be pushed', (i) => i.autoPush === AutoPushState.PUSHED);
+	await pushed(t);
 	return { api, alice, bob, t };
 }
 
@@ -101,7 +94,7 @@ test('anyone comments with their own token: a teammate without one is told how, 
 	await alice.threads.pullRequestCreate({ threadId: t.id, title: 'Hello', body: 'B' });
 	forge.comment(1, { login: 'carol', body: 'Why this name?', path: 'hello1.txt', line: 1 });
 
-	expect(await refused(bob.threads.pullRequestComment({ threadId: t.id, body: 'hi' }))).toContain('You have no token for github.com: add GIT_TOKEN in Settings');
+	await refused(bob.threads.pullRequestComment({ threadId: t.id, body: 'hi' }), 'You have no token for github.com: add GIT_TOKEN in Settings');
 	let page = await open(bob, t.id);
 	await page.getByRole('button', { name: /^PR #1/ }).click();
 	await expect(pane(page).getByText('Comments go out as you: connect GitHub, or add a GIT_TOKEN secret')).toBeVisible();
@@ -124,8 +117,8 @@ test('the owner merges with a merge method; a teammate is refused and sees who m
 	const { alice, bob, t } = await world(as, startApi, forge);
 	await alice.threads.pullRequestCreate({ threadId: t.id, title: 'Hello', body: '', draft: true });
 	expect(forge.pull(1).draft).toBe(true);
-	expect(await refused(bob.threads.pullRequestMerge({ threadId: t.id, method: 'merge' }))).toContain('only the thread owner can do this');
-	expect(await refused(bob.threads.pullRequestUpdate({ threadId: t.id, draft: false }))).toContain('only the thread owner can do this');
+	await refused(bob.threads.pullRequestMerge({ threadId: t.id, method: 'merge' }), 'only the thread owner can do this');
+	await refused(bob.threads.pullRequestUpdate({ threadId: t.id, draft: false }), 'only the thread owner can do this');
 
 	const bobs = await open(bob, t.id);
 	await bobs.getByRole('button', { name: /^PR #1 · Draft/ }).click();
@@ -145,12 +138,29 @@ test('the owner merges with a merge method; a teammate is refused and sees who m
 	await expect(bobs.getByRole('button', { name: 'PR #1 · Merged' })).toBeVisible(); // live for the teammate too
 });
 
+test('a poll that asked the forge before a merge doesn’t undo it here, nor tell it twice', async ({ as, startApi, forge }) => {
+	const { alice, t } = await world(as, startApi, forge);
+	await alice.threads.pullRequestCreate({ threadId: t.id, title: 'Hello', body: '' });
+	const page = await open(alice, t.id); // someone looking: polled every second
+	const poll = forge.hold();
+	await poll.held; // it has read the pull request as open
+	const merging = alice.threads.pullRequestMerge({ threadId: t.id, method: 'merge' });
+	await until(async () => forge.pull(1).state === 'merged', () => 'the merge to reach the forge');
+	await Promise.race([merging, new Promise((r) => setTimeout(r, 2000))]);
+	poll.release();
+	await merging;
+	await expect(page.getByText(`Pull request #1 was merged by ${alice.id}`)).toBeVisible();
+	await page.waitForTimeout(3000); // two more polls, if it were still open here
+	expect((await alice.threads.pullRequestGet({ threadId: t.id })).pullRequest?.summary?.state).toBe(PullState.MERGED);
+	expect((await t.of('pullRequestChanged')).map((c) => c.change)).toEqual(['opened', 'merged']);
+});
+
 test('a self-hosted GitLab (FORGE_HOSTS): link the open merge request of the branch, an approval and the pipeline, merged squashed', async ({ as, startApi, forge }) => {
 	const { alice, t } = await world(as, startApi, forge, { FORGE_HOSTS: 'github.com=gitlab' });
 	const { branch } = await t.get();
-	expect(await refused(alice.threads.pullRequestLink({ threadId: t.id }))).toContain(`no open pull request has ${branch} as its branch`);
+	await refused(alice.threads.pullRequestLink({ threadId: t.id }), `no open pull request has ${branch} as its branch`);
 	await forge.open(branch, 'From the forge');
-	const { pullRequest } = await alice.threads.pullRequestLink({ threadId: t.id });
+	const pullRequest = await alice.threads.pullRequestLink({ threadId: t.id });
 	expect(pullRequest?.summary).toMatchObject({ forge: 'gitlab', number: 1, title: 'From the forge' });
 
 	const page = await open(alice, t.id);
@@ -170,7 +180,7 @@ test('a self-hosted GitLab (FORGE_HOSTS): link the open merge request of the bra
 	const { pullRequest: fresh } = await alice.threads.pullRequestGet({ threadId: t.id, refresh: true });
 	const root = fresh!.comments.find((c) => c.path)!;
 	expect(root).toMatchObject({ threadId: `d${root.id}`, resolved: false });
-	const { pullRequest: resolved } = await alice.threads.pullRequestResolve({ threadId: t.id, reviewThread: root.threadId, resolved: true });
+	const resolved = await alice.threads.pullRequestResolve({ threadId: t.id, reviewThread: root.threadId, resolved: true });
 	expect(resolved!.comments.find((c) => c.path)?.resolved).toBe(true);
 
 	await alice.threads.pullRequestMerge({ threadId: t.id, method: 'squash' });
@@ -240,6 +250,7 @@ test('the new-thread composer lists my repositories from the forge, filtered as 
 	const api = await startApi({ TEST_FORGE_URL: forge.url });
 	const alice = as('alice', api);
 	forge.tokens = { 'alice-token': 'alice' };
+	forge.gitlabProjects = []; // the fake takes the token as gitlab.com's too, and would list the same names from there
 	await alice.settings.setSecret({ name: 'GIT_TOKEN', value: 'alice-token' });
 	const page = await alice.page();
 	await page.goto('/');
@@ -265,7 +276,7 @@ test('without a token for the forge, the header keeps the link to its compare pa
 	const alice = as('alice'); // the run's API: no forge calls happen here
 	await alice.settings.setSecret({ name: 'GIT_TOKEN', value: 'e2e' });
 	const t = await alice.create({ repoUrl, prompt: 'e2e: commit' });
-	await t.waitFor('its work to be pushed', (i) => i.autoPush === AutoPushState.PUSHED);
+	await pushed(t);
 	const page = await open(alice, t.id);
 	await expect(page.getByRole('button', { name: 'Create a pull request' })).toBeVisible();
 	await alice.settings.deleteSecret({ name: 'GIT_TOKEN' });

@@ -1,11 +1,14 @@
 // Threads by project, by what they wait on and by how the team board groups them. Shared with the mobile app.
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { Status, type Thread } from './gen/banda/v1/banda_pb.js';
+import { SearchKind, Status, type BriefItem, type BriefResponse, type Thread } from './gen/banda/v1/banda_pb.js';
 import { asking, asks } from './inbox.ts';
 
 // The project of threads without a repository, where a project is a repo URL and '' means all of them.
 export const noRepo = 'none';
 export const projectOf = (t: { repoUrl: string }) => t.repoUrl || noRepo;
+
+/** The projects of `threads`, in their order. */
+export const projectsOf = (threads: { repoUrl: string }[]) => [...new Set(threads.map(projectOf))];
 
 // "github.com/org/repo.git" -> "org/repo".
 export const projectName = (url: string) =>
@@ -16,6 +19,31 @@ export const projectName = (url: string) =>
 				.split('/')
 				.slice(-2)
 				.join('/');
+
+// Which threads a list shows: one project's ('' for all), and those whose title or project says `text`.
+export type Filter = { project: string; text: string };
+export const matches = (t: { title: string; repoUrl: string }, { project, text }: Filter) =>
+	(!project || projectOf(t) === project) && `${t.title} ${projectName(t.repoUrl)}`.toLowerCase().includes(text.trim().toLowerCase());
+
+export const titleOf = (t: { title: string }) => t.title || 'Untitled thread';
+
+/** What a thread on the board overlaps with, which names only the newest: "Overlaps with a, b, c and 4 more". */
+export const overlapsWith = ({ overlaps, overlapCount: n }: { overlaps: { title: string }[]; overlapCount: number }) =>
+	n ? `Overlaps with ${overlaps.map(titleOf).join(', ')}${n > overlaps.length ? ` and ${n - overlaps.length} more` : ''}` : '';
+
+/** Who an actor is: a user's id, or "agent:<threadId>" for another agent posting through MCP. */
+export const nameOf = (users: { id: string; name: string }[], id: string) =>
+	id.startsWith('agent:') ? `Agent · ${id.slice(6, 12)}` : (users.find((u) => u.id === id)?.name ?? id);
+
+/**
+ * The branch the latest of `threads` on a repository started from. Not a sub-thread, which starts from its parent's, nor
+ * one that failed: its branch may be the reason.
+ */
+export function branchOf(threads: Thread[], repoUrl: string) {
+	const there = threads.filter((t) => t.repoUrl === repoUrl && t.baseBranch && !t.parentId && t.status !== Status.ERRORED);
+	const age = (t: Thread) => (t.createdAt ? timestampMs(t.createdAt) : 0);
+	return there.sort((a, b) => age(b) - age(a))[0]?.baseBranch ?? 'main';
+}
 
 export const lastActive = (t: Thread) => {
 	const ts = t.activity?.time ?? t.updatedAt;
@@ -72,3 +100,26 @@ export function doing(t: Thread, me: string | undefined, name: (id: string) => s
 	if (!a?.text) return t.status === Status.ERRORED ? 'Errored' : '';
 	return a.actor === 'agent' ? `Agent: ${a.text}` : a.actor === 'system' ? a.text : `${name(a.actor)}: ${a.text}`;
 }
+
+/** What happened since my last visit, by what it asks of me; only what there is. */
+export const briefSections = (b: BriefResponse) =>
+	(
+		[
+			['Waiting on you', b.waiting],
+			['Finished', b.finished],
+			['Sub-threads started', b.spawned],
+			['Settled', b.settled]
+		] as [string, BriefItem[]][]
+	).filter(([, list]) => list.length);
+
+/** What a search can be limited to: as the address says it (?kind=), as people read it, and as the API takes it. */
+export const searchKinds: [string, string, SearchKind][] = [
+	['', 'Everything', SearchKind.UNSPECIFIED],
+	['people', 'Messages', SearchKind.PEOPLE],
+	['agent', 'Agent replies', SearchKind.AGENT],
+	['code', 'Tool calls and reviews', SearchKind.CODE]
+];
+
+/** What takes back a refused change: its keys as they were (`was`), but not one that is something else by now. */
+export const undo = <T extends object>(now: T, change: Partial<T>, was: T) =>
+	Object.fromEntries((Object.keys(change) as (keyof T)[]).filter((k) => now[k] === change[k]).map((k) => [k, was[k]])) as Partial<T>;

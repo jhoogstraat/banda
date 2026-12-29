@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard';
 import type { LegendListRef } from '@legendapp/list/react-native';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useReducedMotion, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Hold } from '@/features/cards';
 import { useStore } from '@/state/store';
-import { Glass, gutter, haptic, Icon, space, Text, touch } from '@/ui';
+import { Glass, gutter, haptic, Hold, Icon, Row, space, Tap, Text, touch } from '@/ui';
 import type { FeedRow } from './feed-rows';
 import { Edge } from './header';
 import { FeedItem } from './item';
@@ -71,7 +70,7 @@ export function Feed({ at, top, bottom, covered }: Props) {
 					keyExtractor={(r) => r.id}
 					renderItem={({ item, extraData }) => <FeedItem row={item} flash={item.row.key === extraData} />}
 					extraData={mark}
-					getItemType={(r) => r.row.item.kind}
+					getItemType={(r) => r.row.kind}
 					estimatedItemSize={90}
 					drawDistance={600}
 					{...(start < 0 ? { initialScrollAtEnd: true } : { initialScrollIndex: { index: start, viewPosition: 0.4 } })}
@@ -130,18 +129,20 @@ function useShownField(list: RefObject<LegendListRef | null>, top: number, botto
 }
 
 /** A card a person may be typing into: it keeps its text while it is scrolled away. */
-const asks = ({ row: { item: i } }: FeedRow) => (i.kind === 'request' || i.kind === 'permission') && !i.resolved;
+const asks = ({ row: i }: FeedRow) => (i.kind === 'request' || i.kind === 'permission') && !i.resolved;
 
 const ToEnd = ({ news, onPress }: { news: boolean; onPress: () => void }) => (
 	<Glass interactive style={styles.glass}>
-		<Pressable accessibilityRole="button" accessibilityLabel={news ? 'Something new. Scroll to the end' : 'Scroll to the end'} onPress={onPress} style={styles.toEnd}>
-			<Icon name="arrow.down" size={16} weight="semibold" />
-			{news && (
-				<Text kind="sub" weight="600">
-					New
-				</Text>
-			)}
-		</Pressable>
+		<Tap label={news ? 'Something new. Scroll to the end' : 'Scroll to the end'} onPress={onPress}>
+			<Row gap={6} style={styles.toEnd}>
+				<Icon name="arrow.down" size={16} weight="semibold" />
+				{news && (
+					<Text kind="sub" weight="600">
+						New
+					</Text>
+				)}
+			</Row>
+		</Tap>
 	</Glass>
 );
 
@@ -152,12 +153,14 @@ function Older({ top }: { top: number }) {
 	return (
 		<View style={{ paddingTop: top }}>
 			{more && (
-				<Pressable accessibilityRole="button" disabled={loading} onPress={() => open.loadOlder()} style={styles.older}>
-					{loading && <ActivityIndicator size="small" />}
-					<Text kind="sub" tone="muted">
-						{loading ? 'Loading earlier messages…' : 'Load earlier messages'}
-					</Text>
-				</Pressable>
+				<Tap disabled={loading} onPress={() => open.loadOlder()}>
+					<Row style={styles.older}>
+						{loading && <ActivityIndicator size="small" />}
+						<Text kind="sub" tone="muted">
+							{loading ? 'Loading earlier messages…' : 'Load earlier messages'}
+						</Text>
+					</Row>
+				</Tap>
 			)}
 		</View>
 	);
@@ -167,6 +170,6 @@ const styles = StyleSheet.create({
 	feed: { flex: 1 },
 	dock: { position: 'absolute', right: gutter },
 	glass: { borderRadius: touch / 2 },
-	toEnd: { minWidth: touch, minHeight: touch, paddingHorizontal: space.m, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-	older: { minHeight: touch, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s }
+	toEnd: { minWidth: touch, minHeight: touch, paddingHorizontal: space.m, justifyContent: 'center' },
+	older: { minHeight: touch, justifyContent: 'center' }
 });

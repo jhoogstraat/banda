@@ -1,4 +1,4 @@
-import { ActionSheetIOS, Alert, Platform } from 'react-native';
+import { ActionSheetIOS, Alert, Platform, type AlertType } from 'react-native';
 
 /** Asks before something that can't be undone, or that others will see. Resolves to true when they agree. */
 export const confirm = (title: string, message: string, action: string, destructive = false) =>
@@ -13,3 +13,7 @@ export const confirm = (title: string, message: string, action: string, destruct
 			(i) => done(i === 0)
 		);
 	});
+
+/** Asks for one line of text, starting with `text`, and does `then` with it unless it is empty. */
+export const ask = (title: string, message: string | undefined, action: string, then: (text: string) => void, text = '', type: AlertType = 'plain-text') =>
+	Alert.prompt(title, message, [{ text: 'Cancel', style: 'cancel' }, { text: action, isPreferred: true, onPress: (t?: string) => void (t?.trim() && then(t)) }], type, text);

@@ -2,15 +2,15 @@
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-	import { ConnectError } from '@connectrpc/connect';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import SearchHit from '#lib/components/search-hit.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
-	import { api } from '#lib/api.js';
-	import { SearchKind, type SearchResult } from '#lib/gen/banda/v1/banda_pb.js';
-	import { noRepo, projectName, projects, threads } from '#lib/threads.svelte.js';
+	import Input from '#lib/ui/input.svelte';
+	import Select from '#lib/ui/select.svelte';
+	import { api, why } from '#lib/api.js';
+	import type { SearchResult } from '#lib/gen/banda/v1/banda_pb.js';
+	import { noRepo, projectName, searchKinds } from '#lib/projects.js';
+	import { projects, threads } from '#lib/threads.svelte.js';
 
 	// Everything the team and its agents said, searchable; the filters live in the URL so a search can be shared.
 	const p = page.url.searchParams;
@@ -22,7 +22,6 @@
 		after: p.get('after') ?? '',
 		before: p.get('before') ?? ''
 	});
-	const kinds: Record<string, SearchKind> = { people: SearchKind.PEOPLE, agent: SearchKind.AGENT, code: SearchKind.CODE };
 	let results = $state<SearchResult[]>();
 	let error = $state('');
 	let asked = 0;
@@ -43,10 +42,10 @@
 			if (!q.trim()) return (results = undefined);
 			try {
 				const repoUrl = repo === noRepo ? '' : repo || undefined; // unset is any project
-				const res = await api.search({ query: q, actor, repoUrl, kind: kinds[kind], after: day(after), before: day(before, 1), limit: 50 });
+				const res = await api.search({ query: q, actor, repoUrl, kind: searchKinds.find(([k]) => k === kind)?.[2], after: day(after), before: day(before, 1), limit: 50 });
 				if (n === asked) [results, error] = [res.results, ''];
 			} catch (e) {
-				if (n === asked) error = ConnectError.from(e).rawMessage;
+				if (n === asked) error = why(e);
 			}
 		}, 200);
 		return () => clearTimeout(timer);
@@ -63,25 +62,13 @@
 				<Input bind:value={f.q} autofocus placeholder="Search messages, agent replies, commands and files" class="h-10 pl-9" aria-label="Search" />
 			</div>
 			<div class="flex flex-wrap items-center gap-2 text-sm">
-				<NativeSelect bind:value={f.actor} size="sm" aria-label="Person">
-					<NativeSelectOption value="">Anyone</NativeSelectOption>
-					<NativeSelectOption value="agent">Agents</NativeSelectOption>
-					{#each threads.users as u (u.id)}<NativeSelectOption value={u.id}>{u.name}</NativeSelectOption>{/each}
-				</NativeSelect>
-				<NativeSelect bind:value={f.kind} size="sm" aria-label="Kind">
-					<NativeSelectOption value="">Everything</NativeSelectOption>
-					<NativeSelectOption value="people">Messages</NativeSelectOption>
-					<NativeSelectOption value="agent">Agent replies</NativeSelectOption>
-					<NativeSelectOption value="code">Tool calls and reviews</NativeSelectOption>
-				</NativeSelect>
-				<NativeSelect bind:value={f.repo} size="sm" aria-label="Project">
-					<NativeSelectOption value="">All projects</NativeSelectOption>
-					{#each new Set([...projects(), ...(f.repo ? [f.repo] : [])]) as url (url)}<NativeSelectOption value={url}>{projectName(url)}</NativeSelectOption>{/each}
-				</NativeSelect>
+				<Select small bind:value={f.actor} aria-label="Person" options={[['', 'Anyone'], ['agent', 'Agents'], ...threads.users.map((u) => [u.id, u.name] as const)]} />
+				<Select small bind:value={f.kind} aria-label="Kind" options={searchKinds.map(([k, text]) => [k, text] as const)} />
+				<Select small bind:value={f.repo} aria-label="Project" options={[['', 'All projects'], ...[...new Set([...projects(), ...(f.repo ? [f.repo] : [])])].map((url) => [url, projectName(url)] as const)]} />
 				<!-- The range wraps as one. -->
 				<div class="flex items-center gap-1.5 text-muted-foreground">
-					<label class="flex items-center gap-1.5">From <Input type="date" bind:value={f.after} class="h-8 w-auto" /></label>
-					<label class="flex items-center gap-1.5">to <Input type="date" bind:value={f.before} class="h-8 w-auto" /></label>
+					<label class="flex items-center gap-1.5">From <Input type="date" bind:value={f.after} class="w-auto" /></label>
+					<label class="flex items-center gap-1.5">to <Input type="date" bind:value={f.before} class="w-auto" /></label>
 				</div>
 			</div>
 

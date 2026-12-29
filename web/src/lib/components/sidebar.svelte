@@ -1,57 +1,44 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import BellIcon from '@lucide/svelte/icons/bell';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import KeyboardIcon from '@lucide/svelte/icons/keyboard';
 	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
-	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
 	import LogOutIcon from '@lucide/svelte/icons/log-out';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import SquarePenIcon from '@lucide/svelte/icons/square-pen';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import UserIcon from '@lucide/svelte/icons/user';
 	import UsersIcon from '@lucide/svelte/icons/users';
-	import IconButton from '#lib/components/icon-button.svelte';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as InputGroup from '#lib/components/ui/input-group/index.js';
-	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import IconButton from '#lib/ui/icon-button.svelte';
+	import ProjectFilter from '#lib/components/project-filter.svelte';
+	import Dialog from '#lib/ui/dialog.svelte';
+	import MenuItem from '#lib/ui/menu-item.svelte';
+	import Menu from '#lib/ui/menu.svelte';
 	import NewThreadDialog from '#lib/components/new-thread-dialog.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
 	import PullRequestChip from '#lib/components/pull-request-chip.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { phone } from '#lib/phone.js';
 	import { asking, asks, raceTitle, size, type Family } from '#lib/inbox.js';
-	import { askNotify, signOut, matches, noRepo, projectName, projects, sidebarSections, threads, unfolded, unread, userName, waiting } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { ui } from '#lib/shortcuts.svelte.js';
+	import { askNotify, signOut, matches, projects, sidebarSections, threads, unfolded, unread, userName, waiting } from '#lib/threads.svelte.js';
+	import { ago } from '#lib/format.js';
 
 	const sections = $derived.by(sidebarSections);
 	const name = $derived(threads.me?.name ?? '');
 	let newOpen = $state(false);
 
-	// On phones the sidebar is a drawer: close it once a link was followed.
-	const sidebar = Sidebar.useSidebar();
-	$effect(() => {
-		void page.url.pathname;
-		sidebar.setOpenMobile(false);
-	});
+	afterNavigate(() => (ui.drawer = false)); // a link in it was followed
 </script>
 
 {#snippet title(text: string, n: number)}
 	{text}
 	<span class="ml-auto rounded-full px-1.5 text-[10px] tabular-nums {text === 'Needs input' ? 'bg-attention-surface text-attention-foreground' : 'bg-sidebar-accent'}">{n}</span>
-{/snippet}
-
-<!-- An account menu entry; sign-out leaves the SPA with a full reload. -->
-{#snippet link(href: string, Icon: typeof UserIcon, label: string, keys = '')}
-	<DropdownMenu.Item>
-		{#snippet child({ props })}
-			<a {href} {...props}>
-				<Icon />{label}{#if keys}<DropdownMenu.Shortcut>{keys}</DropdownMenu.Shortcut>{/if}
-			</a>
-		{/snippet}
-	</DropdownMenu.Item>
 {/snippet}
 
 <!-- A thread, or with race the race's row: its most urgent try t, its title and count, linking to compare. -->
@@ -99,7 +86,7 @@
 			>
 				{#if !open}{#each f.children.slice(0, 4) as c (c.thread.id)}<StatusDot status={c.thread.status} waiting={waiting(c.thread)} />{/each}{/if}
 				{f.children.length}
-				<ChevronRightIcon class="size-3 transition-transform {open ? 'rotate-90' : ''}" />
+				<Chevron {open} class="size-3" />
 			</button>
 		{/if}
 	</div>
@@ -121,7 +108,7 @@
 	{:else if list.length && fold}
 		<details class="group space-y-0.5" aria-label={text}>
 			<summary class="flex cursor-pointer list-none items-center gap-1 px-2 py-1 text-xs font-medium text-muted-foreground">
-				<ChevronRightIcon class="size-3 transition-transform group-open:rotate-90" />
+				<Chevron class="size-3" />
 				{@render title(text, n)}
 			</summary>
 			{#each list as f (f.race ?? f.thread.id)}{@render family(f)}{/each}
@@ -134,39 +121,20 @@
 	{/if}
 {/snippet}
 
-<Sidebar.Root>
-	<Sidebar.Header class="gap-3 p-3">
+{#snippet contents()}
+	<div class="flex flex-col gap-3 p-3">
 		<span class="px-1 font-heading text-lg font-semibold tracking-tight highlighter:font-extrabold highlighter:tracking-tighter logbook:text-xl common-room:text-2xl common-room:font-extrabold common-room:tracking-tighter common-room:text-primary">Banda</span>
 		<div class="flex items-center gap-1">
-			<InputGroup.Root class="h-8">
-				<InputGroup.Addon><SearchIcon /></InputGroup.Addon>
-				<InputGroup.Input placeholder="Search" aria-label="Search threads" bind:value={threads.search} />
-			</InputGroup.Root>
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<IconButton
-							{...props}
-							icon={ListFilterIcon}
-							label={threads.project ? `Project: ${projectName(threads.project)}` : 'Filter by project'}
-							variant={threads.project ? 'secondary' : 'ghost'}
-						/>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content align="end" class="w-60">
-					<DropdownMenu.RadioGroup bind:value={threads.project}>
-						<DropdownMenu.RadioItem value="">All projects</DropdownMenu.RadioItem>
-						{#each projects() as p (p)}
-							<DropdownMenu.RadioItem value={p} title={p === noRepo ? undefined : p}><span class="truncate">{projectName(p)}</span></DropdownMenu.RadioItem>
-						{/each}
-					</DropdownMenu.RadioGroup>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+			<label class="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-lg border border-input px-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
+				<SearchIcon class="size-4 shrink-0 text-muted-foreground" />
+				<input placeholder="Search" aria-label="Search threads" bind:value={threads.search} class="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm" />
+			</label>
+			<ProjectFilter projects={projects()} />
 			<IconButton icon={UsersIcon} label="Team" keys="G T" href="/team" variant={page.url.pathname === '/team' ? 'secondary' : 'ghost'} />
 			<IconButton icon={SquarePenIcon} label="New thread" keys="C" onclick={() => (newOpen = true)} />
 		</div>
-	</Sidebar.Header>
-	<Sidebar.Content class="space-y-3 overscroll-contain px-2 pb-3">
+	</div>
+	<div class="flex min-h-0 flex-1 flex-col space-y-3 overflow-auto overscroll-contain px-2 pb-3 [scrollbar-width:none]">
 		<a
 			href="/decisions"
 			class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-sidebar-accent/50 {page.url.pathname === '/decisions'
@@ -187,31 +155,40 @@
 		{@render section('Earlier', sections.earlier, true)}
 		{@render section('Snoozed', sections.snoozed, true)}
 		{@render section('Settled', sections.settled, true)}
-	</Sidebar.Content>
-	<Sidebar.Footer class="border-t p-2">
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class="flex w-full items-center gap-2 rounded-md p-1 text-left hover:bg-sidebar-accent/50" aria-label="Account">
-				<UserAvatar {name} class="size-7" />
-				<span class="min-w-0 flex-1 truncate text-sm">{name}</span>
-				<ChevronsUpDownIcon class="size-4 shrink-0 text-muted-foreground" />
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content side="top" align="start" class="w-(--bits-dropdown-menu-anchor-width) min-w-56">
-				{@render link(`/u/${threads.me?.id ?? ''}`, UserIcon, 'Your profile')}
-				{@render link('/settings', SettingsIcon, 'Settings', 'G S')}
-				{#if threads.notify === 'default'}
-					<DropdownMenu.Item onSelect={askNotify}><BellIcon />Enable notifications</DropdownMenu.Item>
-				{:else}
-					{@render link('/settings#notifications', BellIcon, 'Notifications')}
-				{/if}
-				{@render link('/settings#shortcuts', KeyboardIcon, 'Keyboard shortcuts')}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item>
-					{#snippet child({ props })}
-						<a href="/auth/logout" {...props} onclick={(e) => (e.preventDefault(), signOut())}><LogOutIcon />Sign out</a>
-					{/snippet}
-				</DropdownMenu.Item>
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-	</Sidebar.Footer>
-</Sidebar.Root>
-<NewThreadDialog bind:open={newOpen} />
+	</div>
+	<div class="border-t p-2">
+		<Menu class="w-60">
+			{#snippet button(opener)}
+				<button {...opener} type="button" class="flex w-full items-center gap-2 rounded-md p-1 text-left hover:bg-sidebar-accent/50" aria-label="Account">
+					<UserAvatar {name} class="size-7" />
+					<span class="min-w-0 flex-1 truncate text-sm">{name}</span>
+					<ChevronsUpDownIcon class="size-4 shrink-0 text-muted-foreground" />
+				</button>
+			{/snippet}
+			{#if threads.me}<MenuItem href="/u/{threads.me.id}"><UserIcon />Your profile</MenuItem>{/if}
+			<MenuItem href="/settings" keys="G S"><SettingsIcon />Settings</MenuItem>
+			{#if threads.notify === 'default'}
+				<MenuItem onclick={askNotify}><BellIcon />Enable notifications</MenuItem>
+			{:else}
+				<MenuItem href="/settings#notifications"><BellIcon />Notifications</MenuItem>
+			{/if}
+			<MenuItem href="/settings#shortcuts"><KeyboardIcon />Keyboard shortcuts</MenuItem>
+			<div role="separator" class="-mx-1 my-1 h-px bg-border"></div>
+			<!-- Leaves the app with a full reload. -->
+			<MenuItem href="/auth/logout" onclick={(e) => (e.preventDefault(), signOut())}><LogOutIcon />Sign out</MenuItem>
+		</Menu>
+	</div>
+{/snippet}
+
+<!-- The only place that knows about screen sizes: a column on a desktop, a drawer on phones. -->
+{#if !phone.current}
+	<div class="shrink-0 overflow-hidden transition-[width] duration-200 {ui.sidebar ? 'w-64' : 'w-0'}" inert={!ui.sidebar}>
+		<div class="flex h-full w-64 flex-col border-r bg-sidebar text-sidebar-foreground">{@render contents()}</div>
+	</div>
+{:else if ui.drawer}
+	<!-- It takes the focus itself: in the search field, a phone's keyboard would cover it. -->
+	<Dialog title="Sidebar" bare autofocus onclose={() => (ui.drawer = false)} class="drawer m-0 h-dvh max-h-none w-72 rounded-none border-r bg-sidebar text-sidebar-foreground">
+		<div class="flex h-full flex-col">{@render contents()}</div>
+	</Dialog>
+{/if}
+{#if newOpen}<NewThreadDialog onclose={() => (newOpen = false)} />{/if}

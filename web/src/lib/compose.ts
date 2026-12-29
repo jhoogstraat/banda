@@ -64,3 +64,46 @@ export function complete(text: string, caret: number, { name, slash }: Suggestio
 	const done = slash ? `/${name} ` : `${before.slice(0, before.lastIndexOf('@'))}@${name} `;
 	return { text: done + text.slice(caret), caret: done.length };
 }
+
+type Writing = {
+	text: string;
+	owner: boolean;
+	/** The thread is in chat mode. */
+	chat: boolean;
+	/** The text names a person. */
+	person: boolean;
+	/** The owner's name. */
+	theirs: string;
+};
+
+/** What the text being written will do, where the box doesn't say it already: the placeholder is gone once there is text. */
+export function outcome(t: Pick<Thread, 'teammateTurns' | 'trusted'>, { text, owner, chat, person, theirs }: Writing) {
+	const agent = /@agent\b/.test(text);
+	if (!text.trim()) return '';
+	if (!owner) {
+		if (!agent) return '';
+		if (!t.teammateTurns) return `Suggests this prompt to ${theirs}`;
+		return t.trusted ? 'Asks the agent right away' : `Asks ${theirs} to run this turn`;
+	}
+	if (agent) return chat ? 'Asks the agent' : '';
+	// The API starts no turn for these (thread.Send): the thread becomes a conversation.
+	return chat ? 'Goes to the team. Add @agent to ask the agent.' : person ? 'Goes to the team, not the agent. Add @agent to ask it too.' : '';
+}
+
+type Box = { text: string; files: unknown[]; review: Comment[] };
+
+/** A message that didn't go out is back in the box, before what was written since. */
+export const putBack = <T extends Box>(now: T, sent: T): T => ({
+	...now,
+	text: now.text.trim() && sent.text ? `${sent.text}\n${now.text}` : sent.text || now.text,
+	files: [...sent.files, ...now.files],
+	review: [...sent.review, ...now.review]
+});
+
+/** A text cut where it mentions the agent or one of `names`: every second part is a mention. */
+export function mentions(text: string, names: string[]) {
+	const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	// Longest names first, so "@bobby" is not cut at "@bob".
+	const known = names.filter(Boolean).sort((a, b) => b.length - a.length).map(escape);
+	return text.split(new RegExp(`(@(?:${['agent\\b', ...known].join('|')}))`));
+}

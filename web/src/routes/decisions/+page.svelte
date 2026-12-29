@@ -2,14 +2,15 @@
 	import { goto } from '$app/navigation';
 	import ChatItem from '#lib/components/chat-item.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import { apply, newChat } from '#lib/events.js';
 	import { PermissionDecision, PermissionMode, type Decision } from '#lib/gen/banda/v1/banda_pb.js';
 	import { ui } from '#lib/shortcuts.svelte.js';
-	import { projectName, threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { threads, userName } from '#lib/threads.svelte.js';
+	import { ago } from '#lib/format.js';
+	import { projectName, titleOf } from '#lib/projects.js';
 
 	// Every pending decision in the threads I can decide, oldest first, live from the inbox stream. Each is the
 	// chat's own card, so answering here makes the same calls; the keys answer the selected one.
@@ -37,7 +38,7 @@
 			done.push(k);
 			return true;
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 			return false;
 		}
 	}
@@ -45,7 +46,7 @@
 	function answer(d: Decision, always = false) {
 		const threadId = d.request!.threadId;
 		const k = d.request!.kind;
-		if (k.case === 'turnRequest') return act(key(d), api.approveTurn({ threadId, requestSeq: d.request!.seq }));
+		if (k.case === 'turnRequest') return act(key(d), api.resolveTurn({ threadId, requestSeq: d.request!.seq, approve: true }));
 		if (k.case !== 'permissionRequested') return;
 		// A question is answered with its options, in its card.
 		if (k.value.toolName === 'AskUserQuestion') return;
@@ -110,7 +111,7 @@
 				>
 					<header class="flex min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
 						{#if !mine}<UserAvatar name={userName(t.ownerId)} class="size-4" />{/if}
-						<a href={href(d)} class="min-w-0 truncate font-medium text-foreground hover:underline">{t.title || 'Untitled thread'}</a>
+						<a href={href(d)} class="min-w-0 truncate font-medium text-foreground hover:underline">{titleOf(t)}</a>
 						<span class="hidden shrink-0 sm:inline">{projectName(t.repoUrl)}</span>
 						{#if !mine}<span class="shrink-0">{userName(t.ownerId)}’s thread</span>{/if}
 						<span class="ml-auto shrink-0 tabular-nums">{ago(d.request!.time, threads.now)}</span>

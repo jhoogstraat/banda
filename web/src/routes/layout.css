@@ -1,6 +1,4 @@
 @import 'tailwindcss';
-@import "tw-animate-css";
-@import "shadcn-svelte/tailwind.css";
 /* Every theme's fonts. A browser fetches a font file only once text uses it, so a person pays for their own theme. */
 @import "@fontsource-variable/schibsted-grotesk";
 @import "@fontsource-variable/spline-sans-mono";
@@ -21,7 +19,6 @@
 
 /* What every theme derives from its base tokens. */
 :root {
-	--card-foreground: var(--foreground);
 	--popover: var(--card);
 	--popover-foreground: var(--foreground);
 	--secondary: var(--muted);
@@ -29,16 +26,6 @@
 	--accent: var(--muted);
 	--accent-foreground: var(--foreground);
 	--sidebar-foreground: var(--foreground);
-	--sidebar-primary: var(--primary);
-	--sidebar-primary-foreground: var(--primary-foreground);
-	--sidebar-accent-foreground: var(--foreground);
-	--sidebar-border: var(--border);
-	--sidebar-ring: var(--ring);
-	--chart-1: oklch(0.87 0 0);
-	--chart-2: oklch(0.556 0 0);
-	--chart-3: oklch(0.439 0 0);
-	--chart-4: oklch(0.371 0 0);
-	--chart-5: oklch(0.269 0 0);
 }
 
 /* Highlighter, the default: black and white, and yellow only on what blocks a person. */
@@ -107,6 +94,26 @@
 	--diff-del-foreground: oklch(0.808 0.114 19.571);
 }
 
+/* What Logbook and Common room share in light mode. */
+:root[data-theme='logbook'],
+:root[data-theme='common-room'] {
+	--card: oklch(1 0 0);
+	--secondary: var(--muted);
+	--ring: var(--primary);
+	--success: oklch(0.62 0.13 170);
+	--success-foreground: oklch(0.42 0.09 170);
+	--warning: oklch(0.8 0.15 80);
+	--warning-foreground: oklch(0.46 0.11 60);
+	--diff-add: oklch(0.68 0.17 150);
+	--diff-add-foreground: oklch(0.43 0.11 150);
+	--diff-del: oklch(0.63 0.2 25);
+	--diff-del-foreground: oklch(0.46 0.16 25);
+	--attention: var(--warning);
+	--attention-surface: color-mix(in oklch, var(--warning) 20%, transparent);
+	--attention-foreground: var(--warning-foreground);
+	--attention-text: var(--warning-foreground);
+}
+
 /* Logbook: the thread reads like a record. Serif for titles and the agent, sans for people and controls, ink for action. */
 :root[data-theme='logbook'] {
 	--theme-sans: 'Instrument Sans Variable', sans-serif;
@@ -116,32 +123,17 @@
 	--radius: 0.375rem;
 	--background: oklch(0.985 0.004 250);
 	--foreground: oklch(0.25 0.035 262);
-	--card: oklch(1 0 0);
 	--primary: oklch(0.43 0.17 268);
 	--primary-foreground: oklch(0.985 0.004 250);
-	--secondary: var(--muted);
 	--muted: oklch(0.945 0.009 255);
 	--muted-foreground: oklch(0.47 0.022 260);
 	--destructive: oklch(0.485 0.19 25);
 	--border: oklch(0.885 0.014 255);
 	--input: oklch(0.885 0.014 255);
-	--ring: var(--primary);
 	--sidebar: oklch(0.955 0.009 252);
 	--sidebar-accent: oklch(0.915 0.014 258);
-	--success: oklch(0.62 0.13 170);
-	--success-foreground: oklch(0.42 0.09 170);
-	--warning: oklch(0.8 0.15 80);
-	--warning-foreground: oklch(0.46 0.11 60);
 	--info: oklch(0.62 0.11 225);
 	--info-foreground: oklch(0.44 0.1 235);
-	--diff-add: oklch(0.68 0.17 150);
-	--diff-add-foreground: oklch(0.43 0.11 150);
-	--diff-del: oklch(0.63 0.2 25);
-	--diff-del-foreground: oklch(0.46 0.16 25);
-	--attention: var(--warning);
-	--attention-surface: color-mix(in oklch, var(--warning) 20%, transparent);
-	--attention-foreground: var(--warning-foreground);
-	--attention-text: var(--warning-foreground);
 }
 
 .dark[data-theme='logbook'] {
@@ -178,32 +170,17 @@
 	--radius: 0.75rem;
 	--background: oklch(0.985 0.005 340);
 	--foreground: oklch(0.26 0.045 335);
-	--card: oklch(1 0 0);
 	--primary: oklch(0.49 0.19 358);
 	--primary-foreground: oklch(0.985 0.005 340);
-	--secondary: var(--muted);
 	--muted: oklch(0.945 0.014 335);
 	--muted-foreground: oklch(0.48 0.035 335);
 	--destructive: oklch(0.485 0.19 27);
 	--border: oklch(0.895 0.024 335);
 	--input: oklch(0.895 0.024 335);
-	--ring: var(--primary);
 	--sidebar: oklch(0.945 0.02 335);
 	--sidebar-accent: oklch(0.905 0.03 335);
-	--success: oklch(0.62 0.13 170);
-	--success-foreground: oklch(0.42 0.09 170);
-	--warning: oklch(0.8 0.15 80);
-	--warning-foreground: oklch(0.46 0.11 60);
 	--info: oklch(0.62 0.11 235);
 	--info-foreground: oklch(0.44 0.1 245);
-	--diff-add: oklch(0.68 0.17 150);
-	--diff-add-foreground: oklch(0.43 0.11 150);
-	--diff-del: oklch(0.63 0.2 25);
-	--diff-del-foreground: oklch(0.46 0.16 25);
-	--attention: var(--warning);
-	--attention-surface: color-mix(in oklch, var(--warning) 20%, transparent);
-	--attention-foreground: var(--warning-foreground);
-	--attention-text: var(--warning-foreground);
 }
 
 .dark[data-theme='common-room'] {
@@ -236,19 +213,9 @@
 	--font-heading: var(--theme-heading);
 	--font-prose: var(--theme-prose);
 	--font-mono: var(--theme-mono);
-	--color-sidebar-ring: var(--sidebar-ring);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
 	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
 	--color-sidebar-foreground: var(--sidebar-foreground);
 	--color-sidebar: var(--sidebar);
-	--color-chart-5: var(--chart-5);
-	--color-chart-4: var(--chart-4);
-	--color-chart-3: var(--chart-3);
-	--color-chart-2: var(--chart-2);
-	--color-chart-1: var(--chart-1);
 	--color-ring: var(--ring);
 	--color-input: var(--input);
 	--color-border: var(--border);
@@ -277,7 +244,6 @@
 	--color-primary: var(--primary);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-popover: var(--popover);
-	--color-card-foreground: var(--card-foreground);
 	--color-card: var(--card);
 	--color-foreground: var(--foreground);
 	--color-background: var(--background);
@@ -285,9 +251,6 @@
 	--radius-md: calc(var(--radius) * 0.8);
 	--radius-lg: var(--radius);
 	--radius-xl: calc(var(--radius) * 1.4);
-	--radius-2xl: calc(var(--radius) * 1.8);
-	--radius-3xl: calc(var(--radius) * 2.2);
-	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
 /* A small inline control keeps its look, with a thumb-sized target around it on touch screens.
@@ -301,6 +264,11 @@
 			inset: -0.75rem -0.25rem;
 		}
 	}
+}
+
+/* What a person types or picks in. 16px under a finger: iOS zooms into anything smaller. */
+@utility field {
+	@apply w-full min-w-0 rounded-lg border border-input bg-transparent text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:ring-destructive/40;
 }
 
 /* A marker stroke over text that waits for a person. A solid fill: e2e/ui.spec.ts measures contrast on background-color.
@@ -321,6 +289,111 @@
 /* The dot of what waits for a person. Highlighter's yellow barely shows on a light page, so there it has a dark outline. */
 @utility attention-dot {
 	@apply bg-attention ring-2 ring-attention/30 highlighter:ring-1 highlighter:ring-foreground highlighter:dark:ring-2 highlighter:dark:ring-attention/30;
+}
+
+/* What lib/chat/markdown.svelte renders. */
+@layer components {
+	.markdown {
+		@apply min-w-0;
+		> * + *,
+		:is(li > div, blockquote, details, [data-note] > div) > * + * {
+			@apply mt-3;
+		}
+		:is(h1, h2, h3, h4, h5, h6) {
+			@apply font-semibold;
+		}
+		> :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+			@apply mt-5;
+		}
+		h1 {
+			@apply text-2xl;
+		}
+		h2 {
+			@apply text-xl;
+		}
+		h3 {
+			@apply text-lg;
+		}
+		:is(h4, h5, h6) {
+			@apply text-base;
+		}
+		strong {
+			@apply font-semibold;
+		}
+		a {
+			@apply font-medium wrap-anywhere underline underline-offset-2 hover:text-foreground/80;
+		}
+		:not(pre) > code,
+		kbd {
+			@apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.9em] wrap-anywhere;
+		}
+		blockquote {
+			@apply border-l-4 pl-4 text-muted-foreground;
+		}
+		.alert {
+			@apply border-current py-1;
+			> :not(strong) {
+				@apply text-foreground;
+			}
+		}
+		:is(ol, ul) {
+			@apply ml-5 list-outside space-y-1.5;
+		}
+		ol {
+			@apply list-decimal;
+		}
+		ul {
+			@apply list-disc;
+		}
+		.task {
+			@apply -ml-5 flex list-none items-baseline gap-2;
+		}
+		summary {
+			@apply cursor-pointer;
+		}
+		hr {
+			@apply my-5;
+		}
+		del {
+			@apply text-muted-foreground;
+		}
+		table {
+			@apply w-full border-collapse text-sm;
+		}
+		:is(th, td) {
+			@apply max-w-100 min-w-24 px-4 py-2.5 wrap-break-word;
+		}
+		th:not([align]) {
+			@apply text-left;
+		}
+		thead {
+			@apply bg-muted/80;
+		}
+		tbody tr {
+			@apply border-t;
+		}
+	}
+
+	/* GitHub's colors for code, by the kinds of lib/chat/highlight.ts. */
+	.code-keyword {
+		color: light-dark(#cf222e, #ff7b72);
+	}
+	.code-string {
+		color: light-dark(#0a3069, #a5d6ff);
+	}
+	.code-number,
+	.code-attr {
+		color: light-dark(#0550ae, #79c0ff);
+	}
+	.code-comment {
+		color: light-dark(#59636e, #9198a1);
+	}
+	.code-title {
+		color: light-dark(#8250df, #d2a8ff);
+	}
+	.code-type {
+		color: light-dark(#953800, #ffa657);
+	}
 }
 
 @layer base {
@@ -371,7 +444,26 @@
 	::after {
 		animation-duration: 0.01ms !important;
 		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
+		transition-duration: 0s !important; /* any longer, and every element is a transition of its own: a new theme reaches the inner ones frames late */
 		scroll-behavior: auto !important;
 	}
+}
+
+@keyframes appear {
+	from {
+		opacity: 0;
+		scale: 0.97;
+	}
+}
+@keyframes slide-in {
+	from {
+		translate: -100%;
+	}
+}
+dialog[open],
+[popover]:popover-open {
+	animation: appear 100ms ease-out;
+}
+dialog.drawer[open] {
+	animation: slide-in 200ms ease-out;
 }

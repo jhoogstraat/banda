@@ -1,27 +1,17 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import * as PromptInput from '#lib/components/ai-elements/prompt-input/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import Chip from '#lib/chat/chip.svelte';
+	import MenuItem from '#lib/ui/menu-item.svelte';
+	import Menu from '#lib/ui/menu.svelte';
 
-	// A composer toolbar chip that picks one of a few values (model, effort).
-	let {
-		value = $bindable(),
-		options,
-		icon: Icon,
-		label
-	}: { value: string; options: string[]; icon: Component; label: string } = $props();
+	// A composer toolbar chip that picks one of a few values (model, effort). An option is its value, or [value, text].
+	let { value = $bindable(), options, icon: Icon, label }: { value: string; options: readonly (string | readonly [string, string])[]; icon: Component; label: string } = $props();
+	const lines = $derived(options.map((o) => (typeof o === 'string' ? ([o, o] as const) : o)));
+	const shown = $derived(lines.find(([v]) => v === value)?.[1] ?? value);
 </script>
 
-<DropdownMenu.Root>
-	<DropdownMenu.Trigger>
-		{#snippet child({ props })}
-			<PromptInput.Button {...props} size="sm" aria-label="{label}: {value}"><Icon /> {value}</PromptInput.Button>
-		{/snippet}
-	</DropdownMenu.Trigger>
-	<DropdownMenu.Content align="start" class="w-48">
-		<DropdownMenu.Label>{label}</DropdownMenu.Label>
-		<DropdownMenu.RadioGroup bind:value>
-			{#each options as o (o)}<DropdownMenu.RadioItem value={o} closeOnSelect>{o}</DropdownMenu.RadioItem>{/each}
-		</DropdownMenu.RadioGroup>
-	</DropdownMenu.Content>
-</DropdownMenu.Root>
+<Menu class="w-48">
+	{#snippet button(opener)}<Chip {...opener} aria-label="{label}: {shown}"><Icon /> {shown}</Chip>{/snippet}
+	<p class="px-1.5 py-1 text-xs font-medium text-muted-foreground">{label}</p>
+	{#each lines as [v, text] (v)}<MenuItem picked={v === value} onclick={() => (value = v)}>{text}</MenuItem>{/each}
+</Menu>

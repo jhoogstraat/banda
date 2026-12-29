@@ -49,28 +49,11 @@ func (s *Store) Brief(ctx context.Context, viewerID string) (Brief, error) {
 			WHERE o.settled_at > $2 AND o.user_id <> $1 ORDER BY o.settled_at DESC LIMIT $3`, []any{viewerID, b.Since, briefMax}},
 	} {
 		var err error
-		if *q.list, err = s.briefItems(ctx, q.query, q.args...); err != nil {
+		if *q.list, err = all[BriefItem](ctx, s, q.query, q.args...); err != nil {
 			return b, err
 		}
 	}
 	return b, nil
-}
-
-func (s *Store) briefItems(ctx context.Context, query string, args ...any) ([]BriefItem, error) {
-	rows, err := s.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []BriefItem
-	for rows.Next() {
-		var i BriefItem
-		if err := rows.Scan(&i.ThreadID, &i.Title, &i.OwnerID, &i.Text, &i.Time); err != nil {
-			return nil, err
-		}
-		out = append(out, i)
-	}
-	return out, rows.Err()
 }
 
 // SetBriefSeen records that the user saw their brief up to until; it never moves back.

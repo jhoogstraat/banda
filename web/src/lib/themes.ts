@@ -1,4 +1,4 @@
-// The look chosen in Settings, per browser, next to the mode. id is <html data-theme>, set by mode-watcher: '' is the
+// The look chosen in Settings, per browser, next to the mode. id is <html data-theme> (look.svelte.ts): '' is the
 // default. colors is the browser's bar, each mode's --background. The tokens are in routes/layout.css.
 export const themes = [
 	{ id: '', label: 'Highlighter', colors: { dark: '#161616', light: '#fdfdfd' } },

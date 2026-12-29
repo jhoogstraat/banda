@@ -1,12 +1,14 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { Alert } from 'react-native';
 import { router } from 'expo-router';
-import { api, errorText } from '@/api/client';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
 import { openHref } from '@/state/links';
 import { settle, snooze } from '@/state/shelve';
-import { openThread, repoFixable } from '@/state/thread';
-import { haptic, type SFSymbol } from '@/ui';
+import { fixable, openThread } from '@/state/thread';
+import { ask, haptic, type SFSymbol } from '@/ui';
 import { Mode, Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { titleOf } from '@web/projects.ts';
 import { noun } from '@web/pullrequests.ts';
 import { isSnoozed } from '@web/snooze.ts';
 
@@ -17,13 +19,13 @@ export type Action = { id: string; title: string; icon: SFSymbol; destructive?: 
 async function act(t: Thread, where: 'list' | 'thread', call: () => Promise<unknown>) {
 	const open = where === 'thread' ? openThread(t.id) : undefined;
 	let ok = true;
-	if (open) ok = await open.act(call());
+	if (open) ok = await open.act(call);
 	else
 		try {
 			await call();
 		} catch (e) {
 			ok = false;
-			Alert.alert(t.title || 'Untitled thread', errorText(e));
+			Alert.alert(titleOf(t), errorText(e));
 		}
 	if (ok) haptic.done();
 	else haptic.failed();
@@ -32,16 +34,7 @@ async function act(t: Thread, where: 'list' | 'thread', call: () => Promise<unkn
 const when = (d: Date) => d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 
 const rename = (t: Thread, where: 'list' | 'thread') =>
-	Alert.prompt(
-		'Rename this thread',
-		'Everyone sees the new title.',
-		[
-			{ text: 'Cancel', style: 'cancel' },
-			{ text: 'Rename', isPreferred: true, onPress: (title?: string) => void (title?.trim() && title !== t.title && act(t, where, () => api.renameThread({ threadId: t.id, title }))) }
-		],
-		'plain-text',
-		t.title
-	);
+	ask('Rename this thread', 'Everyone sees the new title.', 'Rename', (title) => title !== t.title && act(t, where, () => api.updateThread({ threadId: t.id, title })), t.title);
 
 /**
  * What I can do with a thread, in groups: the menu under a thread's title and the one a long press opens in a list.
@@ -62,7 +55,7 @@ export function threadActions(t: Thread, me: string | undefined, where: 'list' |
 		{ id: 'spawn', title: 'Spawn a sub-thread', icon: 'plus.square.on.square', run: page('spawn') },
 		owner && { id: 'rename', title: 'Rename', icon: 'pencil', run: () => rename(t, where) },
 		owner && !t.handoffTo && { id: 'handoff', title: 'Hand off to a teammate', icon: 'person.line.dotted.person', run: page('handoff') },
-		owner && (!t.repoUrl || (!!open && repoFixable(open.state.get()))) && { id: 'repo', title: t.repoUrl ? 'Change the repository' : 'Add a repository', icon: 'folder.badge.plus', run: page('repo') }
+		owner && (!t.repoUrl || (!!open && fixable(open.state.get()))) && { id: 'repo', title: t.repoUrl ? 'Change the repository' : 'Add a repository', icon: 'folder.badge.plus', run: page('repo') }
 	];
 	const away: (Action | false)[] = [
 		{ id: 'snooze', title: snoozed ? `Snoozed until ${when(timestampDate(t.snoozedUntil!))}` : 'Snooze', icon: 'moon.zzz', run: page('snooze') },
@@ -71,9 +64,9 @@ export function threadActions(t: Thread, me: string | undefined, where: 'list' |
 	];
 	const agent: (Action | false)[] = [
 		here && { id: 'run', title: 'Run settings', icon: 'slider.horizontal.3', run: page('run') },
-		owner && here && { id: 'mode', title: t.mode === Mode.CHAT ? 'Back to agent mode' : 'Switch to chat mode', icon: t.mode === Mode.CHAT ? 'sparkles' : 'bubble.left.and.bubble.right', run: does(() => api.setMode({ ...id, mode: t.mode === Mode.CHAT ? Mode.AGENT : Mode.CHAT })) },
+		owner && here && { id: 'mode', title: t.mode === Mode.CHAT ? 'Back to agent mode' : 'Switch to chat mode', icon: t.mode === Mode.CHAT ? 'sparkles' : 'bubble.left.and.bubble.right', run: does(() => api.updateThread({ ...id, mode: t.mode === Mode.CHAT ? Mode.AGENT : Mode.CHAT })) },
 		owner && t.status === Status.ERRORED && { id: 'retry', title: 'Retry', icon: 'arrow.clockwise', run: does(() => api.retry(id)) },
-		owner && t.environmentDeleted && { id: 'recreate', title: 'Recreate environment', icon: 'arrow.counterclockwise', run: does(() => api.environmentRecreate(id)) },
+		owner && t.environmentDeleted && { id: 'recreate', title: 'Recreate environment', icon: 'arrow.counterclockwise', run: does(() => api.wake(id)) },
 		owner && t.status === Status.WORKING && { id: 'stop', title: 'Interrupt the agent', icon: 'stop.fill', destructive: true, run: does(() => api.interrupt(id)) }
 	];
 	// The header's button on the web. Whether I can open a pull request (forgeReady) is known only with the thread open.

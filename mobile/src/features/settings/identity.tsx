@@ -1,51 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Button as SwiftButton, Section, SwipeActions } from '@expo/ui/swift-ui';
+import { useEffect, useState } from 'react';
+import { StyleSheet } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Button as SwiftButton, SwipeActions } from '@expo/ui/swift-ui';
 import { tint } from '@expo/ui/swift-ui/modifiers';
 import { fetch } from 'expo/fetch';
 import { settingsApi } from '@/api/client';
 import { server } from '@/api/session';
 import { userName } from '@/state/inbox';
-import { identity, loadIdentity } from '@/state/settings';
-import { useStore } from '@/state/store';
+import { identity } from '@/state/settings';
+import { useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
 import { jwksToPem, recipes, type Step } from '@web/identity-recipes.ts';
-import { Alone, Button, choose, Chip, ChoiceMenu, Code, color, confirm, Empty, gutter, LoadState, Note, Shelf, space, Text } from '@/ui';
-import { ActRow, CopyRow, FormPage, GoRow, Hint, Loading, Problem, TextRow, useAct } from './form';
+import { Alone, Button, choose, ChoiceMenu, Code, color, Column, confirm, Empty, gutter, LoadState, Note, Page, Row, Shelf, space, Text, useCall } from '@/ui';
+import { ActRow, CopyRow, FormPage, GoRow, Group, Hint, Problem, TextRow } from '@/ui/form';
 
 /** Banda's issuer and the team's audiences: short-lived tokens naming each thread's owner, for secret managers and clouds to trust. */
 export function WorkloadIdentityScreen() {
-	const { wi, error: loadError } = useStore(identity, (s) => s);
-	const { busy, error, act } = useAct(loadIdentity);
+	const { data: wi, error: loadError, reload } = useResource(identity);
+	const { running, error, run } = useCall(reload);
 	const [audience, setAudience] = useState('');
 	const [added, setAdded] = useState(0);
-	useFocusEffect(useCallback(() => void loadIdentity(), []));
 	async function add(aud: string) {
-		if (!aud || !(await act('add', () => settingsApi.addIdTokenAudience({ audience: aud })))) return;
+		if (!aud || !(await run(() => settingsApi.addIdTokenAudience({ audience: aud }), { key: 'add' }))) return;
 		setAudience('');
 		setAdded(added + 1);
 	}
 	async function remove(aud: string) {
-		if (await confirm(`Remove the audience ${aud}?`, 'Running threads lose its token within seconds.', 'Remove audience', true)) await act(aud, () => settingsApi.removeIdTokenAudience({ audience: aud }));
+		if (await confirm(`Remove the audience ${aud}?`, 'Running threads lose its token within seconds.', 'Remove audience', true)) await run(() => settingsApi.removeIdTokenAudience({ audience: aud }), { key: aud });
 	}
 	return (
-		<FormPage>
-			<Section>
-				<Hint>Short-lived tokens naming each thread’s owner, for secret managers and clouds to trust.</Hint>
-				{!wi && !loadError && <Loading />}
-				<Problem text={loadError} />
-				{wi && !wi.issuer.startsWith('https://') && (
-					<Hint tone="warning">The issuer isn’t https: cloud providers require https and a valid certificate. Set PUBLIC_URL to Banda’s https address. A vault on your network can still trust its keys directly.</Hint>
-				)}
-			</Section>
+		<FormPage error={loadError}>
 			{wi && (
 				<>
-					<Section>
+					<Group>
+						<Hint>Short-lived tokens naming each thread’s owner, for secret managers and clouds to trust.</Hint>
+						{!wi.issuer.startsWith('https://') && (
+							<Hint tone="warning">The issuer isn’t https: cloud providers require https and a valid certificate. Set PUBLIC_URL to Banda’s https address. A vault on your network can still trust its keys directly.</Hint>
+						)}
+					</Group>
+					<Group>
 						<CopyRow label="Issuer" text={wi.issuer} />
 						<CopyRow label="Public keys" text={wi.jwksUrl} />
-					</Section>
-					<Section title="Audiences" footer={<Hint>{wi.audiences.length ? 'A token for each in every running thread, renewed every few minutes.' : 'Off: threads get no tokens until the team adds an audience, the aud value your secret manager or cloud expects. Common ones: sts.amazonaws.com, vault, kubernetes.'}</Hint>}>
+					</Group>
+					<Group title="Audiences" note={wi.audiences.length ? 'A token for each in every running thread, renewed every few minutes.' : 'Off: threads get no tokens until the team adds an audience, the aud value your secret manager or cloud expects. Common ones: sts.amazonaws.com, vault, kubernetes.'}>
 						{wi.audiences.map((a) => (
 							<SwipeActions key={a.audience}>
 								<GoRow
@@ -54,7 +51,7 @@ export function WorkloadIdentityScreen() {
 									mono
 									end="menu"
 									onPress={() =>
-										choose([{ title: 'Recipes', run: () => router.push({ pathname: '/settings/recipes', params: { audience: a.audience } }) }, { title: 'Remove', destructive: true, run: () => remove(a.audience) }], a.audience)
+										choose([{ title: 'Recipes', run: () => router.push({ pathname: '/settings/[page]', params: { page: 'recipes', audience: a.audience } }) }, { title: 'Remove', destructive: true, run: () => remove(a.audience) }], a.audience)
 									}
 								/>
 								<SwipeActions.Actions allowsFullSwipe={false}>
@@ -63,13 +60,13 @@ export function WorkloadIdentityScreen() {
 							</SwipeActions>
 						))}
 						<TextRow round={added} label="Audience" placeholder="sts.amazonaws.com" mono keyboard="url" onChange={setAudience} onSubmit={() => add(audience.trim())} />
-						<ActRow title="Add audience" disabled={!audience.trim()} busy={busy === 'add'} onPress={() => add(audience.trim())} />
+						<ActRow title="Add audience" disabled={!audience.trim()} busy={running === 'add'} onPress={() => add(audience.trim())} />
 						<Problem text={error} />
-					</Section>
+					</Group>
 					{wi.audiences.length > 0 && (
-						<Section footer={<Hint>To trust these tokens in OpenBao or Vault, Infisical, AWS, Google Cloud and Kubernetes.</Hint>}>
+						<Group note="To trust these tokens in OpenBao or Vault, Infisical, AWS, Google Cloud and Kubernetes.">
 							<GoRow title="Recipes" onPress={() => router.push('/settings/recipes')} />
-						</Section>
+						</Group>
 					)}
 				</>
 			)}
@@ -80,13 +77,12 @@ export function WorkloadIdentityScreen() {
 /** How a secret manager or cloud trusts these tokens, filled in with this Banda's values. */
 export function RecipesScreen() {
 	const params = useLocalSearchParams<{ audience?: string }>();
-	const { wi, error } = useStore(identity, (s) => s);
+	const { data: wi, error, reload } = useResource(identity);
 	const [pems, setPems] = useState<string[]>([]);
 	const [id, setId] = useState('');
 	const [audience, setAudience] = useState(params.audience ?? '');
 	const [forRepo, setForRepo] = useState<string>();
 	useEffect(() => {
-		if (!identity.get().wi) loadIdentity();
 		// The public keys as PEM, for a vault that can't reach Banda.
 		fetch(`${server()}/.well-known/jwks.json`)
 			.then((r) => r.json())
@@ -94,30 +90,25 @@ export function RecipesScreen() {
 			.catch(() => {}); // that step is left out
 	}, []);
 	const chosen = wi?.audiences.find((a) => a.audience === audience) ?? wi?.audiences[0];
-	if (!wi) return <Alone><LoadState error={error} retry={loadIdentity} /></Alone>;
+	if (!wi) return <Alone><LoadState error={error} retry={reload} /></Alone>;
 	if (!chosen)
 		return (
 			<Alone>
 				<Empty icon="book.closed" title="No recipes yet" text="A recipe is filled in with an audience, and the team has none.">
-					<Button title="Workload identity" onPress={() => router.replace('/settings/identity')} />
+					<Button title="Workload identity" onPress={() => router.replace('/settings/workload-identity')} />
 				</Empty>
 			</Alone>
 		);
 	const repo = forRepo ?? wi.repos[0] ?? '';
 	const all = recipes({ issuer: wi.issuer, audience: chosen.audience, path: chosen.path, repo, email: wi.email || 'you@example.com', pems });
 	const r = all.find((x) => x.id === id) ?? all[0];
-	const menu = (value: string, options: [string, string][], label: string, pick: (v: string) => void) => (
-		<ChoiceMenu value={value} options={options} onPick={pick}>
-			<Chip label={options.find(([v]) => v === value)?.[1] ?? value} trailing="chevron.up.chevron.down" accessibilityLabel={`${label}: ${value}`} />
-		</ChoiceMenu>
-	);
 	return (
-		<ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-			<View style={styles.chips}>
-				{menu(r.id, all.map((x) => [x.id, x.label]), 'Recipe', setId)}
-				{wi.audiences.length > 1 && menu(chosen.audience, wi.audiences.map((a) => [a.audience, a.audience]), 'Audience', setAudience)}
-				{menu(repo, [...wi.repos.map((x) => [x, x] as [string, string]), ['', 'Any repository']], 'Only threads on', setForRepo)}
-			</View>
+		<Page style={styles.page}>
+			<Row wrap style={styles.chips}>
+				<ChoiceMenu label="Recipe" value={r.id} options={all.map((x) => [x.id, x.label] as const)} onPick={setId} />
+				{wi.audiences.length > 1 && <ChoiceMenu label="Audience" value={chosen.audience} options={wi.audiences.map((a) => a.audience)} onPick={setAudience} />}
+				<ChoiceMenu label="Only threads on" value={repo} options={[...wi.repos, ['', 'Any repository']]} onPick={setForRepo} />
+			</Row>
 			<Text kind="foot" tone="muted">
 				{repo ? `Only threads on ${repo}; pick another or any. ` : 'Threads on any repository. '}
 				Every recipe binds the person too: a thread’s repository is only what it was created with, and anyone can name any repository, so it narrows access and never grants it.
@@ -125,14 +116,14 @@ export function RecipesScreen() {
 			<Text>{r.intro}</Text>
 			{!wi.email && <Note tone="warning" icon="exclamationmark.triangle" text="You signed in without an email, so tokens can’t name you: the recipes show you@example.com." />}
 			{r.steps.map((s) => <RecipeStep key={`${r.id} ${s.title}`} step={s} />)}
-		</ScrollView>
+		</Page>
 	);
 }
 
 function RecipeStep({ step: s }: { step: Step }) {
 	const [open, setOpen] = useState(!s.optional);
 	return (
-		<View style={styles.step}>
+		<Column>
 			{s.optional ? <Shelf title={s.title} open={open} onToggle={() => setOpen(!open)} inset={0} /> : <Text kind="heading">{s.title}</Text>}
 			{open && s.note && (
 				<Text kind="sub" tone="muted">
@@ -140,12 +131,11 @@ function RecipeStep({ step: s }: { step: Step }) {
 				</Text>
 			)}
 			{open && s.code && <Code code={s.code} lang={s.lang} />}
-		</View>
+		</Column>
 	);
 }
 
 const styles = StyleSheet.create({
-	page: { paddingHorizontal: gutter, paddingBottom: space.xxl, gap: space.l },
-	chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingTop: space.s },
-	step: { gap: space.s }
+	page: { paddingHorizontal: gutter, gap: space.l },
+	chips: { paddingTop: space.s }
 });

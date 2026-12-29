@@ -3,17 +3,17 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import ShieldQuestionIcon from '@lucide/svelte/icons/shield-question';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { Loader } from '#lib/components/ai-elements/loader/index.js';
-	import { Response } from '#lib/components/ai-elements/response/index.js';
-	import ToolInput from '#lib/components/ai-elements/tool/tool-input.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader';
+	import Markdown from '#lib/chat/markdown.svelte';
+	import Parameters from '#lib/components/parameters.svelte';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import Textarea from '#lib/ui/textarea.svelte';
 	import { api } from '#lib/api.js';
 	import { permissionOutcome } from '#lib/chat-text.js';
-	import type { Item } from '#lib/events.js';
+	import type { ItemOf } from '#lib/events.js';
 	import { PermissionDecision, PermissionMode } from '#lib/gen/banda/v1/banda_pb.js';
-	import { narrowRule, ruleLabel } from '#lib/permissions.js';
+	import { changedInput, editable, narrowRule, ruleLabel } from '#lib/permissions.js';
 	import { userName } from '#lib/threads.svelte.js';
 	import { asked, diff, input, rel, text } from '#lib/tools.js';
 
@@ -24,14 +24,14 @@
 		item,
 		threadId,
 		owner,
-		trusted,
+		can,
 		ownerName,
 		act
 	}: {
-		item: Extract<Item, { kind: 'permission' }>;
+		item: ItemOf<'permission'>;
 		threadId: string;
 		owner: boolean;
-		trusted: boolean;
+		can: boolean;
 		ownerName: string;
 		act: (call: Promise<unknown>) => Promise<boolean>;
 	} = $props();
@@ -42,10 +42,8 @@
 	const plan = $derived(name === 'ExitPlanMode');
 	const args = $derived(input(tool));
 	const edits = $derived(diff(tool));
-	const can = $derived(owner || (trusted && !plan));
 	const rule = $derived(narrowRule(name, args));
-	// The field the owner may change before allowing: the command, or the new text of an edit.
-	const field = $derived(name === 'Bash' ? 'command' : name === 'Edit' ? 'new_string' : name === 'Write' ? 'content' : '');
+	const field = $derived(editable[name]);
 	let reason = $state('');
 	let busy = $state(false);
 	let editing = $state(false);
@@ -53,9 +51,7 @@
 
 	async function answer(decision: PermissionDecision, mode = PermissionMode.UNSPECIFIED, rule = '') {
 		busy = true;
-		let updatedInputJson = '';
-		if (editing && decision !== PermissionDecision.DENY && draft !== args[field])
-			updatedInputJson = JSON.stringify({ ...JSON.parse(item.req.inputJson || '{}'), [field]: draft });
+		const updatedInputJson = editing && decision !== PermissionDecision.DENY ? changedInput(name, item.req.inputJson, draft) : '';
 		await act(api.permissionAnswer({ threadId, requestId: item.req.id, decision, message: reason.trim(), mode, rule, updatedInputJson }));
 		busy = false;
 	}
@@ -72,11 +68,11 @@
 
 	{#if plan}
 		<div class="max-h-96 overflow-auto rounded-md bg-muted/30 px-3 py-2">
-			<Response content={text(args.plan) || 'See the plan above.'} class="h-auto" />
+			<Markdown text={text(args.plan) || 'See the plan above.'} />
 		</div>
 	{:else if editing && !item.resolved}
 		{#if field !== 'command'}<p class="font-mono text-xs text-muted-foreground">{rel(args.file_path)}</p>{/if}
-		<Textarea bind:value={draft} aria-label={field === 'command' ? 'Command' : 'New text'} class="min-h-20 font-mono text-xs" />
+		<Textarea bind:value={draft} aria-label={field === 'command' ? 'Command' : 'New text'} class="min-h-20 font-mono" />
 	{:else if name === 'Bash'}
 		<pre class="overflow-x-auto rounded-md bg-zinc-950 p-3 font-mono text-xs whitespace-pre-wrap text-zinc-200"><span class="text-emerald-400">$</span> {text(args.command)}</pre>
 	{:else if edits}
@@ -84,7 +80,7 @@
 		<pre class="max-h-72 overflow-auto rounded-md bg-muted/30 py-1 font-mono text-xs leading-5">{#each edits as line, i (i)}<div
 					class="px-3 {line[0] === '+' ? 'bg-diff-add/15 text-diff-add-foreground' : line[0] === '-' ? 'bg-diff-del/15 text-diff-del-foreground' : 'text-muted-foreground'}">{line === '@@' ? '⋯' : line || ' '}</div>{/each}</pre>
 	{:else}
-		<ToolInput input={args} />
+		<Parameters input={args} />
 	{/if}
 
 	{#if item.resolved}
@@ -110,13 +106,13 @@
 			<Input
 				bind:value={reason}
 				placeholder={plan ? 'What to change (optional)' : 'Reason (optional)'}
-				class="h-8 min-w-0 flex-1 text-xs"
+				class="flex-1"
 				aria-label="Reason"
 				onkeydown={(e) => e.key === 'Enter' && !busy && answer(PermissionDecision.DENY)}
 			/>
 			<Button size="sm" variant="outline" disabled={busy} onclick={() => answer(PermissionDecision.DENY)}><XIcon /> {plan ? 'Keep planning' : 'Deny'}</Button>
 		</div>
 	{:else}
-		<p class="flex items-center gap-2 text-xs text-muted-foreground"><Loader size={12} /> Waiting for {ownerName} to answer</p>
+		<p class="flex items-center gap-2 text-xs text-muted-foreground"><LoaderIcon class="size-3 shrink-0 animate-spin" /> Waiting for {ownerName} to answer</p>
 	{/if}
 </div>

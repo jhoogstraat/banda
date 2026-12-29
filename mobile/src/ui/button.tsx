@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, type SFSymbol } from './icon';
 import { Text } from './text';
 import { color, radius, softs, space, tones, touch, type Tone } from './theme';
@@ -69,14 +69,10 @@ export function IconButton({ icon, label, size = 18, tone = 'default', look = 'p
 	);
 }
 
-/** Buttons side by side, wrapping when the text is large. */
-export const ButtonRow = ({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[styles.row, style]}>{children}</View>;
-
 const styles = StyleSheet.create({
 	button: { minHeight: touch, paddingHorizontal: space.l, paddingVertical: space.s, borderRadius: radius.full, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
 	small: { minHeight: 34, paddingHorizontal: space.m, paddingVertical: 5 },
 	plain: { paddingHorizontal: space.s },
 	wide: { alignSelf: 'stretch' },
-	icon: { width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-	row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s }
+	icon: { width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' }
 });

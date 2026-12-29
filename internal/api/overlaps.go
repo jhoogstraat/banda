@@ -3,12 +3,10 @@ package api
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
@@ -30,39 +28,23 @@ func (s *Service) overlaps(ctx context.Context, ids ...string) (map[string][]*ba
 // two share a file they weren't told about.
 func (s *Service) noticeOverlaps(ctx context.Context, id string) {
 	all, err := s.overlaps(ctx, id)
-	if err != nil {
-		slog.Error("overlaps", "thread", id, "err", err)
+	if logged("overlaps", id, err) {
 		return
 	}
 	if len(all[id]) == 0 {
 		return
 	}
 	me, err := s.store.Get(ctx, id)
-	if err != nil {
-		slog.Error("overlaps", "thread", id, "err", err)
+	if logged("overlaps", id, err) {
 		return
 	}
 	for _, o := range all[id] {
-		if fresh, err := s.store.ClaimOverlap(ctx, id, o.ThreadId, o.Paths); err != nil || !fresh {
-			if err != nil {
-				slog.Error("claim overlap", "thread", id, "with", o.ThreadId, "err", err)
-			}
+		if fresh, err := s.store.ClaimOverlap(ctx, id, o.ThreadId, o.Paths); logged("claim overlap", id, err) || !fresh {
 			continue
 		}
-		s.postOverlap(ctx, id, &bandav1.Overlap{ThreadId: o.ThreadId, Title: o.Title, OwnerId: o.OwnerId, Paths: o.Paths})
-		s.postOverlap(ctx, o.ThreadId, &bandav1.Overlap{ThreadId: id, Title: me.Title, OwnerId: me.OwnerID, Paths: o.Paths})
+		logged("post overlap", id, s.post(ctx, id, "system", &bandav1.Overlap{ThreadId: o.ThreadId, Title: o.Title, OwnerId: o.OwnerId, Paths: o.Paths}))
+		logged("post overlap", o.ThreadId, s.post(ctx, o.ThreadId, "system", &bandav1.Overlap{ThreadId: id, Title: me.Title, OwnerId: me.OwnerID, Paths: o.Paths}))
 	}
-}
-
-func (s *Service) postOverlap(ctx context.Context, id string, o *bandav1.Overlap) {
-	_, events, err := s.store.Update(ctx, id, func(*store.Store, *store.Thread) ([]*bandav1.Event, error) {
-		return []*bandav1.Event{{Actor: "system", Kind: &bandav1.Event_Overlap{Overlap: o}}}, nil
-	})
-	if err != nil {
-		slog.Error("post overlap", "thread", id, "with", o.ThreadId, "err", err)
-		return
-	}
-	s.broadcast(id, events)
 }
 
 // overlapLine describes an overlap for the agent and transcripts.

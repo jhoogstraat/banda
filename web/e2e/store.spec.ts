@@ -1,18 +1,15 @@
 // The store under load: no pool deadlocks, long threads stay fast, no needless events, slow watchers catch up.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { DB, expect, listen, sql, Status, test } from './fixtures.ts';
+import { DB, expect, listen, sql, test } from './fixtures.ts';
 
 // B4: Update's closure once queried the pool while its transaction held a connection and the thread's lock.
 test('with a one-connection pool, approving a teammate’s turn does not deadlock', async ({ as, startApi }) => {
 	const api = await startApi({}, { query: 'pool_max_conns=1' });
 	const [alice, bob] = [await as('alice', api).apiKey(), as('bob', api)];
-	const t = await alice.create();
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await t.as(bob).send('@agent go', { mentionsAgent: true });
-	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
-	const seq = (await t.events()).filter((e) => e.kind.case === 'turnRequest').at(-1)!.seq;
-	await alice.threads.approveTurn({ threadId: t.id, requestSeq: seq }, { timeoutMs: 5000 });
+	const t = await alice.ready();
+	const seq = await t.as(bob).request('@agent go');
+	await alice.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }, { timeoutMs: 5000 });
 	expect((await t.get()).turnRequests).toBe(0);
 });
 
@@ -26,65 +23,52 @@ test('a 20k-event thread: posting, resolving turn requests and forking stay fast
 		return t;
 	};
 	const [t, short] = [await seed(20000), await seed(25)];
-	// The fastest of three, so a busy machine doesn't fail it; they took 140-200 ms each.
-	const fastest = async (call: (i: number) => Promise<unknown>) => {
-		const ms: number[] = [];
-		for (let i = 0; i < 3; i++) {
-			const start = performance.now();
-			await call(i);
-			ms.push(performance.now() - start);
+	// The fastest of five of each, in turns, so a busy moment slows them all; they took 140-200 ms each.
+	const fastest = async (...calls: ((i: number) => Promise<unknown>)[]) => {
+		const ms = calls.map(() => Infinity);
+		for (let i = 0; i < 5; i++) {
+			for (const [n, call] of calls.entries()) {
+				const start = performance.now();
+				await call(i);
+				ms[n] = Math.min(ms[n], Math.round(performance.now() - start));
+			}
 		}
-		return Math.round(Math.min(...ms));
+		return ms;
 	};
-	const post = await fastest(() => t.as(bob).send('a note'));
-	for (let i = 0; i < 3; i++) await t.as(bob).send('@agent go', { mentionsAgent: true });
+	// What the 20k events add to a post, and below to a fork, which also starts a thread and its sandbox.
+	const [post, shortPost] = await fastest(() => t.as(bob).send('a note'), () => short.as(bob).send('a note'));
+	for (let i = 0; i < 5; i++) await t.as(bob).send('@agent go');
 	const requests = (await t.events()).filter((e) => e.kind.case === 'turnRequest').map((e) => e.seq);
-	const resolve = await fastest((i) =>
-		(i < 2 ? alice.threads.declineTurn : alice.threads.approveTurn)({ threadId: t.id, requestSeq: requests[i] })
-	);
-	// A fork also starts a thread and its sandbox whatever the source's length: only what the 20k events
-	// add counts. That start took 800 ms from the third fork in a row while client-go held the API to 5
-	// Kubernetes requests a second.
-	const long = await fastest(() => alice.threads.fork({ threadId: t.id }));
-	const base = await fastest(() => alice.threads.fork({ threadId: short.id }));
-	expect(base, 'a fork of a one-turn thread').toBeLessThan(300);
-	const fork = long - base;
-	// Against loading all 20k events, so a slower machine (Actions) is measured by its own speed: loading
-	// them all is what each of these did (half a load), now a few ms of 300.
-	const load = await fastest(() => t.events());
-	expect(Math.max(post, resolve, fork) / load, `ms: ${JSON.stringify({ post, resolve, fork, load })}`).toBeLessThan(0.15);
+	const [resolve] = await fastest((i) => t.resolve(requests[i], i === 4));
+	// The start took 800 ms from the third fork in a row while client-go held the API to 5 Kubernetes
+	// requests a second.
+	const [fork, shortFork] = await fastest(() => alice.threads.fork({ threadId: t.id }), () => alice.threads.fork({ threadId: short.id }));
+	expect(shortFork, 'a fork of a one-turn thread').toBeLessThan(300);
+	// Against loading all 20k events, so a slower machine (Actions) is measured by its own speed. A fork,
+	// the slowest of them, adds 0.03 to 0.04 of a load; when it read all events in the API it was 0.23 to 0.39.
+	const [load] = await fastest(() => t.events());
+	const added = { post: post - shortPost, resolve, fork: fork - shortFork };
+	expect(Math.max(...Object.values(added)) / load, `ms: ${JSON.stringify({ ...added, load })}`).toBeLessThan(0.15);
 });
 
 // B14: the runner reports the diff after every turn, and each report was a diffChanged that made every viewer fetch it.
-test('turns that change no file store no diffChanged', async ({ as }) => {
-	const t = await as('alice').create(); // writes hello1.txt
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await t.turn(() => t.send('e2e-noop'));
-	await t.turn(() => t.send('e2e-noop'));
-	await t.turn(() => t.send('write another')); // its diff comes after the noops' on the runner's stream
-	await expect.poll(async () => (await t.events()).filter((e) => e.kind.case === 'diffChanged').length).toBe(2);
-	await new Promise((r) => setTimeout(r, 1000));
-	expect((await t.events()).filter((e) => e.kind.case === 'diffChanged')).toHaveLength(2);
-});
-
-// The runner reported a turn's diff after its end: whoever read the thread as the turn ended could miss its changes.
-test('a turn’s changes are in the thread’s diff by the time the turn ends', async ({ as }) => {
-	const t = await as('alice').create(); // writes hello1.txt
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	await t.turn(() => t.send('write another'));
+// It reported a turn's diff after its end, too: whoever read the thread as the turn ended could miss its changes.
+test('a turn’s changes are in the thread’s diff by the time it ends; one that changes no file stores no diffChanged', async ({ as }) => {
+	const t = await as('alice').ready(); // writes hello1.txt
+	await t.say('e2e-noop');
+	await t.say('write another');
 	const kinds = (await t.events()).map((e) => e.kind.case).filter((k) => k === 'diffChanged' || k === 'turnEnded');
-	expect(kinds).toEqual(['diffChanged', 'turnEnded', 'diffChanged', 'turnEnded']);
+	expect(kinds).toEqual(['diffChanged', 'turnEnded', 'turnEnded', 'diffChanged', 'turnEnded']);
 });
 
 // B20: a watcher whose buffer overflowed was dropped and reconnected, flickering presence and losing the stream.
 test('a watcher that falls behind catches up from the store: the same events as a fresh load, no duplicates or gaps', async ({ as, startApi }) => {
 	const api = await startApi({ WATCH_BUFFER: '4' });
 	const alice = as('alice', api);
-	const t = await alice.create({ prompt: 'e2e-noop' });
-	await t.waitForStatus(Status.AWAITING_INPUT);
+	const t = await alice.ready({ prompt: 'e2e-noop' });
 	const watch = listen((signal) => alice.threads.watchThread({ threadId: t.id }, { signal }));
 	const seen = () => watch.got.flatMap((r) => r.event ?? []);
-	await t.turn(() => t.send('e2e-deltas:2000 go'));
+	await t.say('e2e-deltas:2000 go');
 	const stored = (await t.events()).map((e) => e.seq);
 	await watch.until(() => seen().at(-1)?.seq === stored.at(-1), 'the last stored event');
 	watch.stop();

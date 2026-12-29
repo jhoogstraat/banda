@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { StyleSheet } from 'react-native';
+import { router, type Href } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { clock } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
 import { usePeople } from '@/state/inbox';
-import { Avatar, Button, color, haptic, hairline, Held, radius, SelectText, space, Text, touch, type HeldAction } from '@/ui';
+import { Avatar, Button, color, Column, haptic, hairline, Held, radius, Row, SelectText, Tap, Text, touch, type HeldAction } from '@/ui';
 import { MentionText } from './mention-text';
 import { ReviewComments } from './review';
 import { SentFiles } from './sent-files';
@@ -24,25 +24,27 @@ export function Bubble({ item, threadId, under, onDraft }: { item: Message; thre
 	const person = !item.actor.startsWith('agent:');
 	const proposal = item.kind === 'message' && item.proposal;
 	const [selecting, setSelecting] = useState(false);
-	const profile = () => router.push({ pathname: '/u/[id]', params: { id: item.actor } });
+	const profile: Href = { pathname: '/u/[id]', params: { id: item.actor } };
 
 	const actions: HeldAction[] = [];
 	if (item.text) actions.push({ title: 'Copy', icon: 'doc.on.doc', run: () => copy(item.text) }, { title: 'Select text', icon: 'selection.pin.in.out', run: () => setSelecting(true) });
 	if (onDraft) actions.push({ title: 'Use as draft', icon: 'square.and.pencil', run: onDraft });
-	if (person && !mine) actions.push({ title: `Open ${who}’s page`, icon: 'person.crop.circle', run: profile });
+	if (person && !mine) actions.push({ title: `Open ${who}’s page`, icon: 'person.crop.circle', run: () => router.push(profile) });
 	return (
-		<View style={[styles.message, mine ? styles.mine : styles.theirs]}>
+		<Column gap={6} style={mine ? styles.mine : styles.theirs}>
 			{!mine && (
-				<Pressable accessibilityRole={person ? 'link' : undefined} accessibilityLabel={who} disabled={!person} onPress={profile} hitSlop={8} style={styles.name}>
-					<Avatar name={who} size={24} />
-					<Text kind="sub" weight="600" numberOfLines={1} style={styles.shrink}>
-						{who}
-					</Text>
-					<Text kind="foot" tone="muted" numberOfLines={1}>
-						{proposal && 'suggests a prompt · '}
-						{clock(item.time)}
-					</Text>
-				</Pressable>
+				<Tap href={person ? profile : undefined} accessibilityRole={person ? 'link' : 'text'} label={who} disabled={!person} hitSlop={8} style={styles.name}>
+					<Row>
+						<Avatar name={who} size={24} />
+						<Text kind="sub" weight="600" numberOfLines={1} shrink>
+							{who}
+						</Text>
+						<Text kind="foot" tone="muted" numberOfLines={1}>
+							{proposal && 'suggests a prompt · '}
+							{clock(item.time)}
+						</Text>
+					</Row>
+				</Tap>
 			)}
 			{(!!item.text || proposal) && (
 				<Held actions={actions} style={[styles.bubble, mine ? styles.myBubble : styles.theirBubble, proposal && styles.proposal]}>
@@ -58,7 +60,7 @@ export function Bubble({ item, threadId, under, onDraft }: { item: Message; thre
 					{[mine && clock(item.time), under].filter(Boolean).join(' · ')}
 				</Text>
 			)}
-		</View>
+		</Column>
 	);
 }
 
@@ -68,11 +70,9 @@ function copy(text: string) {
 }
 
 const styles = StyleSheet.create({
-	message: { gap: 6 },
 	mine: { alignItems: 'flex-end' },
 	theirs: { alignItems: 'flex-start' },
-	name: { flexDirection: 'row', alignItems: 'center', gap: space.s, maxWidth: '100%' },
-	shrink: { flexShrink: 1 },
+	name: { maxWidth: '100%' },
 	bubble: { maxWidth: '88%', minHeight: touch, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.l, borderCurve: 'continuous' },
 	myBubble: { backgroundColor: color.muted },
 	theirBubble: { backgroundColor: color.card, borderWidth: hairline, borderColor: color.border },

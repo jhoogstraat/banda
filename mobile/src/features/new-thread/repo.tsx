@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { useState } from 'react';
 import { router, Stack } from 'expo-router';
 import { api } from '@/api/client';
 import { inbox, projects } from '@/state/inbox';
 import { openInstead } from '@/state/links';
 import { useStore } from '@/state/store';
-import { ErrorText, gutter, haptic, Icon, Note, Row, SectionTitle, Separator, space } from '@/ui';
-import type { ForgeRepo, ListForgeReposResponse } from '@web/gen/banda/v1/banda_pb.js';
+import { pause, useLoad } from '@/state/use-load';
+import { Close, ErrorText, gutter, haptic, Icon, Note, ListRow, Page, SectionTitle, Separator, space } from '@/ui';
+import { forgeName } from '@web/forge.ts';
 import { noRepo, projectName } from '@web/projects.ts';
 import { pickRepo, useChoices } from './choices';
 
@@ -15,24 +15,16 @@ export function RepoScreen() {
 	const { repoUrl } = useChoices();
 	const recent = useStore(inbox, projects).filter((url) => url !== noRepo);
 	const [query, setQuery] = useState('');
-	const [mine, setMine] = useState<ListForgeReposResponse>();
-	const [found, setFound] = useState<ForgeRepo[]>([]);
-	const [failed, setFailed] = useState(false);
 	const typed = query.trim();
 	const isUrl = /[:/@]/.test(typed); // a URL isn't searched
 
 	// Without them a URL still works.
-	useEffect(() => void api.listForgeRepos({}).then(setMine, () => setFailed(true)), []);
+	const { data: mine, error: failed } = useLoad(() => api.listForgeRepos({}), []);
 	// What is typed is searched on the forges too, for repositories beyond the first page.
-	useEffect(() => {
-		if (!typed || isUrl) return;
-		let stale = false;
-		const timer = setTimeout(() => api.listForgeRepos({ query: typed }).then((r) => stale || setFound(r.repos), () => {}), 300);
-		return () => {
-			stale = true;
-			clearTimeout(timer);
-		};
-	}, [typed, isUrl]);
+	const { data: found = [] } = useLoad(async (signal) => {
+		await pause(300);
+		return typed && !isUrl && !signal.aborted ? (await api.listForgeRepos({ query: typed }, { signal })).repos : [];
+	}, [typed]);
 
 	const has = (s: string) => s.toLowerCase().includes(typed.toLowerCase());
 	const known = [...new Set([repoUrl, ...recent])].filter((url) => url && url !== noRepo);
@@ -46,17 +38,15 @@ export function RepoScreen() {
 		router.back();
 	}
 	const row = (url: string, title: string, note?: string) => (
-		<Row key={url} icon={url === noRepo ? 'folder' : 'shippingbox'} title={title} subtitle={note} trailing={url === repoUrl ? <Icon name="checkmark" size={15} /> : undefined} onPress={() => pick(url)} />
+		<ListRow key={url} icon={url === noRepo ? 'folder' : 'shippingbox'} title={title} subtitle={note} trailing={url === repoUrl ? <Icon name="checkmark" size={15} /> : undefined} onPress={() => pick(url)} />
 	);
 
 	return (
-		<ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: space.xxl }}>
+		<Page keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
 			<Stack.Screen options={{ title: 'Repository', presentation: 'modal' }} />
-			<Stack.Toolbar placement="left">
-				<Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
-			</Stack.Toolbar>
+			<Close />
 			<Stack.SearchBar placeholder="Search yours, or a URL" autoCapitalize="none" hideWhenScrolling={false} onChangeText={(e) => setQuery(e.nativeEvent.text)} onSearchButtonPress={() => isUrl && pick(typed)} />
-			{isUrl && <Row icon="link" title={`Use ${typed}`} lines={2} onPress={() => pick(typed)} />}
+			{isUrl && <ListRow icon="link" title={`Use ${typed}`} lines={2} onPress={() => pick(typed)} />}
 			{!typed && row(noRepo, 'No repository', 'The agent works in an empty folder')}
 			{listed.length > 0 && <SectionTitle title="Projects" />}
 			{listed.map((url) => row(url, projectName(url)))}
@@ -66,9 +56,9 @@ export function RepoScreen() {
 			{!!mine?.connectHost && (
 				<>
 					<Separator />
-					<Row
+					<ListRow
 						icon="person.crop.circle.badge.plus"
-						title={`Connect ${mine.connectForge === 'gitlab' ? 'GitLab' : 'GitHub'} to list your repositories on ${mine.connectHost}`}
+						title={`Connect ${forgeName(mine.connectForge)} to list your repositories on ${mine.connectHost}`}
 						lines={3}
 						chevron
 						onPress={() => openInstead('/settings/accounts')}
@@ -76,6 +66,6 @@ export function RepoScreen() {
 				</>
 			)}
 			{failed && <ErrorText text="Couldn't list your repositories. A URL still works." style={{ paddingHorizontal: gutter, paddingTop: space.m }} />}
-		</ScrollView>
+		</Page>
 	);
 }

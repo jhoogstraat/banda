@@ -5,52 +5,25 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
-	neturl "net/url"
-	"os"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/jhoogstraat/banda/internal/store/storetest"
 )
 
-// testDB makes an empty database on TEST_DATABASE_URL (default: the dev Postgres) and drops it after the
-// test; it skips the test without Postgres.
+// testDB is an empty database, see storetest.URL.
 func testDB(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		url = "postgres://banda:banda@localhost:5432/banda"
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	admin, err := pgxpool.New(ctx, url)
-	if err == nil {
-		err = admin.Ping(ctx)
-	}
-	if err != nil {
-		t.Skipf("no Postgres at %s: %v", url, err)
-	}
-	name := fmt.Sprintf("banda_migrate_test_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	u, err := neturl.Parse(url)
+	t.Parallel()
+	db, err := pool(context.Background(), storetest.URL(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.Path = "/" + name
-	db, err := pgxpool.New(context.Background(), u.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		db.Close()
-		admin.Exec(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)")
-		admin.Close()
-	})
+	t.Cleanup(db.Close)
 	return db
 }
 
@@ -90,18 +63,13 @@ func applied(t *testing.T, db *pgxpool.Pool) string {
 	return s
 }
 
-func TestMigrateFreshAndAgain(t *testing.T) {
-	db, ctx := testDB(t), context.Background()
-	fsys := with(t, map[string]string{"9002_note.sql": `ALTER TABLE threads ADD COLUMN note text NOT NULL DEFAULT ''`})
-	if err := migrate(ctx, db, fsys); err != nil {
+// migrateTo brings db to the migrations before the one named.
+func migrateTo(t *testing.T, db *pgxpool.Pool, name string) {
+	t.Helper()
+	fsys := with(t, nil).(fstest.MapFS)
+	maps.DeleteFunc(fsys, func(n string, _ *fstest.MapFile) bool { return n >= name })
+	if err := migrate(context.Background(), db, fsys); err != nil {
 		t.Fatal(err)
-	}
-	// 9002 isn't idempotent: running everything again must skip it.
-	if err := migrate(ctx, db, fsys); err != nil {
-		t.Fatal(err)
-	}
-	if got := applied(t, db); got != migrationNames(t, "9002_note.sql") {
-		t.Fatalf("applied %s", got)
 	}
 }
 
@@ -132,6 +100,31 @@ func TestMigrateExistingDatabase(t *testing.T) {
 	var old *string
 	if db.QueryRow(ctx, `SELECT to_regclass('schema_applied')::text`).Scan(&old); old != nil {
 		t.Fatal("schema_applied is left")
+	}
+}
+
+// 1.1.0 stored the session's total as each turn's cost: a thread costs what its sessions' last totals add up to.
+func TestMigrateCosts(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	migrateTo(t, db, "0018_costs.sql")
+	if _, err := db.Exec(ctx, `
+		INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode)
+			SELECT id, 'alice', '', '', '', '', '', '', 'suspended', 'agent' FROM unnest(ARRAY['one', 'two', 'none']) id;
+		INSERT INTO events (thread_id, seq, body) SELECT thread, seq, jsonb_build_object('turnEnded', body::jsonb) FROM (VALUES
+			('one', 1, '{"costUsd": 0.25}'), ('one', 2, '{"costUsd": 0.75}'), ('one', 3, '{"isError": true}'),
+			('two', 1, '{"costUsd": 2}'), ('two', 2, '{"costUsd": 3}'), ('two', 3, '{"costUsd": 0.5}'),
+			('none', 1, '{"isError": true}')) x(thread, seq, body)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embedded(t)); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', id, cost_usd), ', ' ORDER BY id) FROM threads`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "none 0, one 0.75, two 3.5"; got != want {
+		t.Errorf("costs %s, want %s", got, want)
 	}
 }
 
@@ -168,12 +161,51 @@ func TestMigrateConcurrentStarts(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	for _, err := range errs {
+	for _, err := range append(errs, migrate(context.Background(), db, fsys)) { // and once more, later
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	if got := applied(t, db); got != migrationNames(t, "9002_once.sql") {
 		t.Fatalf("applied %s", got)
+	}
+}
+
+// A team's secrets keep who set them and when.
+func TestMigrateTeamSecrets(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	migrateTo(t, db, "0016")
+	if _, err := db.Exec(ctx, `INSERT INTO secrets (user_id, name) VALUES ('alice', 'A');
+		INSERT INTO team_secrets VALUES ('A', 'bob', '2026-01-02')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embedded(t)); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', user_id, name, updated_by), ', ' ORDER BY user_id) || max(updated_at) FILTER (WHERE user_id = '')::date
+		FROM secrets`).Scan(&got); err != nil || got != " A bob, alice A alice2026-01-02" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+// Diffs from before 0015 get their counts.
+func TestMigrateDiffStats(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	migrateTo(t, db, "0015")
+	if _, err := db.Exec(ctx, `INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode, diff)
+		VALUES ('a', 'alice', '', '', '', '', '', '', 'suspended', 'agent', $1), ('b', 'alice', '', '', '', '', '', '', 'suspended', 'agent', '')`,
+		"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,3 @@\n-a\n+b\n+c\n+\n d\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embedded(t)); err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	if a, err := s.Get(ctx, "a"); err != nil || a.Additions != 3 || a.Deletions != 1 {
+		t.Errorf("+%d -%d, %v", a.Additions, a.Deletions, err)
+	}
+	if b, err := s.Get(ctx, "b"); err != nil || b.Additions != 0 || b.Deletions != 0 {
+		t.Errorf("+%d -%d, %v", b.Additions, b.Deletions, err)
 	}
 }

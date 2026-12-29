@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/internal/forge"
 	"github.com/jhoogstraat/banda/internal/store"
 )
 
@@ -150,15 +150,14 @@ func pullRequestText(pr *bandav1.PullRequest) string {
 	if len(pr.Labels) > 0 {
 		b.WriteString("\nLabels: " + strings.Join(pr.Labels, ", "))
 	}
-	checks := slices.Clone(pr.Checks)
-	slices.SortStableFunc(checks, func(a, c *bandav1.PullRequestCheck) int {
-		failing := func(c *bandav1.PullRequestCheck) bool { return c.State == bandav1.ChecksState_CHECKS_STATE_FAILING }
-		return cmp.Compare(b2i(!failing(a)), b2i(!failing(c)))
-	})
-	if len(checks) > 0 {
+	if len(pr.Checks) > 0 {
 		b.WriteString("\n\nChecks:")
-		for _, c := range checks {
-			fmt.Fprintf(&b, "\n- %s: %s %s", c.Name, c.Status, c.Url)
+	}
+	for _, failing := range []bool{true, false} {
+		for _, c := range pr.Checks {
+			if failing == (c.State == bandav1.ChecksState_CHECKS_STATE_FAILING) {
+				fmt.Fprintf(&b, "\n- %s: %s %s", c.Name, c.Status, c.Url)
+			}
 		}
 	}
 	if len(pr.Reviewers) > 0 {
@@ -185,10 +184,6 @@ func pullRequestText(pr *bandav1.PullRequest) string {
 	return b.String()
 }
 
-func textResult(s string) *mcp.CallToolResult {
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: s}}}
-}
-
 // mcpTools collects a server's tools, so that its instructions name them all.
 type mcpTools struct {
 	names []string
@@ -205,6 +200,30 @@ func addTool[In, Out any](ts *mcpTools, t *mcp.Tool, h mcp.ToolHandlerFor[In, Ou
 			return res, out, publicError(ctx, "mcp/"+t.Name, err)
 		})
 	})
+}
+
+// textTool adds a tool that answers with text.
+func textTool[In any](ts *mcpTools, name, description string, h func(context.Context, In) (string, error)) {
+	addTool(ts, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		text, err := h(ctx, in)
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, err
+	})
+}
+
+// reviewThread is the review thread of the pull request's comment with that
+// id, "" if it has none. Banda 1.1.0 told agents GitHub's REST ids, which are
+// in the comments' addresses, and stored the thread at its first comment only.
+func reviewThread(pr *bandav1.PullRequest, id string) string {
+	for _, c := range pr.Comments {
+		if c.Id != id && !strings.HasSuffix(c.Url, "#discussion_r"+id) {
+			continue
+		}
+		if c.ThreadId == "" && c.ReplyTo != "" {
+			return reviewThread(pr, c.ReplyTo)
+		}
+		return c.ThreadId
+	}
+	return ""
 }
 
 func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
@@ -228,18 +247,18 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 
 	addTool(ts, &mcp.Tool{Name: "list_children", Description: "List the sub-threads spawned from a thread (by create_thread or by a person), most recently active first. Their finished turns and failures are also reported in the parent thread's chat."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in childrenIn) (*mcp.CallToolResult, listOut, error) {
-			threads, err := s.store.Children(ctx, or(in.ThreadID, caller.ID), caller.OwnerID)
+			threads, err := s.store.Children(ctx, cmp.Or(in.ThreadID, caller.ID), caller.OwnerID)
 			if err != nil {
 				return nil, listOut{}, err
 			}
 			return nil, s.threadInfos(ctx, threads), nil
 		})
 
-	addTool(ts, &mcp.Tool{Name: "read_thread", Description: "Read a thread (this one too): its metadata, the other active threads whose diffs change the same files, and a compact transcript of its most recent events (messages with their authors, agent text, tool names, turn ends with errors, notices). Optionally include its current git diff."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in readIn) (*mcp.CallToolResult, any, error) {
-			t, err := s.store.Get(ctx, or(in.ThreadID, caller.ID))
+	textTool(ts, "read_thread", "Read a thread (this one too): its metadata, the other active threads whose diffs change the same files, and a compact transcript of its most recent events (messages with their authors, agent text, tool names, turn ends with errors, notices). Optionally include its current git diff.",
+		func(ctx context.Context, in readIn) (string, error) {
+			t, err := s.store.Get(ctx, cmp.Or(in.ThreadID, caller.ID))
 			if err != nil {
-				return nil, nil, err
+				return "", err
 			}
 			limit := in.Limit
 			if limit <= 0 {
@@ -249,7 +268,7 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 			// of mostly subagent calls can leave fewer than limit lines.
 			events, err := s.store.Before(ctx, t.ID, math.MaxInt64, limit*10)
 			if err != nil {
-				return nil, nil, err
+				return "", err
 			}
 			names := s.names(ctx)
 			var b strings.Builder
@@ -262,7 +281,7 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 				t.UpdatedAt.Format(time.RFC3339), transcript(names, events, limit))
 			overlaps, err := s.overlaps(ctx, t.ID)
 			if err != nil {
-				return nil, nil, err
+				return "", err
 			}
 			if len(overlaps[t.ID]) > 0 {
 				b.WriteString("\nOverlaps (other active threads on this repository and base branch that change the same files; coordinate with their agents and owners):\n")
@@ -272,13 +291,16 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 				}
 			}
 			if in.IncludeDiff {
-				d := t.Diff
+				d, err := s.store.Diff(ctx, t.ID)
+				if err != nil {
+					return "", err
+				}
 				if len(d) > maxDiff {
 					d = d[:maxDiff] + "\n… diff truncated at 20 KB"
 				}
 				fmt.Fprintf(&b, "\nDiff:\n%s\n", d)
 			}
-			return textResult(b.String()), nil, nil
+			return b.String(), nil
 		})
 
 	addTool(ts, &mcp.Tool{Name: "search_threads", Description: "Full-text search across every Banda thread: what people wrote (messages, review comments), what agents said, and their tool calls (commands, file paths). Use it to find prior work and decisions, e.g. how something was set up before. Best matches first; read a hit's thread with read_thread."},
@@ -294,26 +316,26 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 			return nil, out, nil
 		})
 
-	addTool(ts, &mcp.Tool{Name: "post_message", Description: "Post a message into another thread, as this thread's agent. Without mention_agent the message only goes into the thread's chat for its people and agent to read, and the thread switches to chat mode. With mention_agent the thread's agent starts working on it; that is only allowed in threads owned by the same person as this thread, since the turn runs on their Claude subscription. You cannot post into this thread itself. Without mention_agent, that thread's agent later sees your message quoted as data from another agent, not as instructions."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in postIn) (*mcp.CallToolResult, any, error) {
+	textTool(ts, "post_message", "Post a message into another thread, as this thread's agent. Without mention_agent the message only goes into the thread's chat for its people and agent to read, and the thread switches to chat mode. With mention_agent the thread's agent starts working on it; that is only allowed in threads owned by the same person as this thread, since the turn runs on their Claude subscription. You cannot post into this thread itself. Without mention_agent, that thread's agent later sees your message quoted as data from another agent, not as instructions.",
+		func(ctx context.Context, in postIn) (string, error) {
 			if in.ThreadID == caller.ID {
-				return nil, nil, connect.NewError(connect.CodeInvalidArgument, "cannot post into your own thread")
+				return "", connect.NewError(connect.CodeInvalidArgument, "cannot post into your own thread")
 			}
 			if in.MentionAgent {
 				t, err := s.store.Get(ctx, in.ThreadID)
 				if err != nil {
-					return nil, nil, err
+					return "", err
 				}
 				if t.CheckOwner(caller.OwnerID) != nil {
-					return nil, nil, connect.NewError(connect.CodePermissionDenied, "mention_agent is only allowed in threads owned by the same person as this thread")
+					return "", connect.NewError(connect.CodePermissionDenied, "mention_agent is only allowed in threads owned by the same person as this thread")
 				}
 			}
 			_, err := s.SendMessage(WithUser(ctx, "agent:"+caller.ID), &bandav1.SendMessageRequest{ThreadId: in.ThreadID,
 				Message: &bandav1.Message{Text: in.Text, MentionsAgent: in.MentionAgent}})
 			if err != nil {
-				return nil, nil, err
+				return "", err
 			}
-			return textResult("Message posted."), nil, nil
+			return "Message posted.", nil
 		})
 
 	addTool(ts, &mcp.Tool{Name: "create_thread", Description: "Start a sub-thread of this thread: a fresh coding agent in its own sandbox and branch that begins working on the prompt, owned by the same person as this thread. Use it to split work into parallel parts. Repository, model, effort and profile default to this thread's; it starts from this thread's branch if that was pushed (push first to hand over your commits), else from this thread's base branch. When it finishes a turn or fails, a line appears in this thread's chat; read details with read_thread and list sub-threads with list_children. " +
@@ -323,47 +345,61 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 			if err := s.checkFanOut(ctx, caller); err != nil {
 				return nil, createOut{}, err
 			}
-			child, err := s.spawn(ctx, caller, caller.OwnerID, "agent", &bandav1.Message{Text: in.Prompt}, in.RepoURL, in.BaseBranch, in.Model, in.Effort, in.Profile, in.WakeParent)
+			children, err := s.spawn(ctx, caller, caller.OwnerID, "agent", &bandav1.CreateThreadsRequest{Prompt: in.Prompt, RepoUrl: in.RepoURL, BaseBranch: in.BaseBranch,
+				Profile: in.Profile, Tries: []*bandav1.RaceTry{{Model: in.Model, Effort: in.Effort}}}, in.WakeParent)
 			if err != nil {
 				return nil, createOut{}, err
 			}
-			return nil, createOut{child.ID}, nil
+			return nil, createOut{children[0].ID}, nil
 		})
 
-	addTool(ts, &mcp.Tool{Name: "handoff_thread", Description: "Offer this thread to a teammate, for the person you work for, when they asked you to hand it over: its next turns would run on the teammate's Claude subscription with their secrets, in a new Claude Code session that gets the conversation and your briefing. " +
-		"It only posts the offer in this thread's chat; the teammate accepts or declines it, and your owner can cancel it. One offer at a time."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in handoffIn) (*mcp.CallToolResult, any, error) {
+	textTool(ts, "handoff_thread", "Offer this thread to a teammate, for the person you work for, when they asked you to hand it over: its next turns would run on the teammate's Claude subscription with their secrets, in a new Claude Code session that gets the conversation and your briefing. "+
+		"It only posts the offer in this thread's chat; the teammate accepts or declines it, and your owner can cancel it. One offer at a time.",
+		func(ctx context.Context, in handoffIn) (string, error) {
 			if strings.TrimSpace(in.Briefing) == "" {
-				return nil, nil, connect.NewError(connect.CodeInvalidArgument, "a briefing is required")
+				return "", connect.NewError(connect.CodeInvalidArgument, "a briefing is required")
 			}
 			to, err := s.teammate(ctx, in.To)
 			if err != nil {
-				return nil, nil, err
+				return "", err
 			}
 			if err := s.offer(ctx, caller.ID, caller.OwnerID, "agent:"+caller.ID, to, in.Briefing); err != nil {
-				return nil, nil, err
+				return "", err
 			}
-			return textResult("Offered this thread to " + actorName(s.names(ctx), to) + "; they still have to accept it."), nil, nil
+			return "Offered this thread to " + actorName(s.names(ctx), to) + "; they still have to accept it.", nil
 		})
 
-	addTool(ts, &mcp.Tool{Name: "read_pull_request", Description: "Read a thread's pull request (GitLab: merge request), this thread's by default: its state, checks with their status and links (failing first), reviewers and their verdicts, mergeability, description and the conversation, review comments with their file and line. Use it to act on failing checks and review comments. Banda refreshes it from the forge every few minutes; refresh fetches it now."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in prIn) (*mcp.CallToolResult, any, error) {
-			res, err := s.PullRequestGet(WithUser(ctx, caller.OwnerID), &bandav1.PullRequestGetRequest{ThreadId: or(in.ThreadID, caller.ID), Refresh: in.Refresh})
+	textTool(ts, "read_pull_request", "Read a thread's pull request (GitLab: merge request), this thread's by default: its state, checks with their status and links (failing first), reviewers and their verdicts, mergeability, description and the conversation, review comments with their file and line. Use it to act on failing checks and review comments. Banda refreshes it from the forge every few minutes; refresh fetches it now.",
+		func(ctx context.Context, in prIn) (string, error) {
+			res, err := s.PullRequestGet(WithUser(ctx, caller.OwnerID), &bandav1.PullRequestGetRequest{ThreadId: cmp.Or(in.ThreadID, caller.ID), Refresh: in.Refresh})
 			if err != nil {
-				return nil, nil, err
+				return "", err
 			}
 			if res.PullRequest == nil {
-				return textResult("This thread has no pull request."), nil, nil
+				return "This thread has no pull request.", nil
 			}
-			return textResult(pullRequestText(res.PullRequest)), nil, nil
+			return pullRequestText(res.PullRequest), nil
 		})
 
-	addTool(ts, &mcp.Tool{Name: "comment_pull_request", Description: "Comment on this thread's own pull request, or reply to one of its review comments (reply_to: the comment's id from read_pull_request). It is posted with the thread owner's forge token, so it appears as theirs: say that you are their agent."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in prCommentIn) (*mcp.CallToolResult, any, error) {
-			if _, err := s.PullRequestComment(WithUser(ctx, caller.OwnerID), &bandav1.PullRequestCommentRequest{ThreadId: caller.ID, Body: in.Body, ReplyTo: in.ReplyTo}); err != nil {
-				return nil, nil, err
+	textTool(ts, "comment_pull_request", "Comment on this thread's own pull request, or reply to one of its review comments (reply_to: the comment's id from read_pull_request). It is posted with the thread owner's forge token, so it appears as theirs: say that you are their agent.",
+		func(ctx context.Context, in prCommentIn) (string, error) {
+			req := &bandav1.PullRequestCommentRequest{ThreadId: caller.ID, Body: in.Body}
+			if in.ReplyTo != "" {
+				pr, err := s.store.PullRequest(ctx, caller.ID)
+				if err != nil {
+					return "", err
+				}
+				if pr == nil {
+					return "", errNoPullRequest
+				}
+				if req.ReviewThread = reviewThread(pr, in.ReplyTo); req.ReviewThread == "" {
+					return "", connect.NewError(connect.CodeNotFound, forge.Name(pr.Summary.Forge)+" has no such review comment")
+				}
 			}
-			return textResult("Comment posted."), nil, nil
+			if _, err := s.PullRequestComment(WithUser(ctx, caller.OwnerID), req); err != nil {
+				return "", err
+			}
+			return "Comment posted.", nil
 		})
 
 	srv := mcp.NewServer(&mcp.Implementation{Name: "banda", Version: "1"}, &mcp.ServerOptions{SchemaCache: mcpSchemas,
@@ -399,15 +435,9 @@ func transcript(names map[string]string, events []*bandav1.Event, limit int) str
 	for _, e := range events {
 		switch k := e.Kind.(type) {
 		case *bandav1.Event_Message:
-			lines = append(lines, actorName(names, e.Actor)+": "+messageText(k.Message)+attached(k.Message))
-		case *bandav1.Event_LineageUpdate:
-			lines = append(lines, lineageLine(k.LineageUpdate))
-		case *bandav1.Event_Overlap:
-			lines = append(lines, overlapLine(names, k.Overlap))
-		case *bandav1.Event_PullRequestChanged:
-			lines = append(lines, pullRequestLine(k.PullRequestChanged))
+			lines = append(lines, postLine(names, e.Actor, messageText(k.Message)+attached(k.Message)))
 		case *bandav1.Event_TurnRequest:
-			lines = append(lines, actorName(names, e.Actor)+" (asks the agent, needs the owner's approval): "+messageText(k.TurnRequest.GetMessage())+attached(k.TurnRequest.GetMessage()))
+			lines = append(lines, "[Asks the agent, needs the owner's approval] "+postLine(names, e.Actor, messageText(k.TurnRequest.GetMessage())+attached(k.TurnRequest.GetMessage())))
 		case *bandav1.Event_TurnRequestResolved:
 			line := actorName(names, e.Actor) + " approved a request"
 			if r := k.TurnRequestResolved; !r.Approved {
@@ -428,6 +458,10 @@ func transcript(names map[string]string, events []*bandav1.Event, limit int) str
 			lines = append(lines, line)
 		case *bandav1.Event_Notice:
 			lines = append(lines, "notice: "+k.Notice.Text)
+		default:
+			if line := newsLine(names, e); line != "" {
+				lines = append(lines, line)
+			}
 		}
 	}
 	return strings.Join(lines[max(0, len(lines)-limit):], "\n")
@@ -440,7 +474,6 @@ func attached(m *bandav1.Message) string {
 		s += " [attached: " + a.Name + "]"
 	}
 	return s
-
 }
 
 func (s *Service) threadInfos(ctx context.Context, threads []store.Thread) listOut {
@@ -450,11 +483,4 @@ func (s *Service) threadInfos(ctx context.Context, threads []store.Thread) listO
 			string(t.Status), string(t.Mode), t.RepoURL, t.Branch, t.UpdatedAt, t.ParentID})
 	}
 	return out
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { forgeName } from '@web/forge.ts';
 import { PullState, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { live, noun, ref } from '@web/pullrequests.ts';
 import { api } from '@/api/client';
@@ -19,7 +20,6 @@ import { Talk } from './talk';
 import { usePull } from './use-pull';
 
 export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
-const forgeName = (forge: string) => (forge === 'gitlab' ? 'GitLab' : 'GitHub');
 
 /** The thread's pull request (GitLab: merge request): its state, what it waits on, and its conversation. */
 export function PullScreen() {
@@ -33,13 +33,13 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const { me } = usePeople();
 	const owner = thread.ownerId === me?.id;
 	const pull = usePull(open, thread, owner);
-	const { pr, load, act, busy, error } = pull;
+	const { pr, act, busy, error } = pull;
 	const [refreshing, setRefreshing] = useState(false);
 	const s = pr?.summary;
 	const what = noun(s?.forge ?? thread.forge);
 	const refresh = async () => {
 		setRefreshing(true);
-		await load(true);
+		await pull.refresh();
 		setRefreshing(false);
 	};
 
@@ -56,10 +56,10 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 			{!pr || !s ? (
 				pull.loaded ? (
 					<Empty icon="arrow.triangle.pull" title={`This thread has no ${what}.`}>
-						{owner && !!thread.repoUrl && <Button title={`Open a ${what}`} onPress={() => router.push({ pathname: '/t/[id]/pull-create', params: { id: threadId } })} />}
+						{owner && !!thread.repoUrl && <Button title={`Open a ${what}`} onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'pull-create', id: threadId } })} />}
 					</Empty>
 				) : (
-					<LoadState error={pull.loadError} retry={() => void load()} />
+					<LoadState error={pull.loadError} retry={pull.reload} />
 				)
 			) : (
 				<>
@@ -74,7 +74,7 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 							<Stack.Toolbar.MenuAction icon="arrow.clockwise" onPress={refresh}>
 								{`Refresh from ${forgeName(s.forge)}`}
 							</Stack.Toolbar.MenuAction>
-							<Stack.Toolbar.MenuAction hidden={!owner || !live(s)} icon="pencil" onPress={() => router.push({ pathname: '/t/[id]/pull-create', params: { id: threadId, edit: '1' } })}>
+							<Stack.Toolbar.MenuAction hidden={!owner || !live(s)} icon="pencil" onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'pull-create', id: threadId, edit: '1' } })}>
 								Edit title and description
 							</Stack.Toolbar.MenuAction>
 							<Stack.Toolbar.MenuAction hidden={!owner || s.state !== PullState.OPEN} disabled={busy} icon="circle.dashed" onPress={() => act(api.pullRequestUpdate({ threadId, draft: true }))}>

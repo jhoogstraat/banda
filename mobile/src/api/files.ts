@@ -5,7 +5,7 @@ import { AttachmentSchema, type Attachment } from '@web/gen/banda/v1/banda_pb.js
 import { authHeaders, server } from './session';
 
 /** What the API takes (internal/api/attachments.go). */
-export const limits = { files: 5, image: 5 << 20, text: 256 << 10, images: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] };
+export const limits = { files: 5, image: 5 << 20, images: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] };
 
 export type Picked = { uri: string; name: string; mediaType: string };
 

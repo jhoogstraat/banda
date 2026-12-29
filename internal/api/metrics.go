@@ -32,9 +32,7 @@ func (s *Service) MetricsHandler(started time.Time) http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		s.mu.Lock()
-		m.runners = int64(len(s.runners))
-		s.mu.Unlock()
+		m.runners = int64(len(s.runners()))
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		writeMetrics(w, m)
 	})

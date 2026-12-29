@@ -1,20 +1,20 @@
 import type { Component } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { sidebarOrder } from './threads.svelte';
+import { phone } from './phone.js';
+import { sidebarOrder } from './threads.svelte.js';
 
 // A palette action. `keys` is the shortcut hint shown next to it.
-export type Command = { label: string; icon?: Component; keys?: string; run: () => unknown };
+export type Command = { label: string; icon: Component; keys?: string; run: () => unknown };
 
 // `commands`: what the current page offers in the palette (the thread page's actions).
-export const ui = $state({ palette: false, help: false, commands: [] as Command[], title: '' });
+// `sidebar`: the column shows, on a desktop; `drawer`: it is open over the page, on a phone.
+export const ui = $state({ palette: false, help: false, sidebar: true, drawer: false, commands: [] as Command[], title: '' });
 
-export const mod = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+const mac = /Mac|iP/.test(navigator.platform);
+export const mod = mac ? '⌘' : 'Ctrl+';
 
-// The thread page's single-key actions, run through `ui.commands` (see onkeydown).
-export const threadKeys = { pane: 'P', diff: 'D', mode: 'M', fork: 'F', spawn: 'B', settle: 'E' };
-
-// The cheat sheet; also the hints in the palette.
+// The cheat sheet. The thread page's single keys are those of its actions (lib/actions.ts), run through `ui.commands`.
 export const shortcuts: [string, string][] = [
 	[`${mod}K`, 'Command palette'],
 	['C', 'New thread'],
@@ -27,12 +27,12 @@ export const shortcuts: [string, string][] = [
 	['/', 'Focus the message box'],
 	[`${mod}B`, 'Toggle the sidebar'],
 	['Esc', 'Leave the message box, close dialogs'],
-	[threadKeys.pane, 'Thread: toggle the right pane'],
-	[threadKeys.diff, 'Thread: show the diff'],
-	[threadKeys.mode, 'Thread: switch agent / chat mode (owner)'],
-	[threadKeys.fork, 'Thread: fork'],
-	[threadKeys.spawn, 'Thread: spawn a sub-thread'],
-	[threadKeys.settle, 'Thread: settle / unsettle'],
+	['P', 'Thread: toggle the right pane'],
+	['D', 'Thread: show the diff'],
+	['M', 'Thread: switch agent / chat mode (owner)'],
+	['F', 'Thread: fork'],
+	['B', 'Thread: spawn a sub-thread'],
+	['E', 'Thread: settle / unsettle'],
 	['?', 'This cheat sheet']
 ];
 
@@ -41,6 +41,11 @@ const recentKey = 'banda.recent';
 export const recent = (): string[] => JSON.parse(localStorage.getItem(recentKey) ?? '[]');
 export const visited = (id: string) =>
 	localStorage.setItem(recentKey, JSON.stringify([id, ...recent().filter((r) => r !== id)].slice(0, 30)));
+
+export function toggleSidebar() {
+	if (phone.current) ui.drawer = !ui.drawer;
+	else ui.sidebar = !ui.sidebar;
+}
 
 export function newThread() {
 	goto('/').then(focusComposer);
@@ -69,8 +74,14 @@ export function onkeydown(e: KeyboardEvent) {
 		ui.palette = !ui.palette;
 		return;
 	}
+	// On a Mac Ctrl+B moves the caret, and in a terminal it is the shell's.
+	if (e.key === 'b' && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey) && !e.altKey && !el.closest?.('.xterm')) {
+		e.preventDefault();
+		toggleSidebar();
+		return;
+	}
 	if (typing) {
-		if (e.key === 'Escape' && !el.closest('.xterm, [role=dialog]')) el.blur();
+		if (e.key === 'Escape' && !el.closest('.xterm, dialog')) el.blur();
 		return;
 	}
 	if (e.metaKey || e.ctrlKey || ui.palette || ui.help) return;

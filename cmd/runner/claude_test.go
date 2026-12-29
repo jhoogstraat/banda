@@ -5,69 +5,115 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
-// Lines are verbatim (trimmed) from docs/research/claude-headless.md.
+// Lines are as the real CLI sent them, trimmed.
 func TestTranslate(t *testing.T) {
 	tests := []struct {
-		line        string
-		want        string // GetKind() type of the single event, "" for none
-		ended, auth bool
+		line, want string // the event it sends, "" for none
 	}{
-		{`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello "}},"session_id":"s","parent_tool_use_id":null}`, "agent_text_delta:Hello ", false, false},
-		{`{"type":"assistant","message":{"id":"msg_1","content":[{"type":"text","text":"Done."}],"stop_reason":null},"parent_tool_use_id":null,"session_id":"s"}`, "agent_text:Done.", false, false},
-		{`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Let me think.","signature":"x"}]},"parent_tool_use_id":null}`, "agent_thinking:Let me think.", false, false},
-		{`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"echo hi"}}]},"parent_tool_use_id":null}`, `tool_call:Bash {"command":"echo hi"}`, false, false},
-		{`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":"hi","is_error":false}]},"parent_tool_use_id":null,"tool_use_result":{"stdout":"hi"}}`, "tool_result:toolu_1 hi", false, false},
+		{`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello "}},"session_id":"s","parent_tool_use_id":null}`, "agent_text_delta:Hello "},
+		{`{"type":"assistant","message":{"id":"msg_1","content":[{"type":"text","text":"Done."}],"stop_reason":null},"parent_tool_use_id":null,"session_id":"s"}`, "agent_text:Done."},
+		{`{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"Let me think.","signature":"x"}]},"parent_tool_use_id":null}`, "agent_thinking:Let me think."},
+		{`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"echo hi"}}]},"parent_tool_use_id":null}`, `tool_call:Bash {"command":"echo hi"}`},
+		{`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":"hi","is_error":false}]},"parent_tool_use_id":null,"tool_use_result":{"stdout":"hi"}}`, "tool_result:toolu_1 hi"},
 		// A Task with a nested call (the "Plans and subagents" section).
-		{`{"type":"assistant","message":{"id":"msg_3","content":[{"type":"tool_use","id":"toolu_task1","name":"Task","input":{"description":"Find the parser","prompt":"Where is the config parser?","subagent_type":"Explore"}}]},"parent_tool_use_id":null,"session_id":"s"}`, `tool_call:Task {"description":"Find the parser","prompt":"Where is the config parser?","subagent_type":"Explore"}`, false, false},
-		{`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Where is the config parser?"}]},"parent_tool_use_id":"toolu_task1","session_id":"s"}`, "", false, false},
-		{`{"type":"assistant","message":{"id":"msg_4","content":[{"type":"tool_use","id":"toolu_sub1","name":"Grep","input":{"pattern":"func parse","path":"internal"}}]},"parent_tool_use_id":"toolu_task1","session_id":"s"}`, `tool_call:Grep {"pattern":"func parse","path":"internal"} parent=toolu_task1`, false, false},
-		{`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_sub1","type":"tool_result","content":"Found 1 file\ninternal/config/parse.go"}]},"parent_tool_use_id":"toolu_task1","session_id":"s"}`, "tool_result:toolu_sub1 Found 1 file\ninternal/config/parse.go", false, false},
-		{`{"type":"assistant","message":{"id":"msg_5","content":[{"type":"text","text":"It is in internal/config/parse.go."}]},"parent_tool_use_id":"toolu_task1","session_id":"s"}`, "", false, false},
-		{`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"It is"}},"parent_tool_use_id":"toolu_task1"}`, "", false, false},
-		{`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_task1","type":"tool_result","content":[{"type":"text","text":"The parser is internal/config/parse.go."}]}]},"parent_tool_use_id":null,"session_id":"s","tool_use_result":{"status":"completed","totalToolUseCount":1}}`, "tool_result:toolu_task1 The parser is internal/config/parse.go.", false, false},
-		{`{"type":"user","message":{"role":"user","content":"our own prompt"},"parent_tool_use_id":null}`, "", false, false},
-		{`{"type":"result","subtype":"success","is_error":false,"result":"Hello.","terminal_reason":"completed","duration_ms":45,"total_cost_usd":0.000208}`, "turn_ended:false", true, false},
-		{`{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}`, "turn_ended:true Not logged in · Please run /login", true, false},
-		{`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":401,"error":"authentication_failed"}`, "", false, true},
-		{`{"type":"system","subtype":"init","session_id":"s","model":"claude-opus-5-5"}`, "", false, false},
+		{`{"type":"assistant","message":{"id":"msg_3","content":[{"type":"tool_use","id":"toolu_task1","name":"Task","input":{"description":"Find the parser","prompt":"Where is the config parser?","subagent_type":"Explore"}}]},"parent_tool_use_id":null,"session_id":"s"}`, `tool_call:Task {"description":"Find the parser","prompt":"Where is the config parser?","subagent_type":"Explore"}`},
+		{`{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Where is the config parser?"}]},"parent_tool_use_id":"toolu_task1","session_id":"s"}`, ""},
+		{`{"type":"assistant","message":{"id":"msg_4","content":[{"type":"tool_use","id":"toolu_sub1","name":"Grep","input":{"pattern":"func parse","path":"internal"}}]},"parent_tool_use_id":"toolu_task1","session_id":"s"}`, `tool_call:Grep {"pattern":"func parse","path":"internal"} parent=toolu_task1`},
+		{`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_sub1","type":"tool_result","content":"Found 1 file\ninternal/config/parse.go"}]},"parent_tool_use_id":"toolu_task1","session_id":"s"}`, "tool_result:toolu_sub1 Found 1 file\ninternal/config/parse.go"},
+		{`{"type":"assistant","message":{"id":"msg_5","content":[{"type":"text","text":"It is in internal/config/parse.go."}]},"parent_tool_use_id":"toolu_task1","session_id":"s"}`, ""},
+		{`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"It is"}},"parent_tool_use_id":"toolu_task1"}`, ""},
+		{`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_task1","type":"tool_result","content":[{"type":"text","text":"The parser is internal/config/parse.go."}]}]},"parent_tool_use_id":null,"session_id":"s","tool_use_result":{"status":"completed","totalToolUseCount":1}}`, "tool_result:toolu_task1 The parser is internal/config/parse.go."},
+		{`{"type":"user","message":{"role":"user","content":"our own prompt"},"parent_tool_use_id":null}`, ""},
+		{`{"type":"result","subtype":"success","is_error":false,"result":"Hello.","terminal_reason":"completed","duration_ms":45,"total_cost_usd":0.000208}`, "turn_ended:false"},
+		{`{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}`, "turn_ended:true Not logged in · Please run /login"},
+		{`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":401,"error":"authentication_failed"}`, "logged out"},
+		{`{"type":"system","subtype":"init","session_id":"s","model":"claude-opus-5-5"}`, ""},
 		// Verbatim from mise run contract (shortened): initialize's reply, and another control_response.
-		{`{"type":"control_response","response":{"subtype":"success","request_id":"R1","response":{"commands":[{"name":"compact","description":"Free up context by summarizing the conversation so far","argumentHint":"<optional custom summarization instructions>","builtin":true},{"name":"hello","description":"Say hello to someone (project)","argumentHint":"<name>"}],"agents":[],"pid":7}}}`, "slash_commands:compact <optional custom summarization instructions>, hello <name>", false, false},
-		{`{"type":"control_response","response":{"subtype":"success","request_id":"R2","response":{"mode":"bypassPermissions"}}}`, "", false, false},
+		{`{"type":"control_response","response":{"subtype":"success","request_id":"R1","response":{"commands":[{"name":"compact","description":"Free up context by summarizing the conversation so far","argumentHint":"<optional custom summarization instructions>","builtin":true},{"name":"hello","description":"Say hello to someone (project)","argumentHint":"<name>"}],"agents":[],"pid":7}}}`, "slash_commands:compact <optional custom summarization instructions>, hello <name>"},
+		{`{"type":"control_response","response":{"subtype":"success","request_id":"R2","response":{"mode":"bypassPermissions"}}}`, ""},
 		// Verbatim from mise run contract (shortened).
-		{`{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"manual","pre_tokens":15,"post_tokens":1133}}`, "notice:Context compacted: the agent now works from a summary of the conversation before this point.", false, false},
-		{`{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto"}}`, "notice:Context compacted (it was full): the agent now works from a summary of the conversation before this point.", false, false},
-		{`{"type":"user","message":{"role":"user","content":"<local-command-stdout>Compacted </local-command-stdout>"},"parent_tool_use_id":null,"isReplay":true}`, "", false, false},
+		{`{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"manual","pre_tokens":15,"post_tokens":1133}}`, "notice:Context compacted: the agent now works from a summary of the conversation before this point."},
+		{`{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto"}}`, "notice:Context compacted (it was full): the agent now works from a summary of the conversation before this point."},
+		{`{"type":"user","message":{"role":"user","content":"<local-command-stdout>Compacted </local-command-stdout>"},"parent_tool_use_id":null,"isReplay":true}`, ""},
 		// Verbatim from mise run contract.
-		{`{"type":"system","subtype":"api_retry","attempt":3,"max_retries":10,"retry_delay_ms":2049,"error_status":529,"error":"overloaded","session_id":"s"}`, "agent_retrying:3/10 overloaded 529", false, false},
+		{`{"type":"system","subtype":"api_retry","attempt":3,"max_retries":10,"retry_delay_ms":2049,"error_status":529,"error":"overloaded","session_id":"s"}`, "agent_retrying:3/10 overloaded 529"},
 	}
 	for _, tt := range tests {
-		events, ended, auth := translate([]byte(tt.line))
-		if len(events) > 1 {
-			t.Errorf("%s: %d events", tt.line, len(events))
-			continue
+		a, sent := testAgent(t)
+		out := ""
+		a.loggedOut = func() { out = "logged out" }
+		if err := a.handle([]byte(tt.line)); err != nil {
+			t.Fatal(err)
 		}
-		got := ""
-		if len(events) == 1 {
-			got = describe(events[0])
+		if len(*sent) > 0 {
+			out += describe((*sent)[0])
 		}
-		if got != tt.want || ended != tt.ended || auth != tt.auth {
-			t.Errorf("%s:\n got %q ended=%v auth=%v\nwant %q ended=%v auth=%v", tt.line, got, ended, auth, tt.want, tt.ended, tt.auth)
+		if len(*sent) > 1 || out != tt.want {
+			t.Errorf("%s:\n got %q (%d events)\nwant %q", tt.line, out, len(*sent), tt.want)
 		}
+	}
+}
+
+type input struct{ strings.Builder }
+
+func (*input) Close() error { return nil }
+
+type testedAgent struct {
+	agent
+	in *input
+}
+
+// testAgent is an agent without a process: its events land in sent.
+func testAgent(t *testing.T) (a *testedAgent, sent *[]*bandav1.Event) {
+	a, sent = &testedAgent{in: &input{}}, &[]*bandav1.Event{}
+	a.agent = agent{claudeProc: &claudeProc{stdin: a.in, costs: newCosts("s", false)}, perms: newPermissions(), send: func(e *bandav1.Event) error {
+		*sent = append(*sent, e)
+		return nil
+	}, loggedOut: func() { t.Error("logged out") }}
+	return a, sent
+}
+
+// written is what was written to claude since the last call.
+func (a *testedAgent) written() string {
+	defer a.in.Reset()
+	return a.in.String()
+}
+
+// A result ends the prompts it names, at most those written; it takes the
+// turn's pending requests with it, and a rejected login is told once a turn.
+func TestTurnEnd(t *testing.T) {
+	a, sent := testAgent(t)
+	told := 0
+	a.loggedOut = func() { told++ }
+	a.pending = 2
+	for _, l := range []string{canUseTool, `{"type":"system","subtype":"api_retry","error":"authentication_failed"}`, `{"type":"system","subtype":"api_retry","error":"authentication_failed"}`,
+		`{"type":"result","is_error":false,"user_message_uuids":["a"]}`, `{"type":"result","is_error":false,"user_message_uuids":["b","c"]}`} {
+		if err := a.handle([]byte(l)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := *sent; len(got) != 3 || got[1].GetTurnEnded().Prompts != 1 || got[2].GetTurnEnded().Prompts != 1 || a.pending != 0 {
+		t.Errorf("sent %v, %d pending", got, a.pending)
+	}
+	if told != 1 || strings.Count(a.written(), `"interrupt"`) != 1 {
+		t.Errorf("told %d times that the login was rejected", told)
+	}
+	a.permission(&bandav1.PermissionCommand{RequestId: "e819"})
+	if got := a.written(); got != "" {
+		t.Errorf("answered a request of an ended turn: %s", got)
 	}
 }
 
 // A task tool's result sends the CLI's whole task list, read from its files.
 func TestPlan(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
-	t.Setenv("BANDA_SESSION_KEY", "k")
-	dir := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "tasks", sessionID(threadID+"k"))
+	dir := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "tasks", "k")
 	os.MkdirAll(dir, 0o755)
 	for id, task := range map[string]string{
 		"2":  `{"id":"2","subject":"Run the tests","activeForm":"Running the tests","status":"in_progress"}`,
@@ -78,9 +124,10 @@ func TestPlan(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(dir, ".highwatermark"), []byte("10"), 0o644)
 	// Verbatim from mise run contract.
-	events, _, _ := translate([]byte(`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_u1","type":"tool_result","content":"Updated task #2 status"}]},"parent_tool_use_id":null,"tool_use_result":{"success":true,"taskId":"2","updatedFields":["status"],"statusChange":{"from":"pending","to":"in_progress"}}}`))
+	a, sent := testAgent(t)
+	a.handle([]byte(`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_u1","type":"tool_result","content":"Updated task #2 status"}]},"parent_tool_use_id":null,"session_id":"k","tool_use_result":{"success":true,"taskId":"2","updatedFields":["status"],"statusChange":{"from":"pending","to":"in_progress"}}}`))
 	var got []string
-	for _, e := range events {
+	for _, e := range *sent {
 		got = append(got, describe(e))
 	}
 	want := []string{"tool_result:toolu_u1 Updated task #2 status",
@@ -91,16 +138,23 @@ func TestPlan(t *testing.T) {
 	// Another tool's structured result, or a plain string one, isn't a plan.
 	for _, l := range []string{`{"type":"user","message":{"content":[{"tool_use_id":"t","type":"tool_result","content":"x"}]},"tool_use_result":"Error: x"}`,
 		`{"type":"user","message":{"content":[{"tool_use_id":"t","type":"tool_result","content":"x"}]},"tool_use_result":{"stdout":"x"}}`} {
-		if events, _, _ := translate([]byte(l)); len(events) != 1 {
-			t.Errorf("%s: %d events", l, len(events))
+		if a, sent := testAgent(t); a.handle([]byte(l)) != nil || len(*sent) != 1 {
+			t.Errorf("%s: %d events", l, len(*sent))
 		}
+	}
+}
+
+// Threads that exist resume by this id: it must never change.
+func TestSessionID(t *testing.T) {
+	if got := sessionID("t1"); got != "628b49d9-6dcd-497a-830d-d4f597705899" {
+		t.Errorf("got %s", got)
 	}
 }
 
 func TestUserMessage(t *testing.T) {
 	m := userMessage(&bandav1.Prompt{Text: "hi"})
-	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(m["uuid"].(string)) || m["uuid"] == userMessage(&bandav1.Prompt{})["uuid"] {
-		t.Errorf("uuid %q", m["uuid"])
+	if m["uuid"] == userMessage(&bandav1.Prompt{})["uuid"] {
+		t.Errorf("two prompts with uuid %q", m["uuid"])
 	}
 	delete(m, "uuid")
 	plain, _ := json.Marshal(m)

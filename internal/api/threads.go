@@ -1,47 +1,137 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
-	"log/slog"
+	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
+	"sync"
 
 	"connectrpc.com/connect/v2"
-	"google.golang.org/protobuf/types/known/timestamppb"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/internal/sandbox"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func (s *Service) CreateThread(ctx context.Context, req *bandav1.CreateThreadRequest) (*bandav1.CreateThreadResponse, error) {
+func (s *Service) CreateThreads(ctx context.Context, req *bandav1.CreateThreadsRequest) (*bandav1.ThreadList, error) {
+	if req.ParentId != "" {
+		parent, err := s.store.Get(ctx, req.ParentId)
+		if err != nil {
+			return nil, err
+		}
+		children, err := s.spawn(ctx, parent, user(ctx), user(ctx), req, false)
+		return threadList(children), err
+	}
 	mode, err := newPermissionMode(req.PermissionMode)
 	if err != nil {
 		return nil, err
 	}
-	t, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: user(ctx)}, RepoURL: req.RepoUrl,
-		BaseBranch: req.BaseBranch, Model: req.Model, Effort: req.Effort, Profile: req.Profile, PermissionMode: mode}, user(ctx), &bandav1.Message{Text: req.Prompt, Attachments: req.Attachments})
+	threads, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: user(ctx)}, RepoURL: req.RepoUrl,
+		BaseBranch: req.BaseBranch, Profile: req.Profile, PermissionMode: mode}, user(ctx), req)
+	return threadList(threads), err
+}
+
+func threadList(threads []store.Thread) *bandav1.ThreadList {
+	res := &bandav1.ThreadList{}
+	for _, t := range threads {
+		res.Threads = append(res.Threads, toProto(t))
+	}
+	return res
+}
+
+// create starts a thread per try of req with its prompt and attachments as the
+// first message, posted by `by`. Everything else comes from t (see startTries).
+func (s *Service) create(ctx context.Context, t store.Thread, by string, req *bandav1.CreateThreadsRequest) ([]store.Thread, error) {
+	first := &bandav1.Message{Text: req.Prompt, Attachments: req.Attachments}
+	var err error
+	if t.PendingPrompt, t.PendingImages, err = s.firstPrompt(ctx, first, by); err != nil {
+		return nil, err
+	}
+	t.Title = title(first.Text)
+	return s.startTries(ctx, t, by, first, req.Tries)
+}
+
+const maxTries = 4
+
+// startTries starts t once per try, with the try's model and effort where it
+// names them, and first (if any) as its first message, posted by `by` (the
+// owner, or the agent that spawned it). Several share a race id. It sets the
+// ids and branches, and the defaults for what t leaves empty (the owner's from
+// Settings, else Banda's). They are stored together or not at all.
+func (s *Service) startTries(ctx context.Context, t store.Thread, by string, first *bandav1.Message, tries []*bandav1.RaceTry) ([]store.Thread, error) {
+	if len(tries) == 0 {
+		tries = []*bandav1.RaceTry{{}}
+	}
+	if len(tries) > maxTries {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Sprintf("at most %d tries", maxTries))
+	}
+	if len(tries) > 1 {
+		t.RaceID = strings.ToLower(rand.Text())
+	}
+	owner, err := s.store.User(ctx, t.OwnerID)
 	if err != nil {
 		return nil, err
 	}
-	return &bandav1.CreateThreadResponse{Thread: toProto(t)}, nil
-}
-
-// create starts a thread (owner, repo, base, model, effort, profile, permission
-// mode and parent taken from t, see start) with its first message, posted by `by`.
-func (s *Service) create(ctx context.Context, t store.Thread, by string, first *bandav1.Message) (store.Thread, error) {
-	var err error
-	if t.PendingPrompt, t.PendingImages, err = s.firstPrompt(ctx, first, by); err != nil {
-		return t, err
+	t.Status, t.Mode, t.BaseBranch = thread.Starting, thread.AgentMode, cmp.Or(t.BaseBranch, "main")
+	t.PermissionMode, t.Profile = cmp.Or(t.PermissionMode, owner.DefaultPermissionMode, "bypass"), cmp.Or(t.Profile, owner.DefaultProfile)
+	// Here, so forks of a thread created with a credentialed URL are refused too.
+	if err := checkRepoURL(t.RepoURL); err != nil {
+		return nil, err
 	}
-	t.Title = title(first.Text)
-	t.Status, t.Mode = thread.Starting, thread.AgentMode
-	return s.start(ctx, t, by, first)
+	if err := checkProfile(t.Profile); err != nil {
+		return nil, err
+	}
+	started, tokens := make([]store.Thread, len(tries)), make([]string, len(tries))
+	events := make([][]*bandav1.Event, len(tries))
+	ctx = context.WithoutCancel(ctx) // a closed tab must not leave them half started
+	err = s.store.Tx(ctx, func(tx *store.Store) error {
+		for i, try := range tries {
+			next := t
+			next.Model, next.Effort = cmp.Or(try.Model, t.Model, owner.DefaultModel, "claude-opus-5-5"), cmp.Or(try.Effort, t.Effort, owner.DefaultEffort, "high")
+			if len(tries) > 1 {
+				next.Title += fmt.Sprintf(" (%d/%d)", i+1, len(tries))
+			}
+			next.ID = strings.ToLower(rand.Text())
+			next.Branch = "banda/" + next.ID
+			if t.RepoURL == "" {
+				next.BaseBranch, next.Branch = "", ""
+			}
+			if err := tx.Create(ctx, next); err != nil {
+				return err
+			}
+			var err error
+			started[i], events[i], err = tx.Update(ctx, next.ID, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
+				c := change{Thread: t}
+				if first != nil {
+					c.emit(by, first)
+					c.DeliveredSeq = c.LastSeq + 1 // the pending prompt holds it
+				}
+				c.restart()
+				tokens[i] = c.token
+				return c.events, nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var wg sync.WaitGroup
+	for i, t := range started {
+		s.changed(t, events[i])
+		wg.Go(func() { s.provision(ctx, t.ID, tokens[i]) })
+	}
+	wg.Wait()
+	return started, nil
 }
 
 // firstPrompt is a new thread's first prompt, from its first message (whose
@@ -88,217 +178,40 @@ func checkRepoURL(repo string) error {
 	return nil
 }
 
-// start stores a new thread, posts its first message (if any) as `by` (the
-// owner, or the agent that spawned it) and provisions its environment. It sets the id and branch,
-// and the defaults for what t leaves empty (the owner's from Settings, else Banda's).
-// A thread without a repository has no branches.
-func (s *Service) start(ctx context.Context, t store.Thread, by string, first *bandav1.Message) (store.Thread, error) {
-	d, err := s.store.Defaults(ctx, t.OwnerID)
-	if err != nil {
-		return t, err
-	}
-	t.BaseBranch, t.Model, t.Effort = or(t.BaseBranch, "main"), or(t.Model, or(d.Model, "claude-opus-5-5")), or(t.Effort, or(d.Effort, "high"))
-	t.PermissionMode, t.Profile = or(t.PermissionMode, or(d.PermissionMode, "bypass")), or(t.Profile, d.Profile)
-	// Here, so forks of a thread created with a credentialed URL are refused too.
-	if err := checkRepoURL(t.RepoURL); err != nil {
-		return t, err
-	}
-	if err := checkProfile(t.Profile); err != nil {
-		return t, err
-	}
-	t.ID = strings.ToLower(rand.Text())
-	t.Branch = "banda/" + t.ID
-	if t.RepoURL == "" {
-		t.BaseBranch, t.Branch = "", ""
-	}
-	if err := s.store.Create(ctx, t); err != nil {
-		return t, err
-	}
-	t, events, err := s.store.Update(ctx, t.ID, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if first == nil {
-			return nil, nil
-		}
-		t.DeliveredSeq = t.LastSeq + 1 // the pending prompt holds it
-		return []*bandav1.Event{messageEvent(by, first)}, nil
-	})
-	if err != nil {
-		return t, err
-	}
-	s.broadcast(t.ID, events)
-	s.provision(ctx, t)
-	return t, nil
-}
-
-func (s *Service) provision(ctx context.Context, t store.Thread) {
-	// Ensure also cancels a scheduled deletion, or recreates a deleted environment.
-	if err := s.store.ResetEnv(ctx, t.ID); err != nil {
-		slog.Error("cancel environment deletion", "thread", t.ID, "err", err)
-	}
-	// Ensure replaces a running pod; its runner's disconnect is expected, and
-	// everything bound to that runner ends now.
-	s.mu.Lock()
-	if r := s.runners[t.ID]; r != nil {
-		r.tunnels.CloseAll()
-	}
-	delete(s.runners, t.ID)
-	delete(s.waits, t.ID)
-	s.closeTerminal(t.ID)
-	s.previewChanged(t.ID)
-	s.mu.Unlock()
-	st, err := s.store.Settings(ctx, t.OwnerID, harness)
-	var secrets []string
-	if err == nil {
-		secrets, err = s.store.SecretNames(ctx, t.OwnerID)
-	}
-	var git store.GitIdentity // the owner's: after a handoff, the new owner's
-	if err == nil {
-		git, err = s.store.GitIdentity(ctx, t.OwnerID)
-	}
-	if err == nil {
-		method := st.AuthMethod
-		if t.TeamIdentity {
-			method = sandbox.AuthTeam
-		}
-		var token string // a new one for every pod: an old pod's can't connect any more
-		if token, err = s.store.NewRunnerToken(ctx, t.ID, method != "subscription"); err == nil {
-			err = s.sandboxes.Ensure(ctx, t, token, method, secrets, git)
-		}
-	}
-	if err != nil {
-		slog.Error("provision sandbox", "thread", t.ID, "err", err)
-		s.applyBecause(context.WithoutCancel(ctx), t.ID, thread.EnvLost{}, reasonProvision)
-		return
-	}
-	s.watchStart(t.ID)
-}
-
-// watchStart looks at a starting thread's pod every StartPoll until the
-// runner connects or the thread leaves starting: viewers get what
-// Kubernetes says it waits on (EnvWaiting, ephemeral like the agent's
-// retries), and a start that can't succeed by itself ends as errored with
-// that reason (see sandbox.Waiting), as does one without a runner
-// StartDeadline after it began, by the store's clock so an API restart
-// doesn't renew it. One watch per thread; a new start resets its clock, so the
-// pod from before it isn't judged.
-func (s *Service) watchStart(id string) {
-	s.mu.Lock()
-	_, watched := s.starts[id]
-	s.starts[id] = time.Now()
-	s.mu.Unlock()
-	if !watched {
-		go s.watchStarting(context.Background(), id)
-	}
-}
-
-func (s *Service) watchStarting(ctx context.Context, id string) {
-	last := "" // what Kubernetes last said, for the deadline's message
-	for {
-		time.Sleep(s.StartPoll)
-		s.mu.Lock()
-		since := s.starts[id]
-		_, up := s.runners[id]
-		s.mu.Unlock()
-		t, err := s.store.Get(ctx, id)
-		if err != nil || t.Status != thread.Starting {
-			s.mu.Lock()
-			done := s.starts[id].Equal(since) // else it started again since: look again
-			if done {
-				delete(s.starts, id)
-				delete(s.waits, id)
-			}
-			s.mu.Unlock()
-			if done {
-				return
-			}
-			continue
-		}
-		if up {
-			s.showWaiting(id, "") // its setup still runs
-			continue
-		}
-		if time.Since(since) < s.StartPoll {
-			continue
-		}
-		why, failed, err := s.sandboxes.Waiting(ctx, id, false)
-		if err != nil {
-			slog.Error("look at starting environment", "thread", id, "err", err)
-		}
-		last = or(why, last)
-		if !failed && time.Since(t.EnvStartedAt) > s.StartDeadline {
-			why, failed = s.tooLong(last), true
-		}
-		if failed {
-			_, events, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-				if t.Status != thread.Starting {
-					return nil, errUnchanged
-				}
-				return envLost(t, 0, why), nil
-			})
-			if err != nil && err != errUnchanged {
-				slog.Error("store failed start", "thread", id, "err", err)
-			}
-			s.broadcast(id, events)
-			continue // the next look ends the watch
-		}
-		if err == nil {
-			s.showWaiting(id, why)
-		}
-	}
-}
-
-// showWaiting tells viewers what a starting thread waits on: its page every
-// time, for those who just came, and the lists when that changed.
-func (s *Service) showWaiting(id, why string) {
-	s.mu.Lock()
-	changed := s.waits[id] != why
-	if why != "" {
-		s.waits[id] = why
-	} else {
-		delete(s.waits, id)
-	}
-	if changed {
-		for w := range s.inbox {
-			if w.team || w.ids[id] {
-				w.wake()
-			}
-		}
-	}
-	s.mu.Unlock()
-	if changed || why != "" {
-		s.broadcast(id, []*bandav1.Event{{ThreadId: id, Actor: "system", Time: timestamppb.Now(),
-			Kind: &bandav1.Event_EnvWaiting{EnvWaiting: &bandav1.EnvWaiting{Reason: why}}}})
-	}
-}
-
-// tooLong is why a start ended at StartDeadline, given what Kubernetes last said.
-func (s *Service) tooLong(why string) string {
-	return "The environment didn't start within " + strings.Replace(s.StartDeadline.String(), "m0s", "m", 1) + ": " + or(why, "its runner never connected")
-}
-
-// listed is a thread as lists show it. Callers hold s.mu.
-func (s *Service) listed(t store.Thread) *bandav1.Thread {
-	p := toProto(t)
-	if t.Status == thread.Starting {
-		p.EnvWaiting = s.waits[t.ID]
-	}
-	return p
-}
-
-func (s *Service) ListThreads(ctx context.Context, req *bandav1.ListThreadsRequest) (*bandav1.ListThreadsResponse, error) {
-	threads, err := s.store.List(ctx, or(req.OwnerId, user(ctx)), user(ctx))
-	if err != nil {
-		return nil, err
-	}
-	res := &bandav1.ListThreadsResponse{}
+// listed are threads as lists show them.
+func (s *Service) listed(threads []store.Thread) []*bandav1.Thread {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, t := range threads {
-		res.Threads = append(res.Threads, s.listed(t))
+	list := threadList(threads).Threads
+	for i, t := range threads {
+		if t.Status == thread.Starting {
+			list[i].EnvWaiting = s.liveLocked(t.ID).waiting
+		}
 	}
-	return res, nil
+	return list
 }
 
-func (s *Service) GetThread(ctx context.Context, req *bandav1.GetThreadRequest) (*bandav1.GetThreadResponse, error) {
+// recentRaces is how many races ListThreads returns.
+const recentRaces = 30
+
+func (s *Service) ListThreads(ctx context.Context, req *bandav1.ListThreadsRequest) (*bandav1.ThreadList, error) {
+	by := user(ctx)
+	var threads []store.Thread
+	var err error
+	switch {
+	case req.ParentId != "":
+		threads, err = s.store.Children(ctx, req.ParentId, by)
+	case req.Races:
+		threads, err = s.store.Races(ctx, by, recentRaces)
+	case req.Recent:
+		threads, err = s.store.Recent(ctx, "", by, 0) // ponytail: all of them, for the palette to match titles; search titles here once that is thousands
+	default:
+		threads, err = s.store.List(ctx, cmp.Or(req.OwnerId, by), by)
+	}
+	return &bandav1.ThreadList{Threads: s.listed(threads)}, err
+}
+
+func (s *Service) GetThread(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.Thread, error) {
 	t, err := s.store.GetFor(ctx, req.ThreadId, user(ctx))
 	if err != nil {
 		return nil, err
@@ -307,158 +220,130 @@ func (s *Service) GetThread(ctx context.Context, req *bandav1.GetThreadRequest) 
 	if err != nil {
 		return nil, err
 	}
-	p := toProto(t)
+	p := s.listed([]store.Thread{t})[0]
 	p.Overlaps = overlaps[t.ID]
 	p.ForgeReady = p.Forge != "" && s.forgeReady(ctx, t)
-	return &bandav1.GetThreadResponse{Thread: p}, nil
+	return p, nil
 }
 
-func (s *Service) Trust(ctx context.Context, req *bandav1.TrustRequest) (*bandav1.TrustResponse, error) {
-	text := "Teammates' turns need the owner's approval again."
-	if req.Trusted {
-		text = "Teammates can now run the agent without the owner's approval."
-	}
-	_, err := s.apply(ctx, req.ThreadId, thread.Trust{By: user(ctx), Trusted: req.Trusted},
-		&bandav1.Event{Actor: user(ctx), Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}})
-	s.wakeInboxes()
-	return &bandav1.TrustResponse{}, err
+func (s *Service) GetDiff(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.Diff, error) {
+	diff, err := s.store.Diff(ctx, req.ThreadId)
+	return &bandav1.Diff{Diff: diff}, err
 }
 
-// SetTeamIdentity moves the thread between the team's Console identity and its
-// owner's own login. On the team's, teammates' turns can run, as on an API key;
-// leaving it withdraws them. An idle environment restarts now, a working one
-// at its turn's end if it started on the subscription, else at its next start.
-func (s *Service) SetTeamIdentity(ctx context.Context, req *bandav1.SetTeamIdentityRequest) (*bandav1.SetTeamIdentityResponse, error) {
-	by := user(ctx)
-	if req.On && !s.TeamIdentity {
+// UpdateThread changes what the request sets, in one transaction.
+func (s *Service) UpdateThread(ctx context.Context, req *bandav1.UpdateThreadRequest) (*emptypb.Empty, error) {
+	by, name := user(ctx), title(req.GetTitle())
+	mode, modeOK := modeFromProto[req.GetMode()]
+	permissions, permissionsOK := permissionModeFromProto[req.GetPermissionMode()]
+	switch {
+	case req.Title != nil && name == "":
+		return nil, connect.NewError(connect.CodeInvalidArgument, "a title is required")
+	case req.Mode != nil && !modeOK:
+		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown mode")
+	case req.PermissionMode != nil && !permissionsOK:
+		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown permission mode")
+	case req.GetTeamIdentity() && !s.TeamIdentity:
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "this Banda has no team identity set up (docs/configuration.md)")
 	}
-	names := s.names(ctx)
-	t, stored, err := s.store.Update(ctx, req.ThreadId, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if err := t.CheckOwner(by); err != nil {
+	if p := req.GetProfile(); p != "" {
+		if err := checkProfile(p); err != nil {
 			return nil, err
 		}
-		if t.TeamIdentity == req.On {
-			return nil, nil
+	}
+	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
+		if err := c.CheckOwner(by); err != nil {
+			return err
 		}
-		st, err := tx.Settings(ctx, t.OwnerID, harness)
-		if err != nil {
-			return nil, err
+		if req.Title != nil && name != c.Title {
+			c.Title = name
+			c.emit(by, &bandav1.ThreadRenamed{Title: name})
 		}
-		text := "This thread runs on the team's Console account now: teammates can request turns."
-		t.TeamIdentity, t.APIKey = req.On, req.On || st.AuthMethod == "api_key"
-		if !req.On {
-			text = "This thread runs on its owner's own Claude login again."
+		if req.Mode != nil && mode != c.Mode {
+			c.Mode = mode
+			c.emit(by, &bandav1.ModeChanged{Mode: *req.Mode})
 		}
-		events := []*bandav1.Event{{Actor: by, Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}}}
-		if !t.APIKey {
-			withdrawn, err := withdrawTurns(ctx, tx, t, or(names[by], by))
-			return append(events, withdrawn...), err
+		if changed := c.setAgent(req); changed != nil {
+			c.emit(by, changed)
+			c.tell(command(agentSettings(c.Thread))) // without a runner the next start picks them up
 		}
-		return events, nil
+		if req.PermissionMode != nil && permissions != c.PermissionMode {
+			c.PermissionMode = permissions
+			c.emit(by, &bandav1.PermissionModeChanged{Mode: *req.PermissionMode})
+			c.configure()
+		}
+		if req.TeamIdentity != nil && *req.TeamIdentity != c.TeamIdentity {
+			if err := c.setTeamIdentity(*req.TeamIdentity); err != nil {
+				return err
+			}
+		}
+		if req.Trusted != nil && *req.Trusted != c.Trusted {
+			if err := c.Trust(*req.Trusted); err != nil {
+				return err
+			}
+			text := "Teammates' turns need the owner's approval again."
+			if *req.Trusted {
+				text = "Teammates can now run the agent without the owner's approval."
+			}
+			c.emit(by, &bandav1.Notice{Text: text})
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.broadcast(req.ThreadId, stored)
-	s.wakeInboxes()
-	if t.Status == thread.AwaitingInput {
-		if effect, err := s.apply(context.WithoutCancel(ctx), req.ThreadId, thread.Suspend{}); err == nil {
-			s.do(context.WithoutCancel(ctx), req.ThreadId, effect)
-		}
-	}
-	return &bandav1.SetTeamIdentityResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-// wakeInboxes refreshes every inbox: trust changed, so pending permission
-// requests became teammates' decisions or stopped being theirs.
-func (s *Service) wakeInboxes() {
-	s.mu.Lock()
-	for w := range s.inbox {
-		w.wake()
+// setAgent sets the model, effort and profile req names and returns what
+// changed, for the chat's divider: model and effort together, or nil.
+func (c *change) setAgent(req *bandav1.UpdateThreadRequest) *bandav1.AgentSettings {
+	model, effort, profile := cmp.Or(req.GetModel(), c.Model), cmp.Or(req.GetEffort(), c.Effort), cmp.Or(req.GetProfile(), c.Profile)
+	changed := &bandav1.AgentSettings{}
+	if model != c.Model || effort != c.Effort {
+		changed.Model, changed.Effort = model, effort
 	}
-	s.mu.Unlock()
+	if profile != c.Profile {
+		changed.Profile = profile
+	}
+	if changed.Model == "" && changed.Profile == "" {
+		return nil
+	}
+	c.Model, c.Effort, c.Profile = model, effort, profile
+	return changed
 }
 
-func (s *Service) Interrupt(ctx context.Context, req *bandav1.InterruptRequest) (*bandav1.InterruptResponse, error) {
-	effect, err := s.apply(ctx, req.ThreadId, thread.Interrupt{By: user(ctx)})
+// setTeamIdentity moves the thread between the team's Console identity and its
+// owner's own login. On the team's, teammates' turns can run, as on an API key;
+// leaving it withdraws them. An idle environment is paused for it now; a
+// working one at its turn's end if it started on the subscription, else at its
+// next start.
+func (c *change) setTeamIdentity(on bool) error {
+	st, err := c.tx.Settings(c.ctx, c.OwnerID, harness)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	s.do(ctx, req.ThreadId, effect)
-	return &bandav1.InterruptResponse{}, nil
+	c.TeamIdentity, c.APIKey = on, on || st.AuthMethod == "api_key"
+	text := "This thread runs on its owner's own Claude login again."
+	if on {
+		text = "This thread runs on the team's Console account now: teammates can request turns."
+	}
+	c.emit(c.OwnerID, &bandav1.Notice{Text: text})
+	if c.Status == thread.AwaitingInput {
+		c.Suspend()
+	}
+	return c.withdrawTurns()
 }
 
-func (s *Service) SetMode(ctx context.Context, req *bandav1.SetModeRequest) (*bandav1.SetModeResponse, error) {
-	mode, ok := modeFromProto[req.Mode]
-	if !ok {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown mode")
-	}
-	_, err := s.apply(ctx, req.ThreadId, thread.SetMode{By: user(ctx), Mode: mode})
-	return &bandav1.SetModeResponse{}, err
-}
-
-func (s *Service) SetAgentSettings(ctx context.Context, req *bandav1.SetAgentSettingsRequest) (*bandav1.SetAgentSettingsResponse, error) {
-	if req.Profile != "" {
-		if err := checkProfile(req.Profile); err != nil {
-			return nil, err
+func (s *Service) Interrupt(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
+	by := user(ctx)
+	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
+		if c.Status == thread.Working { // it stays that until the agent reports the turn as ended
+			c.tell(stop)
 		}
-	}
-	var changed *bandav1.AgentSettings
-	_, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if err := t.CheckOwner(user(ctx)); err != nil {
-			return nil, err
-		}
-		model, effort, profile := or(req.Model, t.Model), or(req.Effort, t.Effort), or(req.Profile, t.Profile)
-		if model == t.Model && effort == t.Effort && profile == t.Profile {
-			return nil, nil
-		}
-		// The event says what changed, so the chat's divider can.
-		event := &bandav1.AgentSettings{}
-		if model != t.Model || effort != t.Effort {
-			event.Model, event.Effort = model, effort
-		}
-		if profile != t.Profile {
-			event.Profile = profile
-		}
-		t.Model, t.Effort, t.Profile = model, effort, profile
-		changed = agentSettings(*t)
-		return []*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_AgentSettings{AgentSettings: event}}}, nil
+		return c.CheckOwner(by)
 	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(req.ThreadId, events)
-	if changed != nil { // without a runner the next start picks them up from the pod template
-		s.sendRunner(req.ThreadId, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_AgentSettings{AgentSettings: changed}})
-	}
-	return &bandav1.SetAgentSettingsResponse{}, nil
-}
-
-func (s *Service) RenameThread(ctx context.Context, req *bandav1.RenameThreadRequest) (*bandav1.RenameThreadResponse, error) {
-	name := title(req.Title)
-	if name == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "a title is required")
-	}
-	_, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if err := t.CheckOwner(user(ctx)); err != nil {
-			return nil, err
-		}
-		if name == t.Title {
-			return nil, nil
-		}
-		t.Title = name
-		return []*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_ThreadRenamed{ThreadRenamed: &bandav1.ThreadRenamed{Title: name}}}}, nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.broadcast(req.ThreadId, events)
-	return &bandav1.RenameThreadResponse{}, nil
-}
-
-func agentSettings(t store.Thread) *bandav1.AgentSettings {
-	return &bandav1.AgentSettings{Model: t.Model, Effort: t.Effort, Profile: t.Profile}
+	return &emptypb.Empty{}, err
 }
 
 // profiles are the agent's profiles. Their texts are the runner's
@@ -470,13 +355,4 @@ func checkProfile(p string) error {
 		return connect.NewError(connect.CodeInvalidArgument, "the profile must be engineer, spec, devops or business")
 	}
 	return nil
-}
-
-func (s *Service) Retry(ctx context.Context, req *bandav1.RetryRequest) (*bandav1.RetryResponse, error) {
-	effect, err := s.apply(ctx, req.ThreadId, thread.Retry{By: user(ctx)})
-	if err != nil {
-		return nil, err
-	}
-	s.do(ctx, req.ThreadId, effect)
-	return &bandav1.RetryResponse{}, nil
 }

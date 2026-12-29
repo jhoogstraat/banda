@@ -23,24 +23,114 @@ import (
 	"github.com/jhoogstraat/banda/internal/store"
 )
 
-// onOneNode is a ReadWriteOnce Claude volume.
-var onOneNode = claudeVolume{claim: "claude"}
+// A Claude volume that only one node can mount (ReadWriteOnce), and one that many can.
+var (
+	onOneNode = claudeVolume{claim: "claude"}
+	shared    = claudeVolume{claim: "claude", anyNode: true}
+)
 
-// The last envFrom source wins a duplicate key, so the order is what makes a
-// user's own secret beat the team's, and the team's the admin's banda-git.
-func TestEnvFromOrder(t *testing.T) {
-	c := &Client{}
-	for method, want := range map[string][]string{
-		"subscription": {"banda-git", "banda-env-team", envSecret("alice")},
-		"api_key":      {"banda-git", "banda-env-team", envSecret("alice"), authSecret("alice")},
+// aliceThread is a Sandbox for a thread of alice's, mostly on her login.
+func aliceThread(c *Client, method string, claude claudeVolume) *sbv1.Sandbox {
+	return c.threadSandbox(store.Thread{ID: "1", OwnerID: "alice"}, claude, method, []string{"X"}, store.User{})
+}
+
+func podOf(sb *sbv1.Sandbox) corev1.PodSpec { return sb.Spec.PodTemplate.Spec }
+
+// envOf are the variables a pod's runner gets by value.
+func envOf(pod corev1.PodSpec) map[string]string {
+	env := map[string]string{}
+	for _, e := range pod.Containers[0].Env {
+		env[e.Name] = e.Value
+	}
+	return env
+}
+
+func mounts(pod corev1.PodSpec) map[string]string {
+	m := map[string]string{}
+	for _, v := range pod.Containers[0].VolumeMounts {
+		m[v.Name] = v.MountPath
+	}
+	return m
+}
+
+func TestName(t *testing.T) {
+	for key, want := range map[string]string{"abc": "t-abc", LoginPrefix + "alice": "login-" + hash("alice")} {
+		if got := Name(key); got != want {
+			t.Errorf("%s: %s, want %s", key, got, want)
+		}
+	}
+}
+
+// What a pod runs as and gets by value, volume and Secret, for each kind of
+// environment. The last envFrom source wins a duplicate key, so the order is
+// what makes a user's own secret beat the team's, and the team's the admin's
+// banda-git. Only a thread on the subscription, and the login environment,
+// mount the volume with its owner's login; the others keep Claude Code's config on
+// their home volume, in a folder named after its owner.
+func TestPods(t *testing.T) {
+	c := &Client{cfg: Config{Sizes: DefaultSizes, NodeSelector: map[string]string{"pool": "banda"}}}
+	key := map[string]string{"home": home, "id-tokens": IDTokenDir}
+	sub := map[string]string{"home": home, "id-tokens": IDTokenDir, "claude": claudeDir}
+	from := []string{"banda-git", TeamSecret, EnvSecret("alice")}
+	for name, w := range map[string]struct {
+		sb        *sbv1.Sandbox
+		configDir string
+		mounts    map[string]string
+		envFrom   []string
+		limits    string
+	}{
+		"subscription": {aliceThread(c, "subscription", onOneNode), claudeDir, sub, from, "4 8Gi 10Gi"},
+		"api_key":      {aliceThread(c, "api_key", claudeVolume{}), keyClaudeDir("alice"), key, append(slices.Clone(from), AuthSecret("alice")), "4 8Gi 10Gi"},
+		AuthTeam:       {aliceThread(c, AuthTeam, claudeVolume{}), keyClaudeDir("alice"), key, from, "4 8Gi 10Gi"},
+		"login":        {c.loginSandbox("alice", onOneNode), claudeDir, map[string]string{"home": home, "claude": claudeDir}, nil, "1 1Gi 1Gi"},
 	} {
-		var got []string
-		for _, f := range c.sandbox("t-1", onOneNode, store.Thread{ID: "1", OwnerID: "alice"}, method, nil, store.GitIdentity{}).Spec.PodTemplate.Spec.Containers[0].EnvFrom {
-			got = append(got, f.SecretRef.Name)
+		pod := podOf(w.sb)
+		if got := envOf(pod)["CLAUDE_CONFIG_DIR"]; got != w.configDir {
+			t.Errorf("%s: config dir %s, want %s", name, got, w.configDir)
 		}
-		if !slices.Equal(got, want) {
-			t.Errorf("%s: envFrom %v, want %v", method, got, want)
+		if got := mounts(pod); !maps.Equal(got, w.mounts) {
+			t.Errorf("%s: mounts %v, want %v", name, got, w.mounts)
 		}
+		var from []string
+		for _, f := range pod.Containers[0].EnvFrom {
+			from = append(from, f.SecretRef.Name)
+		}
+		if !slices.Equal(from, w.envFrom) {
+			t.Errorf("%s: envFrom %v, want %v", name, from, w.envFrom)
+		}
+		l := pod.Containers[0].Resources.Limits
+		if got := fmt.Sprint(l.Cpu(), " ", l.Memory(), " ", l.StorageEphemeral()); got != w.limits {
+			t.Errorf("%s: limits %s, want %s", name, got, w.limits)
+		}
+		if !maps.Equal(pod.NodeSelector, c.cfg.NodeSelector) {
+			t.Errorf("%s: node selector %v", name, pod.NodeSelector)
+		}
+		if pod.AutomountServiceAccountToken == nil || *pod.AutomountServiceAccountToken || *pod.SecurityContext.RunAsUser != 1000 {
+			t.Errorf("%s: runs as root or with a Kubernetes token", name)
+		}
+		for _, v := range pod.Volumes {
+			if v.Secret != nil || v.Projected != nil {
+				t.Errorf("%s: mounts a Secret: %+v", name, v)
+			}
+			if v.Name == "id-tokens" && (v.EmptyDir == nil || v.EmptyDir.Medium != corev1.StorageMediumMemory) {
+				t.Errorf("%s: identity tokens not in memory: %+v", name, v)
+			}
+		}
+		// The API's own Secrets are in no pod: users' forge tokens, the GitHub App's
+		// key, the GitLab applications' secrets, the signing keys and the VAPID key.
+		spec, _ := json.Marshal(w.sb)
+		for _, secret := range []string{ForgeSecret("alice", "github.com"), "banda-forge-", "banda-github-app", "banda-gitlab-app", "banda-identity", "banda-push"} {
+			if strings.Contains(string(spec), secret) {
+				t.Errorf("%s: names the Secret %s: %s", name, secret, spec)
+			}
+		}
+	}
+	thread := aliceThread(c, "subscription", onOneNode)
+	if env := envOf(podOf(thread)); env["BANDA_ID_TOKEN_DIR"] != IDTokenDir || env["BANDA_KEY_CLAUDE_DIR"] != keyClaudeDir("alice") {
+		t.Errorf("env %v", env)
+	}
+	if got := thread.Spec.VolumeClaimTemplates[0].Spec.Resources.Requests.Storage().String(); got != "10Gi" {
+		t.Errorf("home volume %s", got)
 	}
 }
 
@@ -78,33 +168,16 @@ func TestParseCIDRs(t *testing.T) {
 	}
 }
 
-func TestParseSizes(t *testing.T) {
-	s, err := ParseSizes(func(k string) string { return map[string]string{"SANDBOX_MEMORY": "16Gi", "LOGIN_CPU": "500m"}[k] })
-	if err != nil {
-		t.Fatal(err)
+func TestAtLeast(t *testing.T) {
+	if q, err := AtLeast("50m")("0.5"); err != nil || q.String() != "500m" {
+		t.Errorf("0.5 = %s, %v", q.String(), err)
 	}
-	c := &Client{cfg: Config{Sizes: s}}
-	sb := c.sandbox("t-1", onOneNode, store.Thread{ID: "1"}, "subscription", nil, store.GitIdentity{})
-	lim := sb.Spec.PodTemplate.Spec.Containers[0].Resources.Limits
-	if lim.Memory().String() != "16Gi" || lim.Cpu().String() != "4" || lim.StorageEphemeral().String() != "10Gi" {
-		t.Errorf("thread limits %v", lim)
-	}
-	if got := sb.Spec.VolumeClaimTemplates[0].Spec.Resources.Requests.Storage().String(); got != "10Gi" {
-		t.Errorf("home volume %s", got)
-	}
-	if got := c.loginSandbox("alice", onOneNode).Spec.PodTemplate.Spec.Containers[0].Resources.Limits.Cpu().String(); got != "500m" {
-		t.Errorf("login cpu %s", got)
-	}
-	for env, want := range map[string]string{
-		"SANDBOX_CPU=lots":        `SANDBOX_CPU: "lots" is not a Kubernetes quantity such as 4`,
-		"SANDBOX_MEMORY=8G i":     `SANDBOX_MEMORY: "8G i" is not a Kubernetes quantity`,
-		"LOGIN_MEMORY=64Mi":       "LOGIN_MEMORY: 64Mi is below the minimum of 128Mi",
-		"SANDBOX_HOME_SIZE=0":     "SANDBOX_HOME_SIZE: 0 is below the minimum",
-		"CLAUDE_VOLUME_SIZE=-1Gi": "CLAUDE_VOLUME_SIZE: -1Gi is below the minimum",
+	for in, want := range map[string]string{
+		"lots": `"lots" is not a Kubernetes quantity such as 128Mi`, "8G i": `"8G i" is not a Kubernetes quantity`,
+		"64Mi": "64Mi is below the minimum of 128Mi", "0": "0 is below the minimum", "-1Gi": "-1Gi is below the minimum",
 	} {
-		k, v, _ := strings.Cut(env, "=")
-		if _, err := ParseSizes(func(key string) string { return map[string]string{k: v}[key] }); err == nil || !strings.HasPrefix(err.Error(), want) {
-			t.Errorf("%s: error %v, want %s", env, err, want)
+		if _, err := AtLeast("128Mi")(in); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%s: error %v, want %s", in, err, want)
 		}
 	}
 }
@@ -130,10 +203,9 @@ func TestEgressPolicy(t *testing.T) {
 func TestStartKeepsTheNewPod(t *testing.T) {
 	for _, running := range []bool{false, true} {
 		ctx := context.Background()
-		sb := (&Client{}).sandbox("t-1", onOneNode, store.Thread{ID: "1", OwnerID: "alice"}, "subscription", nil, store.GitIdentity{})
+		sb := aliceThread(&Client{}, "subscription", onOneNode)
 		sb.Namespace = "ns"
-		sbx := sbfake.NewSimpleClientset()
-		sbx.AgentsV1beta1().Sandboxes("ns").Create(ctx, sb.DeepCopy(), metav1.CreateOptions{}) // suspended or running, it exists
+		sbx := sandboxes(t, sb.DeepCopy()) // suspended or running, it exists
 		pod := func(uid string) *corev1.Pod {
 			return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "t-1", Namespace: "ns", UID: k8stypes.UID(uid)}}
 		}
@@ -189,109 +261,35 @@ func sandboxes(t *testing.T, list ...*sbv1.Sandbox) *sbfake.Clientset {
 
 // The first start creates the keys; later starts, and another API racing it,
 // get the same ones.
-func TestIdentityKeys(t *testing.T) {
+func TestKeys(t *testing.T) {
 	c := &Client{cfg: Config{Namespace: "ns"}, kube: kubefake.NewClientset()}
 	made := 0
 	first := func() (map[string][]byte, error) {
 		made++
 		return map[string][]byte{"1.pem": []byte(fmt.Sprint(made))}, nil
 	}
-	a, err := c.IdentityKeys(t.Context(), first)
+	a, err := c.Keys(t.Context(), "identity", first)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := c.IdentityKeys(t.Context(), first)
+	b, err := c.Keys(t.Context(), "identity", first)
 	if err != nil || made != 1 || string(a["1.pem"]) != "1" || string(b["1.pem"]) != "1" {
 		t.Fatalf("got %q then %q (%v), made %d", a, b, err, made)
 	}
 }
 
-// Identity tokens sit in memory in thread pods only; the signing keys are in
-// no pod.
-func TestIdentityVolumes(t *testing.T) {
-	c := &Client{}
-	thread := c.sandbox("t-1", onOneNode, store.Thread{ID: "1", OwnerID: "alice"}, "subscription", nil, store.GitIdentity{}).Spec.PodTemplate.Spec
-	login := c.loginSandbox("alice", onOneNode).Spec.PodTemplate.Spec
-	for name, spec := range map[string]corev1.PodSpec{"thread": thread, "login": login} {
-		for _, v := range spec.Volumes {
-			if v.Secret != nil || v.Projected != nil {
-				t.Errorf("%s pod mounts a Secret: %+v", name, v)
-			}
-			if v.Name == "id-tokens" && name == "login" {
-				t.Error("a login environment has an identity token volume")
-			}
-		}
-		for _, f := range spec.Containers[0].EnvFrom {
-			if f.SecretRef.Name == identitySecret {
-				t.Errorf("%s pod has the signing keys in its environment", name)
-			}
-		}
-	}
-	v := thread.Volumes[slices.IndexFunc(thread.Volumes, func(v corev1.Volume) bool { return v.Name == "id-tokens" })]
-	if v.EmptyDir == nil || v.EmptyDir.Medium != corev1.StorageMediumMemory {
-		t.Errorf("identity tokens not in memory: %+v", v)
-	}
-	if !slices.ContainsFunc(thread.Containers[0].VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == "id-tokens" && m.MountPath == IDTokenDir }) ||
-		!slices.ContainsFunc(thread.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name == "BANDA_ID_TOKEN_DIR" && e.Value == IDTokenDir }) {
-		t.Error("thread pod lacks the identity token mount or BANDA_ID_TOKEN_DIR")
-	}
-}
-
-// Users' forge tokens, the GitHub App's key and the GitLab applications'
-// secrets stay with the API: no pod, thread or login, references their Secrets.
-func TestPodsDontMountForgeSecrets(t *testing.T) {
-	c := &Client{}
-	for _, sb := range []any{
-		c.sandbox("t-1", onOneNode, store.Thread{ID: "1", OwnerID: "alice"}, "api_key", []string{"X"}, store.GitIdentity{}),
-		c.loginSandbox("alice", onOneNode),
-	} {
-		spec, _ := json.Marshal(sb)
-		if s := string(spec); strings.Contains(s, ForgeSecret("alice", "github.com")) || strings.Contains(s, "banda-forge-") || strings.Contains(s, "banda-github-app") ||
-			strings.Contains(s, ForgeSecret("alice", "gitlab.com")) || strings.Contains(s, "banda-gitlab-app") {
-			t.Errorf("pod spec names a forge Secret: %s", s)
-		}
-	}
-}
-
 func TestParseNodeSelector(t *testing.T) {
 	for in, want := range map[string]map[string]string{
-		"":                              nil,
-		" , ":                           nil,
-		"kubernetes.io/hostname=node-1": {"kubernetes.io/hostname": "node-1"},
+		"": {}, " , ": {}, "kubernetes.io/hostname=node-1,": {"kubernetes.io/hostname": "node-1"},
 		" pool = banda , node-role.kubernetes.io/control-plane=": {"pool": "banda", "node-role.kubernetes.io/control-plane": ""},
 	} {
-		got, err := ParseNodeSelector(in)
-		if err != nil {
-			t.Errorf("%q: %v", in, err)
-			continue
-		}
-		if !maps.Equal(got, want) || (got == nil) != (want == nil) {
-			t.Errorf("%q = %v, want %v", in, got, want)
+		if got, err := ParseNodeSelector(in); err != nil || !maps.Equal(got, want) {
+			t.Errorf("%q = %v, %v; want %v", in, got, err, want)
 		}
 	}
-	for in, want := range map[string]string{
-		"node-1":         `"node-1" is not a label=value pair`,
-		"=node-1":        `"=node-1" is not a label=value pair`,
-		"pool=bad value": `"pool=bad value" is not a label=value pair`,
-		"pool=a,pool=b":  `label "pool" is named twice`,
-		"not a key=v":    `"not a key=v" is not a label=value pair`,
-	} {
-		if _, err := ParseNodeSelector(in); err == nil || !strings.HasPrefix(err.Error(), want) {
-			t.Errorf("%q: error %v, want %s", in, err, want)
-		}
-	}
-}
-
-// Thread and login environments both run only on the nodes the selector names.
-func TestPodsKeepToTheNodeSelector(t *testing.T) {
-	sel := map[string]string{"kubernetes.io/hostname": "node-1"}
-	c := &Client{cfg: Config{NodeSelector: sel}}
-	for name, p := range map[string]sbv1.PodTemplate{
-		"thread": c.sandbox("t-1", onOneNode, store.Thread{ID: "1", OwnerID: "alice"}, "subscription", nil, store.GitIdentity{}).Spec.PodTemplate,
-		"login":  c.loginSandbox("alice", onOneNode).Spec.PodTemplate,
-	} {
-		if !maps.Equal(p.Spec.NodeSelector, sel) {
-			t.Errorf("%s: nodeSelector %v, want %v", name, p.Spec.NodeSelector, sel)
+	for _, in := range []string{"node-1", "=node-1", "pool=bad value", "not a key=v"} {
+		if got, err := ParseNodeSelector(in); err == nil {
+			t.Errorf("%q = %v", in, got)
 		}
 	}
 }
@@ -301,13 +299,12 @@ func TestPodsKeepToTheNodeSelector(t *testing.T) {
 // volume that many nodes can mount.
 func TestPodsOnAReadWriteOnceClaudeVolumeShareANode(t *testing.T) {
 	c := &Client{}
-	pods := []sbv1.PodTemplate{
-		c.sandbox("t-1", onOneNode, store.Thread{ID: "1", OwnerID: "alice"}, "subscription", nil, store.GitIdentity{}).Spec.PodTemplate,
-		c.sandbox("t-2", onOneNode, store.Thread{ID: "2", OwnerID: "alice"}, "subscription", nil, store.GitIdentity{}).Spec.PodTemplate,
-		c.loginSandbox("alice", onOneNode).Spec.PodTemplate,
+	thread := func(id, owner string) sbv1.PodTemplate {
+		return c.threadSandbox(store.Thread{ID: id, OwnerID: owner}, onOneNode, "subscription", nil, store.User{}).Spec.PodTemplate
 	}
-	bob := c.sandbox("t-3", onOneNode, store.Thread{ID: "3", OwnerID: "bob"}, "subscription", nil, store.GitIdentity{}).Spec.PodTemplate
-	key := c.sandbox("t-4", claudeVolume{}, store.Thread{ID: "4", OwnerID: "alice"}, "api_key", nil, store.GitIdentity{}).Spec.PodTemplate
+	pods := []sbv1.PodTemplate{thread("1", "alice"), thread("2", "alice"), c.loginSandbox("alice", onOneNode).Spec.PodTemplate}
+	bob := thread("3", "bob")
+	key := aliceThread(c, "api_key", claudeVolume{}).Spec.PodTemplate
 	selects := func(p, of sbv1.PodTemplate) bool {
 		terms := p.Spec.Affinity.PodAffinity.RequiredDuringSchedulingIgnoredDuringExecution
 		if len(terms) != 1 || terms[0].TopologyKey != "kubernetes.io/hostname" {
@@ -333,36 +330,13 @@ func TestPodsOnAReadWriteOnceClaudeVolumeShareANode(t *testing.T) {
 			t.Errorf("pod %d selects a pod without the volume", i)
 		}
 	}
-	shared := claudeVolume{claim: "claude", anyNode: true}
-	for name, p := range map[string]sbv1.PodTemplate{
-		"key":                       key,
-		"thread on a shared volume": c.sandbox("t-1", shared, store.Thread{ID: "1", OwnerID: "alice"}, "subscription", nil, store.GitIdentity{}).Spec.PodTemplate,
-		"login on a shared volume":  c.loginSandbox("alice", shared).Spec.PodTemplate,
+	for name, sb := range map[string]*sbv1.Sandbox{
+		"key":                       aliceThread(c, "api_key", claudeVolume{}),
+		"thread on a shared volume": aliceThread(c, "subscription", shared),
+		"login on a shared volume":  c.loginSandbox("alice", shared),
 	} {
-		if p.Spec.Affinity != nil {
-			t.Errorf("%s: affinity %+v", name, p.Spec.Affinity)
-		}
-	}
-}
-
-// Only a thread on the subscription mounts the volume with its owner's login.
-// Another keeps Claude Code's config on its home volume, in a folder named
-// after its owner.
-func TestClaudeConfigDir(t *testing.T) {
-	for method, claude := range map[string]claudeVolume{"subscription": onOneNode, "api_key": {}, AuthTeam: {}} {
-		spec := (&Client{}).sandbox("t-1", claude, store.Thread{ID: "1", OwnerID: "alice"}, method, nil, store.GitIdentity{}).Spec.PodTemplate.Spec
-		want := claudeDir
-		if method != "subscription" {
-			want = keyClaudeDir("alice")
-		}
-		for _, e := range spec.Containers[0].Env {
-			if e.Name == "CLAUDE_CONFIG_DIR" && e.Value != want || e.Name == "BANDA_KEY_CLAUDE_DIR" && e.Value != keyClaudeDir("alice") {
-				t.Errorf("%s: %s=%s", method, e.Name, e.Value)
-			}
-		}
-		mounted := slices.ContainsFunc(spec.Volumes, func(v corev1.Volume) bool { return v.PersistentVolumeClaim != nil })
-		if mounted != (method == "subscription") {
-			t.Errorf("%s: a Claude volume is mounted: %v", method, mounted)
+		if a := podOf(sb).Affinity; a != nil {
+			t.Errorf("%s: affinity %+v", name, a)
 		}
 	}
 }
@@ -399,7 +373,7 @@ func TestEnsureClaudeVolume(t *testing.T) {
 }
 
 func TestParseStorageClass(t *testing.T) {
-	for in, want := range map[string]string{"": "", " nfs-csi ": "nfs-csi", "efs.csi.aws.com": "efs.csi.aws.com"} {
+	for in, want := range map[string]string{" nfs-csi ": "nfs-csi", "efs.csi.aws.com": "efs.csi.aws.com"} {
 		if got, err := ParseStorageClass(in); err != nil || got != want {
 			t.Errorf("%q = %q, %v; want %q", in, got, err, want)
 		}
@@ -413,19 +387,15 @@ func TestParseStorageClass(t *testing.T) {
 // so is a scheduled deletion.
 func TestStartReplacesThePodTemplate(t *testing.T) {
 	ctx := t.Context()
-	thread := store.Thread{ID: "1", OwnerID: "alice"}
-	before := (&Client{cfg: Config{NodeSelector: map[string]string{"pool": "old"}}}).sandbox("t-1", onOneNode, thread, "subscription", nil, store.GitIdentity{})
+	before := aliceThread(&Client{cfg: Config{NodeSelector: map[string]string{"pool": "old"}}}, "subscription", onOneNode)
 	before.Namespace = "ns"
 	before.Spec.ShutdownTime = new(metav1.Now())
 	before.Spec.ShutdownPolicy = new(sbv1.ShutdownPolicyDelete)
 	before.Spec.OperatingMode = sbv1.SandboxOperatingModeSuspended
-	sbx := sbfake.NewSimpleClientset()
-	if _, err := sbx.AgentsV1beta1().Sandboxes("ns").Create(ctx, before, metav1.CreateOptions{}); err != nil {
-		t.Fatal(err)
-	}
+	sbx := sandboxes(t, before)
 	c := &Client{cfg: Config{Namespace: "ns"}, sbx: sbx,
 		kube: kubefake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "t-1-token", Namespace: "ns"}})}
-	if err := c.start(ctx, c.sandbox("t-1", claudeVolume{}, thread, "api_key", nil, store.GitIdentity{})); err != nil {
+	if err := c.start(ctx, aliceThread(c, "api_key", claudeVolume{})); err != nil {
 		t.Fatal(err)
 	}
 	sb, err := sbx.AgentsV1beta1().Sandboxes("ns").Get(ctx, "t-1", metav1.GetOptions{})

@@ -5,7 +5,7 @@ import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { limits, upload, type Picked } from '@/api/files';
-import { errorText } from '@/api/client';
+import { errorText } from '@/api/error';
 import type { Compose, Upload } from './compose';
 import type { Store } from './store';
 

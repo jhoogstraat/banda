@@ -1,25 +1,26 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import Chevron from '#lib/ui/chevron.svelte';
 	import { raceTitle } from '#lib/inbox.js';
-	import { diffStats, differences, isPicked, judgePrompt, seconds, tryLabels } from '#lib/race.js';
-	import { usd } from '#lib/utils.js';
+	import { diffStats, differences, isPicked, judgePrompt, races as racesOf, seconds, tryLabels, watchTries } from '#lib/race.js';
+	import { usd } from '#lib/format.js';
 	import { page } from '$app/state';
 	import { Code, ConnectError } from '@connectrpc/connect';
 	import GavelIcon from '@lucide/svelte/icons/gavel';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
-	import { Response } from '#lib/components/ai-elements/response/index.js';
+	import Markdown from '#lib/chat/markdown.svelte';
 	import DiffView from '#lib/components/diff-view.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { api } from '#lib/api.js';
+	import Button from '#lib/ui/button.svelte';
+	import { api, why } from '#lib/api.js';
 	import { parseDiff, type Comment } from '#lib/diff.js';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import { phone } from '#lib/phone.js';
 	import { Status, type RaceEntry, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { loadThreads, threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { message, reviewText } from '#lib/compose.js';
+	import { keepOpen } from '#lib/stream.js';
+	import { threads, userName } from '#lib/threads.svelte.js';
+	import { ago } from '#lib/format.js';
 
 	// Threads side by side: a race (?race=<id>) and/or any threads (?ids=a,b). Each diff can be
 	// reviewed like in its thread; the review goes to that thread. Without either: the recent races.
@@ -34,14 +35,11 @@
 	// The agent's reply as it streams, by thread.
 	let streaming = $state<Record<string, string>>({});
 	let expanded = $state<Record<string, boolean>>({});
-	const mobile = new IsMobile();
 
 	async function load() {
 		try {
 			if (!raceId && !threadIds.length) {
-				const by = new Map<string, Thread[]>();
-				for (const t of (await api.raceList({})).threads) by.set(t.raceId, [...(by.get(t.raceId) ?? []), t]);
-				races = [...by.values()];
+				races = racesOf((await api.listThreads({ races: true })).threads);
 				return;
 			}
 			entries = (await api.raceCompare({ raceId, threadIds })).entries;
@@ -49,7 +47,7 @@
 			error = '';
 		} catch (e) {
 			if (ConnectError.from(e).code === Code.NotFound) missing = true;
-			else error = (e as Error).message;
+			else error = why(e);
 		}
 	}
 	$effect(() => {
@@ -58,63 +56,37 @@
 		load();
 	});
 
-	// Live: one watch per try. What changes a column reloads just that try.
-	const timers: Record<string, ReturnType<typeof setTimeout>> = {};
-	function refresh(id: string) {
-		clearTimeout(timers[id]);
-		timers[id] = setTimeout(async () => {
-			try {
-				const [e] = (await api.raceCompare({ threadIds: [id] })).entries;
-				const i = entries.findIndex((x) => x.thread!.id === id);
-				if (i >= 0) entries[i] = e;
-			} catch {}
-		}, 250);
-	}
-	async function watch(id: string, signal: AbortSignal) {
-		let seq = 0n;
-		while (!signal.aborted) {
-			try {
-				for await (const { event } of api.watchThread({ threadId: id, afterSeq: seq, tail: 1 }, { signal })) {
-					if (!event) continue;
-					if (event.seq) seq = event.seq;
-					const k = event.kind;
-					if (k.case === 'agentTextDelta') streaming[id] = (streaming[id] ?? '') + k.value.text;
-					if (k.case === 'agentText') streaming[id] = '';
-					if (['agentText', 'turnEnded', 'diffChanged', 'statusChanged', 'agentSettings', 'forkNote'].includes(k.case!)) refresh(id);
-				}
-			} catch {
-				if (signal.aborted) return;
-			}
-			await new Promise((r) => setTimeout(r, 1000));
-		}
-	}
 	const watched = $derived(entries.map((e) => e.thread!.id).join(','));
 	$effect(() => {
-		const ctrl = new AbortController();
-		for (const id of watched.split(',').filter(Boolean)) watch(id, ctrl.signal);
-		return () => ctrl.abort();
+		if (!watched) return;
+		return watchTries(watched.split(','), {
+			api,
+			open: keepOpen,
+			writing: (replies) => (streaming = replies),
+			changed(e) {
+				const i = entries.findIndex((x) => x.thread!.id === e.thread!.id);
+				if (i >= 0) entries[i] = e;
+			}
+		});
 	});
 
 	async function pick(id: string) {
 		try {
 			await api.racePick({ threadId: id });
-			loadThreads().catch(() => {});
 			load();
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 		}
 	}
 
 	async function review(id: string, summary: string) {
 		const r = reviews[id];
-		let text = summary.trim();
-		if (r.ask && !/@agent\b/.test(text)) text = `@agent ${text || 'please address these review comments.'}`;
 		try {
-			await api.sendMessage({ threadId: id, message: { text, review: r.pending, mentionsAgent: /@agent\b/.test(text) } });
+			await api.sendMessage({ threadId: id, message: message(reviewText(summary, r.ask), r.pending, threads.users, threads.me?.id) });
 			r.pending = [];
 			return true;
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 			return false;
 		}
 	}
@@ -122,13 +94,13 @@
 	const running = (t: Thread) => t.status === Status.STARTING || t.status === Status.WORKING;
 	const task = $derived(entries.length ? raceTitle(entries[0].thread!) : '');
 	const labels = $derived(tryLabels(entries));
-	const files = $derived(entries.map((e) => parseDiff(e.thread!.diff)));
+	const files = $derived(entries.map((e) => parseDiff(e.diff)));
 
 	const differs = $derived(differences(files));
 	// Lines up a file in every column (on a phone, in the try on screen).
 	function align(path: string) {
 		entries.forEach((e, i) => {
-			if (files[i].some((f) => f.path === path) && (!mobile.current || e.thread!.id === current))
+			if (files[i].some((f) => f.path === path) && (!phone.current || e.thread!.id === current))
 				reviews[e.thread!.id].focus = { path, startLine: 0, endLine: 0, old: false, code: '', body: '' };
 		});
 	}
@@ -138,7 +110,7 @@
 	let current = $state('');
 	const jump = (id: string) => document.getElementById(`try-${id}`)?.scrollIntoView({ block: 'start' });
 	function onscroll() {
-		if (!mobile.current || !scroller) return;
+		if (!phone.current || !scroller) return;
 		const top = scroller.getBoundingClientRect().top + 60;
 		const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
 		current = bottom ? entries.at(-1)!.thread!.id : entries.findLast((e) => (document.getElementById(`try-${e.thread!.id}`)?.getBoundingClientRect().top ?? 0) <= top)?.thread!.id ?? '';
@@ -150,11 +122,10 @@
 		judging = true;
 		try {
 			const base = entries.find((e) => isPicked(e, entries)) ?? entries[0];
-			const { thread } = await api.spawnThread({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
-			loadThreads().catch(() => {});
-			await goto(`/t/${thread!.id}`);
+			const { threads: [judge] } = await api.createThreads({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
+			await goto(`/t/${judge.id}`);
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 		} finally {
 			judging = false;
 		}
@@ -211,9 +182,9 @@
 	{:else}
 		<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-y-auto md:flex md:flex-col md:overflow-hidden">
 			{#if differs.length}
-				<details open aria-label="What differs" class="group/diffs shrink-0 border-b">
+				<details open aria-label="What differs" class="group shrink-0 border-b">
 					<summary class="flex cursor-pointer list-none items-center gap-1 px-3 py-2 text-xs font-medium">
-						<ChevronRightIcon class="size-3.5 text-muted-foreground transition-transform group-open/diffs:rotate-90" />
+						<Chevron class="text-muted-foreground" />
 						What differs: {differs.length} {differs.length === 1 ? 'file' : 'files'}
 					</summary>
 					<div class="grid max-h-48 overflow-y-auto pb-2 text-xs" style="grid-template-columns: minmax(0, 1fr) repeat({entries.length}, auto) auto">
@@ -258,9 +229,9 @@
 								<StatusDot status={t.status} label />
 								{#if t.ownerId === threads.me?.id}
 									{#if isPicked(e, entries)}
-										<Badge><TrophyIcon /> Picked</Badge>
+										<span class="inline-flex h-5 items-center gap-1 rounded-full bg-primary px-2 text-xs font-medium text-primary-foreground"><TrophyIcon class="size-3" /> Picked</span>
 									{:else if t.settled}
-										<Badge variant="outline" class="font-normal text-muted-foreground">Settled</Badge>
+										<span class="inline-flex h-5 items-center rounded-full border px-2 text-xs text-muted-foreground">Settled</span>
 									{:else}
 										<Button size="xs" variant="outline" onclick={() => pick(t.id)}><TrophyIcon /> Pick this one</Button>
 									{/if}
@@ -282,7 +253,7 @@
 						{#if reply}
 							<div class="shrink-0 border-b px-3 py-2 text-sm" aria-label="Last reply of {labels[i]}" role="region">
 								<div class={expanded[t.id] ? 'max-h-[50vh] overflow-y-auto' : 'max-h-24 overflow-hidden'}>
-									<Response content={reply} class="h-auto" />
+									<Markdown text={reply} live={!!streaming[t.id]} />
 								</div>
 								{#if reply.length > 280 || reply.split('\n').length > 4}
 									<button class="mt-1 text-xs text-muted-foreground hover:text-foreground" onclick={() => (expanded[t.id] = !expanded[t.id])}>
@@ -296,7 +267,7 @@
 						{#if t.repoUrl}
 						<div class="flex flex-col md:min-h-0 md:flex-1">
 							<DiffView
-								diff={t.diff}
+								diff={e.diff}
 								bind:pending={reviews[t.id].pending}
 								bind:ask={reviews[t.id].ask}
 								bind:focus={reviews[t.id].focus}

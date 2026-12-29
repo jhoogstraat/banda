@@ -4,24 +4,25 @@ import * as Clipboard from 'expo-clipboard';
 import * as WebBrowser from 'expo-web-browser';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { OpenTerminalResponse } from '@web/gen/banda/v1/banda_pb.js';
-import { errorText } from '@/api/client';
-import { Button, color, hairline, haptic, space, terminal as themes, Text } from '@/ui';
+import type { TerminalTarget } from '@web/gen/banda/v1/banda_pb.js';
+import { api } from '@/api/client';
+import { errorText } from '@/api/error';
+import { Button, color, hairline, haptic, Row, space, terminal as themes, Text } from '@/ui';
 import { Keys } from './keys';
 import { controlled, Feed, Outbox } from './io';
 import Xterm, { type Size, type XtermRef } from './xterm';
 
 type Props = {
-	/** Opens a shell of that size and streams what it says, until it exits or `signal` aborts. Called again by Reopen. */
-	open: (size: Size, signal: AbortSignal) => AsyncIterable<OpenTerminalResponse>;
-	write: (data: Uint8Array) => Promise<unknown>;
-	resize: (cols: number, rows: number) => Promise<unknown>;
+	/** A shell in a thread's environment, or the login or logout command in the caller's login environment. */
+	kind: TerminalTarget['kind'];
 	/** The shell exited or its stream broke. */
 	onEnd?: () => void;
 };
 
 /** A terminal that fills its parent, with a row of the keys a phone's keyboard lacks. A thread's shell, or Claude's login. */
-export function Terminal({ open, write, resize, onEnd }: Props) {
+export function Terminal({ kind, onEnd }: Props) {
+	const target = { kind };
+	const write = (data: Uint8Array) => api.writeTerminal({ target, input: { data } });
 	const xterm = useRef<XtermRef>(null);
 	const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
 	const { fontScale } = useWindowDimensions();
@@ -42,7 +43,7 @@ export function Terminal({ open, write, resize, onEnd }: Props) {
 		xterm.current?.reset();
 		let error = '';
 		try {
-			for await (const r of open(size.current, mine.signal)) {
+			for await (const r of api.openTerminal({ target, ...size.current }, { signal: mine.signal })) {
 				if (mine.signal.aborted) return;
 				if (r.waiting) {
 					setState({ waiting: r.waiting });
@@ -95,7 +96,7 @@ export function Terminal({ open, write, resize, onEnd }: Props) {
 					onData={async (keys) => send(keys)}
 					onSize={async (s) => {
 						size.current = s;
-						if (running.current) resize(s.cols, s.rows).catch(() => {}); // the shell keeps its size; the stream says if it is gone
+						if (running.current) api.writeTerminal({ target, input: s }).catch(() => {}); // the shell keeps its size; the stream says if it is gone
 					}}
 					onLink={async (url) => linkMenu(url)}
 					onText={async (text) => void Clipboard.setStringAsync(text).then(haptic.done, haptic.failed)}
@@ -111,12 +112,12 @@ export function Terminal({ open, write, resize, onEnd }: Props) {
 				/>
 			</View>
 			{(state.ended || !!state.error) && (
-				<View style={styles.end}>
-					<Text kind="sub" tone={state.error ? 'destructive' : 'muted'} style={styles.grow} accessibilityRole={state.error ? 'alert' : undefined}>
+				<Row gap={space.m} style={styles.end}>
+					<Text kind="sub" tone={state.error ? 'destructive' : 'muted'} fill accessibilityRole={state.error ? 'alert' : undefined}>
 						{state.error || 'Terminal exited.'}
 					</Text>
 					{state.ended && <Button small title="Reopen" onPress={run} />}
-				</View>
+				</Row>
 			)}
 			{!state.ended && (
 				<Keys
@@ -153,5 +154,5 @@ const styles = StyleSheet.create({
 	page: { flex: 1 },
 	grow: { flex: 1 },
 	waiting: { paddingHorizontal: space.l, paddingVertical: space.s, borderBottomWidth: hairline, borderColor: color.border },
-	end: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.s, borderTopWidth: hairline, borderColor: color.border }
+	end: { paddingHorizontal: space.l, paddingVertical: space.s, borderTopWidth: hairline, borderColor: color.border }
 });

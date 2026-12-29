@@ -8,22 +8,27 @@ import (
 )
 
 // alerts is alerts() in web/src/lib/inbox.ts, for push: what deserves a
-// notification between two inbox snapshots. Both run the cases in
-// web/src/lib/alerts.cases.json; change them together.
-func alerts(prev, next *bandav1.InboxWatchResponse, name func(string) string, now time.Time) []pushMessage {
-	was := map[string]*bandav1.Thread{}
-	for _, t := range prev.Threads {
-		was[t.Id] = t
-	}
+// notification in what WatchThreads sent (next), after prev and whether a login
+// was needed. Both run the cases in web/src/lib/alerts.cases.json; change them
+// together.
+func alerts(prev map[string]*bandav1.Thread, login bool, next *bandav1.WatchThreadsResponse, name func(string) string, now time.Time) []pushMessage {
 	var out []pushMessage
 	add := func(t *bandav1.Thread, title, kind string) {
 		out = append(out, pushMessage{Href: "/t/" + t.Id, Title: title, Body: t.Title, Kind: kind})
 	}
 	for _, t := range next.Threads {
+		p := prev[t.Id]
+		if t.Mentioned {
+			if !p.GetMentioned() && t.HandoffTo != "" {
+				add(t, name(t.OwnerId)+" hands you a thread", "mention")
+			} else if !p.GetMentioned() {
+				add(t, "You were mentioned in "+name(t.OwnerId)+"'s thread", "mention")
+			}
+			continue
+		}
 		if t.Settled || t.SnoozedUntil != nil && t.SnoozedUntil.AsTime().After(now) {
 			continue
 		}
-		p := was[t.Id]
 		if t.TurnRequests > p.GetTurnRequests() {
 			add(t, "A teammate asks to run your agent", "asks")
 		}
@@ -51,21 +56,7 @@ func alerts(prev, next *bandav1.InboxWatchResponse, name func(string) string, no
 			add(t, "Your thread failed", "asks")
 		}
 	}
-	mentioned := map[string]bool{}
-	for _, t := range prev.Mentioned {
-		mentioned[t.Id] = true
-	}
-	for _, t := range next.Mentioned {
-		if mentioned[t.Id] {
-			continue
-		}
-		if t.HandoffTo != "" {
-			add(t, name(t.OwnerId)+" hands you a thread", "mention")
-		} else {
-			add(t, "You were mentioned in "+name(t.OwnerId)+"'s thread", "mention")
-		}
-	}
-	if next.LoginNeeded && !prev.LoginNeeded {
+	if next.GetLoginNeeded() && !login {
 		out = append(out, pushMessage{Href: "/settings", Title: "Log in to Claude", Body: "Your agents can’t run until you log in again.", Kind: "login"})
 	}
 	return out

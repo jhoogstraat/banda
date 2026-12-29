@@ -1,21 +1,21 @@
-import { useDeferredValue, useState } from 'react';
+import { useCallback, useDeferredValue, useState } from 'react';
 import { FlatList, StyleSheet } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { SearchHit, useSearch } from '@/features/search';
-import { inbox, matches, sections } from '@/state/inbox';
+import { inbox } from '@/state/inbox';
 import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
-import { raceTitle, size, type Family } from '@web/inbox.ts';
-import { noRepo, projectName, projectOf } from '@web/projects.ts';
-import type { SearchResult, Thread } from '@web/gen/banda/v1/banda_pb.js';
-import { Button, color, Empty, gutter, Icon, LoadState, Row, SectionTitle, Separator, Shelf, Text } from '@/ui';
+import { families, size, type Family } from '@web/inbox.ts';
+import { matches, noRepo, projectName, projectsOf } from '@web/projects.ts';
+import type { SearchResult } from '@web/gen/banda/v1/banda_pb.js';
+import { Button, color, Empty, gutter, Icon, LoadState, ListRow, SectionTitle, Separator, Shelf, Text } from '@/ui';
 import { projectMenu } from '@/ui/project-menu';
-import { ThreadRow } from './thread-row';
+import { ThreadRow, type RowProps } from './thread-row';
 
 type Line =
 	| { key: string; type: 'title'; title: string; count: number }
 	| { key: string; type: 'shelf'; id: string; title: string; count: number; open: boolean }
-	| { key: string; type: 'thread'; thread: Thread; depth: number; byline?: boolean; race?: Family; fold?: { id: string; count: number; open: boolean } }
+	| ({ key: string; type: 'thread' } & RowProps)
 	| { key: string; type: 'login' }
 	| { key: string; type: 'hit'; hit: SearchResult }
 	| { key: string; type: 'more'; query: string };
@@ -48,8 +48,10 @@ export function ThreadsScreen() {
 			thread: f.thread,
 			depth,
 			byline,
-			race: f.race ? f : undefined,
-			fold: f.children.length ? { id, count: f.children.length, open } : undefined
+			race: f.race,
+			unread: f.race ? f.children.some((c) => c.thread.unread) : f.thread.unread,
+			folds: f.children.length,
+			open
 		});
 		if (open) for (const c of f.children) family(c, depth + 1, section);
 	};
@@ -60,7 +62,7 @@ export function ThreadsScreen() {
 		for (const f of all) family(f, 0, title, byline);
 	};
 
-	const by = sections(list, filter, now);
+	const by = families(list.filter((t) => matches(t, filter)), now);
 	section('Mentioned', mentioned.filter((t) => matches(t, filter)).map((thread) => ({ thread, children: [] })), true);
 	section('Needs input', by.needs, false, loginNeeded && !searching ? 1 : 0);
 	section('Ready', by.ready);
@@ -77,14 +79,14 @@ export function ThreadsScreen() {
 		lines.push({ key: 'more', type: 'more', query: text });
 	}
 
-	const projects = [...new Set([...list, ...mentioned].map(projectOf))];
+	const fold = useCallback((id: string) => setUnfolded((u) => ({ ...u, [id]: !u[id] })), []); // the rows are memoized
 	const toggleShelf = (id: string) => prefs.set({ shelves: opened.includes(id) ? opened.filter((s) => s !== id) : [...opened, id] });
 
 	return (
 		<>
 			<Stack.SearchBar placeholder="Search" onChangeText={(e) => setQuery(e.nativeEvent.text)} onCancelButtonPress={() => setQuery('')} hideWhenScrolling />
 			<Stack.Toolbar placement="right">
-				{projectMenu(project, projects)}
+				{projectMenu(project, projectsOf([...list, ...mentioned]))}
 			</Stack.Toolbar>
 			<FlatList
 				data={lines}
@@ -117,22 +119,15 @@ export function ThreadsScreen() {
 						case 'shelf':
 							return <Shelf title={l.title} count={l.count} open={l.open} onToggle={() => toggleShelf(l.id)} />;
 						case 'login':
-							return <Row title="Log in to Claude" subtitle="Your agents can’t run until you do." leading={<Icon name="key" size={18} tone="attention" />} chevron onPress={() => router.push('/settings/claude')} />;
+							return <ListRow title="Log in to Claude" subtitle="Your agents can’t run until you do." leading={<Icon name="key" size={18} tone="attention" />} chevron href="/settings/claude" />;
 						case 'hit':
 							return <SearchHit hit={l.hit} />;
 						case 'more':
-							return <Row title="Search all messages" icon="magnifyingglass" chevron onPress={() => router.push(`/search?${new URLSearchParams({ q: l.query, ...(project && { repo: project }) })}`)} />;
-						case 'thread':
-							return (
-								<ThreadRow
-									thread={l.thread}
-									now={now}
-									depth={l.depth}
-									byline={l.byline}
-									race={l.race && { id: l.race.race!, title: raceTitle(l.thread), tries: l.race.children.length, unread: l.race.children.some((c) => c.thread.unread) }}
-									fold={l.fold && { ...l.fold, toggle: () => setUnfolded((u) => ({ ...u, [l.fold!.id]: !l.fold!.open })) }}
-								/>
-							);
+							return <ListRow title="Search all messages" icon="magnifyingglass" chevron href={`/search?${new URLSearchParams({ q: l.query, ...(project && { repo: project }) })}`} />;
+						case 'thread': {
+							const { key, type, ...row } = l;
+							return <ThreadRow {...row} now={now} onFold={fold} />;
+						}
 					}
 				}}
 			/>

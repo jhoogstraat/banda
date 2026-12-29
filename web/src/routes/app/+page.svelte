@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { Code, ConnectError } from '@connectrpc/connect';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { userApi } from '#lib/api.js';
 
 	// The Banda app on a phone opens this page to sign in (docs/mobile.md, "Sign-in"). Anyone can make a link to it,

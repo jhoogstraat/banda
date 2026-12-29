@@ -1,5 +1,7 @@
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, type SFSymbol } from './icon';
+import { Row } from './stack';
+import { Tap } from './tap';
 import { Text } from './text';
 import { color, radius, softs, space, tones, type Tone } from './theme';
 
@@ -20,33 +22,24 @@ type Props = {
 /** A pill: a filter, a setting's value, a state. Pressable when it has `onPress`. */
 export function Chip({ label, icon, trailing, tone = 'default', selected, onPress, disabled, accessibilityLabel, style }: Props) {
 	const ink = selected ? color.onPrimary : tones[tone];
-	const look = [styles.chip, { backgroundColor: selected ? color.primary : softs[tone] }, style];
 	const inner = (
-		<>
+		<Row gap={5} style={[styles.chip, { backgroundColor: selected ? color.primary : softs[tone] }]}>
 			{icon && <Icon name={icon} size={13} color={ink} />}
-			<Text kind="sub" weight="500" numberOfLines={1} style={[{ color: ink }, styles.label]}>
+			<Text kind="sub" weight="500" numberOfLines={1} shrink style={{ color: ink }}>
 				{label}
 			</Text>
 			{trailing && <Icon name={trailing} size={10} color={ink} />}
-		</>
+		</Row>
 	);
-	if (!onPress) return <View style={look} accessible accessibilityLabel={accessibilityLabel ?? label}>{inner}</View>;
+	if (!onPress) return <View style={[styles.around, style]} accessible accessibilityLabel={accessibilityLabel ?? label}>{inner}</View>;
 	return (
-		<Pressable
-			onPress={onPress}
-			disabled={disabled}
-			hitSlop={6}
-			accessibilityRole="button"
-			accessibilityLabel={accessibilityLabel ?? label}
-			accessibilityState={{ selected, disabled }}
-			style={({ pressed }) => [look, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}
-		>
+		<Tap label={accessibilityLabel ?? label} onPress={onPress} disabled={disabled} hitSlop={6} accessibilityState={{ selected, disabled }} style={[styles.around, disabled && { opacity: 0.4 }, style]}>
 			{inner}
-		</Pressable>
+		</Tap>
 	);
 }
 
 const styles = StyleSheet.create({
-	chip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32, paddingHorizontal: space.m, paddingVertical: 4, borderRadius: radius.full, alignSelf: 'flex-start' },
-	label: { flexShrink: 1 }
+	around: { alignSelf: 'flex-start' },
+	chip: { minHeight: 32, paddingHorizontal: space.m, paddingVertical: 4, borderRadius: radius.full }
 });

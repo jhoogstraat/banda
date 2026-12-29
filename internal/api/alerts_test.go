@@ -27,14 +27,18 @@ func TestAlerts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range cases {
-		var prev, next bandav1.InboxWatchResponse
+		var prev, next bandav1.WatchThreadsResponse
 		if err := protojson.Unmarshal(c.Prev, &prev); err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
 		if err := protojson.Unmarshal(c.Next, &next); err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
-		if got := alerts(&prev, &next, func(id string) string { return id }, time.Now()); !slices.Equal(got, c.Want) {
+		was := map[string]*bandav1.Thread{}
+		for _, t := range prev.Threads {
+			was[t.Id] = t
+		}
+		if got := alerts(was, prev.GetLoginNeeded(), &next, func(id string) string { return id }, time.Now()); !slices.Equal(got, c.Want) {
 			t.Errorf("%s: got %+v", c.Name, got)
 		}
 	}

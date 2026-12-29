@@ -5,7 +5,7 @@ import type { Item } from '@web/events.ts';
 import { api } from '@/api/client';
 import { Bubble, RequestCard } from '@/features/cards';
 import { useStore } from '@/state/store';
-import { Button, color, gutter, haptic, Held, Markdown, radius, SelectText, space, Text } from '@/ui';
+import { Button, color, ErrorText, gutter, haptic, Held, Markdown, radius, Row, SelectText, space, Text, useCall } from '@/ui';
 import { toDraft } from './draft';
 import { EventLine } from './events';
 import type { FeedRow } from './feed-rows';
@@ -18,10 +18,10 @@ import { Steps } from './tool';
 export const FeedItem = memo(function FeedItem({ row: { row, live }, flash }: { row: FeedRow; flash: boolean }) {
 	const isNew = useStore(useOpen().state, (s) => s.newFrom === row.key);
 	return (
-		<View style={[styles.row, { paddingTop: spaceAbove(row.item) }]}>
+		<View style={[styles.row, { paddingTop: spaceAbove(row) }]}>
 			{isNew && <NewSince />}
 			<View style={[styles.item, flash && styles.flash]}>
-				<Content item={row.item} live={live} />
+				<Content item={row} live={live} />
 			</View>
 		</View>
 	);
@@ -36,11 +36,11 @@ function spaceAbove(item: Item) {
 		case 'permission':
 			return item.resolved ? space.xs : space.m;
 		case 'steps':
-		case 'lineage':
+		case 'lineageUpdate':
 		case 'overlap':
-		case 'pullRequest':
-		case 'port':
-		case 'fork':
+		case 'pullRequestChanged':
+		case 'portOpened':
+		case 'forkNote':
 			return space.xs;
 		default:
 			return space.m;
@@ -78,7 +78,7 @@ function Request({ item }: { item: Extract<Item, { kind: 'request' | 'permission
 	const thread = useStore(open.state, (s) => s.thread);
 	return (
 		<>
-			{thread && <RequestCard item={item} thread={thread} act={open.act} />}
+			{thread && <RequestCard item={item} thread={thread} />}
 			{item.kind === 'request' && !item.resolved && <ApproveAll last={item.seq} />}
 		</>
 	);
@@ -88,22 +88,20 @@ function Request({ item }: { item: Extract<Item, { kind: 'request' | 'permission
 function ApproveAll({ last }: { last: bigint }) {
 	const open = useOpen();
 	const owner = useOwner();
-	const waiting = useStore(open.state, (s) => s.rows.flatMap(({ item: i }) => (i.kind === 'request' && !i.resolved ? [i.seq] : [])));
-	const [busy, setBusy] = useState(false);
+	const waiting = useStore(open.state, (s) => s.rows.flatMap((i) => (i.kind === 'request' && !i.resolved ? [i.seq] : [])));
+	const { busy, error, run } = useCall();
 	if (!owner || waiting.length < 2 || waiting.at(-1) !== last) return null;
 	// In the order they were posted; stops at the first that fails.
-	async function approve() {
-		setBusy(true);
-		let ok = true;
-		for (const requestSeq of waiting) if (!(ok = await open.act(api.approveTurn({ threadId: open.id, requestSeq })))) break;
-		if (ok) haptic.done();
-		else haptic.failed();
-		setBusy(false);
-	}
-	return <Button title={`Approve all (${waiting.length})`} icon="checkmark" wide busy={busy} onPress={approve} style={styles.all} />;
+	const approve = async () => {
+		for (const requestSeq of waiting) await api.resolveTurn({ threadId: open.id, requestSeq, approve: true });
+	};
+	return (
+		<>
+			<Button title={`Approve all (${waiting.length})`} icon="checkmark" wide busy={busy} onPress={() => run(approve)} style={styles.all} />
+			<ErrorText text={error} />
+		</>
+	);
 }
-
-const fixed = { fixed: true };
 
 /** What the agent says: plain prose across the page. */
 function AgentText({ text, live }: { text: string; live?: boolean }) {
@@ -124,7 +122,7 @@ function AgentText({ text, live }: { text: string; live?: boolean }) {
 							]
 				}
 			>
-				<Markdown text={text} extra={fixed} live={live} />
+				<Markdown text={text} fixed live={live} />
 			</Held>
 			{selecting && <SelectText text={text} onClose={() => setSelecting(false)} />}
 		</>
@@ -132,13 +130,13 @@ function AgentText({ text, live }: { text: string; live?: boolean }) {
 }
 
 const NewSince = () => (
-	<View style={styles.since} accessible accessibilityLabel="New since you last looked">
+	<Row gap={space.m} style={styles.since} accessible accessibilityLabel="New since you last looked">
 		<View style={styles.rule} />
 		<Text kind="foot" tone="info" weight="600">
 			New since you last looked
 		</Text>
 		<View style={styles.rule} />
-	</View>
+	</Row>
 );
 
 const styles = StyleSheet.create({
@@ -146,6 +144,6 @@ const styles = StyleSheet.create({
 	item: { gap: space.s },
 	flash: { backgroundColor: color.infoSoft, borderRadius: radius.m, borderCurve: 'continuous', margin: -space.s, padding: space.s },
 	all: { marginTop: space.xs },
-	since: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingBottom: space.m },
+	since: { paddingBottom: space.m },
 	rule: { flex: 1, height: 1, backgroundColor: color.infoSoft }
 });

@@ -10,19 +10,20 @@ import (
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"math/big"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 )
 
 // Lifetime is how long a token is valid. Runners refresh well before.
@@ -56,8 +57,8 @@ type Issuer struct {
 
 type key struct {
 	from time.Time // signs from then on; see New
-	kid  string
-	priv *rsa.PrivateKey
+	pub  jose.JSONWebKey
+	jose.Signer
 }
 
 // New parses the keys, PEM RSA private keys named "<unix seconds>.pem" after
@@ -75,17 +76,26 @@ func New(issuer string, pems map[string][]byte) (*Issuer, error) {
 		if err != nil {
 			return nil, fmt.Errorf("signing key %q: %w", name, err)
 		}
-		i.keys = append(i.keys, key{time.Unix(secs, 0), thumbprint(&priv.PublicKey), priv})
+		pub := jose.JSONWebKey{Key: priv.Public(), Algorithm: string(jose.RS256), Use: "sig"}
+		sum, err := pub.Thumbprint(crypto.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		pub.KeyID = base64.RawURLEncoding.EncodeToString(sum)
+		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: priv, KeyID: pub.KeyID}},
+			(&jose.SignerOptions{}).WithType("JWT"))
+		if err != nil {
+			return nil, err
+		}
+		i.keys = append(i.keys, key{time.Unix(secs, 0), pub, signer})
 	}
 	if len(i.keys) == 0 {
 		return nil, errors.New("no signing key")
 	}
 	slices.SortFunc(i.keys, func(a, b key) int { return a.from.Compare(b.from) })
-	jwks := struct {
-		Keys []map[string]string `json:"keys"`
-	}{}
+	var jwks jose.JSONWebKeySet
 	for _, k := range i.keys {
-		jwks.Keys = append(jwks.Keys, jwk(&k.priv.PublicKey, k.kid))
+		jwks.Keys = append(jwks.Keys, k.pub)
 	}
 	var err error
 	if i.jwks, err = json.Marshal(jwks); err != nil {
@@ -135,21 +145,6 @@ func FirstKey() (map[string][]byte, error) {
 	return map[string][]byte{name: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})}, nil
 }
 
-var b64 = base64.RawURLEncoding
-
-func jwk(pub *rsa.PublicKey, kid string) map[string]string {
-	return map[string]string{"kty": "RSA", "use": "sig", "alg": "RS256", "kid": kid,
-		"n": b64.EncodeToString(pub.N.Bytes()), "e": b64.EncodeToString(big.NewInt(int64(pub.E)).Bytes())}
-}
-
-// thumbprint is the key's RFC 7638 thumbprint: SHA-256 over its required
-// members in lexicographic order, without whitespace.
-func thumbprint(pub *rsa.PublicKey) string {
-	sum := sha256.Sum256(fmt.Appendf(nil, `{"e":"%s","kty":"RSA","n":"%s"}`,
-		b64.EncodeToString(big.NewInt(int64(pub.E)).Bytes()), b64.EncodeToString(pub.N.Bytes())))
-	return b64.EncodeToString(sum[:])
-}
-
 // signer is the newest key due at now; the oldest if none is yet.
 func (i *Issuer) signer(now time.Time) key {
 	k := i.keys[0]
@@ -162,32 +157,16 @@ func (i *Issuer) signer(now time.Time) key {
 }
 
 // Mint signs a token for c, valid from now for Lifetime.
-func (i *Issuer) Mint(c Claims, now time.Time) (string, time.Time, error) {
-	k := i.signer(now)
-	exp := now.Add(Lifetime)
-	header, err := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": k.kid})
-	if err != nil {
-		return "", exp, err
-	}
+func (i *Issuer) Mint(c Claims, now time.Time) (string, error) {
 	claims := map[string]any{
 		"iss": i.URL, "aud": c.Audience, "sub": "user:" + c.Email,
-		"iat": now.Unix(), "nbf": now.Unix(), "exp": exp.Unix(),
+		"iat": now.Unix(), "nbf": now.Unix(), "exp": now.Add(Lifetime).Unix(),
 		"email": c.Email, "email_verified": true, "thread": c.Thread, "repo": c.Repo, "branch": c.Branch,
 	}
 	if !c.NoJTI {
 		claims["jti"] = rand.Text()
 	}
-	payload, err := json.Marshal(claims)
-	if err != nil {
-		return "", exp, err
-	}
-	signed := b64.EncodeToString(header) + "." + b64.EncodeToString(payload)
-	sum := sha256.Sum256([]byte(signed))
-	sig, err := rsa.SignPKCS1v15(nil, k.priv, crypto.SHA256, sum[:])
-	if err != nil {
-		return "", exp, err
-	}
-	return signed + "." + b64.EncodeToString(sig), exp, nil
+	return jwt.Signed(i.signer(now)).Claims(claims).Serialize()
 }
 
 // Handler serves discovery and the public keys: public, and cacheable for

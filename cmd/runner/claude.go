@@ -11,15 +11,16 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
+	"uuid"
+
+	"google.golang.org/protobuf/proto"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
@@ -41,6 +42,7 @@ type line struct {
 		} `json:"delta"`
 	} `json:"event"`
 	// result
+	SessionID    string  `json:"session_id"`
 	IsError      bool    `json:"is_error"`
 	Result       string  `json:"result"`
 	DurationMS   int64   `json:"duration_ms"`
@@ -95,16 +97,12 @@ type block struct {
 // authErrors are api_retry categories that mean the user must log in again.
 var authErrors = map[string]bool{"authentication_failed": true, "oauth_org_not_allowed": true, "account_on_hold": true, "billing_error": true}
 
-// translate maps one stream-json line to Banda events. authFailed reports a
-// retry loop caused by a bad login, which the caller should interrupt.
+// translate maps one stream-json line to Banda events.
 // A subagent's (Task tool's) lines carry parent_tool_use_id: only its tool
 // calls and results are kept, tagged with the parent call, so the chat can nest
 // them. Its prompt, text and deltas are dropped; the Task result has its answer.
-func translate(raw []byte) (events []*bandav1.Event, turnEnded, authFailed bool) {
-	var l line
-	if json.Unmarshal(raw, &l) != nil {
-		return nil, false, false
-	}
+func translate(l line) (events []*bandav1.Event) {
+	add := func(kind proto.Message) { events = append(events, event(kind)) }
 	sub := l.ParentToolUseID != nil
 	parent := ""
 	if sub {
@@ -113,12 +111,12 @@ func translate(raw []byte) (events []*bandav1.Event, turnEnded, authFailed bool)
 	switch l.Type {
 	case "stream_event":
 		if !sub && l.Event.Type == "content_block_delta" && l.Event.Delta.Type == "text_delta" {
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_AgentTextDelta{AgentTextDelta: &bandav1.AgentTextDelta{Text: l.Event.Delta.Text}}})
+			add(&bandav1.AgentTextDelta{Text: l.Event.Delta.Text})
 		}
 	case "assistant", "user":
 		var blocks []block
 		if json.Unmarshal(l.Message.Content, &blocks) != nil {
-			return nil, false, false // plain string content is our own prompt echoed back
+			return nil // plain string content is our own prompt echoed back
 		}
 		for _, b := range blocks {
 			if sub && b.Type != "tool_use" && b.Type != "tool_result" {
@@ -126,15 +124,15 @@ func translate(raw []byte) (events []*bandav1.Event, turnEnded, authFailed bool)
 			}
 			switch b.Type {
 			case "text":
-				events = append(events, &bandav1.Event{Kind: &bandav1.Event_AgentText{AgentText: &bandav1.AgentText{Text: b.Text}}})
+				add(&bandav1.AgentText{Text: b.Text})
 			case "thinking":
 				if b.Thinking != "" {
-					events = append(events, &bandav1.Event{Kind: &bandav1.Event_AgentThinking{AgentThinking: &bandav1.AgentThinking{Text: b.Thinking}}})
+					add(&bandav1.AgentThinking{Text: b.Thinking})
 				}
 			case "tool_use":
-				events = append(events, &bandav1.Event{Kind: &bandav1.Event_ToolCall{ToolCall: &bandav1.ToolCall{Id: b.ID, Name: b.Name, InputJson: string(b.Input), ParentToolCallId: parent}}})
+				add(&bandav1.ToolCall{Id: b.ID, Name: b.Name, InputJson: string(b.Input), ParentToolCallId: parent})
 			case "tool_result":
-				events = append(events, &bandav1.Event{Kind: &bandav1.Event_ToolResult{ToolResult: &bandav1.ToolResult{ToolCallId: b.ToolUseID, Output: text(b.Content), IsError: b.IsError}}})
+				add(&bandav1.ToolResult{ToolCallId: b.ToolUseID, Output: text(b.Content), IsError: b.IsError})
 			}
 		}
 		var task struct {
@@ -142,42 +140,35 @@ func translate(raw []byte) (events []*bandav1.Event, turnEnded, authFailed bool)
 			TaskID string          `json:"taskId"`
 		}
 		if json.Unmarshal(l.ToolUseResult, &task) == nil && (task.Task != nil || task.TaskID != "") {
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_PlanChanged{PlanChanged: &bandav1.PlanChanged{Items: plan()}}})
+			add(&bandav1.PlanChanged{Items: plan(l.SessionID)})
 		}
 	case "result":
 		if sub {
-			return nil, false, false
+			return nil
 		}
-		te := &bandav1.TurnEnded{IsError: l.IsError, DurationMs: l.DurationMS, CostUsd: l.TotalCostUSD}
+		// Prompts: the uuids, as the result's queued_turn_count stays 0 while a prompt waits for its own turn.
+		te := &bandav1.TurnEnded{IsError: l.IsError, DurationMs: l.DurationMS, CostUsd: l.TotalCostUSD, Prompts: int32(len(l.UserMessageUUIDs))}
 		if l.IsError {
 			te.Error = l.Result
 		}
-		return []*bandav1.Event{{Kind: &bandav1.Event_TurnEnded{TurnEnded: te}}}, true, false
+		add(te)
 	case "system":
-		if l.Subtype == "api_retry" && authErrors[l.Error] {
-			return nil, false, true
-		}
 		if l.Subtype == "compact_boundary" {
 			why := ""
 			if l.CompactMetadata.Trigger == "auto" {
 				why = " (it was full)"
 			}
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{
-				Text: "Context compacted" + why + ": the agent now works from a summary of the conversation before this point."}}})
+			add(&bandav1.Notice{
+				Text: "Context compacted" + why + ": the agent now works from a summary of the conversation before this point."})
 		}
 		if l.Subtype == "api_retry" {
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_AgentRetrying{AgentRetrying: &bandav1.AgentRetrying{
-				Attempt: l.Attempt, MaxRetries: l.MaxRetries, Error: l.Error, ErrorStatus: l.ErrorStatus}}})
+			add(&bandav1.AgentRetrying{
+				Attempt: l.Attempt, MaxRetries: l.MaxRetries, Error: l.Error, ErrorStatus: l.ErrorStatus})
 		}
-	case "rate_limit_event":
-		// ponytail: logged, not mapped. Only a subscription session sends it and none has
-		// been seen at a rejection yet (docs/research/claude-headless.md §6): map it to a
-		// per-person limit once dogfooding captures one from the pod's log.
-		log.Print("claude rate_limit_event: ", string(raw))
-	case "control_request": // the CLI asks the host; other subtypes are answered by the caller
+	case "control_request": // the CLI asks the host
 		if r := l.Request; r.Subtype == "can_use_tool" {
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_PermissionRequested{PermissionRequested: &bandav1.PermissionRequested{
-				Id: l.RequestID, ToolCallId: r.ToolUseID, ToolName: r.ToolName, InputJson: string(r.Input), Reason: cmp.Or(r.DecisionReason, r.Description)}}})
+			add(&bandav1.PermissionRequested{
+				Id: l.RequestID, ToolCallId: r.ToolUseID, ToolName: r.ToolName, InputJson: string(r.Input), Reason: cmp.Or(r.DecisionReason, r.Description)})
 		}
 	case "control_response":
 		if cs := l.Response.Response.Commands; cs != nil { // initialize's reply
@@ -185,21 +176,21 @@ func translate(raw []byte) (events []*bandav1.Event, turnEnded, authFailed bool)
 			for _, c := range cs {
 				sc.Commands = append(sc.Commands, &bandav1.SlashCommand{Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint})
 			}
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_SlashCommands{SlashCommands: sc}})
+			add(sc)
 		}
 	case "control_cancel_request":
-		events = append(events, &bandav1.Event{Kind: &bandav1.Event_PermissionResolved{PermissionResolved: &bandav1.PermissionResolved{
-			Id: l.RequestID, Decision: bandav1.PermissionDecision_PERMISSION_DECISION_CANCELED}}})
+		add(&bandav1.PermissionResolved{
+			Id: l.RequestID, Decision: bandav1.PermissionDecision_PERMISSION_DECISION_CANCELED})
 	}
-	return events, false, false
+	return events
 }
 
-// plan is the session's task list as the CLI keeps it, one file per task
+// plan is a session's task list as the CLI keeps it, one file per task
 // (<config>/tasks/<session>/<id>.json), in the order they were created. The
 // task tools change one task per call, so the files are the whole list, also
-// after a restart. See docs/research/claude-headless.md §3.
-func plan() []*bandav1.PlanItem {
-	files, _ := filepath.Glob(filepath.Join(configDir(), "tasks", sessionID(threadID+os.Getenv("BANDA_SESSION_KEY")), "*.json"))
+// after a restart. See docs/research/claude-headless.md, Tools.
+func plan(session string) []*bandav1.PlanItem {
+	files, _ := filepath.Glob(filepath.Join(configDir(), "tasks", session, "*.json"))
 	type task struct {
 		ID, Subject, Status, ActiveForm string
 	}
@@ -218,24 +209,6 @@ func plan() []*bandav1.PlanItem {
 	return items
 }
 
-// endedPrompts is how many prompts a result ended. The result's
-// queued_turn_count stays 0 while a prompt waits for its own turn.
-func endedPrompts(raw []byte) int {
-	var l line
-	json.Unmarshal(raw, &l)
-	return len(l.UserMessageUUIDs)
-}
-
-// unsupportedRequest reports the id of a control request from the CLI that
-// Banda doesn't answer (anything but can_use_tool), so the caller can refuse it.
-func unsupportedRequest(raw []byte) (string, bool) {
-	var l line
-	if json.Unmarshal(raw, &l) != nil || l.Type != "control_request" || l.Request.Subtype == "can_use_tool" {
-		return "", false
-	}
-	return l.RequestID, true
-}
-
 // userMessage is the stream-json user message for a prompt: plain text, or a
 // text block followed by base64 image blocks (Messages API content). Its uuid
 // comes back in the user_message_uuids of the result that ends it.
@@ -249,7 +222,7 @@ func userMessage(p *bandav1.Prompt) map[string]any {
 		}
 		content = blocks
 	}
-	return map[string]any{"type": "user", "uuid": sessionID(rand.Text()), "message": map[string]any{"role": "user", "content": content}}
+	return map[string]any{"type": "user", "uuid": uuid.New(), "message": map[string]any{"role": "user", "content": content}}
 }
 
 // text flattens tool_result content, which is a string or a list of blocks.
@@ -272,15 +245,15 @@ func text(raw json.RawMessage) string {
 }
 
 type claudeProc struct {
-	cmd    *exec.Cmd
-	stdout io.Reader
-	mu     sync.Mutex
-	stdin  io.WriteCloser
+	cmd   *exec.Cmd
+	lines <-chan []byte
+	stdin io.WriteCloser
 	// newSession: there was no transcript to resume.
 	newSession bool
+	costs      *costs
 }
 
-func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
+func startClaude(ctx context.Context, s settings, session string) (*claudeProc, error) {
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages",
 		// Permission prompts come to the runner as control requests (permissions.go). The API sets
@@ -315,7 +288,7 @@ func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
 	// The CLI records the system prompt on a session's first request and resends that record on
 	// resume, so without snapshot off a switched profile would never reach the model.
 	args = append(args, "--mcp-config", string(mcpConfig), "--append-system-prompt", prompt, "--system-prompt-snapshot", "off")
-	sid := sessionID(threadID + os.Getenv("BANDA_SESSION_KEY"))
+	sid := cmp.Or(session, s.session, sessionID(threadID+os.Getenv("BANDA_SESSION_KEY")))
 	resume := hasTranscript(sid)
 	if resume {
 		args = append(args, "--resume", sid)
@@ -326,8 +299,8 @@ func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
 	cmd := claudeCmd(ctx, args...)
 	// Subagents and Bash default to the background otherwise: one then ends after its
 	// turn and starts a turn of its own, which no prompt asked for and an idle suspend
-	// cuts short. See docs/research/claude-headless.md §3.
-	// -p offers no TodoWrite; this offers the task tools, the plan (docs/research/claude-headless.md §3).
+	// cuts short. See docs/research/claude-headless.md, Turns.
+	// -p offers no TodoWrite; this offers the task tools, the plan (docs/research/claude-headless.md, Tools).
 	cmd.Env = append(os.Environ(), "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "CLAUDE_CODE_ENABLE_TODO_TOOLS=1")
 	cmd.Dir = work
 	cmd.Stderr = os.Stderr
@@ -339,10 +312,10 @@ func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &claudeProc{cmd: cmd, stdout: stdout, stdin: stdin, newSession: !resume}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	c := &claudeProc{cmd: cmd, lines: readLines(stdout), stdin: stdin, newSession: !resume, costs: newCosts(sid, resume)}
 	// Its reply lists the slash commands, for the owner's composer (translate).
 	return c, c.write(controlRequest(map[string]any{"subtype": "initialize", "hooks": nil}))
 }
@@ -385,8 +358,6 @@ func (c *claudeProc) write(v any) error {
 	if err != nil {
 		return err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	_, err = c.stdin.Write(append(b, '\n'))
 	return err
 }
@@ -406,7 +377,7 @@ func sessionID(thread string) string {
 	h := sha256.Sum256([]byte(thread))
 	h[6] = h[6]&0x0f | 0x40
 	h[8] = h[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
+	return uuid.UUID(h[:16]).String()
 }
 
 func hasTranscript(sid string) bool {

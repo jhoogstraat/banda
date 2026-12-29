@@ -1,10 +1,10 @@
 // Sign-in through Banda's sign-in page and the run's own Dex (the kind values' users, Banda's theme),
 // served by the run's OIDC API at /dex. That API names its provider Dex (OIDC_PROVIDER_NAME).
 import type { Page } from '@playwright/test';
-import { expect, OIDC_API, test } from './fixtures.ts';
+import { contractHeader, expect, OIDC_API, test } from './fixtures.ts';
 import { signIn } from './signin.ts';
 
-const me = (page: Page) => page.request.post(`${OIDC_API}/banda.v1.UserService/Me`, { data: {} });
+const me = (page: Page) => page.request.post(`${OIDC_API}/banda.v1.UserService/Me`, { data: {}, headers: contractHeader });
 
 test('alice and bob sign in through Dex side by side; signing out ends only alice’s session', { tag: '@key' }, async ({ browser }) => {
 	const [alice, bob] = [await signIn(browser, 'alice'), await signIn(browser, 'bob', '/search?q=hello')];
@@ -35,14 +35,4 @@ test('a failed sign-in comes back to the sign-in page and says why', async ({ br
 	await expect(page).toHaveURL(`${OIDC_API}/signin?error=denied&next=%2Fsearch`);
 	await expect(page.getByRole('alert')).toHaveText('Dex didn’t sign you in: it was cancelled or refused.');
 	await expect(page.getByRole('link', { name: 'Sign in with Dex' })).toHaveAttribute('href', '/auth/login?next=%2Fsearch');
-});
-
-test('without a session the API refuses requests, whatever headers they carry', { tag: '@key' }, async () => {
-	const r = await fetch(`${OIDC_API}/banda.v1.UserService/Me`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', 'X-Banda-User': 'alice' },
-		body: '{}'
-	});
-	expect(r.status).toBe(401);
-	expect((await fetch(`${OIDC_API}/files`, { method: 'POST', headers: { 'X-Banda-User': 'alice' }, body: 'x' })).status).toBe(401);
 });

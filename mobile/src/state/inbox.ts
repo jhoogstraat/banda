@@ -1,12 +1,13 @@
-import { api, errorText, userApi } from '@/api/client';
+import { api, userApi } from '@/api/client';
+import { errorText } from '@/api/error';
 import { sameSession } from '@/api/session';
 import { createStore, useStore } from './store';
 import { keepOpen } from './stream';
-import { alerts, families, sectionOf, type Alert, type Inbox } from '@web/inbox.ts';
+import { alerts, merge, type Alert } from '@web/inbox.ts';
 import type { Decision, Thread, User } from '@web/gen/banda/v1/banda_pb.js';
-import { projectOf, waitingFor } from '@web/projects.ts';
+import { nameOf, projectsOf, waitingFor } from '@web/projects.ts';
 
-// What the web's sidebar knows (threads.svelte.ts), kept live by one InboxWatch stream while signed in.
+// What the web's sidebar knows (threads.svelte.ts), kept live by one WatchThreads stream while signed in.
 export const inbox = createStore({
 	list: [] as Thread[],
 	mentioned: [] as Thread[],
@@ -19,7 +20,7 @@ export const inbox = createStore({
 	teamIdentity: false,
 	/** This Banda pushes to phones through Expo. */
 	expoPush: false,
-	/** The first snapshot arrived. */
+	/** The first list arrived. */
 	ready: false,
 	/** The stream is down: what is shown may be old. */
 	offline: false,
@@ -30,47 +31,51 @@ export const inbox = createStore({
 });
 
 const listeners = new Set<(a: Alert) => void>();
-/** Hears what changed between two snapshots and deserves a notification (`alerts` in inbox.ts). */
+/** Hears what changed and deserves a notification (`alerts` in inbox.ts). */
 export const onAlert = (on: (a: Alert) => void) => {
 	listeners.add(on);
 	return () => void listeners.delete(on);
 };
 
-export async function loadPeople() {
+async function loadMe() {
 	const mine = sameSession();
-	const [{ users }, { user, teamIdentity, expoPush }] = await Promise.all([userApi.listUsers({}), userApi.me({})]);
-	if (mine()) inbox.set({ users, me: user, teamIdentity, expoPush });
+	const { user, teamIdentity, expoPush } = await userApi.me({});
+	if (mine()) inbox.set({ me: user, teamIdentity, expoPush });
 }
 
-/** Runs until `signal` aborts (sign-out). Reconnects keep the last snapshot, so what changed meanwhile still alerts. */
+/** Runs until `signal` aborts (sign-out). Reconnects keep the list, so what changed meanwhile still alerts. */
 export function watchInbox(signal: AbortSignal) {
 	const tick = setInterval(() => inbox.set({ now: Date.now() }), 30_000);
 	signal.addEventListener('abort', () => clearInterval(tick));
-	let prev: Inbox | undefined;
+	let list: Thread[] | undefined;
 	let heard = Date.now();
 	return keepOpen(
 		signal,
 		async (signal) => {
 			try {
-				if (!inbox.get().me) await loadPeople();
+				if (!inbox.get().me) await loadMe();
 			} catch (e) {
 				inbox.set({ error: errorText(e) });
 				throw e;
 			}
-			for await (const res of api.inboxWatch({}, { signal })) {
+			for await (const res of api.watchThreads({}, { signal })) {
 				// Coming back after a while the lists show what happened: no burst of banners for it.
 				const asleep = Date.now() - heard > 60_000;
 				heard = Date.now();
-				if (res.keepalive) {
-					inbox.set({ offline: false });
-					continue;
-				}
-				const was = prev;
-				prev = res;
-				inbox.set({ list: res.threads, mentioned: res.mentioned, decisions: res.decisions, loginNeeded: res.loginNeeded, ready: true, offline: false, error: '', now: Date.now() });
-				if (was && !asleep) for (const a of alerts(was, res, userName)) for (const on of listeners) on(a);
-				// Someone signed in for the first time since: their threads and posts need a name.
-				if ([...res.threads, ...res.mentioned].some((t) => !inbox.get().users.some((u) => u.id === t.ownerId))) loadPeople().catch(() => {});
+				if (res.users.length) inbox.set({ users: res.users });
+				const { decisions, loginNeeded } = inbox.get();
+				const news = list && !asleep ? alerts(list, loginNeeded, res, userName) : [];
+				const next = merge(list ?? [], res);
+				if (next !== list) inbox.set({ list: next.filter((t) => !t.mentioned), mentioned: next.filter((t) => t.mentioned), now: Date.now() });
+				list = next;
+				inbox.set({
+					decisions: res.decisions?.decisions ?? decisions,
+					loginNeeded: res.loginNeeded ?? loginNeeded,
+					ready: true,
+					offline: false,
+					error: ''
+				});
+				for (const a of news) for (const on of listeners) on(a);
 			}
 		},
 		() => inbox.set({ offline: true })
@@ -81,14 +86,12 @@ export function watchInbox(signal: AbortSignal) {
 export const clearInbox = () =>
 	inbox.set({ list: [], mentioned: [], decisions: [], loginNeeded: false, users: [], me: undefined, teamIdentity: false, expoPush: false, ready: false, offline: false, error: '' });
 
-/** Actors are user ids, or "agent:<threadId>" for other agents posting through MCP. */
-export const nameIn = (users: User[], id: string) => (id.startsWith('agent:') ? `Agent · ${id.slice(6, 12)}` : (users.find((u) => u.id === id)?.name ?? id));
-export const userName = (id: string) => nameIn(inbox.get().users, id);
+export const userName = (id: string) => nameOf(inbox.get().users, id);
 
 /** For components: names and "me" that follow the store. */
 export function usePeople() {
 	const { users, me } = useStore(inbox, (s) => ({ users: s.users, me: s.me }));
-	return { users, me, name: (id: string) => nameIn(users, id) };
+	return { users, me, name: (id: string) => nameOf(users, id) };
 }
 
 /** "Waiting for you · Bash" while the thread waits on a person's answer, else ''. */
@@ -97,7 +100,7 @@ export function useWaiting(t: Thread | undefined) {
 	return t ? waitingFor(t, me?.id, name) : '';
 }
 
-/** Shows a change to a thread in the lists at once; the stream's next snapshot has the truth. */
+/** Shows a change to a thread in the lists at once; the stream has the truth. */
 export function assume(id: string, change: Partial<Thread>) {
 	const patch = (list: Thread[]) => list.map((t) => (t.id === id ? { ...t, ...change } : t));
 	const { list, mentioned } = inbox.get();
@@ -105,11 +108,4 @@ export function assume(id: string, change: Partial<Thread>) {
 }
 
 /** The projects of my threads and those I'm mentioned in, most recently active first. */
-export const projects = () => [...new Set([...inbox.get().list, ...inbox.get().mentioned].map(projectOf))];
-
-export type Filter = { project: string; text: string };
-export const matches = (t: Thread, { project, text }: Filter) =>
-	(!project || projectOf(t) === project) && (!text.trim() || `${t.title} ${t.repoUrl}`.toLowerCase().includes(text.trim().toLowerCase()));
-
-export const sections = (list: Thread[], filter: Filter, now: number) => families(list.filter((t) => matches(t, filter)), now);
-export { sectionOf };
+export const projects = ({ list, mentioned } = inbox.get()) => projectsOf([...list, ...mentioned]);

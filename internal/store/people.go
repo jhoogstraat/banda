@@ -1,44 +1,61 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 )
 
+// User is a row of users.
 type User struct {
-	ID    string
-	Name  string
-	Email string
-	// EmailVerified is false when the identity provider said the email is
-	// unverified; set only at sign-in.
+	ID, Name, Email string // as they signed in last; dev auth knows only the id
+	// EmailVerified is false when the identity provider said that it isn't.
 	EmailVerified bool
+	// GitName and GitEmail are theirs for commits; see Commits.
+	GitName, GitEmail string
+	// What their new threads start with when they don't say: a profile always,
+	// the rest empty for Banda's default.
+	DefaultProfile, DefaultModel, DefaultEffort, DefaultPermissionMode string
 }
 
-func (s *Store) UpsertUser(ctx context.Context, u User) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO users (id, name, email, email_verified) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, email = excluded.email, email_verified = excluded.email_verified`,
-		u.ID, u.Name, u.Email, u.EmailVerified)
-	return err
+const userCols = "id, name, email, email_verified, git_name, git_email, default_profile, default_model, default_effort, default_permission_mode"
+
+// Commits is the identity commits get: the user's choice, else their sign-in's.
+func (u User) Commits() (name, email string) {
+	return cmp.Or(u.GitName, u.Name), cmp.Or(u.GitEmail, u.Email)
 }
 
 func (s *Store) Users(ctx context.Context) ([]User, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, name, email FROM users ORDER BY name`)
-	if err != nil {
-		return nil, err
+	return all[User](ctx, s, `SELECT `+userCols+` FROM users ORDER BY name`)
+}
+
+// User is the user with that id, who may never have signed in.
+func (s *Store) User(ctx context.Context, id string) (User, error) {
+	rows, _ := s.db.Query(ctx, `SELECT `+userCols+` FROM users WHERE id = $1`, id)
+	u, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[User])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{ID: id, Name: id, DefaultProfile: "engineer"}, nil
 	}
-	defer rows.Close()
-	var out []User
-	for rows.Next() {
-		var u User
-		if err := rows.Scan(&u.ID, &u.Name, &u.Email); err != nil {
-			return nil, err
-		}
-		out = append(out, u)
+	return u, err
+}
+
+// SetUser sets columns of a user, adding them first if they are new, named by
+// their id.
+func (s *Store) SetUser(ctx context.Context, id string, set map[string]any) error {
+	if _, err := s.db.Exec(ctx, `INSERT INTO users (id, name) VALUES ($1, $1) ON CONFLICT DO NOTHING`, id); err != nil || len(set) == 0 {
+		return err
 	}
-	return out, rows.Err()
+	args, sets := pgx.NamedArgs{"id": id}, []string{}
+	for column, v := range set {
+		args[column] = v
+		sets = append(sets, column+" = @"+column)
+	}
+	_, err := s.db.Exec(ctx, `UPDATE users SET `+strings.Join(sets, ", ")+` WHERE id = @id`, args)
+	return err
 }
 
 // SetSnooze sets (or with nil clears) the viewer's snooze of a thread.
@@ -57,12 +74,7 @@ func (s *Store) SetSettled(ctx context.Context, viewerID, threadID string, settl
 
 // SettledAt is when the viewer settled the thread; nil if they haven't.
 func (s *Store) SettledAt(ctx context.Context, viewerID, threadID string) (*time.Time, error) {
-	var at *time.Time
-	err := s.db.QueryRow(ctx, `SELECT settled_at FROM thread_views WHERE user_id = $1 AND thread_id = $2`, viewerID, threadID).Scan(&at)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	return at, err
+	return scalar[*time.Time](ctx, s, `SELECT settled_at FROM thread_views WHERE user_id = $1 AND thread_id = $2`, viewerID, threadID)
 }
 
 // MarkRead marks the thread read for the viewer up to its latest event.
@@ -86,31 +98,4 @@ func (s *Store) Mention(ctx context.Context, threadID string, seq int64, poster 
 		}
 	}
 	return nil
-}
-
-// Idle returns threads waiting for input (or stuck starting or errored)
-// with no activity since before.
-func (s *Store) Idle(ctx context.Context, before time.Time) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT id FROM threads
-		WHERE status IN ('awaiting_input', 'starting', 'errored') AND updated_at < $1`, before)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
-
-// EnsureUser adds a user known only by id (dev auth) without touching
-// existing names.
-func (s *Store) EnsureUser(ctx context.Context, id string) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO users (id, name) VALUES ($1, $1) ON CONFLICT DO NOTHING`, id)
-	return err
 }

@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"html"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,19 +17,16 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"google.golang.org/protobuf/proto"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
-	"github.com/jhoogstraat/banda/internal/thread"
 )
 
 // The preview shows what listens on a port in a thread's environment, on its
 // own origin so that apps keep their absolute paths (/assets/x.js) and can't
 // script Banda. A cookie on that origin selects the thread and port; it is set
 // by /__banda/open from a short-lived token that only PreviewOpen hands out,
-// so viewers must be signed in to Banda. Requests travel to the pod through
-// the runner's stream (internal/tunnel); the API never dials a pod.
+// so viewers must be signed in to Banda. Requests travel to the pod over
+// connections its runner makes (dialPreview); the API never dials a pod.
 // ponytail: one cookie per browser, so two windows previewing different
 // threads share the last one opened (their reload button reopens). Per-thread
 // subdomains would lift that, but need wildcard DNS.
@@ -63,61 +62,6 @@ func (s *Service) PreviewOpen(ctx context.Context, req *bandav1.PreviewOpenReque
 		"path":  {localPath(req.Path)},
 	}
 	return &bandav1.PreviewOpenResponse{Url: s.previewOrigin(ctx) + "/__banda/open?" + q.Encode()}, nil
-}
-
-// PreviewWatch streams the thread's ports, like Files without waking a
-// paused environment, unless its owner asks to.
-func (s *Service) PreviewWatch(ctx context.Context, req *bandav1.PreviewWatchRequest, stream bandav1connect.ThreadServicePreviewWatchServerStream) error {
-	id := req.ThreadId
-	if err := s.previewable(ctx, id); err != nil {
-		return err
-	}
-	if req.Wake {
-		effect, err := s.apply(ctx, id, thread.Wake{By: user(ctx)})
-		if err != nil {
-			return err
-		}
-		s.do(ctx, id, effect)
-	}
-	tick := time.NewTicker(s.Keepalive)
-	defer tick.Stop()
-	var last *bandav1.PreviewWatchResponse
-	for {
-		res := &bandav1.PreviewWatchResponse{}
-		s.mu.Lock()
-		if r := s.runners[id]; r != nil {
-			res.Running, res.Ports = true, r.ports
-		}
-		changed := s.previews[id]
-		if changed == nil {
-			changed = make(chan struct{})
-			s.previews[id] = changed
-		}
-		s.mu.Unlock()
-		if last == nil || !proto.Equal(res, last) {
-			if err := stream.Send(res); err != nil {
-				return err
-			}
-			last = res
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-tick.C: // then the ports again, sent only if they changed
-			if err := stream.Send(&bandav1.PreviewWatchResponse{Keepalive: true}); err != nil {
-				return err
-			}
-		case <-changed:
-		}
-	}
-}
-
-// previewChanged wakes the thread's PreviewWatch streams. Call with s.mu held.
-func (s *Service) previewChanged(id string) {
-	if ch := s.previews[id]; ch != nil {
-		close(ch)
-		delete(s.previews, id)
-	}
 }
 
 func (s *Service) previewable(ctx context.Context, id string) error {
@@ -169,10 +113,7 @@ func (s *Service) proxyPreview(w http.ResponseWriter, r *http.Request) {
 		previewPage(w, http.StatusUnauthorized, "Open this preview from its thread in Banda.")
 		return
 	}
-	s.mu.Lock()
-	running := s.runners[id] != nil
-	s.mu.Unlock()
-	if !running { // never wakes the environment
+	if s.connected(id) == nil { // never wakes the environment
 		previewPage(w, http.StatusServiceUnavailable, "The environment is not running. Open the thread in Banda to wake it.")
 		return
 	}
@@ -227,26 +168,93 @@ func bandaCookie(name string) bool {
 	return strings.HasPrefix(strings.TrimPrefix(name, "__Host-"), "banda_")
 }
 
-// dialPreview opens a tunnel to "<thread>:<port>" through the thread's runner.
+// dialPreview connects to "<thread>:<port>", a port in the thread's pod: its
+// runner is asked to, and brings the connection to TunnelHandler.
 func (s *Service) dialPreview(ctx context.Context, _, addr string) (net.Conn, error) {
 	id, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
-	p, _ := strconv.Atoi(port)
-	s.mu.Lock()
-	r := s.runners[id]
-	s.mu.Unlock()
+	r := s.connected(id)
 	if r == nil {
 		return nil, errNotRunning
 	}
-	tid := rand.Text()
-	c := r.tunnels.Open(tid)
-	if !r.send(&bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_HttpTunnel{HttpTunnel: &bandav1.HttpTunnel{Id: tid, Port: uint32(p)}}}) {
-		c.Close()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	p, _ := strconv.Atoi(port)
+	open := &bandav1.TunnelOpen{Id: rand.Text(), Port: uint32(p)}
+	d := dial{ctx.Done(), make(chan net.Conn), make(chan error)}
+	r.dials.Store(open.Id, d)
+	defer r.dials.Delete(open.Id)
+	if !r.send(command(open)) {
 		return nil, errNotRunning
 	}
-	return c, nil
+	select {
+	case c := <-d.conn:
+		return &tunnel{c, context.AfterFunc(r.ctx, func() { c.Close() })}, nil
+	case err := <-d.failed:
+		return nil, err
+	case <-r.ctx.Done():
+		return nil, errNotRunning
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// dial is a dialPreview waiting for the runner; over is closed when it stops waiting.
+type dial struct {
+	over   <-chan struct{}
+	conn   chan net.Conn
+	failed chan error
+}
+
+// tunnel is a connection into the pod, which ends with its runner's.
+type tunnel struct {
+	net.Conn
+	forget func() bool
+}
+
+func (t *tunnel) Close() error {
+	t.forget()
+	return t.Conn.Close()
+}
+
+// TunnelHandler takes the connection a runner brings for a TunnelOpen, or the
+// reason it has none. An id is good once, and only for the thread it was made for.
+func (s *Service) TunnelHandler(w http.ResponseWriter, req *http.Request) {
+	q := req.URL.Query()
+	runnerToken, _ := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
+	if _, err := s.runnerThread(req.Context(), q.Get("thread"), runnerToken); err != nil {
+		http.Error(w, "unknown thread or bad token", http.StatusUnauthorized)
+		return
+	}
+	var d dial
+	if r := s.connected(q.Get("thread")); r != nil {
+		waiting, _ := r.dials.LoadAndDelete(q.Get("id"))
+		d, _ = waiting.(dial)
+	}
+	if d.over == nil {
+		http.Error(w, "nobody waits for this connection", http.StatusNotFound)
+		return
+	}
+	if why := q.Get("error"); why != "" {
+		select {
+		case d.failed <- errors.New(why):
+		case <-d.over:
+		}
+		return
+	}
+	c, _, err := http.NewResponseController(w).Hijack()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	io.WriteString(c, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: tunnel\r\n\r\n")
+	select {
+	case d.conn <- c:
+	case <-d.over:
+		c.Close()
+	}
 }
 
 // previewPage is the preview origin's own answer, shown inside the frame.

@@ -4,29 +4,32 @@
 	import PullRequestChip from '#lib/components/pull-request-chip.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { projectName, threads, unread, userName, waiting } from '#lib/threads.svelte.js';
-	import { doing as doingFor } from '#lib/projects.js';
-	import { ago } from '#lib/utils.js';
+	import { threads, unread, userName, waiting } from '#lib/threads.svelte.js';
+	import { doing as doingFor, overlapsWith, projectName, titleOf } from '#lib/projects.js';
+	import { ago } from '#lib/format.js';
 
 	// One group of a person's threads as cards (the team board, a person's page), the first `max` shown until unfolded.
-	let { name, list, max = Infinity }: { name: string; list: Thread[]; max?: number } = $props();
+	// `folded`: a line that says so stands for all of them until then.
+	let { name, list, max = Infinity, folded }: { name: string; list: Thread[]; max?: number; folded?: string } = $props();
 	let all = $state(false);
 	const more = $derived(all ? 0 : list.length - max);
 
 	const doing = (t: Thread) => doingFor(t, threads.me?.id, userName);
 </script>
 
-{#if list.length}
+{#snippet unfold(text: string)}
+	<button class="hit px-1 text-left text-xs text-muted-foreground hover:text-foreground" onclick={() => (all = true)}>{text}</button>
+{/snippet}
+
+{#if list.length && folded && !all}
+	{@render unfold(`${list.length} ${folded}`)}
+{:else if list.length}
 	<section aria-label={name} class="flex flex-col gap-2">
 		<h3 class="px-1 text-xs font-medium text-muted-foreground">
 			{name} <span class="tabular-nums">{list.length}</span>
 		</h3>
 		{#each more > 0 ? list.slice(0, max) : list as t (t.id)}{@render card(t)}{/each}
-		{#if more > 0}
-			<button class="hit px-1 text-left text-xs text-muted-foreground hover:text-foreground" onclick={() => (all = true)}>
-				{more} more
-			</button>
-		{/if}
+		{#if more > 0}{@render unfold(`${more} more`)}{/if}
 	</section>
 {/if}
 
@@ -37,7 +40,7 @@
 	>
 		<div class="flex items-center gap-2">
 			<StatusDot status={t.status} waiting={waiting(t)} />
-			<span class="truncate {unread(t) ? 'font-semibold' : ''}">{t.title || 'Untitled thread'}</span>
+			<span class="truncate {unread(t) ? 'font-semibold' : ''}">{titleOf(t)}</span>
 			{#if unread(t)}<span class="sr-only">Unread</span>{/if}
 		</div>
 		<p class="mt-1 text-xs {t.envWaiting ? 'break-words' : 'truncate'} {t.status === Status.ERRORED ? 'text-destructive' : 'text-muted-foreground'}" title={doing(t)}>
@@ -47,10 +50,10 @@
 			<span class="truncate">{projectName(t.repoUrl)}</span>
 			<span class="shrink-0 tabular-nums">{ago(t.activity?.time ?? t.updatedAt, threads.now)}</span>
 			{#if t.pullRequest}<PullRequestChip pr={t.pullRequest} small />{/if}
-			{#if t.overlaps.length}
-				{@const label = `Overlaps with ${t.overlaps.map((o) => o.title || 'Untitled thread').join(', ')}`}
+			{#if t.overlapCount}
+				{@const label = overlapsWith(t)}
 				<span role="img" class="flex shrink-0 items-center gap-0.5 text-warning-foreground" aria-label={label} title={label}>
-					<GitMergeConflictIcon class="size-3" />{t.overlaps.length}
+					<GitMergeConflictIcon class="size-3" />{t.overlapCount}
 				</span>
 			{/if}
 			{#if t.presentUserIds.length}

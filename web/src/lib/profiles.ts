@@ -5,6 +5,6 @@ export const profiles = [
 	{ label: 'DevOps', name: 'devops', note: 'Explores and explains production with the credentials of your environment, read-only first.' },
 	{ label: 'Business', name: 'business', note: 'Does business work for you (documents, data, automation) and shows the results, not code.' }
 ];
-export const profileLabels = profiles.map((p) => p.label);
+/** A menu of them: what is stored, and what it is called. */
+export const profileOptions = profiles.map((p) => [p.name, p.label] as const);
 export const profileLabel = (name?: string) => profiles.find((p) => p.name === name)?.label ?? 'Engineer';
-export const profileName = (label: string) => profiles.find((p) => p.label === label)?.name ?? 'engineer';

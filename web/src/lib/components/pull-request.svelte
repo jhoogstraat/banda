@@ -1,29 +1,28 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-	import { ConnectError } from '@connectrpc/connect';
+	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import FileDiffIcon from '@lucide/svelte/icons/file-diff';
 	import FileCodeIcon from '@lucide/svelte/icons/file-code';
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import { Response } from '#lib/components/ai-elements/response/index.js';
+	import Markdown from '#lib/chat/markdown.svelte';
 	import ForgeAction from '#lib/components/forge-action.svelte';
-	import IconButton from '#lib/components/icon-button.svelte';
+	import { forgeName } from '#lib/forge.js';
+	import IconButton from '#lib/ui/icon-button.svelte';
 	import LoadState from '#lib/components/load-state.svelte';
 	import PullRequestLabels from '#lib/components/pull-request-labels.svelte';
 	import ReviewerInput from '#lib/components/reviewer-input.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import Select from '#lib/ui/select.svelte';
+	import Textarea from '#lib/ui/textarea.svelte';
 	import { api } from '#lib/api.js';
+	import { Loaded } from '#lib/loaded.svelte.js';
 	import {
 		Mergeable,
 		PullState,
 		ReviewState,
-		type PullRequest,
 		type PullRequestChoicesResponse,
 		type PullRequestComment,
 		type Thread
@@ -31,7 +30,7 @@
 	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
 	import { checksSummary, conversation, duration, lastLines, live, logins, mergeText, methodLabels, noun, ref, reviewLabels } from '#lib/pullrequests.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { ago, exactly, since } from '#lib/format.js';
 
 	// The Pull request tab: the summary (state, branches, description, labels, reviewers, checks, mergeability, the
 	// owner's merge button) and the conversation (comments, reviews, review comments threaded by file and line),
@@ -39,13 +38,13 @@
 	// version changes when the thread hears the pull request changed, which reloads it.
 	let { thread, owner, version, ondiff }: { thread: Thread; owner: boolean; version: number; ondiff: () => void } = $props();
 
-	let pr = $state<PullRequest>();
-	let canComment = $state(false);
-	let loaded = $state(false);
-	let loadError = $state('');
-	let error = $state('');
+	let refresh = false; // from the forge now, instead of what Banda has
+	const pull = new Loaded(() => api.pullRequestGet({ threadId: thread.id, refresh }));
+	const pr = $derived(pull.value?.pullRequest);
+	const canComment = $derived(!!pull.value?.canComment);
 	let busy = $state(false);
-	let method = $state('');
+	let picked = $state('');
+	const method = $derived(pr?.mergeMethods.includes(picked) ? picked : (pr?.mergeMethods[0] ?? ''));
 	let comment = $state('');
 	let replying = $state('');
 	let reply = $state('');
@@ -64,35 +63,23 @@
 	});
 	const reviewerChoices = $derived((choices?.reviewers ?? []).filter((l) => l !== pr?.author && !pr?.reviewers.some((r) => r.login === l)));
 
-	async function load(refresh = false) {
-		try {
-			const res = await api.pullRequestGet({ threadId: thread.id, refresh });
-			[pr, canComment, loadError] = [res.pullRequest, res.canComment, ''];
-			loaded = true;
-			if (pr && !pr.mergeMethods.includes(method)) method = pr.mergeMethods[0] ?? '';
-		} catch (e) {
-			loadError = ConnectError.from(e).rawMessage;
-		}
-	}
+	let heard: number | undefined; // the first load is under way
 	$effect(() => {
-		void version;
-		untrack(() => load());
+		if (heard !== undefined && version !== heard) pull.load();
+		heard = version;
 	});
+	function reload() {
+		refresh = true;
+		pull.load(); // asks at once
+		refresh = false;
+	}
 
-	// Runs a call that answers the fresh pull request; errors stay on screen until the next call.
-	async function act(call: Promise<{ pullRequest?: PullRequest }>) {
+	// Errors stay on screen until the next call or load.
+	async function act(call: Promise<unknown>) {
 		busy = true;
-		try {
-			const res = await call;
-			if (res.pullRequest) pr = res.pullRequest;
-			error = '';
-			return true;
-		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
-			return false;
-		} finally {
-			busy = false;
-		}
+		const ok = await pull.act(call);
+		busy = false;
+		return ok;
 	}
 	const threadId = $derived(thread.id);
 	const s = $derived(pr?.summary);
@@ -112,8 +99,8 @@
 		e.preventDefault();
 		if (await act(api.pullRequestComment({ threadId, body: comment }))) comment = '';
 	}
-	async function sendReply(to: string) {
-		if (await act(api.pullRequestComment({ threadId, body: reply, replyTo: to }))) [reply, replying] = ['', ''];
+	async function sendReply(reviewThread: string) {
+		if (await act(api.pullRequestComment({ threadId, body: reply, reviewThread }))) [reply, replying] = ['', ''];
 	}
 
 	const talk = $derived(conversation(pr?.comments ?? []));
@@ -122,12 +109,10 @@
 		[ReviewState.CHANGES_REQUESTED]: 'text-destructive',
 		[ReviewState.REQUESTED]: 'text-warning-foreground'
 	};
-	// "just now", "5m ago".
-	const since = (ts?: Timestamp) => (ago(ts, threads.now) === 'now' ? 'just now' : `${ago(ts, threads.now)} ago`);
 </script>
 
 {#snippet when(c: PullRequestComment)}
-	<span class="text-muted-foreground" title={c.createdAt ? timestampDate(c.createdAt).toLocaleString() : ''}>{ago(c.createdAt, threads.now)}</span>
+	<span class="text-muted-foreground" title={exactly(c.createdAt)}>{ago(c.createdAt, threads.now)}</span>
 {/snippet}
 
 {#snippet commentCard(c: PullRequestComment, nested = false)}
@@ -149,12 +134,12 @@
 				{#if c.diffHunk}<pre class="overflow-x-auto px-2 py-1 font-mono text-muted-foreground">{lastLines(c.diffHunk)}</pre>{/if}
 			</div>
 		{/if}
-		{#if c.body}<Response content={c.body} class="h-auto text-sm" />{/if}
+		{#if c.body}<Markdown text={c.body} class="text-sm" />{/if}
 	</article>
 {/snippet}
 
-{#if loadError && !pr}
-	<LoadState title="Couldn't load the {what}" description={loadError} retry={() => load()} />
+{#if pull.error && !pull.value}
+	<LoadState title="Couldn't load the {what}" description={pull.error} retry={pull.load} />
 {:else if pr && s && look}
 	<div class="space-y-5 p-4 text-sm">
 		<section class="space-y-2" aria-label="Summary">
@@ -186,12 +171,12 @@
 			<p class="flex items-center gap-1 text-xs text-muted-foreground">
 				{#if pr.error}
 					<TriangleAlertIcon class="size-3.5 shrink-0 text-warning-foreground" />
-					<span class="text-warning-foreground">As of {since(pr.fetchedAt)}: {pr.error}</span>
+					<span class="text-warning-foreground">As of {since(pr.fetchedAt, threads.now)}: {pr.error}</span>
 					{#if owner}<ForgeAction message={pr.error} {thread} />{/if}
 				{:else}
-					Updated {since(pr.fetchedAt)}
+					Updated {since(pr.fetchedAt, threads.now)}
 				{/if}
-				<IconButton icon={RefreshCwIcon} label="Refresh from the forge" class="size-6" disabled={busy} onclick={() => load(true)} />
+				<IconButton icon={RefreshCwIcon} label="Refresh from the forge" class="size-6" disabled={busy} onclick={reload} />
 			</p>
 		</section>
 
@@ -203,9 +188,7 @@
 						{#if s.state === PullState.DRAFT}
 							<Button size="sm" disabled={busy} onclick={() => setDraft(false)}>Ready for review</Button>
 						{:else}
-							<NativeSelect size="sm" bind:value={method} aria-label="Merge method">
-								{#each pr.mergeMethods as m (m)}<NativeSelectOption value={m}>{methodLabels[m] ?? m}</NativeSelectOption>{/each}
-							</NativeSelect>
+							<Select small bind:value={() => method, (m) => (picked = m)} aria-label="Merge method" options={pr.mergeMethods.map((m) => [m, methodLabels[m] ?? m] as const)} />
 							<Button size="sm" disabled={busy || s.mergeable === Mergeable.CONFLICTS || !method} onclick={merge}>Merge</Button>
 							<Button size="sm" variant="ghost" disabled={busy} onclick={() => setDraft(true)}>Convert to draft</Button>
 						{/if}
@@ -215,12 +198,12 @@
 				{/if}
 			</section>
 		{:else if s.state === PullState.MERGED}
-			<p class="text-xs text-muted-foreground">Merged{pr.mergedBy ? ` by ${pr.mergedBy}` : ''}{pr.mergedAt ? ` ${since(pr.mergedAt)}` : ''}.</p>
+			<p class="text-xs text-muted-foreground">Merged{pr.mergedBy ? ` by ${pr.mergedBy}` : ''}{pr.mergedAt ? ` ${since(pr.mergedAt, threads.now)}` : ''}.</p>
 		{/if}
-		{#if error}
+		{#if pull.error}
 			<div class="flex flex-wrap items-center gap-2">
-				<p class="text-xs text-destructive" role="alert">{error}</p>
-				<ForgeAction message={error} {thread} />
+				<p class="text-xs text-destructive" role="alert">{pull.error}</p>
+				<ForgeAction message={pull.error} {thread} />
 			</div>
 		{/if}
 
@@ -232,7 +215,7 @@
 					<Button size="sm" variant="ghost" onclick={() => (editing = false)}>Cancel</Button>
 				</div>
 			{:else if pr.body}
-				<Response content={pr.body} class="h-auto" />
+				<Markdown text={pr.body} class="text-sm" />
 			{:else}
 				<p class="text-xs text-muted-foreground italic">No description.</p>
 			{/if}
@@ -289,21 +272,19 @@
 				<div class="space-y-2">
 					{@render commentCard(c)}
 					{#each replies as r (r.id)}{@render commentCard(r, true)}{/each}
-					{#if (c.path || c.threadId) && canComment}
+					{#if c.threadId && canComment}
 						{#if replying === c.id}
 							<div class="space-y-1.5 border-l-2 pl-3">
 								<Textarea bind:value={reply} rows={2} placeholder="Reply" aria-label="Reply to {c.author}" />
 								<div class="flex gap-2">
-									<Button size="sm" disabled={busy || !reply.trim()} onclick={() => sendReply(c.id)}>Reply</Button>
+									<Button size="sm" disabled={busy || !reply.trim()} onclick={() => sendReply(c.threadId)}>Reply</Button>
 									<Button size="sm" variant="ghost" onclick={() => (replying = '')}>Cancel</Button>
 								</div>
 							</div>
 						{:else}
 							<div class="flex gap-3 pl-3 text-xs text-muted-foreground">
 								<button class="hover:text-foreground hover:underline" onclick={() => ([replying, reply] = [c.id, ''])}>Reply</button>
-								{#if c.threadId}
-									<button class="hover:text-foreground hover:underline" disabled={busy} onclick={() => resolve(c)}>{c.resolved ? 'Unresolve' : 'Resolve'}</button>
-								{/if}
+								<button class="hover:text-foreground hover:underline" disabled={busy} onclick={() => resolve(c)}>{c.resolved ? 'Unresolve' : 'Resolve'}</button>
 							</div>
 						{/if}
 					{/if}
@@ -317,16 +298,15 @@
 					<Button type="submit" size="sm" disabled={busy || !comment.trim()}>Comment</Button>
 				</form>
 			{:else}
-				{@const forge = thread.forge === 'gitlab' ? 'GitLab' : 'GitHub'}
 				<p class="text-xs text-muted-foreground">
-					Comments go out as you: <a href="/settings#{forge.toLowerCase()}" class="underline underline-offset-2">connect {forge}</a>, or add a
+					Comments go out as you: <a href="/settings#{thread.forge}" class="underline underline-offset-2">connect {forgeName(thread.forge)}</a>, or add a
 					<a href="/settings?secret=GIT_TOKEN#secrets" class="underline underline-offset-2">GIT_TOKEN</a> secret, in Settings to comment here.
 				</p>
 			{/if}
 		</section>
 	</div>
-{:else if loaded}
+{:else if pull.value}
 	<p class="p-4 text-sm text-muted-foreground">This thread has no {what}.</p>
-{:else if !loadError}
+{:else}
 	<p class="p-4 text-sm text-muted-foreground">Loading…</p>
 {/if}

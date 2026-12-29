@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
@@ -143,28 +142,30 @@ func (o *OIDC) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, o.cookie(flowCookie, "", -1))
-	back := func(reason string) {
-		http.Redirect(w, r, "/signin?"+url.Values{"error": {reason}, "next": {localPath(flow.Get("next"))}}.Encode(), http.StatusFound)
-	}
+	reason := "failed"
 	if e := q.Get("error"); e != "" { // e.g. access_denied
 		log.Printf("login: the provider refused: %s %s", e, q.Get("error_description"))
-		back("denied")
-		return
-	}
-	fail := func(err error) {
+		reason = "denied"
+	} else if id, err := o.signIn(r.Context(), q.Get("code"), flow.Get("verifier")); err != nil {
 		log.Printf("login: %v", err)
-		back("failed")
-	}
-	tok, err := o.oauth.Exchange(context.WithValue(r.Context(), oauth2.HTTPClient, o.client), q.Get("code"), oauth2.VerifierOption(flow.Get("verifier")))
-	if err != nil {
-		fail(err)
+	} else {
+		http.SetCookie(w, o.cookie(sessionCookie, o.sign(id, time.Now().Add(sessionTTL)), int(sessionTTL.Seconds())))
+		http.Redirect(w, r, localPath(flow.Get("next")), http.StatusFound)
 		return
+	}
+	http.Redirect(w, r, "/signin?"+url.Values{"error": {reason}, "next": {localPath(flow.Get("next"))}}.Encode(), http.StatusFound)
+}
+
+// signIn trades the provider's code for who signed in, and stores them.
+func (o *OIDC) signIn(ctx context.Context, code, verifier string) (string, error) {
+	tok, err := o.oauth.Exchange(context.WithValue(ctx, oauth2.HTTPClient, o.client), code, oauth2.VerifierOption(verifier))
+	if err != nil {
+		return "", err
 	}
 	raw, _ := tok.Extra("id_token").(string)
-	idt, err := o.verifier.Verify(r.Context(), raw)
+	idt, err := o.verifier.Verify(ctx, raw)
 	if err != nil {
-		fail(err)
-		return
+		return "", err
 	}
 	var claims struct {
 		Name     string `json:"name"`
@@ -173,17 +174,10 @@ func (o *OIDC) callback(w http.ResponseWriter, r *http.Request) {
 		Verified any    `json:"email_verified"` // some providers send "false"
 	}
 	if err := idt.Claims(&claims); err != nil {
-		fail(err)
-		return
+		return "", err
 	}
-	u := store.User{ID: idt.Subject, Name: cmp.Or(claims.Name, claims.Username, claims.Email, idt.Subject), Email: claims.Email,
-		EmailVerified: emailVerified(claims.Verified)}
-	if err := o.store.UpsertUser(r.Context(), u); err != nil {
-		fail(err)
-		return
-	}
-	http.SetCookie(w, o.cookie(sessionCookie, o.sign(u.ID, time.Now().Add(sessionTTL)), int(sessionTTL.Seconds())))
-	http.Redirect(w, r, localPath(flow.Get("next")), http.StatusFound)
+	return idt.Subject, o.store.SetUser(ctx, idt.Subject, map[string]any{"name": cmp.Or(claims.Name, claims.Username, claims.Email, idt.Subject),
+		"email": claims.Email, "email_verified": emailVerified(claims.Verified)})
 }
 
 // emailVerified reads the email_verified claim: only false says unverified.
@@ -211,7 +205,7 @@ func (o *OIDC) logout(w http.ResponseWriter, r *http.Request) {
 
 // name prefixes cookies with __Host- over https, so that no other host of the
 // site (a preview origin on a sibling subdomain) can set them for Banda's.
-// ponytail: plain http has no such guard; see PLAN.md, Preview.
+// ponytail: plain http has no such guard; see PLAN.md, open risk 6.
 func (o *OIDC) name(cookie string) string {
 	if o.secure {
 		return "__Host-" + cookie
@@ -260,46 +254,19 @@ func (k signer) open(token string, now time.Time) (value string, exp time.Time, 
 	return string(raw[:i]), time.Unix(unix, 0), err == nil && now.Unix() < unix
 }
 
-type signedInKey struct{}
-
-// Interceptor authenticates browsers' calls by session cookie; the phone app's
-// are AppAuth's. RunnerService calls carry their own token and pass through.
-func (o *OIDC) Interceptor() connect.ServerInterceptor {
-	return func(next connect.ServerFunc) connect.ServerFunc {
-		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			if strings.HasPrefix(spec.Procedure, "/banda.v1.RunnerService/") {
-				return next(ctx, spec, stream)
-			}
-			if info, ok := connect.CallInfoForServerContext(ctx); ok {
-				if id, at, ok := o.session(info.RequestHeader().Get("Cookie")); ok {
-					return next(context.WithValue(WithUser(ctx, id), signedInKey{}, at), spec, stream)
-				}
-			}
-			return connect.NewError(connect.CodeUnauthenticated, "sign in required")
-		}
-	}
-}
-
-// User is the signed-in user of a plain HTTP request, or "".
-func (o *OIDC) User(r *http.Request) string {
-	id, _, _ := o.session(r.Header.Get("Cookie"))
-	return id
-}
-
-// session returns the user of the session cookie in a Cookie header, and when
-// they signed in. Code on
-// the same host (a previewed app on another port) can add a banda_session of
-// its own with a narrower path, which browsers send first: a request with
-// sessions of two users is refused rather than run as the planted one.
-func (o *OIDC) session(header string) (user string, at time.Time, ok bool) {
-	cookies, _ := http.ParseCookie(header)
+// Session is the BrowserAuth of the session cookie. Code on the same host (a
+// previewed app on another port) can add a banda_session of its own with a
+// narrower path, which browsers send first: a request with sessions of two
+// users is refused rather than run as the planted one.
+func (o *OIDC) Session(h header) (user string, signedIn time.Time) {
+	cookies, _ := http.ParseCookie(h.Get("Cookie"))
 	for _, c := range cookies {
 		if id, exp, ok := o.open(c.Value, time.Now()); c.Name == o.name(sessionCookie) && ok {
 			if user != "" && id != user {
-				return "", at, false
+				return "", time.Time{}
 			}
-			user, at = id, exp.Add(-sessionTTL)
+			user, signedIn = id, exp.Add(-sessionTTL)
 		}
 	}
-	return user, at, user != ""
+	return user, signedIn
 }
