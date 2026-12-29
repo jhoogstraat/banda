@@ -230,7 +230,8 @@ func (a *App) RepoToken(ctx context.Context, thread string, installation int64, 
 			permissions = map[string]string{"contents": "write", "metadata": "read", "workflows": "write"}
 		}
 		t, err := a.mint(ctx, installation, []string{repo}, permissions)
-		if s := Status(err); s == http.StatusNotFound || s == http.StatusUnprocessableEntity {
+		// GitHub's 422 is also for a permission the installation hasn't granted: its message says so then.
+		if s := Status(err); s == http.StatusNotFound || s == http.StatusUnprocessableEntity && strings.Contains(err.Error(), "repository") {
 			a.installs.clear() // asked afresh next time
 			err = ErrNotInstalled
 		}

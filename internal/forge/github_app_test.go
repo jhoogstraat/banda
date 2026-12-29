@@ -83,7 +83,7 @@ func TestRepoToken(t *testing.T) {
 // token can't be minted, and then looked up afresh.
 func TestInstallation(t *testing.T) {
 	calls := 0
-	_, base := newFake(t, map[string]any{
+	f, base := newFake(t, map[string]any{
 		"GET /api/v3/repos/o/r/installation": func(*http.Request) (int, any) { calls++; return http.StatusOK, map[string]any{"id": 7} },
 	})
 	a, ctx := testApp(t, GitHub, base), context.Background()
@@ -103,6 +103,20 @@ func TestInstallation(t *testing.T) {
 	}
 	if a.Installation(ctx, "o", "r"); calls != 2 {
 		t.Errorf("%d lookups, want another after the uninstall", calls)
+	}
+	// Installed, but not for the repository, or without a permission Banda asks for: only the first is "not installed".
+	mint := func(says string) error {
+		f.routes["POST /api/v3/app/installations/7/access_tokens"] = func(*http.Request) (int, any) {
+			return http.StatusUnprocessableEntity, map[string]any{"message": says}
+		}
+		_, err := a.RepoToken(ctx, "th", 7, "r", true)
+		return err
+	}
+	if err := mint("There is at least one repository that does not exist or is not accessible to the parent installation."); !errors.Is(err, ErrNotInstalled) {
+		t.Errorf("not for this repository: %v", err)
+	}
+	if err := mint("The permissions requested are not granted to this installation."); errors.Is(err, ErrNotInstalled) || !strings.Contains(err.Error(), "permissions requested are not granted") {
+		t.Errorf("without a permission: %v", err)
 	}
 }
 
