@@ -10,7 +10,12 @@
 
 	async function copy() {
 		clearTimeout(timer);
-		outcome = await navigator.clipboard.writeText(text).then(() => 'Copied', () => 'Copying failed');
+		try {
+			await navigator.clipboard.writeText(text); // over plain http there is no clipboard
+			outcome = 'Copied';
+		} catch {
+			outcome = 'Copying failed';
+		}
 		timer = setTimeout(() => (outcome = ''), 1500);
 	}
 </script>

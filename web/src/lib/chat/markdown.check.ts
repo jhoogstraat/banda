@@ -17,6 +17,7 @@ const show = (tokens: Token[]): string =>
 const md = (text: string, live = false) => show(reader()(text, live));
 
 assert.equal(md('a **b** &amp; c'), 'paragraph(a strong(b) & c)');
+assert.equal(plain('&mdash; &copy; &rarr; &#8594; &nosuch;'), '— © → → &nosuch;');
 assert.equal(md('<b onclick="x()">bold</b> x'), 'paragraph(b(bold) x)');
 assert.equal(md('<details><summary>More</summary>\n\nhidden **bold**\n\n</details>\n\nafter'), 'details(summary(More)paragraph(hidden strong(bold)))paragraph(after)');
 assert.equal(md('<script>alert(1)</script>\n\n<iframe src="https://x.test"></iframe>\n\n<!-- no -->'), '');
@@ -97,5 +98,7 @@ assert.deepEqual(safeLink('/t/1'), { url: '/t/1' });
 assert.deepEqual(safeLink('https://x.test/a?b=1&amp;c=2'), { url: 'https://x.test/a?b=1&c=2', host: 'x.test' });
 assert.equal(safeLink('//evil.test/x')?.host, 'evil.test');
 assert.equal(safeLink('/\\evil.test/x')?.host, 'evil.test');
+assert.equal(safeLink('https:evil.test/x')?.host, 'evil.test'); // over plain http a browser goes there
+assert.equal(safeLink('ht\ttps:evil.test/x')?.host, 'evil.test');
 for (const bad of ['javascript:alert(1)', 'java\nscript:alert(1)', ' JAVASCRIPT:x', '&#106;avascript:x', 'data:text/html,x', 'vbscript:x', 'file:///etc/passwd']) assert.equal(safeLink(bad), undefined, bad);
 console.log('markdown ok');

@@ -21,6 +21,8 @@
 	// into its address), loads only once someone asks for it. `live`: the text is still being written.
 	let { text, live = false, class: className = '' }: { text: string; live?: boolean; class?: string } = $props();
 
+	// The only addresses of Banda's own a picture may load at once: others could do something, /auth/logout signs out.
+	const ownFile = /^\/files\/\w+$/;
 	const read = reader();
 	const blocks = $derived(read(text, live));
 	let root = $state<HTMLElement>();
@@ -84,7 +86,7 @@
 			{@const rows = t as Tokens.Table}
 			<div class="rounded-xl border bg-sidebar p-2">
 				<div class="mb-1 flex h-7 items-center justify-end gap-1 text-muted-foreground">
-					{@render tableMenu('Copy table', CopyIcon, ['Markdown', 'CSV', 'TSV'], (n) => void navigator.clipboard.writeText(formats[n].of(rows)))}
+					{@render tableMenu('Copy table', CopyIcon, ['Markdown', 'CSV', 'TSV'], (n) => void navigator.clipboard?.writeText(formats[n].of(rows)))}
 					{@render tableMenu('Download table', DownloadIcon, ['Markdown', 'CSV'], (n) => save(`table.${formats[n].ext}`, formats[n].of(rows)))}
 					<Button size="icon-xs" variant="ghost" title="View fullscreen" aria-label="View fullscreen" onclick={() => (wide = rows)}><MaximizeIcon /></Button>
 				</div>
@@ -101,9 +103,9 @@
 			{/if}
 		{:else if t.type === 'image'}
 			{@const from = safeLink(t.href)}
-			{#if from && (!from.host || asked[from.url])}
+			{#if from && (from.host ? asked[from.url] : ownFile.test(from.url))}
 				<img src={from.url} alt={plain(t.text)} class="max-w-full rounded-lg" loading="lazy" referrerpolicy="no-referrer" />
-			{:else if from}
+			{:else if from?.host}
 				<button class="inline-flex max-w-full items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-left text-xs hover:bg-muted" onclick={(e) => (e.preventDefault(), (asked[from.url] = true))}>
 					<ImageIcon class="size-4 shrink-0" /><span class="min-w-0">{plain(t.text) || 'Picture'}<span class="block text-muted-foreground">Show it from {from.host}</span></span>
 				</button>

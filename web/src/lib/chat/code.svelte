@@ -21,7 +21,7 @@
 	let { code, name = '', fence = false, numbers = false, live = false }: { code: string; name?: string; fence?: boolean; numbers?: boolean; live?: boolean } = $props();
 
 	$effect(() => {
-		loading ??= import('./highlight.js').then((m) => (loaded = m));
+		loading ??= import('./highlight.js').then((m) => (loaded = m), () => (loading = undefined)); // failed: the next code asks again
 	});
 	const lines = $derived(loaded && !live ? loaded.highlight(code, name) : code.split('\n').map((text) => [{ text, kind: undefined }]));
 	const extensions: Record<string, string> = { typescript: 'ts', javascript: 'js', python: 'py', markdown: 'md', bash: 'sh', shell: 'sh', ruby: 'rb', rust: 'rs', csharp: 'cs', kotlin: 'kt' };

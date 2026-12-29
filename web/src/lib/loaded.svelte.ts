@@ -17,11 +17,11 @@ export class Loaded<T> {
 		const n = ++this.#loads;
 		try {
 			const value = await this.#get();
-			if (n !== this.#loads) return; // an earlier load can answer last, with what was there before
+			if (n !== this.#loads) return; // an earlier load can answer last, with what was there before, or fail last
 			this.value = value;
 			this.error = '';
 		} catch (e) {
-			this.error = why(e);
+			if (n === this.#loads) this.error = why(e);
 		}
 	};
 

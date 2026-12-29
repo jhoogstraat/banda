@@ -8,7 +8,7 @@
 	import SidePane from '#lib/components/side-pane.svelte';
 	import Terminal from '#lib/components/terminal.svelte';
 	import Tabs from '#lib/ui/tabs.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import type { Comment } from '#lib/diff.js';
 	import type { Live, Thread } from '#lib/gen/banda/v1/banda_pb.js';
 
@@ -64,6 +64,7 @@
 	});
 	// Loaded once the pane is open, and again whenever it changed.
 	let diff = $state<string>();
+	let failed = $state('');
 	$effect(() => {
 		diffVersion;
 		if (!open || noRepo) return;
@@ -72,7 +73,7 @@
 		const load = () =>
 			api.getDiff({ threadId }, { signal: ctrl.signal }).then(
 				(r) => (diff = r.diff),
-				() => ctrl.signal.aborted || (retry = setTimeout(load, 2000))
+				(e) => ctrl.signal.aborted || ((failed = why(e)), (retry = setTimeout(load, 2000)))
 			);
 		load();
 		return () => {
@@ -89,7 +90,8 @@
 	</Tabs>
 	{#if tab === 'diff'}
 		<div role="tabpanel" id="pane-diff" aria-labelledby="pane-tab-diff" class="flex min-h-0 flex-1 flex-col">
-			{#if diff !== undefined}<DiffView {diff} overlaps={thread?.overlaps ?? []} bind:pending bind:focus bind:ask {posted} {onsend} />{/if}
+			{#if diff !== undefined}<DiffView {diff} overlaps={thread?.overlaps ?? []} bind:pending bind:focus bind:ask {posted} {onsend} />
+			{:else}<p class="p-4 text-center text-sm text-muted-foreground" role="status">{failed ? `Couldn’t load the diff: ${failed}. Trying again…` : 'Loading the diff…'}</p>{/if}
 		</div>
 	{:else if tab === 'pull' && thread?.pullRequest}
 		<div role="tabpanel" id="pane-pull" aria-labelledby="pane-tab-pull" class="min-h-0 flex-1 overflow-auto">

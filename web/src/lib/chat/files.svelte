@@ -10,7 +10,7 @@
 	let { files, remove }: { files: Shown[]; remove?: (at: number) => void } = $props();
 
 	const images = $derived(files.filter((f) => f.type.startsWith('image/')));
-	let shown = $state<Shown>();
+	let shown = $state.raw<Shown>(); // raw: the same object as in `images`
 
 	function step(e: KeyboardEvent) {
 		const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];

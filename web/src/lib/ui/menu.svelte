@@ -5,6 +5,13 @@
 	// A button's menu of MenuItems. Arrows, Home and End move, letters jump to what starts with them.
 	let { button, class: className = 'w-56', ...rest }: ComponentProps<typeof Popover> = $props();
 
+	// On the button, the arrows open it.
+	function arrow(e: KeyboardEvent & { currentTarget: HTMLElement }) {
+		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+		e.preventDefault();
+		e.currentTarget.click();
+	}
+
 	let typed = '';
 	let typedAt = 0;
 
@@ -37,5 +44,5 @@
 	onopen={(el) => (el.querySelector<HTMLElement>('[aria-checked=true][role=menuitemradio]') ?? el.querySelector<HTMLElement>('[role^=menuitem]:not(:disabled)'))?.focus()}
 	onfocusout={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node) && e.currentTarget.hidePopover()}
 >
-	{#snippet button(opener)}{@render button({ ...opener, 'aria-haspopup': 'menu' })}{/snippet}
+	{#snippet button(opener)}{@render button({ ...opener, 'aria-haspopup': 'menu', onkeydown: arrow })}{/snippet}
 </Popover>

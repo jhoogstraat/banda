@@ -209,6 +209,11 @@ test('menus and dialogs work by keyboard alone', async ({ as }) => {
 	await expect(page.getByRole('button', { name: 'Model: claude-haiku-5-5' })).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(options).toBeFocused();
+	await options.press('ArrowDown');
+	await chip.press('ArrowDown'); // opens the menu, as Enter does
+	await expect(page.getByRole('menuitemradio', { name: 'claude-haiku-5-5' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
 
 	await page.keyboard.press('?');
 	const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });

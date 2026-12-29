@@ -263,12 +263,13 @@ test('a picture or link in agent text: nothing is asked of another site until th
 	page.context().on('request', (r) => void (new URL(r.url()).host !== new URL(API).host && asked.push(r.url())));
 	await page.context().route(/pictures\.invalid/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
 	await page.goto(`/t/${t.id}`);
-	const body = ['![the plan](https://pictures.invalid/a.png?leak=1)', '<img src="https://pictures.invalid/b.png" alt="as HTML">', '[a link](https://pictures.invalid/c)', '[a script](javascript:alert(1))'].join('\n\n');
+	const body = ['![the plan](https://pictures.invalid/a.png?leak=1)', '<img src="https://pictures.invalid/b.png" alt="as HTML">', '[a link](https://pictures.invalid/c)', '[a script](javascript:alert(1))', '![signs out](/auth/logout)'].join('\n\n');
 	await t.turn(() => t.send(`e2e-noop e2e-echo\n\n${body}`));
 
 	await expect(page.getByRole('button', { name: /^the plan/ })).toBeVisible();
 	await expect(page.getByRole('button', { name: /^as HTML/ })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'a script' })).toHaveCount(0);
+	await expect(page.getByRole('paragraph').filter({ hasText: 'signs out' })).toBeVisible(); // no picture: loading it would do that
 	await page.getByRole('link', { name: 'a link' }).click();
 	const ask = page.getByRole('dialog', { name: 'Open external link?' });
 	await expect(ask).toContainText('https://pictures.invalid/c');

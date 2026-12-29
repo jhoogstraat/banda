@@ -239,6 +239,21 @@ test('review: alice comments on a line of the diff and sends the review; the cha
 	await expect(page.getByText('Created hello2.txt')).toBeVisible({ timeout: 60_000 });
 });
 
+test('the Diff tab says that it loads, and why it can’t; it shows the diff once it can', async ({ as }) => {
+	const t = await as('alice').seed();
+	const page = await t.open();
+	let release = () => {};
+	const held = new Promise<void>((done) => (release = done));
+	await page.route('**/GetDiff', async (route) => (await held, route.abort()));
+	await page.getByRole('button', { name: 'Toggle right pane' }).click();
+	const diff = page.getByRole('tabpanel', { name: 'Diff' });
+	await expect(diff).toContainText('Loading the diff…');
+	release();
+	await expect(diff).toContainText('Couldn’t load the diff');
+	await page.unroute('**/GetDiff');
+	await expect(diff).toContainText('No changes yet');
+});
+
 test('the right pane: the files tab reads the checkout, the owner’s terminal runs commands, the browser tab frames the agent’s dev server', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const t = await alice.ready({ prompt: 'start the preview' });

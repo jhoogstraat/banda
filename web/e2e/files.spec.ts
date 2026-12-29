@@ -64,6 +64,21 @@ test('browser: a file that is too large is named and the others attach, on plain
 	await expect(form.getByRole('img', { name: 'dot.png' })).toHaveCount(0);
 });
 
+test('browser: the arrow keys step through a draft’s pictures', async ({ as }) => {
+	const page = await as('alice').page();
+	await page.goto('/');
+	await page.locator('input[type=file]').setInputFiles(['one.png', 'two.png', 'three.png'].map((name) => ({ name, mimeType: 'image/png', buffer: png })));
+	await page.getByRole('button', { name: 'Preview two.png' }).click();
+	const viewer = (name: string) => expect(page.getByRole('dialog', { name })).toBeVisible();
+	await viewer('two.png');
+	await page.keyboard.press('ArrowRight');
+	await viewer('three.png');
+	await page.keyboard.press('ArrowRight');
+	await viewer('one.png');
+	await page.keyboard.press('ArrowLeft');
+	await viewer('three.png');
+});
+
 test('browser: the new-thread composer takes attachments like the thread composer', async ({ as }) => {
 	const alice = as('alice');
 	const page = await alice.page();

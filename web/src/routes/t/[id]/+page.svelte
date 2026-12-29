@@ -33,6 +33,7 @@
 	import { apply, itemAt, newChat, older, typingNow, type ItemOf } from '#lib/events.js';
 	import { Status, type Attachment, type Event, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { phone } from '#lib/phone.js';
+	import { undo } from '#lib/projects.js';
 	import { ui, visited } from '#lib/shortcuts.svelte.js';
 	import { keepOpen } from '#lib/stream.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
@@ -45,7 +46,7 @@
 	// Events fold into `latest`; the page shows it as `chat` a moment later, so a burst (a replay, streamed words) is one render.
 	const latest = newChat();
 	let chat = $state.raw({ ...latest });
-	const items = $derived(chat.items);
+	const items = $derived(chat.items); // what comes from these, the diff's comments too, is left alone while only streamed words arrive
 	let showing: ReturnType<typeof setTimeout> | undefined;
 	function showChat() {
 		clearTimeout(showing);
@@ -106,8 +107,8 @@
 		toAgent = owner;
 	});
 	let focus = $state<Comment>();
-	const waiting = $derived(chat.items.filter((i) => i.kind === 'request' && !i.resolved));
-	const posted = $derived(chat.items.flatMap((i) => (i.kind === 'message' || i.kind === 'request' ? i.review.map((c) => ({ ...c, by: i.actor })) : [])));
+	const waiting = $derived(items.filter((i) => i.kind === 'request' && !i.resolved));
+	const posted = $derived(items.flatMap((i) => (i.kind === 'message' || i.kind === 'request' ? i.review.map((c) => ({ ...c, by: i.actor })) : [])));
 	function reveal(c: Comment) {
 		show('diff');
 		focus = c;
@@ -261,12 +262,12 @@
 	async function setAgent(change: { model?: string; effort?: string; profile?: string }) {
 		const was = $state.snapshot(thread!);
 		Object.assign(thread!, change); // the chip shows the choice right away
-		if (!(await act(api.updateThread({ threadId: id, ...change })))) Object.assign(thread!, { model: was.model, effort: was.effort, profile: was.profile });
+		if (!(await act(api.updateThread({ threadId: id, ...change })))) Object.assign(thread!, undo(thread!, change, was));
 	}
 	// Shared by the buttons and the command palette.
 	// The agent's latest reply: a pull request's description to start from.
 	const lastReply = $derived.by(() => {
-		const i = chat.items.findLast((i) => i.kind === 'text');
+		const i = items.findLast((i) => i.kind === 'text');
 		return i?.kind === 'text' ? i.text : '';
 	});
 	const show = (t: string, port?: number) => {

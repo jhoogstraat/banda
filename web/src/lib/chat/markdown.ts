@@ -34,11 +34,16 @@ const marked = new Marked({
 	]
 });
 
-const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+// The ones people and agents write; the others show as typed, as React Native has nothing that knows them all.
+const entities = Object.fromEntries(
+	`amp & lt < gt > quot " apos ' nbsp \u00a0 ndash – mdash — hellip … middot · bull • copy © reg ® trade ™ deg ° plusmn ± times × divide ÷ frac12 ½ ne ≠ le ≤ ge ≥ asymp ≈ infin ∞ larr ← uarr ↑ rarr → darr ↓ harr ↔ lsquo ‘ rsquo ’ ldquo “ rdquo ” laquo « raquo » euro € pound £ sect § check ✓`
+		.split(' ')
+		.flatMap((name, i, all) => (i % 2 ? [] : [[name, all[i + 1]]]))
+);
 /** Text with its HTML entities as characters. */
 export const plain = (s: string) =>
 	s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, dec, hex, name) => {
-		if (name) return entities[name.toLowerCase()] ?? all;
+		if (name) return entities[name] ?? all;
 		const code = dec ? Number(dec) : parseInt(hex, 16);
 		return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
 	});
@@ -126,9 +131,12 @@ export function nest(tokens: MarkedToken[] | Token[] = []): Token[] {
 const here = 'https://this.invalid';
 /** Where a link or picture leads: `url` to use as it is written, `host` if it is another site. Undefined if it isn't one to follow (javascript:, data:). */
 export function safeLink(href: string): { url: string; host?: string } | undefined {
-	const url = plain(href).trim();
-	if (!URL.canParse(url, here)) return undefined;
-	const to = new URL(url, here);
+	// Read as a browser does, which skips control characters. With a scheme it is never relative: over plain http,
+	// https:evil.com is another site.
+	const url = plain(href).replace(/[\0-\x1f]/g, '').trim();
+	const base = /^[a-z][a-z\d+.-]*:/i.test(url) ? undefined : here;
+	if (!URL.canParse(url, base)) return undefined;
+	const to = new URL(url, base);
 	if (to.origin === here) return { url };
 	if (to.protocol === 'mailto:') return { url: to.href, host: to.pathname };
 	if (to.protocol === 'https:' || to.protocol === 'http:') return { url: to.href, host: to.host };

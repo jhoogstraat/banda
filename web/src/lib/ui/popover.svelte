@@ -1,6 +1,8 @@
 <script lang="ts" module>
+	import type { KeyboardEventHandler } from 'svelte/elements';
+
 	/** What the button that opens a popover gets: spread it onto the button. */
-	export type Opener = { popovertarget: string; 'aria-expanded': boolean; 'aria-haspopup'?: 'menu' };
+	export type Opener = { popovertarget: string; 'aria-expanded': boolean; 'aria-haspopup'?: 'menu'; onkeydown?: KeyboardEventHandler<HTMLElement> };
 </script>
 
 <script lang="ts">
@@ -46,7 +48,7 @@
 	}
 </script>
 
-<svelte:window onresize={() => open && place()} />
+<svelte:window onresize={() => open && place()} onscrollcapture={(e) => open && e.target !== el && place()} />
 
 {@render button({ popovertarget: id, 'aria-expanded': open })}
 <div
