@@ -181,7 +181,7 @@ func (s *Service) AppAuthorize(ctx context.Context, req *bandav1.AppAuthorizeReq
 		return nil, connect.NewError(connect.CodeInvalidArgument, "Banda doesn't send sign-ins to that address")
 	}
 	by := user(ctx)
-	if err := s.store.EnsureUser(ctx, by); err != nil {
+	if err := s.store.SetUser(ctx, by, nil); err != nil {
 		return nil, err
 	}
 	code := s.apps.newCode(appCode{user: by, device: deviceName(req.Device), challenge: req.Challenge, expires: time.Now().Add(appCodeTTL)})

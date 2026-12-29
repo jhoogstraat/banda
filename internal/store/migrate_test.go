@@ -149,3 +149,30 @@ func TestMigrateConcurrentStarts(t *testing.T) {
 		t.Fatalf("applied %s", got)
 	}
 }
+
+// A team's secrets keep who set them and when.
+func TestMigrateTeamSecrets(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	old := fstest.MapFS{}
+	all := with(t, nil).(fstest.MapFS)
+	for name, f := range all {
+		if name < "0016" {
+			old[name] = f
+		}
+	}
+	if err := migrate(ctx, db, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO secrets (user_id, name) VALUES ('alice', 'A');
+		INSERT INTO team_secrets VALUES ('A', 'bob', '2026-01-02')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, all); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', user_id, name, updated_by), ', ' ORDER BY user_id) || max(updated_at) FILTER (WHERE user_id = '')::date
+		FROM secrets`).Scan(&got); err != nil || got != " A bob, alice A alice2026-01-02" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}

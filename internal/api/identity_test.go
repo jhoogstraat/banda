@@ -75,7 +75,7 @@ func TestOldPodGetsNoTokensOfTheNewOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, u := range []string{"alice", "bob"} {
-		if err := s.store.UpsertUser(t.Context(), store.User{ID: u, Email: u + "@acme.io", EmailVerified: true}); err != nil {
+		if err := s.store.SetUser(t.Context(), u, map[string]any{"email": u + "@acme.io"}); err != nil {
 			t.Fatal(err)
 		}
 	}

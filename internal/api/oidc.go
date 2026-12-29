@@ -176,8 +176,8 @@ func (o *OIDC) signIn(ctx context.Context, code, verifier string) (string, error
 	if err := idt.Claims(&claims); err != nil {
 		return "", err
 	}
-	return idt.Subject, o.store.UpsertUser(ctx, store.User{ID: idt.Subject, Name: cmp.Or(claims.Name, claims.Username, claims.Email, idt.Subject),
-		Email: claims.Email, EmailVerified: emailVerified(claims.Verified)})
+	return idt.Subject, o.store.SetUser(ctx, idt.Subject, map[string]any{"name": cmp.Or(claims.Name, claims.Username, claims.Email, idt.Subject),
+		"email": claims.Email, "email_verified": emailVerified(claims.Verified)})
 }
 
 // emailVerified reads the email_verified claim: only false says unverified.

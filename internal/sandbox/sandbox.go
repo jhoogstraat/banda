@@ -167,7 +167,7 @@ func New(cfg Config) (*Client, error) {
 // token. authMethod is "subscription", "api_key" or AuthTeam; secrets are the
 // names of the team's and the owner's secrets, which the runner redacts; git
 // is who the owner's commits are by.
-func (c *Client) Ensure(ctx context.Context, t store.Thread, token, authMethod string, secrets []string, git store.GitIdentity) error {
+func (c *Client) Ensure(ctx context.Context, t store.Thread, token, authMethod string, secrets []string, owner store.User) error {
 	var claude claudeVolume
 	var err error
 	if authMethod == "subscription" {
@@ -179,7 +179,7 @@ func (c *Client) Ensure(ctx context.Context, t store.Thread, token, authMethod s
 	if err != nil {
 		return err
 	}
-	return c.start(ctx, c.threadSandbox(t, claude, authMethod, secrets, git))
+	return c.start(ctx, c.threadSandbox(t, claude, authMethod, secrets, owner))
 }
 
 // EnsureLogin gives the user's login environment a freshly started pod, with
@@ -562,8 +562,8 @@ func (c *Client) patchSpec(ctx context.Context, key string, spec map[string]any)
 
 // threadSandbox runs the runner on a thread: its checkout on the home volume,
 // claude, and the team's and the owner's secrets in the environment.
-func (c *Client) threadSandbox(t store.Thread, claude claudeVolume, authMethod string, secrets []string, git store.GitIdentity) *sbv1.Sandbox {
-	gitName, gitEmail := git.Commits()
+func (c *Client) threadSandbox(t store.Thread, claude claudeVolume, authMethod string, secrets []string, owner store.User) *sbv1.Sandbox {
+	gitName, gitEmail := owner.Commits()
 	env := map[string]string{
 		"CLAUDE_CODE_PROJECT_DIR_NAME": t.ID, // keeps each thread's transcripts apart in the shared dir
 		"BANDA_THREAD_ID":              t.ID,

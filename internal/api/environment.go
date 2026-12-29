@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,12 +34,16 @@ func (s *Service) provision(ctx context.Context, id, token string) {
 	if t.Status != thread.Starting || t.RunnerHash != store.TokenHash(token) {
 		return // suspended or started once more since
 	}
-	secrets, err := s.store.SecretNames(ctx, t.OwnerID)
-	var git store.GitIdentity // the owner's: after a handoff, the new owner's
+	secrets, err := s.store.Secrets(ctx, t.OwnerID)
+	var owner store.User // after a handoff, the new one
 	if err == nil {
-		git, err = s.store.GitIdentity(ctx, t.OwnerID)
+		owner, err = s.store.User(ctx, t.OwnerID)
 	}
 	if err == nil {
+		var names []string
+		for _, sec := range secrets {
+			names = append(names, sec.Name)
+		}
 		// As stored with the token, so the thread knows what its claude runs on.
 		method := "subscription"
 		if t.EnvAPIKey {
@@ -47,7 +52,7 @@ func (s *Service) provision(ctx context.Context, id, token string) {
 		if t.TeamIdentity {
 			method = sandbox.AuthTeam
 		}
-		err = s.sandboxes.Ensure(ctx, t, token, method, secrets, git)
+		err = s.sandboxes.Ensure(ctx, t, token, method, slices.Compact(names), owner)
 	}
 	if err != nil {
 		slog.Error("provision sandbox", "thread", id, "err", err)

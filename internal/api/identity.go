@@ -129,11 +129,11 @@ func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *emptypb.Empty) (*b
 	if err != nil {
 		return nil, err
 	}
-	who, err := s.store.GitIdentity(ctx, user(ctx))
+	who, err := s.store.User(ctx, user(ctx))
 	if err != nil {
 		return nil, err
 	}
-	res := &bandav1.GetWorkloadIdentityResponse{Issuer: s.Identity.URL, JwksUrl: s.Identity.URL + identity.JWKSPath, Email: who.SignInEmail}
+	res := &bandav1.GetWorkloadIdentityResponse{Issuer: s.Identity.URL, JwksUrl: s.Identity.URL + identity.JWKSPath, Email: who.Email}
 	for _, a := range auds {
 		res.Audiences = append(res.Audiences, &bandav1.IdTokenAudience{Audience: a.Audience, Path: path.Join(sandbox.IDTokenDir, audienceFile(a.Audience)),
 			AddedAt: timestamppb.New(a.AddedAt), AddedBy: a.AddedBy})

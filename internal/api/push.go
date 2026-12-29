@@ -266,7 +266,7 @@ func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeR
 		}
 	}
 	u := user(ctx)
-	if err := s.store.EnsureUser(ctx, u); err != nil {
+	if err := s.store.SetUser(ctx, u, nil); err != nil {
 		return nil, err
 	}
 	if err := s.store.PutPushSubscription(ctx, store.PushSubscription{Endpoint: req.Endpoint, UserID: u, P256dh: req.P256Dh, Auth: req.Auth, Kinds: kinds, AppSession: appSession(ctx)}); err != nil {

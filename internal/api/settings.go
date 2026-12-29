@@ -14,7 +14,6 @@ import (
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/sandbox"
-	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
@@ -65,31 +64,25 @@ func (s *Service) GetSettings(ctx context.Context, _ *emptypb.Empty) (*bandav1.G
 	if err != nil {
 		return nil, err
 	}
-	team, err := s.store.TeamSecrets(ctx)
-	if err != nil {
-		return nil, err
-	}
 	acc := &bandav1.HarnessAccount{Harness: harness, DisplayName: "Claude Code", AuthMethod: authToProto[st.AuthMethod],
 		ApiKeySet: st.APIKeySet, LoginState: loginToProto[st.LoginState]}
 	if st.LoginCheckedAt != nil {
 		acc.LoginCheckedAt = timestamppb.New(*st.LoginCheckedAt)
 	}
-	d, err := s.store.Defaults(ctx, u)
-	if err != nil {
-		return nil, err
-	}
-	git, err := s.store.GitIdentity(ctx, u)
+	me, err := s.store.User(ctx, u)
 	if err != nil {
 		return nil, err
 	}
 	res := &bandav1.GetSettingsResponse{Accounts: []*bandav1.HarnessAccount{acc},
-		GitIdentity:    &bandav1.GitIdentity{Name: git.Name, Email: git.Email, SignInName: git.SignInName, SignInEmail: git.SignInEmail},
-		ThreadDefaults: &bandav1.ThreadDefaults{Profile: d.Profile, Model: d.Model, Effort: d.Effort, PermissionMode: permissionModeToProto[d.PermissionMode]}}
+		GitIdentity:    &bandav1.GitIdentity{Name: me.GitName, Email: me.GitEmail, SignInName: me.Name, SignInEmail: me.Email},
+		ThreadDefaults: &bandav1.ThreadDefaults{Profile: me.DefaultProfile, Model: me.DefaultModel, Effort: me.DefaultEffort, PermissionMode: permissionModeToProto[me.DefaultPermissionMode]}}
 	for _, sec := range secrets {
-		res.Secrets = append(res.Secrets, &bandav1.SecretInfo{Name: sec.Name, UpdatedAt: timestamppb.New(sec.UpdatedAt)})
-	}
-	for _, sec := range team {
-		res.TeamSecrets = append(res.TeamSecrets, &bandav1.SecretInfo{Name: sec.Name, UpdatedAt: timestamppb.New(sec.UpdatedAt), UpdatedBy: sec.UpdatedBy})
+		info := &bandav1.SecretInfo{Name: sec.Name, UpdatedAt: timestamppb.New(sec.UpdatedAt)}
+		if sec.UserID == "" {
+			info.UpdatedBy, res.TeamSecrets = sec.UpdatedBy, append(res.TeamSecrets, info)
+		} else {
+			res.Secrets = append(res.Secrets, info)
+		}
 	}
 	return res, nil
 }
@@ -143,6 +136,15 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 	return &emptypb.Empty{}, nil
 }
 
+// secretsOf is whose secrets a request is about, the caller's or the team's
+// (""), and the Kubernetes Secret that holds them.
+func secretsOf(ctx context.Context, team bool) (owner, name, label string) {
+	if team {
+		return "", sandbox.TeamSecret, "team-secret"
+	}
+	return user(ctx), sandbox.EnvSecret(user(ctx)), "user-secret"
+}
+
 // SetSecret stores the name first: environments started meanwhile must know to redact it.
 func (s *Service) SetSecret(ctx context.Context, req *bandav1.SetSecretRequest) (*emptypb.Empty, error) {
 	if err := checkSecretName(req.Name); err != nil {
@@ -151,19 +153,12 @@ func (s *Service) SetSecret(ctx context.Context, req *bandav1.SetSecretRequest) 
 	if err := checkNotOAuth(req.Value); err != nil {
 		return nil, err
 	}
-	u, value := user(ctx), []byte(req.Value)
-	if req.Team {
-		if err := s.store.PutTeamSecret(ctx, req.Name, u); err != nil {
-			return nil, err
-		}
-		defer s.tokensChanged("")
-		return &emptypb.Empty{}, s.sandboxes.PutSecret(ctx, sandbox.TeamSecret, "team-secret", map[string][]byte{req.Name: value})
-	}
-	if err := s.store.PutSecret(ctx, u, req.Name); err != nil {
+	owner, name, label := secretsOf(ctx, req.Team)
+	if err := s.store.PutSecret(ctx, owner, req.Name, user(ctx)); err != nil {
 		return nil, err
 	}
-	defer s.tokensChanged(u)
-	return &emptypb.Empty{}, s.sandboxes.PutSecret(ctx, sandbox.EnvSecret(u), "user-secret", map[string][]byte{req.Name: value})
+	defer s.tokensChanged(owner)
+	return &emptypb.Empty{}, s.sandboxes.PutSecret(ctx, name, label, map[string][]byte{req.Name: []byte(req.Value)})
 }
 
 // DeleteSecret removes the value first, so environments keep redacting it until it is gone.
@@ -171,19 +166,12 @@ func (s *Service) DeleteSecret(ctx context.Context, req *bandav1.DeleteSecretReq
 	if !secretName.MatchString(req.Name) { // reserved names are fine: none exist
 		return nil, connect.NewError(connect.CodeInvalidArgument, "invalid secret name")
 	}
-	u := user(ctx)
-	if req.Team {
-		defer s.tokensChanged("")
-		if err := s.sandboxes.PutSecret(ctx, sandbox.TeamSecret, "team-secret", map[string][]byte{req.Name: nil}); err != nil {
-			return nil, err
-		}
-		return &emptypb.Empty{}, s.store.DeleteTeamSecret(ctx, req.Name)
-	}
-	defer s.tokensChanged(u)
-	if err := s.sandboxes.PutSecret(ctx, sandbox.EnvSecret(u), "user-secret", map[string][]byte{req.Name: nil}); err != nil {
+	owner, name, label := secretsOf(ctx, req.Team)
+	defer s.tokensChanged(owner)
+	if err := s.sandboxes.PutSecret(ctx, name, label, map[string][]byte{req.Name: nil}); err != nil {
 		return nil, err
 	}
-	return &emptypb.Empty{}, s.store.DeleteSecret(ctx, u, req.Name)
+	return &emptypb.Empty{}, s.store.DeleteSecret(ctx, owner, req.Name)
 }
 
 // What git refuses in a name or email, and line breaks.
@@ -212,15 +200,16 @@ func (s *Service) UpdateMe(ctx context.Context, req *bandav1.UpdateMeRequest) (*
 	if email != "" && !strings.Contains(email, "@") {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "that isn't an email address")
 	}
-	if d != nil {
-		if err := s.store.SetDefaults(ctx, user(ctx), store.Defaults{Profile: d.Profile, Model: d.Model, Effort: d.Effort, PermissionMode: mode}); err != nil {
-			return nil, err
+	set := map[string]any{}
+	for column, v := range map[string]string{"default_profile": d.GetProfile(), "default_model": d.GetModel(), "default_effort": d.GetEffort(), "default_permission_mode": mode} {
+		if v != "" { // the rest stays
+			set[column] = v
 		}
 	}
 	if git != nil {
-		err = s.store.SetGitIdentity(ctx, user(ctx), name, email)
+		set["git_name"], set["git_email"] = name, email
 	}
-	return &emptypb.Empty{}, err
+	return &emptypb.Empty{}, s.store.SetUser(ctx, user(ctx), set)
 }
 
 // loginKey is how a user's login environment is keyed in Service.lives,

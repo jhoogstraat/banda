@@ -11,7 +11,7 @@ import (
 
 func (s *Service) Me(ctx context.Context, _ *emptypb.Empty) (*bandav1.MeResponse, error) {
 	id := user(ctx)
-	if err := s.store.EnsureUser(ctx, id); err != nil {
+	if err := s.store.SetUser(ctx, id, nil); err != nil {
 		return nil, err
 	}
 	users, err := s.users(ctx)

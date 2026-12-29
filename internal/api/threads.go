@@ -73,12 +73,12 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	if len(tries) > 1 {
 		t.RaceID = strings.ToLower(rand.Text())
 	}
-	d, err := s.store.Defaults(ctx, t.OwnerID)
+	owner, err := s.store.User(ctx, t.OwnerID)
 	if err != nil {
 		return nil, err
 	}
 	t.Status, t.Mode, t.BaseBranch = thread.Starting, thread.AgentMode, or(t.BaseBranch, "main")
-	t.PermissionMode, t.Profile = or(t.PermissionMode, or(d.PermissionMode, "bypass")), or(t.Profile, d.Profile)
+	t.PermissionMode, t.Profile = or(t.PermissionMode, or(owner.DefaultPermissionMode, "bypass")), or(t.Profile, owner.DefaultProfile)
 	// Here, so forks of a thread created with a credentialed URL are refused too.
 	if err := checkRepoURL(t.RepoURL); err != nil {
 		return nil, err
@@ -92,7 +92,7 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	err = s.store.Tx(ctx, func(tx *store.Store) error {
 		for i, try := range tries {
 			next := t
-			next.Model, next.Effort = or(or(try.Model, t.Model), or(d.Model, "claude-opus-5-5")), or(or(try.Effort, t.Effort), or(d.Effort, "high"))
+			next.Model, next.Effort = or(or(try.Model, t.Model), or(owner.DefaultModel, "claude-opus-5-5")), or(or(try.Effort, t.Effort), or(owner.DefaultEffort, "high"))
 			if len(tries) > 1 {
 				next.Title += fmt.Sprintf(" (%d/%d)", i+1, len(tries))
 			}

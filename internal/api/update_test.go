@@ -173,7 +173,7 @@ func TestHandoffAnswer(t *testing.T) {
 func TestUpdateMe(t *testing.T) {
 	s := testService(t, nil)
 	ctx := WithUser(t.Context(), "alice")
-	if err := s.store.EnsureUser(ctx, "alice"); err != nil {
+	if err := s.store.SetUser(ctx, "alice", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.UpdateMe(ctx, &bandav1.UpdateMeRequest{GitIdentity: &bandav1.GitIdentity{Name: "Al", Email: "al@example.com"}}); err != nil {

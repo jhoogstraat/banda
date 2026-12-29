@@ -112,7 +112,7 @@ func TestListsFollow(t *testing.T) {
 	s.Keepalive = time.Hour
 	people := []string{"alice", "bob", "carol"}
 	for _, u := range people {
-		if err := s.store.EnsureUser(t.Context(), u); err != nil {
+		if err := s.store.SetUser(t.Context(), u, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.store.SetAuthMethod(t.Context(), u, harness, "api_key", true); err != nil {

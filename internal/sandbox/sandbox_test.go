@@ -31,7 +31,7 @@ var (
 
 // aliceThread is a Sandbox for a thread of alice's, mostly on her login.
 func aliceThread(c *Client, method string, claude claudeVolume) *sbv1.Sandbox {
-	return c.threadSandbox(store.Thread{ID: "1", OwnerID: "alice"}, claude, method, []string{"X"}, store.GitIdentity{})
+	return c.threadSandbox(store.Thread{ID: "1", OwnerID: "alice"}, claude, method, []string{"X"}, store.User{})
 }
 
 func podOf(sb *sbv1.Sandbox) corev1.PodSpec { return sb.Spec.PodTemplate.Spec }
@@ -300,7 +300,7 @@ func TestParseNodeSelector(t *testing.T) {
 func TestPodsOnAReadWriteOnceClaudeVolumeShareANode(t *testing.T) {
 	c := &Client{}
 	thread := func(id, owner string) sbv1.PodTemplate {
-		return c.threadSandbox(store.Thread{ID: id, OwnerID: owner}, onOneNode, "subscription", nil, store.GitIdentity{}).Spec.PodTemplate
+		return c.threadSandbox(store.Thread{ID: id, OwnerID: owner}, onOneNode, "subscription", nil, store.User{}).Spec.PodTemplate
 	}
 	pods := []sbv1.PodTemplate{thread("1", "alice"), thread("2", "alice"), c.loginSandbox("alice", onOneNode).Spec.PodTemplate}
 	bob := thread("3", "bob")
