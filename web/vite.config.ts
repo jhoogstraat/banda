@@ -18,7 +18,22 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html', precompress: true }),
+			// A second line behind lib/chat/markdown.ts: whatever gets into the page runs no script. In a <meta>, so without
+			// frame-ancestors, which the API sends as a header. Styles are inline in xterm; a picture from another site loads
+			// once a person asks for it, and previews are framed from an origin of their own.
+			csp: {
+				mode: 'hash',
+				directives: {
+					'default-src': ['self'],
+					'style-src': ['self', 'unsafe-inline'],
+					'img-src': ['self', 'blob:', 'data:', 'https:', 'http:'],
+					'font-src': ['self', 'data:'],
+					'frame-src': ['https:', 'http:'],
+					'object-src': ['none'],
+					'base-uri': ['none']
+				}
+			}
 		}),
 		{
 			// Previewed apps are on the same site: no framing Banda (FrameAncestors in internal/api/preview.go).

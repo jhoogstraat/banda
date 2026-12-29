@@ -1,7 +1,7 @@
 import { MediaQuery } from 'svelte/reactivity';
 import { themeOf } from './themes';
 
-// The mode and theme this browser shows, chosen in Settings. app.html reads the same keys before the app loads.
+// The mode and theme this browser shows, chosen in Settings. static/look.js reads the same keys before the app loads.
 export type Mode = 'system' | 'light' | 'dark';
 const keys = { mode: 'mode-watcher-mode', theme: 'mode-watcher-theme' } as const;
 const stored = () => ({ mode: (localStorage.getItem(keys.mode) ?? 'dark') as Mode, theme: localStorage.getItem(keys.theme) ?? '' });

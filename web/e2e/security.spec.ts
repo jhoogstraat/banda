@@ -226,6 +226,34 @@ test.describe('browser', () => {
 	});
 });
 
+test('the app runs no script but its own, and says so to the browser without breaking a page', { tag: '@key' }, async ({ as }) => {
+	const alice = as('alice');
+	const t = await alice.ready();
+	const page = await alice.page();
+	const blocked: string[] = [];
+	page.on('console', (m) => void (/Content Security Policy/.test(m.text()) && blocked.push(m.text())));
+	for (const path of ['/', '/settings', '/compare', `/t/${t.id}`]) {
+		await page.goto(path);
+		await expect(page.getByRole('navigation').first()).toBeVisible();
+	}
+	await page.getByRole('button', { name: 'Toggle right pane' }).click();
+	await page.getByRole('tab', { name: 'Terminal' }).click();
+	await expect(page.locator('.xterm')).toBeVisible();
+	expect(blocked).toEqual([]);
+
+	const ran = await page.evaluate(() => {
+		const script = document.createElement('script');
+		script.textContent = 'window.ran = true';
+		document.body.append(script);
+		const image = document.createElement('div');
+		image.innerHTML = '<img src="data:," onerror="window.ran = true">';
+		document.body.append(image);
+		return new Promise((r) => setTimeout(() => r('ran' in window), 500));
+	});
+	expect(ran).toBe(false);
+	expect(blocked.length).toBeGreaterThan(0);
+});
+
 test('a picture or link in agent text: nothing is asked of another site until the person says so', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.create({ prompt: 'e2e-noop' });
