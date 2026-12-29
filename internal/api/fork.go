@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -179,20 +180,23 @@ func forkPrompt(names map[string]string, src store.Thread, turn int, events []*b
 	return b.String()
 }
 
+// transcriptKinds are the kinds of events conversation uses.
+var transcriptKinds = []string{"message", "agentText", "turnRequest", "turnRequestResolved"}
+
 // transcript is the thread's latest messages and replies, enough of them for conversation: pages
 // from the newest back, as a long thread's are thousands.
 func (s *Service) transcript(ctx context.Context, id string) ([]*bandav1.Event, error) {
 	const page = 200
 	var events []*bandav1.Event
 	for before, size := int64(math.MaxInt64), 0; size <= maxTranscript; {
-		got, err := s.store.LatestOf(ctx, id, before, page, "message", "agentText")
+		got, err := s.store.LatestOf(ctx, id, before, page, transcriptKinds...)
 		if err != nil || len(got) == 0 {
 			return events, err
 		}
 		events = append(got, events...)
 		for _, e := range got {
 			text := e.GetAgentText().GetText()
-			if m := e.GetMessage(); m != nil {
+			if m := cmp.Or(e.GetMessage(), e.GetTurnRequest().GetMessage()); m != nil {
 				text = messageText(m)
 			}
 			size += min(len(text), maxTranscript/4) + 2 // no more than its line in conversation
@@ -205,25 +209,35 @@ func (s *Service) transcript(ctx context.Context, id string) ([]*bandav1.Event, 
 	return events, nil
 }
 
-// conversation is a thread's people's messages and the agent's replies among
-// events, the latest maxTranscript of them, for a new session's first prompt.
+// conversation is a thread's people's messages (with the turn requests that
+// were approved) and the agent's replies among events, the latest
+// maxTranscript of them, for a new session's first prompt.
 func conversation(names map[string]string, events []*bandav1.Event) string {
+	approved := map[int64]bool{}
+	for _, e := range events {
+		if r := e.GetTurnRequestResolved(); r.GetApproved() {
+			approved[r.RequestSeq] = true
+		}
+	}
+	short := func(text string) string {
+		if len(text) > maxTranscript/4 {
+			return strings.ToValidUTF8(text[:maxTranscript/4], "") + " …"
+		}
+		return text
+	}
 	var lines []string
 	size := 0
 	for _, e := range events {
 		var line string
-		switch {
-		case e.GetMessage().GetProposal(): // only what its owner sends reaches an agent
-			continue
-		case e.GetMessage() != nil:
-			line = actorName(names, e.Actor) + ": " + messageText(e.GetMessage())
+		switch m := e.GetMessage(); {
+		case m != nil && !m.Proposal: // of a proposal, only what its owner sends reaches an agent
+			line = postLine(names, e.Actor, short(messageText(m)))
+		case approved[e.Seq] && e.GetTurnRequest() != nil:
+			line = postLine(names, e.Actor, short(messageText(e.GetTurnRequest().Message)))
 		case e.GetAgentText() != nil:
-			line = "You: " + e.GetAgentText().Text
+			line = "You: " + short(e.GetAgentText().Text)
 		default:
 			continue
-		}
-		if len(line) > maxTranscript/4 {
-			line = strings.ToValidUTF8(line[:maxTranscript/4], "") + " …"
 		}
 		lines = append(lines, line)
 		size += len(line) + 2

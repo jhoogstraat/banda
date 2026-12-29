@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -96,7 +97,7 @@ func (s *Service) HandoffAccept(ctx context.Context, req *bandav1.ThreadRef) (*e
 		if err != nil {
 			return nil, err
 		}
-		events, err := tx.EventsOf(ctx, t.ID, 0, "message", "agentText", "handoffOffered")
+		events, err := tx.EventsOf(ctx, t.ID, 0, append(slices.Clone(transcriptKinds), "handoffOffered")...)
 		if err != nil {
 			return nil, err
 		}
