@@ -1,3 +1,7 @@
+# Node's active LTS, from upstream: Debian's is past its end of life. Bump it for its security releases.
+ARG NODE_VERSION=26.15.1
+FROM node:$NODE_VERSION-trixie-slim AS node
+
 # Go cross-compiles: multi-arch builds only emulate the image stages.
 FROM --platform=$BUILDPLATFORM golang:1.27.2 AS build
 ARG TARGETOS TARGETARCH
@@ -14,12 +18,17 @@ FROM debian:trixie-slim AS sandbox
 ARG CLAUDE_VERSION=2.1.301
 ENV DISABLE_AUTOUPDATER=1
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git ca-certificates curl ripgrep jq make procps python3 nodejs npm libatomic1 \
+ && apt-get install -y --no-install-recommends git ca-certificates curl ripgrep jq make procps python3 libatomic1 \
  && rm -rf /var/lib/apt/lists/* \
  && curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_VERSION" \
  && cp -L /root/.local/bin/claude /usr/local/bin/claude \
  && rm -rf /root/.local /root/.claude /root/.claude.json \
  && claude --version
+COPY --from=node /usr/local/bin/node /usr/local/bin/
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version && npm --version && npx --version
 # Tools from the repo's mise config live on the home volume.
 ARG MISE_VERSION=2026.10.13
 ENV MISE_DATA_DIR=/home/banda/.local/share/mise

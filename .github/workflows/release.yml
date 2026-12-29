@@ -30,6 +30,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # No cache: a kept apt layer would keep its old packages, security updates or not.
       - id: build
         uses: docker/build-push-action@v7
         with:
@@ -38,8 +39,6 @@ jobs:
           target: ${{ matrix.image == 'sandbox' && 'sandbox' || '' }}
           platforms: linux/${{ matrix.platform.arch }}
           outputs: type=image,name=${{ env.REGISTRY }}/banda-${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.platform.arch }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.platform.arch }}
       - run: mkdir digests && touch "digests/${DIGEST#sha256:}"
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
