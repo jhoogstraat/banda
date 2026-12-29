@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useWaiting, usePeople } from '@/state/inbox';
 import { ago } from '@web/format.ts';
 import { Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
-import { doing, projectName, titleOf } from '@web/projects.ts';
+import { doing, overlapsWith, projectName, titleOf } from '@web/projects.ts';
 import { Avatar, Column, gutter, Icon, PullChip, Row, Separator, Shelf, space, StatusDot, Tap, Text } from '@/ui';
 
 /** A thread on the board: what it is up to, where, and who is in it now. */
@@ -13,13 +13,12 @@ function BoardRow({ thread: t, now }: { thread: Thread; now: number }) {
 	const line = doing(t, me?.id, name);
 	const project = projectName(t.repoUrl);
 	const age = ago(t.activity?.time ?? t.updatedAt, now);
-	const overlaps = t.overlaps.map(titleOf).join(', ');
 	const here = t.presentUserIds.map(name).join(', ');
 	return (
 		<Tap
 			fills
 			href={`/t/${t.id}`}
-			label={[t.unread && 'Unread', titleOf(t), line, project, age, overlaps && `Overlaps with ${overlaps}`, here && `Here now: ${here}`].filter(Boolean).join(', ')}
+			label={[t.unread && 'Unread', titleOf(t), line, project, age, overlapsWith(t), here && `Here now: ${here}`].filter(Boolean).join(', ')}
 		>
 			<Row top style={styles.row}>
 				<View style={styles.dot}>
@@ -44,11 +43,11 @@ function BoardRow({ thread: t, now }: { thread: Thread; now: number }) {
 							{project}
 						</Text>
 						{t.pullRequest && <PullChip pr={t.pullRequest} />}
-						{t.overlaps.length > 0 && (
+						{t.overlapCount > 0 && (
 							<Row gap={2}>
 								<Icon name="arrow.triangle.branch" size={12} tone="warning" />
 								<Text kind="foot" tone="warning">
-									{t.overlaps.length}
+									{t.overlapCount}
 								</Text>
 							</Row>
 						)}

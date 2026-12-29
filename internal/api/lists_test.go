@@ -302,3 +302,60 @@ func TestKeepalives(t *testing.T) {
 		}
 	}
 }
+
+// A board's row says how many threads change its files and names the newest of
+// them, which follows those threads by the changes alone.
+func TestBoardOverlaps(t *testing.T) {
+	s := testService(t, nil)
+	s.Keepalive, s.OverlapWindow = time.Hour, time.Hour
+	diff := func(id, path string) {
+		t.Helper()
+		if _, err := s.change(t.Context(), id, func(c *change) error {
+			_, err := c.tx.SetDiff(c.ctx, c.Thread, "diff --git a/"+path+" b/"+path+"\n")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 6 {
+		id := fmt.Sprint("t", i)
+		put(t, s, store.Thread{ID: id, Title: id, RepoURL: "https://example.com/r", State: thread.State{OwnerID: "alice", Status: thread.AwaitingInput}})
+		if i < 5 {
+			diff(id, "a.ts")
+		}
+	}
+	w := list{user: "bob", team: true}
+	c := follow(t, s, w)
+	shows := func(id string, n int32, names ...string) {
+		t.Helper()
+		eventually(t, func() string {
+			if bad := c.differs(t, s, w); bad != "" {
+				return bad
+			}
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			got := c.threads[id]
+			var want []*bandav1.Overlap
+			for _, name := range names {
+				want = append(want, &bandav1.Overlap{Title: name})
+			}
+			if got.OverlapCount != n || !equal(got.Overlaps, want) {
+				return fmt.Sprintf("%s overlaps with %d: %v", id, got.OverlapCount, got.Overlaps)
+			}
+			return ""
+		})
+	}
+	ctx := WithUser(t.Context(), "alice")
+	shows("t0", 4, "t4", "t3", "t2")
+	shows("t5", 0)
+	diff("t5", "a.ts")
+	shows("t0", 5, "t5", "t4", "t3")
+	if _, err := s.UpdateThread(ctx, &bandav1.UpdateThreadRequest{ThreadId: "t5", Title: new("new")}); err != nil {
+		t.Fatal(err)
+	}
+	shows("t0", 5, "new", "t4", "t3")
+	if _, err := s.SetView(ctx, &bandav1.SetViewRequest{ThreadId: "t5", Settled: new(true)}); err != nil {
+		t.Fatal(err)
+	}
+	shows("t0", 4, "t4", "t3", "t2")
+}

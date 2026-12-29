@@ -27,6 +27,10 @@ export const matches = (t: { title: string; repoUrl: string }, { project, text }
 
 export const titleOf = (t: { title: string }) => t.title || 'Untitled thread';
 
+/** What a thread on the board overlaps with, which names only the newest: "Overlaps with a, b, c and 4 more". */
+export const overlapsWith = ({ overlaps, overlapCount: n }: { overlaps: { title: string }[]; overlapCount: number }) =>
+	n ? `Overlaps with ${overlaps.map(titleOf).join(', ')}${n > overlaps.length ? ` and ${n - overlaps.length} more` : ''}` : '';
+
 /** Who an actor is: a user's id, or "agent:<threadId>" for another agent posting through MCP. */
 export const nameOf = (users: { id: string; name: string }[], id: string) =>
 	id.startsWith('agent:') ? `Agent · ${id.slice(6, 12)}` : (users.find((u) => u.id === id)?.name ?? id);

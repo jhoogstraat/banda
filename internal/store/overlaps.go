@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // diffPath is a file's path in a unified diff header, as web/src/lib/diff.ts reads it.
@@ -63,7 +65,25 @@ type Overlap struct {
 // change some of the same files. Both must have changed since since and not be settled by their owners;
 // the threads of one race or fork, and a fork and its source, are alternatives, not overlaps.
 func (s *Store) Overlaps(ctx context.Context, ids []string, since time.Time) ([]Overlap, error) {
-	return all[Overlap](ctx, s, `SELECT me.id, o.id, o.title, o.owner_id, o.status, array_agg(p.path ORDER BY p.path)
+	return all[Overlap](ctx, s, `SELECT me.id, o.id, o.title, o.owner_id, o.status, array_agg(p.path ORDER BY p.path)`+overlapping+`
+		GROUP BY me.id, o.id ORDER BY o.updated_at DESC`, ids, since)
+}
+
+// OverlapCount is how many threads the thread ID overlaps with, and the titles of the newest three.
+type OverlapCount struct {
+	ID     string
+	N      int32
+	Titles []string
+}
+
+// OverlapCounts are the Overlaps of many threads in short, for a list; those without any are left out.
+func (s *Store) OverlapCounts(ctx context.Context, ids []string, since time.Time) ([]OverlapCount, error) {
+	// Planned for these ids each time: the plan Postgres would keep expects ten, and takes many times longer for a board.
+	return all[OverlapCount](ctx, s, `SELECT id, count(*), (array_agg(title ORDER BY created_at DESC, other COLLATE "C"))[:3]
+		FROM (SELECT DISTINCT me.id, o.id AS other, o.title, o.created_at`+overlapping+`) x GROUP BY id`, pgx.QueryExecModeCacheDescribe, ids, since)
+}
+
+const overlapping = `
 		FROM threads me
 		JOIN thread_paths mp ON mp.thread_id = me.id
 		JOIN thread_paths p ON p.path = mp.path AND p.thread_id <> me.id
@@ -72,9 +92,7 @@ func (s *Store) Overlaps(ctx context.Context, ids []string, since time.Time) ([]
 			AND me.updated_at > $2 AND o.updated_at > $2
 			AND NOT EXISTS (SELECT 1 FROM thread_views v WHERE v.user_id = me.owner_id AND v.thread_id = me.id AND v.settled_at IS NOT NULL)
 			AND NOT EXISTS (SELECT 1 FROM thread_views v WHERE v.user_id = o.owner_id AND v.thread_id = o.id AND v.settled_at IS NOT NULL)
-			AND NOT (me.race_id <> '' AND me.race_id = o.race_id) AND me.forked_from <> o.id AND o.forked_from <> me.id
-		GROUP BY me.id, o.id ORDER BY o.updated_at DESC`, ids, since)
-}
+			AND NOT (me.race_id <> '' AND me.race_id = o.race_id) AND me.forked_from <> o.id AND o.forked_from <> me.id`
 
 // ClaimOverlap reports whether threads a and b share a file they weren't told about yet, and records
 // that they were told about paths.

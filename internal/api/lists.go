@@ -173,14 +173,11 @@ func (s *Service) news(ctx context.Context, w *list) (*bandav1.WatchThreadsRespo
 	if shown == nil {
 		shown = map[string]*bandav1.Thread{}
 	}
-	near := map[string]bool{} // threads whose overlaps name one that changed
-	read := func(ids []string) error {
-		if len(ids) == 0 && !all {
-			return nil
-		}
+	overlaps := false // changed, and so those of other threads
+	if len(ids) > 0 || all {
 		threads, err := s.listThreads(ctx, w, ids, all)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if all {
 			ids = slices.Collect(maps.Keys(shown))
@@ -189,38 +186,27 @@ func (s *Service) news(ctx context.Context, w *list) (*bandav1.WatchThreadsRespo
 		for _, id := range ids {
 			gone[id] = shown[id] != nil
 		}
-		changed := func(old, cur *bandav1.Thread) {
-			for _, o := range slices.Concat(old.GetOverlaps(), cur.GetOverlaps()) {
-				near[o.ThreadId] = true
-			}
-		}
 		for _, t := range threads {
 			delete(gone, t.Id)
 			if old := shown[t.Id]; !proto.Equal(old, t) {
-				if old.GetStatus() != t.Status || old.GetTitle() != t.Title || old.GetOwnerId() != t.OwnerId || !equal(old.GetOverlaps(), t.Overlaps) {
-					changed(old, t)
-				}
+				overlaps = overlaps || old.GetOverlapCount() != t.OverlapCount || !equal(old.GetOverlaps(), t.Overlaps)
 				res.Threads = append(res.Threads, t)
 				shown[t.Id] = t
 			}
 		}
 		for id, was := range gone {
 			if was {
-				changed(shown[id], nil)
+				overlaps = overlaps || shown[id].OverlapCount > 0
 				res.Gone = append(res.Gone, id)
 				delete(shown, id)
 			}
 		}
-		return nil
 	}
-	if err := read(ids); err != nil {
-		return nil, err
-	}
-	if !all {
-		maps.DeleteFunc(near, func(id string, _ bool) bool { return shown[id] == nil || slices.Contains(ids, id) })
-		if err := read(slices.Collect(maps.Keys(near))); err != nil {
-			return nil, err
-		}
+	if overlaps && !all {
+		s.mu.Lock()
+		w.all = true
+		s.mu.Unlock()
+		return s.news(ctx, w)
 	}
 	var err error
 	if !w.team {
@@ -252,14 +238,26 @@ func (s *Service) listThreads(ctx context.Context, w *list, ids []string, all bo
 	for i, t := range threads {
 		found[i] = t.ID
 	}
-	overlaps, err := s.overlaps(ctx, found...)
+	counts := map[string]store.OverlapCount{}
+	if s.OverlapWindow > 0 {
+		overlaps, err := s.store.OverlapCounts(ctx, found, time.Now().Add(-s.OverlapWindow))
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range overlaps {
+			counts[o.ID] = o
+		}
+	}
 	list := s.listed(threads)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, t := range list {
-		t.Overlaps, t.PresentUserIds = overlaps[t.Id], s.present(t.Id)
+		t.OverlapCount, t.PresentUserIds = counts[t.Id].N, s.present(t.Id)
+		for _, title := range counts[t.Id].Titles {
+			t.Overlaps = append(t.Overlaps, &bandav1.Overlap{Title: title})
+		}
 	}
-	return list, err
+	return list, nil
 }
 
 // sidebar adds what else changed in the sidebar: the decisions, the login and

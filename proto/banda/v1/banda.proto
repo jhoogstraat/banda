@@ -287,9 +287,11 @@ message Thread {
   string pull_request_url = 30;
   string profile = 31;
   // Other recent, unsettled threads on the same repository and base branch
-  // whose diffs change some of the same files. Set by GetThread and on the
-  // team's board.
+  // whose diffs change some of the same files. Set by GetThread; on the team's
+  // board only the titles of the newest few.
   repeated Overlap overlaps = 32;
+  // How many overlaps there are. On the team's board only.
+  int32 overlap_count = 45;
   // The tools the pending permission requests are for, sorted ("ExitPlanMode"
   // for a plan).
   repeated string permission_tools = 33;

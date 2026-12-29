@@ -982,9 +982,11 @@ type Thread struct {
 	PullRequestUrl string `protobuf:"bytes,30,opt,name=pull_request_url,json=pullRequestUrl,proto3" json:"pull_request_url,omitempty"`
 	Profile        string `protobuf:"bytes,31,opt,name=profile,proto3" json:"profile,omitempty"`
 	// Other recent, unsettled threads on the same repository and base branch
-	// whose diffs change some of the same files. Set by GetThread and on the
-	// team's board.
+	// whose diffs change some of the same files. Set by GetThread; on the team's
+	// board only the titles of the newest few.
 	Overlaps []*Overlap `protobuf:"bytes,32,rep,name=overlaps,proto3" json:"overlaps,omitempty"`
+	// How many overlaps there are. On the team's board only.
+	OverlapCount int32 `protobuf:"varint,45,opt,name=overlap_count,json=overlapCount,proto3" json:"overlap_count,omitempty"`
 	// The tools the pending permission requests are for, sorted ("ExitPlanMode"
 	// for a plan).
 	PermissionTools []string `protobuf:"bytes,33,rep,name=permission_tools,json=permissionTools,proto3" json:"permission_tools,omitempty"`
@@ -1268,6 +1270,13 @@ func (x *Thread) GetOverlaps() []*Overlap {
 		return x.Overlaps
 	}
 	return nil
+}
+
+func (x *Thread) GetOverlapCount() int32 {
+	if x != nil {
+		return x.OverlapCount
+	}
+	return 0
 }
 
 func (x *Thread) GetPermissionTools() []string {
@@ -12119,7 +12128,7 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"8\n" +
 	"\n" +
 	"ThreadList\x12*\n" +
-	"\athreads\x18\x01 \x03(\v2\x10.banda.v1.ThreadR\athreads\"\xa9\f\n" +
+	"\athreads\x18\x01 \x03(\v2\x10.banda.v1.ThreadR\athreads\"\xce\f\n" +
 	"\x06Thread\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bowner_id\x18\x02 \x01(\tR\aownerId\x12\x14\n" +
@@ -12156,7 +12165,8 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\fparent_title\x18\x1b \x01(\tR\vparentTitle\x12(\n" +
 	"\x10pull_request_url\x18\x1e \x01(\tR\x0epullRequestUrl\x12\x18\n" +
 	"\aprofile\x18\x1f \x01(\tR\aprofile\x12-\n" +
-	"\boverlaps\x18  \x03(\v2\x11.banda.v1.OverlapR\boverlaps\x12)\n" +
+	"\boverlaps\x18  \x03(\v2\x11.banda.v1.OverlapR\boverlaps\x12#\n" +
+	"\roverlap_count\x18- \x01(\x05R\foverlapCount\x12)\n" +
 	"\x10permission_tools\x18! \x03(\tR\x0fpermissionTools\x12#\n" +
 	"\rallowed_tools\x18\" \x03(\tR\fallowedTools\x12\x1d\n" +
 	"\n" +

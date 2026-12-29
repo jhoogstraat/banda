@@ -227,12 +227,19 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
 
   /**
    * Other recent, unsettled threads on the same repository and base branch
-   * whose diffs change some of the same files. Set by GetThread and on the
-   * team's board.
+   * whose diffs change some of the same files. Set by GetThread; on the team's
+   * board only the titles of the newest few.
    *
    * @generated from field: repeated banda.v1.Overlap overlaps = 32;
    */
   overlaps: Overlap[];
+
+  /**
+   * How many overlaps there are. On the team's board only.
+   *
+   * @generated from field: int32 overlap_count = 45;
+   */
+  overlapCount: number;
 
   /**
    * The tools the pending permission requests are for, sorted ("ExitPlanMode"

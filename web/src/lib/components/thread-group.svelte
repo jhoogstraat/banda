@@ -5,7 +5,7 @@
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { threads, unread, userName, waiting } from '#lib/threads.svelte.js';
-	import { doing as doingFor, projectName, titleOf } from '#lib/projects.js';
+	import { doing as doingFor, overlapsWith, projectName, titleOf } from '#lib/projects.js';
 	import { ago } from '#lib/format.js';
 
 	// One group of a person's threads as cards (the team board, a person's page), the first `max` shown until unfolded.
@@ -50,10 +50,10 @@
 			<span class="truncate">{projectName(t.repoUrl)}</span>
 			<span class="shrink-0 tabular-nums">{ago(t.activity?.time ?? t.updatedAt, threads.now)}</span>
 			{#if t.pullRequest}<PullRequestChip pr={t.pullRequest} small />{/if}
-			{#if t.overlaps.length}
-				{@const label = `Overlaps with ${t.overlaps.map((o) => titleOf(o)).join(', ')}`}
+			{#if t.overlapCount}
+				{@const label = overlapsWith(t)}
 				<span role="img" class="flex shrink-0 items-center gap-0.5 text-warning-foreground" aria-label={label} title={label}>
-					<GitMergeConflictIcon class="size-3" />{t.overlaps.length}
+					<GitMergeConflictIcon class="size-3" />{t.overlapCount}
 				</span>
 			{/if}
 			{#if t.presentUserIds.length}

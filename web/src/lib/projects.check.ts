@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { BriefResponseSchema, Status, ThreadSchema } from './gen/banda/v1/banda_pb.js';
-import { branchOf, briefSections, matches, nameOf, noRepo, projectsOf, undo } from './projects.ts';
+import { branchOf, briefSections, matches, nameOf, noRepo, overlapsWith, projectsOf, undo } from './projects.ts';
 
 const t = { title: 'Fix the login', repoUrl: 'https://github.com/acme/shop.git' };
 const found = (text: string, project = '') => matches(t, { project, text });
@@ -13,6 +13,9 @@ assert.ok(found('LOGIN') && found(' shop ') && found('acme/sh') && found(''));
 assert.ok(!found('github') && !found('https') && !found('.git'));
 assert.ok(found('', t.repoUrl) && !found('', noRepo) && !found('login', noRepo));
 assert.ok(matches({ title: '', repoUrl: '' }, { project: noRepo, text: 'no repo' }));
+assert.equal(overlapsWith({ overlaps: [], overlapCount: 0 }), '');
+assert.equal(overlapsWith({ overlaps: [{ title: 'a' }, { title: '' }], overlapCount: 2 }), 'Overlaps with a, Untitled thread');
+assert.equal(overlapsWith({ overlaps: [{ title: 'a' }], overlapCount: 5 }), 'Overlaps with a and 4 more');
 assert.deepEqual(projectsOf([t, { repoUrl: '' }, t]), [t.repoUrl, noRepo]);
 
 const users = [{ id: 'u1', name: 'Ada' }];
