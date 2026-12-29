@@ -1156,7 +1156,6 @@ message ConnectRequest {
     FileResponse file_response = 6;
     // The harness login state, sent at start and whenever it changes.
     LoginStatus login_status = 7;
-    HttpTunnel http_tunnel = 8;
     // The listening ports, sent at start and whenever they change.
     PreviewPorts preview_ports = 9;
     google.protobuf.Empty pong = 10;
@@ -1228,7 +1227,7 @@ message ConnectResponse {
     // Sent on connect and on every change. The runner restarts the agent with
     // them when no turn is running.
     AgentSettings agent_settings = 9;
-    HttpTunnel http_tunnel = 11;
+    TunnelOpen tunnel_open = 19;
     PermissionCommand permission = 14;
     google.protobuf.Empty ping = 15;
     // Sent on connect, before the ones it sent run out, and when the team's audiences change.
@@ -1299,19 +1298,11 @@ message FileRequest {
   bool list = 3;
 }
 
-// One message of a TCP connection relayed between the API's preview proxy and
-// a port in the sandbox, in either direction. The API opens it with `port`.
-// Flow control: a side sends at most 8 data messages that the other has not
-// acknowledged yet.
-message HttpTunnel {
+// Asks for a connection to a port in the sandbox, for the preview. The runner
+// brings it to GET /runner/tunnel, naming this id (internal/api/preview.go).
+message TunnelOpen {
   string id = 1;
   uint32 port = 2;
-  bytes data = 3;
-  // How many of the peer's data messages were consumed.
-  uint32 ack = 4;
-  // The connection ended; `error` says why, if it failed.
-  bool close = 5;
-  string error = 6;
 }
 
 message PreviewPorts {

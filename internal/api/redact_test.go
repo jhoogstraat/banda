@@ -10,7 +10,7 @@ import (
 
 // A git credential handed to a thread's runner is redacted from what the
 // runner sends back: a turn's tool output, its text, terminal output. Other
-// threads, expired credentials and preview traffic are left alone.
+// threads and expired credentials are left alone.
 func TestRedactRunner(t *testing.T) {
 	s, r := &Service{}, &conn{}
 	const tok, old = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
@@ -41,8 +41,6 @@ func TestRedactRunner(t *testing.T) {
 	if text.GetEvent().GetAgentText().Text != tok {
 		t.Error("another thread's text was redacted")
 	}
-	tunnel := &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_HttpTunnel{HttpTunnel: &bandav1.HttpTunnel{}}}
-	s.redactRunner("t1", r, tunnel) // nothing to do, and no panic
 	if v := s.handedOut.live("t1"); len(v) != 2 || !strings.Contains(strings.Join(v, " "), tok) {
 		t.Errorf("live: %v", v)
 	}

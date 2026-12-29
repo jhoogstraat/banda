@@ -3176,12 +3176,6 @@ export declare type ConnectRequest = Message$1<"banda.v1.ConnectRequest"> & {
     case: "loginStatus";
   } | {
     /**
-     * @generated from field: banda.v1.HttpTunnel http_tunnel = 8;
-     */
-    value: HttpTunnel;
-    case: "httpTunnel";
-  } | {
-    /**
      * The listening ports, sent at start and whenever they change.
      *
      * @generated from field: banda.v1.PreviewPorts preview_ports = 9;
@@ -3457,10 +3451,10 @@ export declare type ConnectResponse = Message$1<"banda.v1.ConnectResponse"> & {
     case: "agentSettings";
   } | {
     /**
-     * @generated from field: banda.v1.HttpTunnel http_tunnel = 11;
+     * @generated from field: banda.v1.TunnelOpen tunnel_open = 19;
      */
-    value: HttpTunnel;
-    case: "httpTunnel";
+    value: TunnelOpen;
+    case: "tunnelOpen";
   } | {
     /**
      * @generated from field: banda.v1.PermissionCommand permission = 14;
@@ -3714,14 +3708,12 @@ export declare type FileRequest = Message$1<"banda.v1.FileRequest"> & {
 export declare const FileRequestSchema: GenMessage<FileRequest>;
 
 /**
- * One message of a TCP connection relayed between the API's preview proxy and
- * a port in the sandbox, in either direction. The API opens it with `port`.
- * Flow control: a side sends at most 8 data messages that the other has not
- * acknowledged yet.
+ * Asks for a connection to a port in the sandbox, for the preview. The runner
+ * brings it to GET /runner/tunnel, naming this id (internal/api/preview.go).
  *
- * @generated from message banda.v1.HttpTunnel
+ * @generated from message banda.v1.TunnelOpen
  */
-export declare type HttpTunnel = Message$1<"banda.v1.HttpTunnel"> & {
+export declare type TunnelOpen = Message$1<"banda.v1.TunnelOpen"> & {
   /**
    * @generated from field: string id = 1;
    */
@@ -3731,37 +3723,13 @@ export declare type HttpTunnel = Message$1<"banda.v1.HttpTunnel"> & {
    * @generated from field: uint32 port = 2;
    */
   port: number;
-
-  /**
-   * @generated from field: bytes data = 3;
-   */
-  data: Uint8Array;
-
-  /**
-   * How many of the peer's data messages were consumed.
-   *
-   * @generated from field: uint32 ack = 4;
-   */
-  ack: number;
-
-  /**
-   * The connection ended; `error` says why, if it failed.
-   *
-   * @generated from field: bool close = 5;
-   */
-  close: boolean;
-
-  /**
-   * @generated from field: string error = 6;
-   */
-  error: string;
 };
 
 /**
- * Describes the message banda.v1.HttpTunnel.
- * Use `create(HttpTunnelSchema)` to create a new message.
+ * Describes the message banda.v1.TunnelOpen.
+ * Use `create(TunnelOpenSchema)` to create a new message.
  */
-export declare const HttpTunnelSchema: GenMessage<HttpTunnel>;
+export declare const TunnelOpenSchema: GenMessage<TunnelOpen>;
 
 /**
  * @generated from message banda.v1.PreviewPorts

@@ -23,7 +23,6 @@ import (
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
-	"github.com/jhoogstraat/banda/internal/tunnel"
 )
 
 var (
@@ -71,9 +70,8 @@ type runner struct {
 	want atomic.Pointer[settings] // what claude should run with
 	// cmds are the prompts, stops and answers for claude: they wait here while setup and the login do.
 	// ponytail: past 10,000 the terminal and previews wait too.
-	cmds    chan *bandav1.ConnectResponse
-	term    terminal
-	tunnels *tunnel.Mux
+	cmds chan *bandav1.ConnectResponse
+	term terminal
 
 	pushMu   sync.Mutex
 	lastPush *bandav1.AutoPush // as reported
@@ -90,10 +88,6 @@ func run(ctx context.Context) error {
 	r := &runner{api: newAPI(), cmds: make(chan *bandav1.ConnectResponse, 10_000)}
 	r.want.Store(&settings{os.Getenv("BANDA_MODEL"), os.Getenv("BANDA_EFFORT"), os.Getenv("BANDA_PROFILE")})
 	r.term.send = r.send
-	r.tunnels = tunnel.NewMux(func(t *bandav1.HttpTunnel) error {
-		return r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_HttpTunnel{HttpTunnel: t}})
-	})
-	defer r.tunnels.CloseAll()
 	defer r.term.close()
 	stream, err := r.api.Connect(ctx)
 	if err != nil {
@@ -192,12 +186,8 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 		if loginUser == "" { // a login environment has no checkout
 			go func() { answer(files(ctx, k.FileRequest)) }()
 		}
-	case *bandav1.ConnectResponse_HttpTunnel:
-		if t := k.HttpTunnel; t.Port != 0 && loginUser == "" { // the API opens a preview connection
-			go dialPort(ctx, r.tunnels.Open(t.Id), t.Port)
-		} else {
-			r.tunnels.Deliver(t)
-		}
+	case *bandav1.ConnectResponse_TunnelOpen:
+		go dialPort(k.TunnelOpen)
 	}
 }
 

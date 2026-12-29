@@ -5,7 +5,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,33 +17,42 @@ import (
 	"time"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/internal/tunnel"
 )
 
-// dialPort connects a tunnel the API opened to a port in the pod. Only
-// listening ports above 1023 are reachable, like reportPorts lists them.
-func dialPort(ctx context.Context, c *tunnel.Conn, port uint32) {
-	if port < 1024 || port > 65535 {
-		c.CloseWithError(fmt.Errorf("port %d is not previewable", port))
-		return
-	}
-	d := net.Dialer{Timeout: 5 * time.Second}
-	tcp, err := d.DialContext(ctx, "tcp", net.JoinHostPort("localhost", strconv.Itoa(int(port))))
+// direct ignores the HTTP_PROXY a user may have set for their tools, as newAPI does.
+var direct = &http.Transport{}
+
+// dialPort connects a port in the pod to the API, which asked for it, over an
+// HTTP connection of its own that becomes the tunnel.
+func dialPort(open *bandav1.TunnelOpen) {
+	q := url.Values{"thread": {threadID}, "id": {open.Id}}
+	app, err := net.DialTimeout("tcp", net.JoinHostPort("localhost", strconv.Itoa(int(open.Port))), 5*time.Second)
 	if err != nil {
-		c.CloseWithError(fmt.Errorf("nothing answers on port %d", port))
-		return
-	}
-	go func() {
-		io.Copy(tcp, c)
-		tcp.Close()
-	}()
-	_, err = io.Copy(c, tcp)
-	if err != nil {
-		c.CloseWithError(err)
+		q.Set("error", fmt.Sprintf("nothing answers on port %d", open.Port))
 	} else {
-		c.Close()
+		defer app.Close()
 	}
-	tcp.Close()
+	req, err := http.NewRequest("GET", os.Getenv("BANDA_API_URL")+"/runner/tunnel?"+q.Encode(), nil)
+	if err != nil {
+		log.Print("preview: ", err)
+		return
+	}
+	req.Header = http.Header{"Authorization": {"Bearer " + os.Getenv("BANDA_RUNNER_TOKEN")}, "Connection": {"Upgrade"}, "Upgrade": {"tunnel"}}
+	res, err := direct.RoundTrip(req)
+	if err != nil {
+		log.Print("preview: ", err)
+		return
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusSwitchingProtocols {
+		return // the API has the error, or stopped waiting
+	}
+	api := res.Body.(io.ReadWriteCloser)
+	go func() {
+		io.Copy(app, api)
+		app.Close()
+	}()
+	io.Copy(api, app)
 }
 
 // reportPorts sends the listening ports at start and whenever they change.

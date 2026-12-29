@@ -15,7 +15,6 @@ import (
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/redact"
 	"github.com/jhoogstraat/banda/internal/sandbox"
-	"github.com/jhoogstraat/banda/internal/tunnel"
 )
 
 // live is what the API knows of a thread, or of a user's login environment
@@ -59,14 +58,13 @@ func (s *Service) liveLocked(id string) *live {
 
 var errNotRunning = connect.NewError(connect.CodeFailedPrecondition, "the environment is not running")
 
-// conn is a runner's connection. Everything that needs that runner ends with it.
+// conn is a runner's connection. Everything that needs that runner ends with it, and so with ctx.
 type conn struct {
-	out  chan *bandav1.ConnectResponse
-	done chan struct{}
-	end  sync.Once
-	// tunnels carries the preview's connections into the pod.
-	tunnels *tunnel.Mux
-	asks    sync.Map // request id -> chan *bandav1.ConnectRequest, see ask
+	out   chan *bandav1.ConnectResponse
+	ctx   context.Context
+	close func()
+	dials sync.Map // TunnelOpen's id -> dial, see dialPreview
+	asks  sync.Map // request id -> chan *bandav1.ConnectRequest, see ask
 	// audiences: the team's identity token audiences changed (pushIdTokens).
 	audiences signal
 
@@ -86,35 +84,22 @@ type conn struct {
 }
 
 func newConn() *conn {
-	c := &conn{out: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{}), audiences: make(signal, 1)}
-	c.tunnels = tunnel.NewMux(func(t *bandav1.HttpTunnel) error {
-		if !c.send(command(t)) {
-			return errNotRunning
-		}
-		return nil
-	})
-	return c
-}
-
-func (c *conn) close() {
-	c.end.Do(func() {
-		close(c.done)
-		c.tunnels.CloseAll()
-	})
+	ctx, cancel := context.WithCancel(context.Background())
+	return &conn{out: make(chan *bandav1.ConnectResponse, 16), ctx: ctx, close: cancel, audiences: make(signal, 1)}
 }
 
 // send hands msg to the runner, and reports whether it took it. One that takes
 // nothing for 10 seconds is as good as gone: its connection ends.
 func (c *conn) send(msg *bandav1.ConnectResponse) bool {
 	select {
-	case <-c.done:
+	case <-c.ctx.Done():
 		return false
 	default:
 	}
 	select {
 	case c.out <- msg:
 		return true
-	case <-c.done:
+	case <-c.ctx.Done():
 	case <-time.After(10 * time.Second):
 		c.close()
 	}
@@ -133,7 +118,7 @@ func (c *conn) ask(ctx context.Context, msg *bandav1.ConnectResponse) (*bandav1.
 	select {
 	case res := <-answer:
 		return res, nil
-	case <-c.done:
+	case <-c.ctx.Done():
 		return nil, errNotRunning
 	case <-ctx.Done():
 		return nil, connect.NewError(connect.CodeDeadlineExceeded, "the environment did not answer")

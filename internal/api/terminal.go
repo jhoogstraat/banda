@@ -86,7 +86,7 @@ func (s *Service) terminal(ctx context.Context, key string, open *bandav1.Termin
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-r.done: // the terminal died with the runner
+		case <-r.ctx.Done(): // the terminal died with the runner
 			return nil
 		case o, ok := <-ch:
 			if !ok {

@@ -316,7 +316,7 @@ func TestChangesDoNotDeadlock(t *testing.T) {
 			r := runners[i]
 			for {
 				select {
-				case <-r.done:
+				case <-r.ctx.Done():
 					return
 				case msg := <-r.out:
 					if msg.GetPush() != nil {

@@ -48,7 +48,7 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 	go func() {
 		for {
 			select {
-			case <-r.done:
+			case <-r.ctx.Done():
 				return
 			case msg := <-r.out:
 				if err := stream.Send(msg); err != nil {
@@ -73,7 +73,7 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 	}()
 	select {
 	case <-gone:
-	case <-r.done:
+	case <-r.ctx.Done():
 	}
 	return nil
 }
@@ -151,12 +151,8 @@ func (s *Service) received(ctx context.Context, id string, r *conn, msg *bandav1
 		r.answered(msg)
 		return
 	}
-	switch k := msg.Kind.(type) {
-	case *bandav1.ConnectRequest_TerminalOutput:
-		s.terminalOutput(r, k.TerminalOutput)
-		return
-	case *bandav1.ConnectRequest_HttpTunnel:
-		r.tunnels.Deliver(k.HttpTunnel)
+	if out := msg.GetTerminalOutput(); out != nil {
+		s.terminalOutput(r, out)
 		return
 	}
 	if s.connected(id) != r {

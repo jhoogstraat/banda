@@ -133,6 +133,7 @@ func main() {
 	bandav1connect.RegisterUserServiceHandler(server, svc)
 	bandav1connect.RegisterSettingsServiceHandler(server, svc)
 	connecthttp.Mount(mux, server)
+	mux.HandleFunc("GET /runner/tunnel", svc.TunnelHandler)
 	mux.Handle("POST /auth/app/token", svc.AppTokenHandler())
 	mux.Handle("GET "+identity.DiscoveryPath, svc.Identity.Handler()) // public: secret managers and clouds verify tokens with it
 	mux.Handle("GET "+identity.JWKSPath, svc.Identity.Handler())
