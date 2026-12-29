@@ -40,6 +40,19 @@ test('home: picking “No repository” closes the repository menu, though the m
 	await expect(page.getByRole('button', { name: 'No repository' })).toBeVisible();
 });
 
+test('home: the base branch typed for one repository isn’t used for another', async ({ as }) => {
+	const page = await as('alice').page();
+	await page.goto('/');
+	await pickRepo(page, repo('one'));
+	await page.getByRole('button', { name: 'e2e-git/one main' }).click();
+	await page.getByLabel('Base branch').fill('dev');
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'e2e-git/one dev' }).click();
+	await page.getByLabel('Repository URL').fill(repo('two'));
+	await page.getByRole('button', { name: 'Use' }).click();
+	await expect(page.getByRole('button', { name: 'e2e-git/two main' })).toBeVisible();
+});
+
 test('compare without a race lists mine and teammates’ races; a bad link says there is no such race', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const prompt = `e2e-noop ${word()}`;

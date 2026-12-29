@@ -1,7 +1,7 @@
 import type { Component } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { IsMobile } from './hooks/is-mobile.svelte.js';
+import { phone } from './phone.js';
 import { sidebarOrder } from './threads.svelte.js';
 
 // A palette action. `keys` is the shortcut hint shown next to it.
@@ -42,7 +42,6 @@ export const recent = (): string[] => JSON.parse(localStorage.getItem(recentKey)
 export const visited = (id: string) =>
 	localStorage.setItem(recentKey, JSON.stringify([id, ...recent().filter((r) => r !== id)].slice(0, 30)));
 
-const phone = new IsMobile();
 export function toggleSidebar() {
 	if (phone.current) ui.drawer = !ui.drawer;
 	else ui.sidebar = !ui.sidebar;

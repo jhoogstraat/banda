@@ -22,7 +22,7 @@
 
 <script lang="ts">
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
-	import { cn } from '#lib/utils.js';
+	import { cn } from 'cn';
 
 	// A button, or with `href` a link that looks like one.
 	export type ButtonProps = HTMLButtonAttributes & HTMLAnchorAttributes & { variant?: keyof typeof variants; size?: keyof typeof sizes; disabled?: boolean };

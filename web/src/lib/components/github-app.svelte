@@ -14,16 +14,15 @@
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
 	import SetupSteps from '#lib/components/setup-steps.svelte';
 	import Warning from '#lib/components/warning.svelte';
-	import * as Avatar from '#lib/components/ui/avatar/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import UserAvatar from '#lib/components/user-avatar.svelte';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import Select from '#lib/ui/select.svelte';
 	import { settingsApi } from '#lib/api.js';
 	import type { GitHubInstallation } from '#lib/gen/banda/v1/banda_pb.js';
 	import { connected, personalText, reach, removedText } from '#lib/forge.js';
 	import { end, forges, loadForges } from '#lib/forges.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
-	import { initials } from '#lib/utils.js';
 
 	const outcomes: Record<string, string> = {
 		failed: 'GitHub didn’t hand the new app over to Banda. Create it again; delete the unfinished one under your GitHub developer settings.',
@@ -99,9 +98,7 @@
 		{#if res && res.hosts.length > 1}
 			<label class="flex items-center gap-2 text-sm">
 				<span class="text-muted-foreground">Host</span>
-				<NativeSelect.Root size="sm" bind:value={host}>
-					{#each res.hosts as h (h)}<NativeSelect.Option value={h}>{h}</NativeSelect.Option>{/each}
-				</NativeSelect.Root>
+				<Select small bind:value={() => host || res.hosts[0], (h) => (host = h)} options={res.hosts} />
 			</label>
 		{/if}
 		<fieldset class="space-y-2 text-sm">
@@ -201,10 +198,7 @@
 						<ul class="divide-y rounded-md border" aria-label="Installed on">
 							{#each installs as inst (inst.account)}
 								<li class="flex items-center gap-x-3 px-3 py-2 text-sm">
-									<Avatar.Root class="size-6">
-										<Avatar.Image src={inst.avatarUrl} alt="" />
-										<Avatar.Fallback class="text-[10px]">{initials(inst.account)}</Avatar.Fallback>
-									</Avatar.Root>
+									<UserAvatar name={inst.account} src={inst.avatarUrl} />
 									<span class="min-w-0 truncate font-medium">{inst.account}</span>
 									<span class="shrink-0 text-muted-foreground">{reach(inst)}</span>
 									<a href={inst.manageUrl} target="_blank" rel="noreferrer" class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" aria-label="Manage on GitHub: {inst.account}">

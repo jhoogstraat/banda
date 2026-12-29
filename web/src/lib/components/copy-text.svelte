@@ -3,13 +3,19 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import Button from '#lib/ui/button.svelte';
-	import { UseClipboard } from '#lib/hooks/use-clipboard.svelte.js';
 
 	let { text, label, class: className = '' }: { text: string; label: string; class?: string } = $props();
-	const clipboard = new UseClipboard({ delay: 1500 });
+	let outcome = $state('');
+	let timer: ReturnType<typeof setTimeout>;
+
+	async function copy() {
+		clearTimeout(timer);
+		outcome = await navigator.clipboard.writeText(text).then(() => 'Copied', () => 'Copying failed');
+		timer = setTimeout(() => (outcome = ''), 1500);
+	}
 </script>
 
-<Button size="icon-xs" variant="ghost" class={className} aria-label={label} title={label} onclick={() => clipboard.copy(text)}>
-	{#if clipboard.status === 'success'}<CheckIcon class="text-success-foreground" />{:else}<CopyIcon />{/if}
+<Button size="icon-xs" variant="ghost" class={className} aria-label={label} title={label} onclick={copy}>
+	{#if outcome === 'Copied'}<CheckIcon class="text-success-foreground" />{:else}<CopyIcon />{/if}
 </Button>
-<span class="sr-only" aria-live="polite">{clipboard.status === 'success' ? 'Copied' : clipboard.status === 'failure' ? 'Copying failed' : ''}</span>
+<span class="sr-only" aria-live="polite">{outcome}</span>

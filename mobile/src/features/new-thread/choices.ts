@@ -3,8 +3,8 @@ import { errorText } from '@/api/error';
 import { inbox, projects } from '@/state/inbox';
 import { drafts, prefs } from '@/state/prefs';
 import { createStore, useStore } from '@/state/store';
-import { Status } from '@web/gen/banda/v1/banda_pb.js';
 import { tryOptions } from '@web/options.ts';
+import { branchOf } from '@web/projects.ts';
 import { connectHint, defaultsOf, type Defaults } from '@web/settings.ts';
 
 /** What a new thread runs on. A store, as the page and its repository picker are two screens. */
@@ -17,15 +17,7 @@ type Choices = Defaults & {
 	failed: string;
 };
 
-/** The branch my latest thread on a repository started from, unless that thread failed: its branch may be the reason. */
-function branchOf(repoUrl: string) {
-	const { list, mentioned } = inbox.get();
-	const there = [...list, ...mentioned].filter((t) => t.repoUrl === repoUrl && t.baseBranch && t.status !== Status.ERRORED);
-	there.sort((a, b) => Number((b.createdAt?.seconds ?? 0n) - (a.createdAt?.seconds ?? 0n)));
-	return there[0]?.baseBranch ?? 'main';
-}
-
-const on = (repoUrl: string) => ({ repoUrl, baseBranch: branchOf(repoUrl) });
+const on = (repoUrl: string) => ({ repoUrl, baseBranch: branchOf([...inbox.get().list, ...inbox.get().mentioned], repoUrl) });
 
 /** The project the threads are filtered to, else the last one used, else the one active last. */
 const usual = () => prefs.get().project || drafts.get('new.repoUrl') || (projects()[0] ?? '');

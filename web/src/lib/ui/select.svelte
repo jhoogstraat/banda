@@ -1,7 +1,7 @@
 <script lang="ts" generics="T extends string | number | undefined">
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import type { HTMLSelectAttributes } from 'svelte/elements';
-	import { cn } from '#lib/utils.js';
+	import { cn } from 'cn';
 
 	// The system's own list to pick from. An option is its value, or [value, text].
 	let {

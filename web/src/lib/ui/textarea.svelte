@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { HTMLTextareaAttributes } from 'svelte/elements';
-	import { cn } from '#lib/utils.js';
+	import { cn } from 'cn';
 
 	// Grows with its text.
 	let { value = $bindable(), class: className, ...rest }: HTMLTextareaAttributes = $props();

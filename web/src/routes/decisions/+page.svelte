@@ -9,7 +9,7 @@
 	import { PermissionDecision, PermissionMode, type Decision } from '#lib/gen/banda/v1/banda_pb.js';
 	import { ui } from '#lib/shortcuts.svelte.js';
 	import { projectName, threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { ago } from '#lib/format.js';
 
 	// Every pending decision in the threads I can decide, oldest first, live from the inbox stream. Each is the
 	// chat's own card, so answering here makes the same calls; the keys answer the selected one.

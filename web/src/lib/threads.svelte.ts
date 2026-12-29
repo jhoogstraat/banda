@@ -7,7 +7,7 @@ import { boardGroup as groupAt, projectOf, projectName, waitingFor } from './pro
 import { show } from './show';
 import { keepOpen } from './stream';
 
-export { lastActive, noRepo, projectName, projectOf, type BoardGroups } from './projects';
+export { branchOf, lastActive, noRepo, projectName, projectOf, type BoardGroups } from './projects';
 
 // `search` and `project` (a repo URL, or noRepo) filter the sidebar's threads.
 export const threads = $state({

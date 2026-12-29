@@ -1,8 +1,9 @@
 // Run with: node web/src/lib/projects.check.ts
 import assert from 'node:assert/strict';
 import { create } from '@bufbuild/protobuf';
-import { BriefResponseSchema } from './gen/banda/v1/banda_pb.js';
-import { briefSections, matches, nameOf, noRepo, projectsOf } from './projects.ts';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import { BriefResponseSchema, Status, ThreadSchema } from './gen/banda/v1/banda_pb.js';
+import { branchOf, briefSections, matches, nameOf, noRepo, projectsOf } from './projects.ts';
 
 const t = { title: 'Fix the login', repoUrl: 'https://github.com/acme/shop.git' };
 const found = (text: string, project = '') => matches(t, { project, text });
@@ -19,4 +20,9 @@ assert.deepEqual(['u1', 'gone', 'agent:0123456789'].map((id) => nameOf(users, id
 
 const brief = create(BriefResponseSchema, { finished: [{ threadId: 'a' }], settled: [{ threadId: 'b' }] });
 assert.deepEqual(briefSections(brief).map(([title]) => title), ['Finished', 'Settled']);
+
+// The latest thread on the repository says which branch the next one starts from, a failed one doesn't.
+const on = (baseBranch: string, at: number, status = Status.IDLE, repoUrl = 'a') => create(ThreadSchema, { baseBranch, repoUrl, status, createdAt: timestampFromMs(at) });
+const threads = [on('old', 1), on('new', 2), on('typo', 3, Status.ERRORED), on('other', 4, Status.IDLE, 'b')];
+assert.deepEqual(['a', 'b', 'c'].map((repoUrl) => branchOf(threads, repoUrl)), ['new', 'other', 'main']);
 console.log('ok');

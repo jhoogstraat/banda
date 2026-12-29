@@ -13,9 +13,9 @@
 	import ForgeNudge from '#lib/components/forge-nudge.svelte';
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
 	import SetupSteps from '#lib/components/setup-steps.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import Select from '#lib/ui/select.svelte';
 	import { settingsApi } from '#lib/api.js';
 	import { gitLabAppsUrl, removedText, shortId, unconnected } from '#lib/forge.js';
 	import { end, forges, loadForges } from '#lib/forges.svelte.js';
@@ -141,9 +141,7 @@
 				{#if !replacing && unset.length > 1}
 					<label class="flex items-center gap-2 text-sm">
 						<span class="text-muted-foreground">Host</span>
-						<NativeSelect.Root size="sm" value={h.host} onchange={(e) => ((pick = e.currentTarget.value), (opened = false), (owner = 'group'))}>
-							{#each unset as x (x.host)}<NativeSelect.Option value={x.host}>{x.host}</NativeSelect.Option>{/each}
-						</NativeSelect.Root>
+						<Select small options={unset.map((x) => x.host)} bind:value={() => h.host, (host) => ([pick, opened, owner] = [host, false, 'group'])} />
 					</label>
 				{/if}
 				<SetupSteps

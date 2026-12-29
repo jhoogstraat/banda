@@ -30,6 +30,12 @@ export const titleOf = (t: { title: string }) => t.title || 'Untitled thread';
 /** Who an actor is: a user's id, or "agent:<threadId>" for another agent posting through MCP. */
 export const nameOf = (users: { id: string; name: string }[], id: string) =>
 	id.startsWith('agent:') ? `Agent · ${id.slice(6, 12)}` : (users.find((u) => u.id === id)?.name ?? id);
+/** The branch the latest of `threads` on a repository started from, unless that one failed: its branch may be the reason. */
+export function branchOf(threads: Thread[], repoUrl: string) {
+	const there = threads.filter((t) => t.repoUrl === repoUrl && t.baseBranch && t.status !== Status.ERRORED);
+	const age = (t: Thread) => (t.createdAt ? timestampMs(t.createdAt) : 0);
+	return there.sort((a, b) => age(b) - age(a))[0]?.baseBranch ?? 'main';
+}
 
 export const lastActive = (t: Thread) => {
 	const ts = t.activity?.time ?? t.updatedAt;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
+	import Select from '#lib/ui/select.svelte';
 
 	// A pull request's labels as chips, removable and added from the repository's (choices) when editable:
 	// the Pull request tab's and the create dialog's.
@@ -14,11 +14,6 @@
 	}: { labels: string[]; choices: string[]; editable: boolean; disabled?: boolean; onadd: (l: string) => void; onremove: (l: string) => void } = $props();
 
 	const left = $derived(choices.filter((l) => !labels.includes(l)));
-	const add = (e: Event & { currentTarget: HTMLSelectElement }) => {
-		const label = e.currentTarget.value;
-		e.currentTarget.value = '';
-		if (label) onadd(label);
-	};
 </script>
 
 {#if labels.length || (editable && left.length)}
@@ -34,10 +29,7 @@
 			</span>
 		{/each}
 		{#if editable && left.length}
-			<NativeSelect size="sm" aria-label="Add label" {disabled} onchange={add}>
-				<NativeSelectOption value="">Add label…</NativeSelectOption>
-				{#each left as l (l)}<NativeSelectOption value={l}>{l}</NativeSelectOption>{/each}
-			</NativeSelect>
+			<Select small aria-label="Add label" {disabled} options={[['', 'Add label…'], ...left]} bind:value={() => '', (label) => label && onadd(label)} />
 		{/if}
 	</section>
 {/if}

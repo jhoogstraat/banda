@@ -2,7 +2,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import type { HTMLDialogAttributes } from 'svelte/elements';
 	import XIcon from '@lucide/svelte/icons/x';
-	import { cn } from '#lib/utils.js';
+	import { cn } from 'cn';
 	import Button from './button.svelte';
 
 	// Modal while it is mounted: `{#if asked}<Dialog onclose={() => (asked = false)} …>{/if}`, so what is in it starts afresh.

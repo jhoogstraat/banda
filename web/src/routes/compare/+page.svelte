@@ -3,7 +3,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { raceTitle } from '#lib/inbox.js';
 	import { diffStats, differences, isPicked, judgePrompt, seconds, tryLabels } from '#lib/race.js';
-	import { usd } from '#lib/utils.js';
+	import { usd } from '#lib/format.js';
 	import { page } from '$app/state';
 	import { Code, ConnectError } from '@connectrpc/connect';
 	import GavelIcon from '@lucide/svelte/icons/gavel';
@@ -15,12 +15,12 @@
 	import Button from '#lib/ui/button.svelte';
 	import { api } from '#lib/api.js';
 	import { parseDiff, type Comment } from '#lib/diff.js';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import { phone } from '#lib/phone.js';
 	import { Status, type RaceEntry, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { message, reviewText } from '#lib/compose.js';
 	import { keepOpen } from '#lib/stream.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { ago } from '#lib/format.js';
 
 	// Threads side by side: a race (?race=<id>) and/or any threads (?ids=a,b). Each diff can be
 	// reviewed like in its thread; the review goes to that thread. Without either: the recent races.
@@ -35,7 +35,6 @@
 	// The agent's reply as it streams, by thread.
 	let streaming = $state<Record<string, string>>({});
 	let expanded = $state<Record<string, boolean>>({});
-	const mobile = new IsMobile();
 
 	async function load() {
 		try {
@@ -125,7 +124,7 @@
 	// Lines up a file in every column (on a phone, in the try on screen).
 	function align(path: string) {
 		entries.forEach((e, i) => {
-			if (files[i].some((f) => f.path === path) && (!mobile.current || e.thread!.id === current))
+			if (files[i].some((f) => f.path === path) && (!phone.current || e.thread!.id === current))
 				reviews[e.thread!.id].focus = { path, startLine: 0, endLine: 0, old: false, code: '', body: '' };
 		});
 	}
@@ -135,7 +134,7 @@
 	let current = $state('');
 	const jump = (id: string) => document.getElementById(`try-${id}`)?.scrollIntoView({ block: 'start' });
 	function onscroll() {
-		if (!mobile.current || !scroller) return;
+		if (!phone.current || !scroller) return;
 		const top = scroller.getBoundingClientRect().top + 60;
 		const bottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
 		current = bottom ? entries.at(-1)!.thread!.id : entries.findLast((e) => (document.getElementById(`try-${e.thread!.id}`)?.getBoundingClientRect().top ?? 0) <= top)?.thread!.id ?? '';

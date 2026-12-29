@@ -31,7 +31,7 @@
 	import { askNotify, notifyKinds, setNotifyKind, threads } from '#lib/threads.svelte.js';
 	import type { AlertKind } from '#lib/inbox.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
-	import { since } from '#lib/utils.js';
+	import { since } from '#lib/format.js';
 	import { look, setLook } from '#lib/look.svelte.js';
 	import { themeOf, themes } from '#lib/themes.js';
 

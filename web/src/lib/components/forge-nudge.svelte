@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Settings: the team's app is there, and I haven't connected to it: the one nudge its section gives me.
 	import ForgeMark from '#lib/components/forge-mark.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { connectUrl, forgeName, nudgeText } from '#lib/forge.js';
 	import type { Forge } from '#lib/gen/banda/v1/banda_pb.js';
 

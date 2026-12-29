@@ -23,13 +23,15 @@
 	import { AuthMethod, LoginState, PermissionMode, type Attachment } from '#lib/gen/banda/v1/banda_pb.js';
 	import { permissionLabel, permissionModes } from '#lib/permissions.js';
 	import { profileLabel, profileLabels, profileName } from '#lib/profiles.js';
-	import { noRepo, projects, threads } from '#lib/threads.svelte.js';
+	import { branchOf, noRepo, projects, threads } from '#lib/threads.svelte.js';
 
 	// A new thread is an empty chat: the first message creates it. The last choices are remembered
 	// (the app is a client-only SPA, so localStorage is always there).
 	const saved = (key: string, fallback: string) => localStorage.getItem(`banda.${key}`) ?? fallback;
 	let repoUrl = $state(threads.project || saved('repoUrl', ''));
-	let baseBranch = $state(saved('baseBranch', 'main'));
+	// Typed for this repository, else what its last thread started from.
+	const typedBranches: Record<string, string> = $state({});
+	const baseBranch = $derived(typedBranches[repoUrl] ?? branchOf([...threads.list, ...threads.mentioned], repoUrl));
 	// Not remembered: they start at the defaults from Settings (Banda's until loaded; '' profile: the API uses the default).
 	let model = $state(models[0]);
 	let effort = $state('high');
@@ -89,7 +91,7 @@
 
 	async function start(prompt: string, attachments: Attachment[]) {
 		if (!repoUrl) throw new Error('Choose a repository first.');
-		for (const [k, v] of Object.entries({ repoUrl, baseBranch })) localStorage.setItem(`banda.${k}`, v);
+		localStorage.setItem('banda.repoUrl', repoUrl);
 		const { threads } = await api.createThreads({
 			repoUrl: repoUrl === noRepo ? '' : repoUrl,
 			baseBranch,
@@ -134,7 +136,7 @@
 		{/if}
 		<MessageBox draft={draftOf('new')} send={start} bind:error bind:busy disabled={busy} wants="text" placeholder="Describe the task. Enter sends, Shift+Enter adds a line.">
 			{#snippet chips()}
-				<RepoPicker bind:repoUrl bind:baseBranch />
+				<RepoPicker bind:repoUrl bind:baseBranch={() => baseBranch, (branch) => (typedBranches[repoUrl] = branch)} />
 				<Popover class="flex-col items-start gap-1 p-1.5 open:flex">
 					{#snippet button(opener)}
 						<Chip {...opener} class="min-w-0" aria-label={changed ? `Options: ${changed}` : 'Options'}>

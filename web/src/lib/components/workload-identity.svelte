@@ -13,7 +13,7 @@
 	import { settingsApi } from '#lib/api.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
-	import { since } from '#lib/utils.js';
+	import { since } from '#lib/format.js';
 
 	const identity = new Loaded(() => settingsApi.getWorkloadIdentity({}));
 	const wi = $derived(identity.value);

@@ -7,7 +7,7 @@
 	import { userApi } from '#lib/api.js';
 	import type { AppSession } from '#lib/gen/banda/v1/banda_pb.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
-	import { since } from '#lib/utils.js';
+	import { since } from '#lib/format.js';
 
 	const phones = new Loaded(() => userApi.listAppSessions({}));
 	const sessions = $derived(phones.value?.sessions);

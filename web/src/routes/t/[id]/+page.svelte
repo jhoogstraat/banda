@@ -32,7 +32,7 @@
 	import type { Comment } from '#lib/diff.js';
 	import { apply, itemAt, newChat, older, typingNow, type ItemOf } from '#lib/events.js';
 	import { Status, type Attachment, type Event, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import { phone } from '#lib/phone.js';
 	import { ui, visited } from '#lib/shortcuts.svelte.js';
 	import { keepOpen } from '#lib/stream.js';
 	import { meet, threads, userName } from '#lib/threads.svelte.js';
@@ -64,7 +64,6 @@
 	let autoOpened = false;
 	// The replay is over: the first presence event follows it (the server sends it on joining), and has at least me.
 	const live = $derived(chat.present.length > 0);
-	const mobile = new IsMobile();
 	let asked = $state<Asked>(); // the dialog that is open
 	// Bumped when the diff changed, for the Diff and Files tabs. Not by the replay: they load what is current.
 	let diffVersion = $state(0);
@@ -197,7 +196,7 @@
 		meet([event.actor]);
 		const k = event.kind;
 		// On phones the pane covers the chat: only the link in the chat opens it there.
-		if (k.case === 'portOpened' && news && !autoOpened && !paneOpen && !mobile.current) {
+		if (k.case === 'portOpened' && news && !autoOpened && !paneOpen && !phone.current) {
 			autoOpened = true;
 			show('browser', k.value.port);
 		}
@@ -421,5 +420,6 @@
 	<RepoDialog {thread} onclose={close} />
 {:else if thread && asked === 'rename'}
 	<RenameDialog {thread} onclose={close} />
+{:else if thread && asked === 'pull'}
+	<PullRequestDialog {thread} summary={lastReply} onclose={close} />
 {/if}
-{#if thread}<PullRequestDialog bind:open={() => asked === 'pull', (open) => !open && close()} {thread} summary={lastReply} />{/if}

@@ -7,13 +7,13 @@
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import ForgeMark from '#lib/components/forge-mark.svelte';
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
-	import * as Avatar from '#lib/components/ui/avatar/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { accounts, connectFailure, connectNote, connectUrl, endedText, forgeName, unavailableText } from '#lib/forge.js';
 	import { end, forges, loadForges } from '#lib/forges.svelte.js';
 	import type { Forge } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
-	import { initials, since } from '#lib/utils.js';
+	import Button from '#lib/ui/button.svelte';
+	import { since } from '#lib/format.js';
 
 	// Coming back from GitHub or GitLab: the outcome of the flow, said once and dropped from the address once the router can.
 	const back = page.url.searchParams;
@@ -45,10 +45,7 @@
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-3 p-4">
 		<span class="relative shrink-0">
 			{#if conn}
-				<Avatar.Root class="size-9">
-					<Avatar.Image src={conn.avatarUrl} alt="" />
-					<Avatar.Fallback class="text-xs">{initials(conn.login)}</Avatar.Fallback>
-				</Avatar.Root>
+				<UserAvatar name={conn.login} src={conn.avatarUrl} class="size-9" />
 				<span class="absolute -right-1 -bottom-1 grid size-4.5 place-items-center rounded-full bg-background ring-2 ring-background">
 					<ForgeMark kind={f.kind} class="size-3.5" />
 				</span>

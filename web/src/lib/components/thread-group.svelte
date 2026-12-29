@@ -6,7 +6,7 @@
 	import { Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { projectName, threads, unread, userName, waiting } from '#lib/threads.svelte.js';
 	import { doing as doingFor } from '#lib/projects.js';
-	import { ago } from '#lib/utils.js';
+	import { ago } from '#lib/format.js';
 
 	// One group of a person's threads as cards (the team board, a person's page), the first `max` shown until unfolded.
 	let { name, list, max = Infinity }: { name: string; list: Thread[]; max?: number } = $props();

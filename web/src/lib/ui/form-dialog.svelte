@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ComponentProps, Snippet } from 'svelte';
+	import { ConnectError } from '@connectrpc/connect';
 	import Button from './button.svelte';
 	import Dialog from './dialog.svelte';
 
@@ -11,6 +12,7 @@
 		harmful = false,
 		onclose,
 		children,
+		failed,
 		more,
 		...rest
 	}: {
@@ -21,6 +23,8 @@
 		ready?: boolean;
 		harmful?: boolean;
 		children?: Snippet;
+		/** Under why it failed. */
+		failed?: Snippet<[error: string]>;
 		/** Next to the button; `go` runs something else in its place. */
 		more?: Snippet<[go: (run: () => unknown) => void]>;
 	} & Omit<ComponentProps<typeof Dialog>, 'footer' | 'children'> = $props();
@@ -37,7 +41,7 @@
 			await run();
 			onclose();
 		} catch (e) {
-			error = (e as Error).message;
+			error = ConnectError.from(e).rawMessage;
 		}
 		busy = false;
 	}
@@ -46,7 +50,10 @@
 <Dialog {onclose} {...rest}>
 	<form {id} class="flex flex-col gap-3" onsubmit={(e) => (e.preventDefault(), ready && go(run))}>
 		{@render children?.()}
-		{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
+		{#if error}
+			<p role="alert" class="text-destructive">{error}</p>
+			{@render failed?.(error)}
+		{/if}
 	</form>
 	{#snippet footer()}
 		{@render more?.(go)}

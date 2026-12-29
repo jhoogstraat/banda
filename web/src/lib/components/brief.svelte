@@ -3,7 +3,7 @@
 	import type { BriefItem } from '#lib/gen/banda/v1/banda_pb.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { ago } from '#lib/format.js';
 
 	// What happened since my last visit. Loading it is seeing it: the next visit starts from here.
 	const loaded = new Loaded(async () => {

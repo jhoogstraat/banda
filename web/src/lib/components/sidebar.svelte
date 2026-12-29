@@ -23,17 +23,16 @@
 	import PullRequestChip from '#lib/components/pull-request-chip.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
+	import { phone } from '#lib/phone.js';
 	import { asking, asks, raceTitle, size, type Family } from '#lib/inbox.js';
 	import { ui } from '#lib/shortcuts.svelte.js';
 	import { askNotify, signOut, matches, projects, sidebarSections, threads, unfolded, unread, userName, waiting } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { ago } from '#lib/format.js';
 
 	const sections = $derived.by(sidebarSections);
 	const name = $derived(threads.me?.name ?? '');
 	let newOpen = $state(false);
 
-	const phone = new IsMobile();
 	afterNavigate(() => (ui.drawer = false)); // a link in it was followed
 </script>
 

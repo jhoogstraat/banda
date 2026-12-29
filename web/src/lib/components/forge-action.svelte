@@ -4,7 +4,7 @@
 	// elsewhere), the button says so instead of asking again.
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Button from '#lib/ui/button.svelte';
 	import { forgeAction } from '#lib/forge.js';
 	import { forges, loadForges } from '#lib/forges.svelte.js';
 

@@ -6,7 +6,7 @@
 	import { userName } from '#lib/threads.svelte.js';
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
-	import { since } from '#lib/utils.js';
+	import { since } from '#lib/format.js';
 
 	// Secrets in Settings: my own, or the team's (`team`), which anyone may replace or delete. Values are write-only.
 	// `act` runs a change and says whether it worked; `name` fills in the form to add one.

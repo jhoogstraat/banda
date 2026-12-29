@@ -15,10 +15,10 @@
 	import LoadState from '#lib/components/load-state.svelte';
 	import PullRequestLabels from '#lib/components/pull-request-labels.svelte';
 	import ReviewerInput from '#lib/components/reviewer-input.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import Button from '#lib/ui/button.svelte';
+	import Input from '#lib/ui/input.svelte';
+	import Select from '#lib/ui/select.svelte';
+	import Textarea from '#lib/ui/textarea.svelte';
 	import { api } from '#lib/api.js';
 	import {
 		Mergeable,
@@ -32,7 +32,7 @@
 	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
 	import { checksSummary, conversation, duration, lastLines, live, logins, mergeText, methodLabels, noun, ref, reviewLabels } from '#lib/pullrequests.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
-	import { ago } from '#lib/utils.js';
+	import { ago } from '#lib/format.js';
 
 	// The Pull request tab: the summary (state, branches, description, labels, reviewers, checks, mergeability, the
 	// owner's merge button) and the conversation (comments, reviews, review comments threaded by file and line),
@@ -203,9 +203,7 @@
 						{#if s.state === PullState.DRAFT}
 							<Button size="sm" disabled={busy} onclick={() => setDraft(false)}>Ready for review</Button>
 						{:else}
-							<NativeSelect size="sm" bind:value={method} aria-label="Merge method">
-								{#each pr.mergeMethods as m (m)}<NativeSelectOption value={m}>{methodLabels[m] ?? m}</NativeSelectOption>{/each}
-							</NativeSelect>
+							<Select small bind:value={method} aria-label="Merge method" options={pr.mergeMethods.map((m) => [m, methodLabels[m] ?? m] as const)} />
 							<Button size="sm" disabled={busy || s.mergeable === Mergeable.CONFLICTS || !method} onclick={merge}>Merge</Button>
 							<Button size="sm" variant="ghost" disabled={busy} onclick={() => setDraft(true)}>Convert to draft</Button>
 						{/if}

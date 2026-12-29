@@ -29,6 +29,5 @@ Server logs are in `/tmp/banda-run/` (`api.log`, `web.log`); an e2e run's in `/t
 
 | Symptom | Fix |
 |---|---|
-| Vite overlay "Failed to load url …/_tmp_…" | Stale error after `shadcn-svelte add`: `mise run up`. |
 | Other devices can't connect | macOS firewall: allow incoming connections for `node`. If the LAN address changed, `mise run up`. |
 | Thread stuck in `starting` | `kubectl --context kind-banda -n banda get pods`; the pod is `t-<thread id>`. Check its logs and `api.log`. |
