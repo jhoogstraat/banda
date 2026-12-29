@@ -224,7 +224,7 @@ e2e_wipe() { kc delete ns -l "banda.dev/e2e-run=$run" --wait=false >/dev/null; }
 image() {
 	[ "$1" != "${E2E_IMAGE:-}" ] || { load "$1"; return; } # built already (CI)
 	local base files
-	base=localhost/banda-sandbox:$2-base-$(cat deploy/sandbox.Dockerfile deploy/e2e-pre-receive | shasum | cut -c1-12)
+	base=localhost/banda-sandbox:$2-base-$(cat deploy/sandbox.Dockerfile deploy/e2e-* | shasum | cut -c1-12)
 	if ! $C exec banda-control-plane crictl inspecti -q "$base" >/dev/null 2>&1; then
 		$C build -f deploy/sandbox.Dockerfile --target "$2" -t "$base" .
 		load "$base"
