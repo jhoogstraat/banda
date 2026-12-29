@@ -104,8 +104,8 @@ type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// Open connects and applies the migrations the database doesn't have yet.
-func Open(ctx context.Context, url string) (*Store, error) {
+// pool connects, reads and writes jsonb with marshal and unmarshal.
+func pool(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	config, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, err
@@ -114,7 +114,12 @@ func Open(ctx context.Context, url string) (*Store, error) {
 		c.TypeMap().RegisterType(&pgtype.Type{Name: "jsonb", OID: pgtype.JSONBOID, Codec: &pgtype.JSONBCodec{Marshal: marshal, Unmarshal: unmarshal}})
 		return nil
 	}
-	db, err := pgxpool.NewWithConfig(ctx, config)
+	return pgxpool.NewWithConfig(ctx, config)
+}
+
+// Open connects and applies the migrations the database doesn't have yet.
+func Open(ctx context.Context, url string) (*Store, error) {
+	db, err := pool(ctx, url)
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +136,8 @@ func New(db *pgxpool.Pool) *Store { return &Store{db} }
 
 // marshal and unmarshal are how jsonb is written and read: messages as
 // protojson, anything else as plain JSON. What an earlier version stored may
-// have fields and enum values since dropped: they are left out. pgx passes messages as structs, not
-// pointers, and asks for a pointer to a pointer.
+// have fields and enum values since dropped: they are left out. pgx passes
+// messages as structs, not pointers, and asks for a pointer to a pointer.
 func marshal(v any) ([]byte, error) {
 	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Struct && reflect.PointerTo(rv.Type()).Implements(reflect.TypeFor[proto.Message]()) {
 		p := reflect.New(rv.Type())
