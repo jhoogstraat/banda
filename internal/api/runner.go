@@ -141,9 +141,7 @@ func (s *Service) lost(ctx context.Context, id string, r *conn) {
 		}
 		return nil
 	})
-	if err != nil {
-		slog.Error("store lost environment", "thread", id, "err", err)
-	}
+	logged("store lost environment", id, err)
 }
 
 // received handles a message of id's runner r. Of one that was replaced

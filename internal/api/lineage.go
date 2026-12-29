@@ -91,9 +91,7 @@ func (s *Service) reportToParent(ctx context.Context, t store.Thread, events []*
 	}
 	if text == "" {
 		last, err := s.store.LastAgentText(ctx, t.ID)
-		if err != nil {
-			slog.Error("last agent text", "thread", t.ID, "err", err)
-		}
+		logged("last agent text", t.ID, err)
 		text = firstLine(last, maxLineage)
 	}
 	u := &bandav1.LineageUpdate{ThreadId: t.ID, Title: t.Title, Status: status, Text: text}
@@ -109,8 +107,7 @@ func (s *Service) reportToParent(ctx context.Context, t store.Thread, events []*
 // A starting or errored parent isn't woken. mayWake is the loop guard.
 func (s *Service) wakeParent(ctx context.Context, child store.Thread, u *bandav1.LineageUpdate) {
 	posted, err := s.store.LastPost(ctx, child.ID, child.ParentID)
-	if err != nil {
-		slog.Error("last post", "thread", child.ID, "err", err)
+	if logged("last post", child.ID, err) {
 		return
 	}
 	if !mayWake(child.WokeParent, posted) {

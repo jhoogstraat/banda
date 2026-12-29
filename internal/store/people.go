@@ -75,12 +75,7 @@ func (s *Store) SetSettled(ctx context.Context, viewerID, threadID string, settl
 
 // SettledAt is when the viewer settled the thread; nil if they haven't.
 func (s *Store) SettledAt(ctx context.Context, viewerID, threadID string) (*time.Time, error) {
-	var at *time.Time
-	err := s.db.QueryRow(ctx, `SELECT settled_at FROM thread_views WHERE user_id = $1 AND thread_id = $2`, viewerID, threadID).Scan(&at)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	return at, err
+	return scalar[*time.Time](ctx, s, `SELECT settled_at FROM thread_views WHERE user_id = $1 AND thread_id = $2`, viewerID, threadID)
 }
 
 // MarkRead marks the thread read for the viewer up to its latest event.

@@ -621,8 +621,7 @@ func (s *Service) poll(ctx context.Context, owner, id string) {
 		return
 	}
 	t, err := s.store.Get(ctx, id)
-	if err != nil {
-		slog.Error("poll pull request", "thread", id, "err", err)
+	if logged("poll pull request", id, err) {
 		return
 	}
 	_, err = s.refresh(ctx, t, "system") // a failure is kept with the snapshot

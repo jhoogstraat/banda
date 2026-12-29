@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"log/slog"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -72,13 +71,9 @@ func (s *Service) SendMessage(ctx context.Context, req *bandav1.SendMessageReque
 	if err != nil {
 		return nil, err
 	}
-	if err := s.store.Mention(ctx, id, posted.Seq, by, m.MentionedUserIds); err != nil {
-		slog.Error("store mentions", "thread", id, "err", err)
-	}
+	logged("store mentions", id, s.store.Mention(ctx, id, posted.Seq, by, m.MentionedUserIds))
 	if !strings.HasPrefix(by, "agent:") { // an agent posting through MCP has no inbox
-		if err := s.store.MarkRead(ctx, by, id); err != nil { // posting means having read it
-			slog.Error("mark read", "thread", id, "err", err)
-		}
+		logged("mark read", id, s.store.MarkRead(ctx, by, id)) // posting means having read it
 	}
 	s.touched(id, append(m.MentionedUserIds, by)...)
 	return &emptypb.Empty{}, nil

@@ -29,16 +29,14 @@ func (s *Service) overlaps(ctx context.Context, ids ...string) (map[string][]*ba
 // two share a file they weren't told about.
 func (s *Service) noticeOverlaps(ctx context.Context, id string) {
 	all, err := s.overlaps(ctx, id)
-	if err != nil {
-		slog.Error("overlaps", "thread", id, "err", err)
+	if logged("overlaps", id, err) {
 		return
 	}
 	if len(all[id]) == 0 {
 		return
 	}
 	me, err := s.store.Get(ctx, id)
-	if err != nil {
-		slog.Error("overlaps", "thread", id, "err", err)
+	if logged("overlaps", id, err) {
 		return
 	}
 	for _, o := range all[id] {

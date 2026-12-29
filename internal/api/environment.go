@@ -27,8 +27,7 @@ func (s *Service) provision(ctx context.Context, id, token string) {
 	l.env.Lock()
 	defer l.env.Unlock()
 	t, err := s.store.Get(ctx, id)
-	if err != nil {
-		slog.Error("provision sandbox", "thread", id, "err", err)
+	if logged("provision sandbox", id, err) {
 		return
 	}
 	if t.Status != thread.Starting || t.RunnerHash != store.TokenHash(token) {
@@ -70,9 +69,7 @@ func (s *Service) failStart(ctx context.Context, t store.Thread, why string) {
 		}
 		return nil
 	})
-	if err != nil {
-		slog.Error("store failed start", "thread", t.ID, "err", err)
-	}
+	logged("store failed start", t.ID, err)
 }
 
 // suspend pauses the environment of t, which was just suspended, once its
@@ -143,9 +140,7 @@ func (s *Service) expire(ctx context.Context, id string) {
 			return nil
 		})
 	}
-	if err != nil {
-		slog.Error("schedule environment deletion", "thread", id, "err", err)
-	}
+	logged("schedule environment deletion", id, err)
 }
 
 // deleteAt is when t's environment may be deleted, or nil: only once it is
@@ -205,9 +200,7 @@ func (s *Service) rest(ctx context.Context, id string) {
 		}
 		return nil
 	})
-	if err != nil {
-		slog.Error("suspend thread", "thread", id, "err", err)
-	}
+	logged("suspend thread", id, err)
 }
 
 // stop interrupts the running turn.
@@ -276,9 +269,7 @@ func (s *Service) suspendIdle(ctx context.Context, id string, before time.Time) 
 		}
 		return nil
 	})
-	if err != nil {
-		slog.Error("suspend idle thread", "thread", id, "err", err)
-	}
+	logged("suspend idle thread", id, err)
 }
 
 // inTerminal reports whether someone has a terminal open on the runner.
@@ -297,9 +288,7 @@ func (s *Service) reportDeleted(ctx context.Context, id string) {
 		}
 		return nil
 	})
-	if err != nil {
-		slog.Error("report deleted environment", "thread", id, "err", err)
-	}
+	logged("report deleted environment", id, err)
 }
 
 // watchStart looks at a starting thread's pod every StartPoll until the
@@ -352,9 +341,7 @@ func (s *Service) watchStarting(ctx context.Context, id string, l *live) {
 			continue
 		}
 		why, failed, err := s.sandboxes.Waiting(ctx, id, false)
-		if err != nil {
-			slog.Error("look at starting environment", "thread", id, "err", err)
-		}
+		logged("look at starting environment", id, err)
 		last = or(why, last)
 		if !failed && time.Since(t.EnvStartedAt) > s.StartDeadline {
 			why, failed = s.tooLong(last), true

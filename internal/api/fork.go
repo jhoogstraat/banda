@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"log/slog"
 	"math"
 	"sort"
 	"strings"
@@ -66,9 +65,7 @@ func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.
 		}
 		return nil
 	})
-	if err != nil {
-		slog.Error("note forks", "thread", src.ID, "err", err)
-	}
+	logged("note forks", src.ID, err)
 	return threadList(forks), nil
 }
 

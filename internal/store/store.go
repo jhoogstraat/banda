@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io/fs"
 	"reflect"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -300,11 +299,22 @@ func (s *Store) Get(ctx context.Context, id string) (Thread, error) {
 	return one(pgx.CollectExactlyOneRow(rows, pgx.RowToStructByNameLax[Thread]))
 }
 
-func one(t Thread, err error) (Thread, error) {
+// one is a row of a thread, which may not exist.
+func one[T any](v T, err error) (T, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
-		return t, ErrNotFound
+		return v, ErrNotFound
 	}
-	return t, err
+	return v, err
+}
+
+// scalar is the query's only value, or its zero value without a row.
+func scalar[T any](ctx context.Context, s *Store, query string, args ...any) (T, error) {
+	rows, _ := s.db.Query(ctx, query, args...)
+	v, err := pgx.CollectOneRow(rows, pgx.RowTo[T])
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return v, err
 }
 
 // List returns ownerID's threads with viewerID's snooze/settle state.
@@ -333,12 +343,8 @@ func (s *Store) GetFor(ctx context.Context, id, viewerID string) (Thread, error)
 
 // Diff is the unified diff of the thread's branch against its base.
 func (s *Store) Diff(ctx context.Context, id string) (string, error) {
-	var diff string
-	err := s.db.QueryRow(ctx, `SELECT diff FROM threads WHERE id = $1`, id).Scan(&diff)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrNotFound
-	}
-	return diff, err
+	rows, _ := s.db.Query(ctx, `SELECT diff FROM threads WHERE id = $1`, id)
+	return one(pgx.CollectExactlyOneRow(rows, pgx.RowTo[string]))
 }
 
 // Team returns everyone's threads updated after since that their owners
@@ -357,25 +363,8 @@ func (s *Store) Compared(ctx context.Context, raceID string, ids []string, viewe
 // Races returns the threads of the latest n races, everyone's, newest race
 // first and in order of creation within one.
 func (s *Store) Races(ctx context.Context, viewerID string, n int) ([]Thread, error) {
-	threads, err := s.listWithView(ctx, `t.race_id IN (SELECT race_id FROM threads WHERE race_id <> ''
-		GROUP BY race_id ORDER BY max(created_at) DESC LIMIT $2)`, viewerID, n)
-	started := map[string]time.Time{}
-	for _, t := range threads {
-		if s, ok := started[t.RaceID]; !ok || t.CreatedAt.Before(s) {
-			started[t.RaceID] = t.CreatedAt
-		}
-	}
-	sort.SliceStable(threads, func(i, j int) bool {
-		a, b := threads[i], threads[j]
-		if a.RaceID != b.RaceID {
-			if sa, sb := started[a.RaceID], started[b.RaceID]; !sa.Equal(sb) {
-				return sa.After(sb)
-			}
-			return a.RaceID < b.RaceID
-		}
-		return a.CreatedAt.Before(b.CreatedAt)
-	})
-	return threads, err
+	return s.listOrdered(ctx, `min(t.created_at) OVER (PARTITION BY t.race_id) DESC, t.race_id, t.created_at`, `t.race_id IN (SELECT race_id
+		FROM threads WHERE race_id <> '' GROUP BY race_id ORDER BY max(created_at) DESC LIMIT $2)`, viewerID, n)
 }
 
 // Work is what a thread did: its finished turns' count, cost and duration,
@@ -410,41 +399,30 @@ func (s *Store) Children(ctx context.Context, parentID, viewerID string) ([]Thre
 
 // Depth is how many ancestors the thread has (parent_id links).
 func (s *Store) Depth(ctx context.Context, id string) (int, error) {
-	var n int
-	err := s.db.QueryRow(ctx, `WITH RECURSIVE up(id, parent_id) AS (
+	return scalar[int](ctx, s, `WITH RECURSIVE up(id, parent_id) AS (
 		SELECT id, parent_id FROM threads WHERE id = $1
 		UNION ALL SELECT t.id, t.parent_id FROM threads t JOIN up ON t.id = up.parent_id)
-		SELECT count(*) - 1 FROM up`, id).Scan(&n)
-	return n, err
+		SELECT count(*) - 1 FROM up`, id)
 }
 
 // AgentSpawned counts the owner's threads that an agent started (their first
 // message is by "agent:<thread>") and that are not suspended.
 func (s *Store) AgentSpawned(ctx context.Context, owner string) (int, error) {
-	var n int
-	err := s.db.QueryRow(ctx, `SELECT count(*) FROM threads t JOIN events e ON e.thread_id = t.id AND e.seq = 1
-		WHERE t.owner_id = $1 AND t.status <> 'suspended' AND e.body->>'actor' LIKE 'agent:%'`, owner).Scan(&n)
-	return n, err
+	return scalar[int](ctx, s, `SELECT count(*) FROM threads t JOIN events e ON e.thread_id = t.id AND e.seq = 1
+		WHERE t.owner_id = $1 AND t.status <> 'suspended' AND e.body->>'actor' LIKE 'agent:%'`, owner)
 }
 
 // LastAgentText is the thread's latest agent text, or "".
 func (s *Store) LastAgentText(ctx context.Context, id string) (string, error) {
-	var text string
-	err := s.db.QueryRow(ctx, `SELECT coalesce(body->'agentText'->>'text', '') FROM events
-		WHERE thread_id = $1 AND kind = 'agentText' ORDER BY seq DESC LIMIT 1`, id).Scan(&text)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	return text, err
+	return scalar[string](ctx, s, `SELECT coalesce(body->'agentText'->>'text', '') FROM events
+		WHERE thread_id = $1 AND kind = 'agentText' ORDER BY seq DESC LIMIT 1`, id)
 }
 
 // LastPost is when a person (not an agent) last posted a message or a turn
 // request in any of the threads, or nil.
 func (s *Store) LastPost(ctx context.Context, ids ...string) (*time.Time, error) {
-	var at *time.Time
-	err := s.db.QueryRow(ctx, `SELECT max((body->>'time')::timestamptz) FROM events WHERE thread_id = ANY($1)
-		AND kind IN ('message', 'turnRequest') AND body->>'actor' NOT LIKE 'agent:%'`, ids).Scan(&at)
-	return at, err
+	return scalar[*time.Time](ctx, s, `SELECT max((body->>'time')::timestamptz) FROM events WHERE thread_id = ANY($1)
+		AND kind IN ('message', 'turnRequest') AND body->>'actor' NOT LIKE 'agent:%'`, ids)
 }
 
 // StatusCounts is how many threads have each status.
@@ -465,10 +443,8 @@ func (s *Store) StatusCounts(ctx context.Context) (map[string]int, error) {
 
 // Pushed reports whether the thread's branch was ever pushed to origin.
 func (s *Store) Pushed(ctx context.Context, id string) (bool, error) {
-	var ok bool
-	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM events WHERE thread_id = $1 AND kind = 'autoPush'
-		AND body @> '{"autoPush": {"branchPushed": true}}')`, id).Scan(&ok)
-	return ok, err
+	return scalar[bool](ctx, s, `SELECT EXISTS (SELECT 1 FROM events WHERE thread_id = $1 AND kind = 'autoPush'
+		AND body @> '{"autoPush": {"branchPushed": true}}')`, id)
 }
 
 // Inbox returns the viewer's threads, and others' in which they have an
@@ -498,8 +474,12 @@ func (s *Store) Decisions(ctx context.Context, viewerID string) ([]*bandav1.Even
 		ORDER BY (e.body->>'time')::timestamptz, e.seq`, viewerID)
 }
 
-// listWithView lists threads matching where; $1 is always the viewer.
+// listWithView lists threads matching where, latest first; $1 is always the viewer.
 func (s *Store) listWithView(ctx context.Context, where, viewerID string, args ...any) ([]Thread, error) {
+	return s.listOrdered(ctx, "t.updated_at DESC", where, viewerID, args...)
+}
+
+func (s *Store) listOrdered(ctx context.Context, order, where, viewerID string, args ...any) ([]Thread, error) {
 	rows, _ := s.db.Query(ctx, `SELECT `+cols+`,
 		v.snoozed_until, v.settled_at IS NOT NULL AS settled, t.last_seq > coalesce(v.seen_seq, 0) AS unread,
 		coalesce((SELECT p.title FROM threads p WHERE p.id = t.parent_id), '') AS parent_title,
@@ -507,7 +487,7 @@ func (s *Store) listWithView(ctx context.Context, where, viewerID string, args .
 		t.owner_id <> $1 AND (t.handoff_to = $1 OR t.id IN (SELECT m.thread_id FROM mentions m WHERE m.user_id = $1 AND m.answered_at IS NULL)) AS mentioned,
 		(SELECT pr.data->'summary' FROM pull_requests pr WHERE pr.thread_id = t.id) AS pull_request
 		FROM threads t LEFT JOIN thread_views v ON v.thread_id = t.id AND v.user_id = $1
-		WHERE `+where+` ORDER BY t.updated_at DESC`, append([]any{viewerID}, args...)...)
+		WHERE `+where+` ORDER BY `+order, append([]any{viewerID}, args...)...)
 	return pgx.CollectRows(rows, pgx.RowToStructByName[Thread])
 }
 
@@ -624,9 +604,7 @@ func (s *Store) LatestOf(ctx context.Context, id string, beforeSeq int64, limit 
 
 // Count is the number of the thread's events of a kind.
 func (s *Store) Count(ctx context.Context, id, kind string) (int, error) {
-	var n int
-	err := s.db.QueryRow(ctx, `SELECT count(*) FROM events WHERE thread_id = $1 AND kind = $2`, id, kind).Scan(&n)
-	return n, err
+	return scalar[int](ctx, s, `SELECT count(*) FROM events WHERE thread_id = $1 AND kind = $2`, id, kind)
 }
 
 func (s *Store) events(ctx context.Context, query string, args ...any) ([]*bandav1.Event, error) {

@@ -115,9 +115,7 @@ func (s *Service) refuseIdTokens(ctx context.Context, id, why string) {
 	if told || why == "" {
 		return
 	}
-	if err := s.post(ctx, id, "system", &bandav1.Notice{Text: why}); err != nil {
-		slog.Error("report refused identity tokens", "thread", id, "err", err)
-	}
+	logged("report refused identity tokens", id, s.post(ctx, id, "system", &bandav1.Notice{Text: why}))
 }
 
 func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *emptypb.Empty) (*bandav1.GetWorkloadIdentityResponse, error) {

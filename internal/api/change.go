@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -80,6 +81,15 @@ func (s *Service) change(ctx context.Context, id string, fn func(c *change) erro
 		go s.suspend(ctx, t) // may wait a minute for the last push
 	}
 	return t, nil
+}
+
+// logged logs what went wrong with a thread, if anything did, where there is
+// no caller to tell, and reports whether it did.
+func logged(what, thread string, err error) bool {
+	if err != nil {
+		slog.Error(what, "thread", thread, "err", err)
+	}
+	return err != nil
 }
 
 // post stores an event in thread id that changes nothing else.
