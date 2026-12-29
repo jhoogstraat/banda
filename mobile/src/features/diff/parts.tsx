@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { DiffFile, Note } from '@web/diff.ts';
 import { usePeople } from '@/state/inbox';
 import { useStore, type Store } from '@/state/store';
-import { color, gutter as edge, hairline, Icon, IconButton, languageOf, radius, Row, space, Text, touch, type } from '@/ui';
+import { color, Counts, gutter as edge, hairline, Icon, IconButton, languageOf, radius, Row, space, Text, touch, type } from '@/ui';
 import { CodeLine, codeLines, useCodeSize, type Lines } from '@/ui/code-lines';
 import type { Row as DiffRow } from './rows';
 
@@ -20,17 +20,6 @@ export function linesOf(file: DiffFile): Lines {
 }
 
 const counts = (f: DiffFile) => `${f.add} added, ${f.del} removed`;
-
-/** "+17 −1", in the diff's colors. */
-function Counts({ add, del }: { add: number; del: number }) {
-	return (
-		<Text kind="foot" maxFontSizeMultiplier={1.6} digits>
-			{add > 0 && <Text kind="foot" style={{ color: color.diffAddFg }}>+{add}</Text>}
-			{add > 0 && del > 0 && ' '}
-			{del > 0 && <Text kind="foot" style={{ color: color.diffDelFg }}>−{del}</Text>}
-		</Text>
-	);
-}
 
 export const FileHeader = memo(function FileHeader({ file, open, notes, shared, onPress }: Omit<Extract<DiffRow, { type: 'file' }>, 'type' | 'key'> & { onPress: (f: DiffFile) => void }) {
 	const name = file.path.slice(file.path.lastIndexOf('/') + 1);

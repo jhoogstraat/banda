@@ -9,8 +9,9 @@ import { forges, settings } from '@/state/settings';
 import { useStore } from '@/state/store';
 import { useResource } from '@/state/use-load';
 import { unconnected } from '@web/forge.ts';
-import { AuthMethod, LoginState } from '@web/gen/banda/v1/banda_pb.js';
+import { AuthMethod } from '@web/gen/banda/v1/banda_pb.js';
 import { profileLabel } from '@web/profiles.ts';
+import { accountState } from '@web/settings.ts';
 import { confirm } from '@/ui';
 import { ActRow, FormPage, GoRow, Group, Line, Problem } from '@/ui/form';
 
@@ -21,7 +22,7 @@ export function SettingsScreen() {
 	const { me, loginNeeded } = useStore(inbox, (s) => ({ me: s.me, loginNeeded: s.loginNeeded }));
 	const { appearance, notify } = useStore(prefs, (s) => s);
 	const server = useStore(session, (s) => s.current?.server ?? '');
-	const claude = loginNeeded || !!res?.accounts.some((a) => a.authMethod !== AuthMethod.API_KEY && a.loginState === LoginState.LOGGED_OUT);
+	const claude = loginNeeded || !!res?.accounts.some((a) => a.authMethod !== AuthMethod.API_KEY && accountState(a).is === 'missing');
 	const accounts = !!known?.forges.some(unconnected);
 
 	const more: Partial<Record<SettingsPage, { value?: string; attention?: boolean }>> = {

@@ -10,6 +10,7 @@ import {
 import { haptic } from './haptics';
 import type { SFSymbol } from './icon';
 import { Choices, type Choice } from './menu';
+import { Close } from './page';
 import { color } from './theme';
 
 // Settings pages and a thread's sheets are the system's own forms (SwiftUI): these are their parts, in Banda's colors.
@@ -56,9 +57,7 @@ export function Sheet({ action, ...page }: PageProps & { action?: { title: strin
 	const off = action?.disabled || action?.busy;
 	return (
 		<>
-			<Stack.Toolbar placement="left">
-				<Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
-			</Stack.Toolbar>
+			<Close />
 			{action && (
 				<Stack.Toolbar placement="right">
 					{/* A filled button that is off is gray on gray. */}

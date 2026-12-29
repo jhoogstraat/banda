@@ -5,16 +5,9 @@ import { inbox } from '@/state/inbox';
 import { notify, setKinds, turnOff, turnOn } from '@/state/notify';
 import { prefs, type Prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
-import type { AlertKind } from '@web/inbox.ts';
+import { alertKinds } from '@web/inbox.ts';
 import { useCall } from '@/ui';
 import { ActRow, FormPage, Group, Hint, PickRow, Problem, SwitchRow } from '@/ui/form';
-
-const kinds: [AlertKind, string, string][] = [
-	['asks', 'My agent asks or fails', 'A permission, a plan, a question, a teammate asks to run it, or the thread failed'],
-	['done', 'My agent finishes', ''],
-	['mention', 'Mentions', 'Also a thread handed to me'],
-	['login', 'Login needed', 'Claude Code needs me to log in again']
-];
 
 /** What this phone tells me, and whether that works while the app is closed. */
 export function NotificationsScreen() {
@@ -42,7 +35,7 @@ export function NotificationsScreen() {
 			</Group>
 			{shown && (
 				<Group title="Tell me when">
-					{kinds.map(([kind, label, note]) => (
+					{alertKinds.map(([kind, label, note]) => (
 						<SwitchRow
 							key={kind}
 							title={label}

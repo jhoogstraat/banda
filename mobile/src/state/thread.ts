@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { AppState } from 'react-native';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { useFocusEffect } from 'expo-router';
-import Storage from 'expo-sqlite/kv-store';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
 import { apply, itemAt, newChat, prepend, type Chat } from '@web/events.ts';
@@ -11,6 +10,7 @@ import { repoFixable } from '@web/chat-text.ts';
 import { retryText } from '@web/compose.ts';
 import { rows, type Row } from './chat-view';
 import { inbox } from './inbox';
+import { seen } from './prefs';
 import { createStore, type Store } from './store';
 import { keepOpen, onScreen } from './stream';
 
@@ -58,15 +58,6 @@ export type ThreadState = {
 	newFrom?: number;
 };
 
-// The last event I saw of each thread. Of the latest 300 threads only, or it would grow for ever.
-const seen = new Map<string, number>(JSON.parse(Storage.getItemSync('seen') ?? '[]'));
-function saw(id: string, seq: number) {
-	seen.delete(id);
-	seen.set(id, seq);
-	if (seen.size > 300) seen.delete(seen.keys().next().value!);
-	Storage.setItemSync('seen', JSON.stringify([...seen]));
-}
-
 export class OpenThread {
 	readonly id: string;
 	readonly state: Store<ThreadState>;
@@ -85,7 +76,7 @@ export class OpenThread {
 
 	constructor(id: string) {
 		this.id = id;
-		this.seen = seen.get(id) ?? 0;
+		this.seen = seen.get(id);
 		const known = [...inbox.get().list, ...inbox.get().mentioned].find((t) => t.id === id);
 		this.state = createStore<ThreadState>({
 			thread: known, // the list's copy shows the header at once; the stream sends the rest
@@ -171,7 +162,7 @@ export class OpenThread {
 		this.reading = setTimeout(() => {
 			if (!this.looks || !onScreen()) return;
 			api.setView({ threadId: this.id, read: true }).catch(() => {});
-			saw(this.id, Number(this.chat.seq));
+			seen.set(this.id, Number(this.chat.seq));
 		}, 500);
 	};
 

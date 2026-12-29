@@ -69,6 +69,12 @@ export const raceTitle = (t: Thread) => t.title.replace(/ \(\d+\/\d+\)$/, '');
 // Which setting (Settings, Notifications) an alert falls under: my agent asks or fails (both block me), it finishes, a mention (or
 // handoff), a login needed.
 export type AlertKind = 'asks' | 'done' | 'mention' | 'login';
+export const alertKinds: [AlertKind, string, string][] = [
+	['asks', 'My agent asks or fails', 'A permission, a plan, a question, a teammate asks to run it, or the thread failed'],
+	['done', 'My agent finishes', ''],
+	['mention', 'Mentions', 'Also a thread handed to me'],
+	['login', 'Login needed', 'Claude Code needs me to log in again']
+];
 export type Alert = { href: string; title: string; body: string; kind: AlertKind };
 
 // What deserves a notification between two inbox snapshots, for my threads unless snoozed or settled: a new

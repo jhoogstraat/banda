@@ -1,5 +1,4 @@
 import type { ComponentType, ReactNode } from 'react';
-import { ScrollView } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { usePeople } from '@/state/inbox';
@@ -7,15 +6,16 @@ import { useStore } from '@/state/store';
 import { useThread, type OpenThread } from '@/state/thread';
 import { Empty, LoadState } from './empty';
 import { Sheet } from './form';
+import { Page } from './page';
 
 /** A page of a thread, once the thread is loaded. */
 export function ThreadGate({ open, children }: { open: OpenThread; children: (thread: Thread) => ReactNode }) {
 	const thread = useStore(open.state, (s) => (s.loaded && !s.missing ? s.thread : undefined));
 	if (thread) return children(thread);
 	return (
-		<ScrollView contentInsetAdjustmentBehavior="automatic">
+		<Page>
 			<NoThread open={open} />
-		</ScrollView>
+		</Page>
 	);
 }
 

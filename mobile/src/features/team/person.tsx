@@ -1,13 +1,13 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { api } from '@/api/client';
 import { inbox, usePeople } from '@/state/inbox';
 import { openTab } from '@/state/links';
 import { useStore } from '@/state/store';
 import { team, useTeam } from '@/state/team';
 import { useLoad } from '@/state/use-load';
-import { boardGroup, type BoardGroups } from '@web/projects.ts';
-import { Alone, Avatar, Button, color, Empty, ErrorText, gutter, LoadState, space, Text } from '@/ui';
+import { boardGroup, titleOf, type BoardGroups } from '@web/projects.ts';
+import { Alone, Avatar, Button, color, Column, Empty, ErrorText, gutter, LoadState, Page, Row, space, Tap, Text } from '@/ui';
 import { BoardGroup } from './board-row';
 
 /** A person: who they are, whether they're here, and their threads grouped as on the board, with the settled and old ones folded. */
@@ -37,24 +37,26 @@ export function PersonScreen() {
 	return (
 		<>
 			<Stack.Screen options={{ title: mine ? 'You' : name(id) }} />
-			<ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-				<View style={styles.head}>
+			<Page style={styles.page}>
+				<Row gap={space.l} style={styles.head}>
 					<Avatar name={name(id)} size={64} />
-					<View style={styles.who}>
+					<Column gap={2} fill>
 						<Text kind="title">{name(id)}</Text>
 						<Text kind="sub" tone="muted" selectable>
 							{user?.email}
 						</Text>
 						{here && (
-							<Pressable style={styles.here} onPress={() => router.push(`/t/${here.id}`)} accessibilityRole="link" accessibilityLabel={`Here now in ${here.title || 'Untitled thread'}`}>
-								<View style={styles.dot} />
-								<Text kind="sub" numberOfLines={2} style={styles.grow}>
-									Here now in <Text kind="sub" style={styles.link}>{here.title || 'Untitled thread'}</Text>
-								</Text>
-							</Pressable>
+							<Tap href={`/t/${here.id}`} label={`Here now in ${titleOf(here)}`}>
+								<Row gap={6} top>
+									<View style={styles.dot} />
+									<Text kind="sub" numberOfLines={2} fill>
+										Here now in <Text kind="sub" style={styles.link}>{titleOf(here)}</Text>
+									</Text>
+								</Row>
+							</Tap>
 						)}
-					</View>
-				</View>
+					</Column>
+				</Row>
 				{mine && <Button title="Settings" icon="gearshape" small style={styles.settings} onPress={() => openTab('/settings')} />}
 				{!board && <LoadState />}
 				<BoardGroup name={mine ? 'Needs you' : 'Needs them'} list={g.needs} now={now} />
@@ -73,18 +75,15 @@ export function PersonScreen() {
 						</Text>
 					)
 				)}
-			</ScrollView>
+			</Page>
 		</>
 	);
 }
 
 const styles = StyleSheet.create({
-	page: { paddingBottom: space.xl, gap: space.s },
-	head: { flexDirection: 'row', alignItems: 'center', gap: space.l, paddingHorizontal: gutter, paddingTop: space.s },
-	who: { flex: 1, gap: 2 },
-	here: { flexDirection: 'row', gap: 6 },
+	page: { gap: space.s },
+	head: { paddingHorizontal: gutter, paddingTop: space.s },
 	dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6, backgroundColor: color.success },
-	grow: { flex: 1 },
 	link: { textDecorationLine: 'underline', textDecorationColor: color.mutedFg },
 	settings: { alignSelf: 'flex-start', marginHorizontal: gutter },
 	pad: { paddingHorizontal: gutter }

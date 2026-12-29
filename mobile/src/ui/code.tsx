@@ -58,7 +58,7 @@ export const spans = (line: Span[]) =>
 	));
 
 /** Copies a text and says so with a tick. */
-export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
 	const [copied, setCopied] = useState(false);
 	useEffect(() => {
 		if (!copied) return;

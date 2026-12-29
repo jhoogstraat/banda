@@ -1,11 +1,14 @@
 // Threads by project, by what they wait on and by how the team board groups them. Shared with the mobile app.
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { Status, type Thread } from './gen/banda/v1/banda_pb.js';
+import { SearchKind, Status, type BriefItem, type BriefResponse, type Thread } from './gen/banda/v1/banda_pb.js';
 import { asking, asks } from './inbox.ts';
 
 // The project of threads without a repository, where a project is a repo URL and '' means all of them.
 export const noRepo = 'none';
 export const projectOf = (t: { repoUrl: string }) => t.repoUrl || noRepo;
+
+/** The projects of `threads`, in their order. */
+export const projectsOf = (threads: { repoUrl: string }[]) => [...new Set(threads.map(projectOf))];
 
 // "github.com/org/repo.git" -> "org/repo".
 export const projectName = (url: string) =>
@@ -21,6 +24,12 @@ export const projectName = (url: string) =>
 export type Filter = { project: string; text: string };
 export const matches = (t: { title: string; repoUrl: string }, { project, text }: Filter) =>
 	(!project || projectOf(t) === project) && `${t.title} ${projectName(t.repoUrl)}`.toLowerCase().includes(text.trim().toLowerCase());
+
+export const titleOf = (t: { title: string }) => t.title || 'Untitled thread';
+
+/** Who an actor is: a user's id, or "agent:<threadId>" for another agent posting through MCP. */
+export const nameOf = (users: { id: string; name: string }[], id: string) =>
+	id.startsWith('agent:') ? `Agent · ${id.slice(6, 12)}` : (users.find((u) => u.id === id)?.name ?? id);
 
 export const lastActive = (t: Thread) => {
 	const ts = t.activity?.time ?? t.updatedAt;
@@ -77,3 +86,22 @@ export function doing(t: Thread, me: string | undefined, name: (id: string) => s
 	if (!a?.text) return t.status === Status.ERRORED ? 'Errored' : '';
 	return a.actor === 'agent' ? `Agent: ${a.text}` : a.actor === 'system' ? a.text : `${name(a.actor)}: ${a.text}`;
 }
+
+/** What happened since my last visit, by what it asks of me; only what there is. */
+export const briefSections = (b: BriefResponse) =>
+	(
+		[
+			['Waiting on you', b.waiting],
+			['Finished', b.finished],
+			['Sub-threads started', b.spawned],
+			['Settled', b.settled]
+		] as [string, BriefItem[]][]
+	).filter(([, list]) => list.length);
+
+/** What a search can be limited to: as the address says it (?kind=), as people read it, and as the API takes it. */
+export const searchKinds: [string, string, SearchKind][] = [
+	['', 'Everything', SearchKind.UNSPECIFIED],
+	['people', 'Messages', SearchKind.PEOPLE],
+	['agent', 'Agent replies', SearchKind.AGENT],
+	['code', 'Tool calls and reviews', SearchKind.CODE]
+];

@@ -5,7 +5,7 @@ import { where, type Comment } from '@web/diff.ts';
 import { composeOf, useDraft } from '@/state/compose';
 import { useStore } from '@/state/store';
 import { EditLines } from '@/features/cards';
-import { color, Field, gutter, space, Text } from '@/ui';
+import { Close, color, Field, gutter, space, Text } from '@/ui';
 import { ReviewSheet } from './review';
 
 /**
@@ -17,9 +17,7 @@ export function CommentSheet() {
 	if (review)
 		return (
 			<>
-				<Stack.Toolbar placement="left">
-					<Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
-				</Stack.Toolbar>
+				<Close />
 				<ReviewSheet id={id} />
 			</>
 		);

@@ -1,4 +1,3 @@
-import { ScrollView } from 'react-native';
 import { Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { useStore } from '@/state/store';
@@ -6,6 +5,7 @@ import { isOwner, type OpenThread } from '@/state/thread';
 import { Button } from './button';
 import { ErrorText } from './card';
 import { Empty, LoadState } from './empty';
+import { Page } from './page';
 import { useCall } from './use-call';
 
 /**
@@ -21,7 +21,7 @@ export function EnvironmentState({ open, thread, error: failure, retry }: { open
 	const wake = () => run(() => api.wake(id));
 
 	return (
-		<ScrollView contentInsetAdjustmentBehavior="automatic">
+		<Page>
 			{thread.status === Status.STARTING ? (
 				<Starting waiting={waiting} />
 			) : thread.status === Status.SUSPENDED && thread.environmentDeleted ? (
@@ -40,7 +40,7 @@ export function EnvironmentState({ open, thread, error: failure, retry }: { open
 				<LoadState error={error} retry={retry} />
 			)}
 			<ErrorText text={failed} style={{ paddingHorizontal: 32 }} />
-		</ScrollView>
+		</Page>
 	);
 }
 

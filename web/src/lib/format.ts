@@ -8,6 +8,9 @@ export const initials = (name: string) =>
 		.join("")
 		.toUpperCase();
 
+/** A person keeps their color everywhere, so faces are told apart before names are read: its hue. */
+export const hue = (name: string) => [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)!) % 360, 0);
+
 // Relative age of a timestamp: "now", "5m", "2h", "3d".
 export function ago(ts?: Timestamp, now = Date.now()) {
 	const s = ts ? (now - timestampMs(ts)) / 1000 : 0;

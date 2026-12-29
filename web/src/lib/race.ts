@@ -1,12 +1,23 @@
 // The tries of a race side by side: what tells them apart, what differs and what a judge gets to read. Shared with the
 // mobile app.
 import type { DiffFile } from './diff';
-import type { RaceEntry } from './gen/banda/v1/banda_pb.js';
+import type { Event, RaceEntry, Thread } from './gen/banda/v1/banda_pb.js';
 
 export const seconds = (ms: bigint) => {
 	const s = Math.round(Number(ms) / 1000);
 	return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 };
+
+/** Threads that were started together, in the order given. */
+export function races(threads: Thread[]) {
+	const by = new Map<string, Thread[]>();
+	for (const t of threads) by.set(t.raceId, [...(by.get(t.raceId) ?? []), t]);
+	return [...by.values()];
+}
+
+/** After this event a try reads differently beside the others: it has to be loaded again. */
+export const changesTry = (kind: Event['kind']) =>
+	kind.case === 'agentText' || kind.case === 'turnEnded' || kind.case === 'diffChanged' || kind.case === 'statusChanged' || kind.case === 'agentSettings' || kind.case === 'forkNote';
 
 // A try is told apart by its model and effort; the same settings get a number.
 export function tryLabels(entries: RaceEntry[]) {

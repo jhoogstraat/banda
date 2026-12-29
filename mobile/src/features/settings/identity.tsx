@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button as SwiftButton, SwipeActions } from '@expo/ui/swift-ui';
 import { tint } from '@expo/ui/swift-ui/modifiers';
@@ -11,7 +11,7 @@ import { identity } from '@/state/settings';
 import { useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
 import { jwksToPem, recipes, type Step } from '@web/identity-recipes.ts';
-import { Alone, Button, choose, ChoiceMenu, Code, color, confirm, Empty, gutter, LoadState, Note, Shelf, space, Text, useCall } from '@/ui';
+import { Alone, Button, choose, ChoiceMenu, Code, color, Column, confirm, Empty, gutter, LoadState, Note, Page, Row, Shelf, space, Text, useCall } from '@/ui';
 import { ActRow, CopyRow, FormPage, GoRow, Group, Hint, Problem, TextRow } from '@/ui/form';
 
 /** Banda's issuer and the team's audiences: short-lived tokens naming each thread's owner, for secret managers and clouds to trust. */
@@ -103,12 +103,12 @@ export function RecipesScreen() {
 	const all = recipes({ issuer: wi.issuer, audience: chosen.audience, path: chosen.path, repo, email: wi.email || 'you@example.com', pems });
 	const r = all.find((x) => x.id === id) ?? all[0];
 	return (
-		<ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-			<View style={styles.chips}>
+		<Page style={styles.page}>
+			<Row wrap style={styles.chips}>
 				<ChoiceMenu label="Recipe" value={r.id} options={all.map((x) => [x.id, x.label] as const)} onPick={setId} />
 				{wi.audiences.length > 1 && <ChoiceMenu label="Audience" value={chosen.audience} options={wi.audiences.map((a) => a.audience)} onPick={setAudience} />}
 				<ChoiceMenu label="Only threads on" value={repo} options={[...wi.repos, ['', 'Any repository']]} onPick={setForRepo} />
-			</View>
+			</Row>
 			<Text kind="foot" tone="muted">
 				{repo ? `Only threads on ${repo}; pick another or any. ` : 'Threads on any repository. '}
 				Every recipe binds the person too: a thread’s repository is only what it was created with, and anyone can name any repository, so it narrows access and never grants it.
@@ -116,14 +116,14 @@ export function RecipesScreen() {
 			<Text>{r.intro}</Text>
 			{!wi.email && <Note tone="warning" icon="exclamationmark.triangle" text="You signed in without an email, so tokens can’t name you: the recipes show you@example.com." />}
 			{r.steps.map((s) => <RecipeStep key={`${r.id} ${s.title}`} step={s} />)}
-		</ScrollView>
+		</Page>
 	);
 }
 
 function RecipeStep({ step: s }: { step: Step }) {
 	const [open, setOpen] = useState(!s.optional);
 	return (
-		<View style={styles.step}>
+		<Column>
 			{s.optional ? <Shelf title={s.title} open={open} onToggle={() => setOpen(!open)} inset={0} /> : <Text kind="heading">{s.title}</Text>}
 			{open && s.note && (
 				<Text kind="sub" tone="muted">
@@ -131,12 +131,11 @@ function RecipeStep({ step: s }: { step: Step }) {
 				</Text>
 			)}
 			{open && s.code && <Code code={s.code} lang={s.lang} />}
-		</View>
+		</Column>
 	);
 }
 
 const styles = StyleSheet.create({
-	page: { paddingHorizontal: gutter, paddingBottom: space.xxl, gap: space.l },
-	chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingTop: space.s },
-	step: { gap: space.s }
+	page: { paddingHorizontal: gutter, gap: space.l },
+	chips: { paddingTop: space.s }
 });

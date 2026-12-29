@@ -6,8 +6,9 @@ import { errorText } from '@/api/error';
 import { openHref } from '@/state/links';
 import { settle, snooze } from '@/state/shelve';
 import { fixable, openThread } from '@/state/thread';
-import { haptic, type SFSymbol } from '@/ui';
+import { ask, haptic, type SFSymbol } from '@/ui';
 import { Mode, Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { titleOf } from '@web/projects.ts';
 import { noun } from '@web/pullrequests.ts';
 import { isSnoozed } from '@web/snooze.ts';
 
@@ -24,7 +25,7 @@ async function act(t: Thread, where: 'list' | 'thread', call: () => Promise<unkn
 			await call();
 		} catch (e) {
 			ok = false;
-			Alert.alert(t.title || 'Untitled thread', errorText(e));
+			Alert.alert(titleOf(t), errorText(e));
 		}
 	if (ok) haptic.done();
 	else haptic.failed();
@@ -33,16 +34,7 @@ async function act(t: Thread, where: 'list' | 'thread', call: () => Promise<unkn
 const when = (d: Date) => d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
 
 const rename = (t: Thread, where: 'list' | 'thread') =>
-	Alert.prompt(
-		'Rename this thread',
-		'Everyone sees the new title.',
-		[
-			{ text: 'Cancel', style: 'cancel' },
-			{ text: 'Rename', isPreferred: true, onPress: (title?: string) => void (title?.trim() && title !== t.title && act(t, where, () => api.updateThread({ threadId: t.id, title }))) }
-		],
-		'plain-text',
-		t.title
-	);
+	ask('Rename this thread', 'Everyone sees the new title.', 'Rename', (title) => title !== t.title && act(t, where, () => api.updateThread({ threadId: t.id, title })), t.title);
 
 /**
  * What I can do with a thread, in groups: the menu under a thread's title and the one a long press opens in a list.

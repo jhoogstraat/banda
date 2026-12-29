@@ -1,14 +1,12 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
 import { Button, SwipeActions } from '@expo/ui/swift-ui';
 import { tint } from '@expo/ui/swift-ui/modifiers';
 import { userName } from '@/state/inbox';
 import type { SecretInfo } from '@web/gen/banda/v1/banda_pb.js';
 import { since } from '@web/format.ts';
-import { choose, color, confirm, useCall } from '@/ui';
+import { secretNameProblem } from '@web/settings.ts';
+import { ask, choose, color, confirm, useCall } from '@/ui';
 import { ActRow, FormPage, GoRow, Group, Problem, TextRow } from '@/ui/form';
-
-const validName = (n: string) => /^[A-Z_][A-Z0-9_]*$/.test(n);
 
 type Props = {
 	title: string;
@@ -34,7 +32,8 @@ export function SecretsForm({ title, note, start = '', secrets, loadError, reloa
 	async function add() {
 		if (!name.trim() || !value) return;
 		const save = async () => {
-			if (!validName(name.trim())) throw new Error('Names are environment variables: capital letters, digits and _, not starting with a digit.');
+			const wrong = secretNameProblem(name.trim());
+			if (wrong) throw new Error(wrong);
 			await set(name.trim(), value);
 		};
 		if (await run(save, { key: 'add' })) {
@@ -44,7 +43,7 @@ export function SecretsForm({ title, note, start = '', secrets, loadError, reloa
 		}
 	}
 	const replace = (n: string) =>
-		Alert.prompt(`New value of ${n}`, undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Save', onPress: (v?: string) => void (v && run(() => set(n, v), { key: n })) }], 'secure-text');
+		ask(`New value of ${n}`, undefined, 'Save', (v) => run(() => set(n, v), { key: n }), '', 'secure-text');
 	async function drop(n: string) {
 		if (await confirm(`Delete the ${title === 'Secrets' ? '' : 'team '}secret ${n}?`, gone, 'Delete secret', true)) await run(() => remove(n), { key: n });
 	}

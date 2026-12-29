@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Linking, StyleSheet, useColorScheme, View } from 'react-native';
 import { Stack } from 'expo-router';
-import { useHeaderHeight, useIsFocused } from 'expo-router/react-navigation';
+import { useIsFocused } from 'expo-router/react-navigation';
 import { WebView } from 'react-native-webview';
 import type { PreviewPort } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
-import { color, confirm, ErrorText, Field, gutter, hairline, haptic, IconButton, LoadState, Note, space, type } from '@/ui';
+import { Below, color, confirm, ErrorText, Field, gutter, hairline, haptic, IconButton, LoadState, Note, Row, space, type } from '@/ui';
 import { addressOf, allowed, darkCanvas, inside } from './address';
 
 // The preview origin's cookie says which thread and port it shows, one for all web views: what it was set to last.
@@ -18,7 +18,7 @@ const tellSchemes = `window.ReactNativeWebView.postMessage(getComputedStyle(docu
 const label = ({ port, process }: PreviewPort) => `Port ${port}${process ? ` · ${process}` : ''}`;
 
 /** What listens on `port`, in a web view with a browser's controls. */
-export function Page({ threadId, port, ports, onPort }: { threadId: string; port: number; ports: PreviewPort[]; onPort: (port: number) => void }) {
+export function Preview({ threadId, port, ports, onPort }: { threadId: string; port: number; ports: PreviewPort[]; onPort: (port: number) => void }) {
 	const view = useRef<WebView<object>>(null);
 	const [source, setSource] = useState<{ uri: string }>();
 	const [origin, setOrigin] = useState(''); // the preview's
@@ -28,7 +28,6 @@ export function Page({ threadId, port, ports, onPort }: { threadId: string; port
 	const [error, setError] = useState('');
 	const [schemes, setSchemes] = useState('');
 	const dark = useColorScheme() === 'dark';
-	const top = useHeaderHeight();
 	const focused = useIsFocused();
 	const mine = `${threadId}|${port}`;
 	const current = ports.find((p) => p.port === port);
@@ -84,7 +83,7 @@ export function Page({ threadId, port, ports, onPort }: { threadId: string; port
 	}, [focused]);
 
 	return (
-		<View style={[styles.page, { paddingTop: top }]}>
+		<Below>
 			{/* The app's own sideways drags must not leave the page; the left edge still does. */}
 			<Stack.Screen options={{ title: current ? label(current) : `Port ${port}`, fullScreenGestureEnabled: false }} />
 			<Stack.Toolbar placement="right">
@@ -99,7 +98,7 @@ export function Page({ threadId, port, ports, onPort }: { threadId: string; port
 				)}
 				<Stack.Toolbar.Button icon="safari" accessibilityLabel="Open in the browser" onPress={() => openOutside(at.url || `${origin}/`)} />
 			</Stack.Toolbar>
-			<View style={styles.bar}>
+			<Row gap={space.xs} style={styles.bar}>
 				<IconButton icon="chevron.left" label="Back in the app" disabled={!at.back} onPress={() => view.current?.goBack()} />
 				<IconButton icon="chevron.right" label="Forward in the app" disabled={!at.forward} onPress={() => view.current?.goForward()} />
 				<Field
@@ -118,7 +117,7 @@ export function Page({ threadId, port, ports, onPort }: { threadId: string; port
 					style={styles.address}
 				/>
 				<IconButton icon="arrow.clockwise" label="Reload" onPress={() => (haptic.tap(), reload())} />
-			</View>
+			</Row>
 			<View style={styles.line}>{progress < 1 && <View style={[styles.progress, { width: `${progress * 100}%` }]} />}</View>
 			<ErrorText text={error} style={styles.note} />
 			{!listening && <Note icon="bolt.slash" text={`Nothing listens on port ${port} anymore. The page loads again when it's back.`} style={styles.note} />}
@@ -148,13 +147,12 @@ export function Page({ threadId, port, ports, onPort }: { threadId: string; port
 					allowsInlineMediaPlayback
 				/>
 			)}
-		</View>
+		</Below>
 	);
 }
 
 const styles = StyleSheet.create({
-	page: { flex: 1, backgroundColor: color.bg },
-	bar: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingHorizontal: space.s, paddingBottom: space.s },
+	bar: { paddingHorizontal: space.s, paddingBottom: space.s },
 	address: { ...type.code, lineHeight: undefined, flex: 1 },
 	line: { height: 2, borderBottomWidth: hairline, borderColor: color.border },
 	progress: { height: 2, backgroundColor: color.fg },

@@ -49,9 +49,16 @@ export const drafts = {
 	set: (id: string, text: string) => (text ? Storage.setItemSync(`draft.${id}`, text) : Storage.removeItemSync(`draft.${id}`))
 };
 
+/** The last event I saw of each thread; of the latest 300 threads only, or it would grow for ever. */
+export const seen = {
+	all: () => JSON.parse(Storage.getItemSync('seen') ?? '[]') as [string, number][],
+	get: (id: string) => seen.all().find(([key]) => key === id)?.[1] ?? 0,
+	set: (id: string, seq: number) => Storage.setItemSync('seen', JSON.stringify([...seen.all().filter(([key]) => key !== id), [id, seq]].slice(-300)))
+};
+
 /** `person` signed in: unless they were the last one here, forgets the drafts and what was seen. The phone's own settings stay. */
 export function keepFor(person: string) {
 	if (person === prefs.get().person) return;
-	for (const key of Storage.getAllKeysSync()) if (/^(draft|seen)\./.test(key)) Storage.removeItemSync(key);
+	for (const key of Storage.getAllKeysSync()) if (/^(draft\.|seen)/.test(key)) Storage.removeItemSync(key);
 	prefs.set({ person, project: '', push: '' }); // the last person's pushes ended with their session
 }

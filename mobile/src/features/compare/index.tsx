@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { api } from '@/api/client';
@@ -11,8 +11,8 @@ import { parseDiff } from '@web/diff.ts';
 import { ago, usd } from '@web/format.ts';
 import { Status, type RaceEntry, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { raceTitle } from '@web/inbox.ts';
-import { diffStats, differences, isPicked, judgePrompt, seconds, tryLabels } from '@web/race.ts';
-import { Alone, Button, Card, Chip, choose, color, Empty, ErrorText, gutter, Icon, ListRow, LoadState, Markdown, Row, SectionTitle, Separator, Shelf, space, StatusDot, StatusMark, Text, useCall } from '@/ui';
+import { changesTry, diffStats, differences, isPicked, judgePrompt, races, seconds, tryLabels } from '@web/race.ts';
+import { Alone, Button, Card, Chip, choose, Column, Counts, Empty, ErrorText, gutter, ListRow, LoadState, Markdown, Note, Page, Row, SectionTitle, Separator, Shelf, space, StatusDot, StatusMark, Tap, Text, useCall } from '@/ui';
 
 /** The tries of a race (?race=) or any threads (?ids=a,b) against each other; without either, the recent races. */
 export function CompareScreen() {
@@ -21,15 +21,11 @@ export function CompareScreen() {
 }
 
 function Races() {
-	const { data: races, error, reload } = useLoad(async () => {
-		const by = new Map<string, Thread[]>();
-		for (const t of (await api.listThreads({ races: true })).threads) by.set(t.raceId, [...(by.get(t.raceId) ?? []), t]);
-		return [...by.values()];
-	}, []);
+	const { data: all, error, reload } = useLoad(async () => races((await api.listThreads({ races: true })).threads), []);
 	const { me, name } = usePeople();
 	const now = useStore(inbox, (s) => s.now);
-	if (!races) return <Alone><LoadState error={error} retry={reload} /></Alone>;
-	if (!races.length)
+	if (!all) return <Alone><LoadState error={error} retry={reload} /></Alone>;
+	if (!all.length)
 		return (
 			<Alone>
 				<Empty icon="flag.checkered" title="No races yet" text="Start one prompt as several threads and compare what each makes of it: “tries” on the new-thread page.">
@@ -37,25 +33,25 @@ function Races() {
 				</Empty>
 			</Alone>
 		);
-	const list = (title: string, races: Thread[][]) =>
-		races.length > 0 && (
+	const list = (title: string, some: Thread[][]) =>
+		some.length > 0 && (
 			<View>
 				<SectionTitle title={title} />
-				{races.map((r, i) => (
+				{some.map((r, i) => (
 					<View key={r[0].raceId}>
 						{i > 0 && <Separator />}
 						<ListRow
 							title={raceTitle(r[0])}
 							subtitle={[`${r.length} tries`, r[0].ownerId !== me?.id && name(r[0].ownerId), ago(r[0].createdAt, now)].filter(Boolean).join(' · ')}
 							trailing={
-								<View style={styles.dots}>
+								<Row gap={space.xs}>
 									{r.map((t) => (
 										<StatusDot key={t.id} status={t.status} />
 									))}
-								</View>
+								</Row>
 							}
 							chevron
-							onPress={() => router.push(`/compare?race=${r[0].raceId}`)}
+							href={`/compare?race=${r[0].raceId}`}
 						/>
 					</View>
 				))}
@@ -64,10 +60,10 @@ function Races() {
 	return (
 		<>
 			<Stack.Screen options={{ title: 'Races' }} />
-			<ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-				{list('Your races', races.filter((r) => r[0].ownerId === me?.id))}
-				{list('Teammates’ races', races.filter((r) => r[0].ownerId !== me?.id))}
-			</ScrollView>
+			<Page style={styles.page}>
+				{list('Your races', all.filter((r) => r[0].ownerId === me?.id))}
+				{list('Teammates’ races', all.filter((r) => r[0].ownerId !== me?.id))}
+			</Page>
 		</>
 	);
 }
@@ -126,7 +122,7 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 					const k = event.kind;
 					if (k.case === 'agentTextDelta') write(id, (writing[id] ?? '') + k.value.text);
 					if (k.case === 'agentText') write(id, '');
-					if (['agentText', 'turnEnded', 'diffChanged', 'statusChanged', 'agentSettings', 'forkNote'].includes(k.case!)) later(id, 250, refresh);
+					if (changesTry(k)) later(id, 250, refresh);
 				}
 			});
 		}
@@ -162,12 +158,12 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 	return (
 		<>
 			<Stack.Screen options={{ title: `${entries.length} tries` }} />
-			<ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-				<View style={styles.head}>
+			<Page style={styles.page}>
+				<Column gap={space.m} style={styles.head}>
 					<Text kind="title">{task}</Text>
 					{entries.length > 1 && <Button title="Ask an agent to judge" icon="hammer" small busy={running === 'judge'} onPress={judge} style={styles.judge} />}
 					<ErrorText text={error || loadError} />
-				</View>
+				</Column>
 				{differs.length > 0 && (
 					<View accessibilityLabel="What differs">
 						<Shelf title="What differs" count={differs.length} open={open} onToggle={() => setOpen(!open)} />
@@ -187,7 +183,7 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 						pick={() => run(() => api.racePick({ threadId: e.thread!.id }), { key: e.thread!.id })}
 					/>
 				))}
-			</ScrollView>
+			</Page>
 		</>
 	);
 }
@@ -196,39 +192,30 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 function Differs({ d, labels, ids }: { d: ReturnType<typeof differences>[number]; labels: string[]; ids: string[] }) {
 	const slash = d.path.lastIndexOf('/') + 1;
 	const changed = d.per.flatMap((f, i) => (f ? [{ title: labels[i], run: () => router.push({ pathname: '/t/[id]/diff', params: { id: ids[i], file: d.path } }) }] : []));
+	const said = d.per.map((f, i) => `${labels[i]}: ${f ? `${f.add} added, ${f.del} removed` : 'not changed'}`).join('. ');
 	return (
-		<Pressable onPress={() => (changed.length > 1 ? choose(changed, d.path) : changed[0]?.run())} style={({ pressed }) => [styles.file, pressed && { backgroundColor: color.pressed }]} accessibilityRole="button" accessibilityHint="Opens the file’s changes" accessibilityLabel={`${d.path}, ${d.kind}. ${d.per.map((f, i) => `${labels[i]}: ${f ? `${f.add} added, ${f.del} removed` : 'not changed'}`).join('. ')}`}>
-			<View style={styles.line}>
-				<Text kind="code" numberOfLines={1} ellipsizeMode="head" style={styles.grow}>
-					<Text kind="code" tone="muted">
-						{d.path.slice(0, slash)}
+		<Tap fills label={`${d.path}, ${d.kind}. ${said}`} hint="Opens the file’s changes" onPress={() => (changed.length > 1 ? choose(changed, d.path) : changed[0]?.run())}>
+			<Column gap={2} style={styles.file}>
+				<Row>
+					<Text kind="code" numberOfLines={1} ellipsizeMode="head" fill>
+						<Text kind="code" tone="muted">
+							{d.path.slice(0, slash)}
+						</Text>
+						{d.path.slice(slash)}
 					</Text>
-					{d.path.slice(slash)}
-				</Text>
-				<Text kind="foot" tone={d.kind === 'Same' ? 'muted' : 'warning'} weight={d.kind === 'Same' ? undefined : '600'}>
-					{d.kind}
-				</Text>
-			</View>
-			<View style={styles.counts}>
-				{d.per.map((f, i) => (
-					<Text key={i} kind="caption" tone="muted" style={styles.numbers}>
-						#{i + 1}{' '}
-						{f ? (
-							<>
-								<Text kind="caption" style={{ color: color.diffAddFg }}>
-									+{f.add}
-								</Text>{' '}
-								<Text kind="caption" style={{ color: color.diffDelFg }}>
-									−{f.del}
-								</Text>
-							</>
-						) : (
-							'—'
-						)}
+					<Text kind="foot" tone={d.kind === 'Same' ? 'muted' : 'warning'} weight={d.kind === 'Same' ? undefined : '600'}>
+						{d.kind}
 					</Text>
-				))}
-			</View>
-		</Pressable>
+				</Row>
+				<Row gap={space.m} wrap>
+					{d.per.map((f, i) => (
+						<Text key={i} kind="caption" tone="muted" digits>
+							#{i + 1} {f ? <Counts add={f.add} del={f.del} kind="caption" /> : '—'}
+						</Text>
+					))}
+				</Row>
+			</Column>
+		</Tap>
 	);
 }
 
@@ -241,25 +228,19 @@ function Try({ entry: e, label, stats: s, reply, picked, mine, busy, pick }: Try
 	const long = reply.length > 280 || reply.split('\n').length > 4;
 	return (
 		<Card style={styles.card} accessibilityLabel={label}>
-			<View style={styles.line}>
-				<Text kind="heading" numberOfLines={2} style={styles.grow}>
+			<Row>
+				<Text kind="heading" numberOfLines={2} fill>
 					{label}
 				</Text>
 				{picked ? <Chip label="Picked" icon="trophy.fill" tone="success" /> : t.settled ? <Chip label="Settled" tone="muted" /> : <StatusMark status={t.status} />}
-			</View>
-			<Text kind="sub" tone="muted" style={styles.numbers}>
+			</Row>
+			<Text kind="sub" tone="muted" digits>
 				{e.turns} {e.turns === 1 ? 'turn' : 'turns'} · {usd(e.costUsd)} · {seconds(e.durationMs)}
-				{t.repoUrl ? (
+				{!!t.repoUrl && (
 					<>
-						{' '}· {s.files} {s.files === 1 ? 'file' : 'files'}{' '}
-						<Text kind="sub" style={{ color: color.diffAddFg }}>
-							+{s.add}
-						</Text>{' '}
-						<Text kind="sub" style={{ color: color.diffDelFg }}>
-							−{s.del}
-						</Text>
+						{' '}· {s.files} {s.files === 1 ? 'file' : 'files'} <Counts add={s.add} del={s.del} kind="sub" />
 					</>
-				) : null}
+				)}
 			</Text>
 			{reply ? (
 				<View>
@@ -268,38 +249,24 @@ function Try({ entry: e, label, stats: s, reply, picked, mine, busy, pick }: Try
 					</View>
 					{long && <Button title={all ? 'Show less' : 'Show all'} look="plain" tone="muted" small onPress={() => setAll(!all)} style={styles.more} />}
 				</View>
-			) : running ? (
-				<Text kind="sub" tone="muted">
-					Working on it…
-				</Text>
-			) : null}
+			) : (
+				running && <Note text="Working on it…" />
+			)}
 			<Row wrap>
 				<Button title="Open" small onPress={() => router.push(`/t/${t.id}`)} />
-				{t.repoUrl && s.files > 0 && <Button title="Changes" icon="plus.forwardslash.minus" small onPress={() => router.push(`/t/${t.id}/diff`)} />}
+				{!!t.repoUrl && s.files > 0 && <Button title="Changes" icon="plus.forwardslash.minus" small onPress={() => router.push(`/t/${t.id}/diff`)} />}
 				{mine && !picked && !t.settled && <Button title="Pick this one" icon="trophy" small look="filled" busy={busy} onPress={pick} />}
 			</Row>
-			{!t.repoUrl && (
-				<View style={styles.line}>
-					<Icon name="info.circle" size={13} tone="muted" />
-					<Text kind="foot" tone="muted" style={styles.grow}>
-						No repository, so no diff: open the try to read its work.
-					</Text>
-				</View>
-			)}
+			{!t.repoUrl && <Note icon="info.circle" text="No repository, so no diff: open the try to read its work." />}
 		</Card>
 	);
 }
 
 const styles = StyleSheet.create({
-	page: { paddingBottom: space.xxl, gap: space.m },
-	head: { paddingHorizontal: gutter, gap: space.m, paddingTop: space.s },
+	page: { gap: space.m },
+	head: { paddingHorizontal: gutter, paddingTop: space.s },
 	judge: { alignSelf: 'flex-start' },
-	dots: { flexDirection: 'row', gap: space.xs },
-	file: { paddingHorizontal: gutter, paddingVertical: 6, gap: 2 },
-	counts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.m },
-	numbers: { fontVariant: ['tabular-nums'] },
-	line: { flexDirection: 'row', alignItems: 'center', gap: space.s },
-	grow: { flex: 1 },
+	file: { paddingHorizontal: gutter, paddingVertical: 6 },
 	card: { marginHorizontal: gutter },
 	clamp: { maxHeight: 96, overflow: 'hidden' },
 	more: { alignSelf: 'flex-start', paddingHorizontal: 0 }

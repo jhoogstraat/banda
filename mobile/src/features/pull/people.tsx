@@ -1,7 +1,7 @@
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ReviewState, type PullRequest } from '@web/gen/banda/v1/banda_pb.js';
 import { logins, reviewLabels } from '@web/pullrequests.ts';
-import { Chip, ChoiceMenu, gutter, SectionTitle, space, Text, type Tone } from '@/ui';
+import { ask, Chip, ChoiceMenu, gutter, SectionTitle, space, Text, type Tone } from '@/ui';
 
 export const reviewTones: Record<ReviewState, Tone> = {
 	[ReviewState.UNSPECIFIED]: 'muted',
@@ -38,10 +38,7 @@ const typed = ' '; // no login has a space
 export function Reviewers({ pr, choices, editable, disabled, onAsk }: ReviewersProps) {
 	const left = choices.filter((l) => l !== pr.author && !pr.reviewers.some((r) => r.login === l));
 	const type = () =>
-		Alert.prompt('Ask for review', 'Logins, comma-separated', [
-			{ text: 'Cancel', style: 'cancel' },
-			{ text: 'Ask', onPress: (text?: string) => logins(text ?? '').length && onAsk(logins(text ?? '')) }
-		]);
+		ask('Ask for review', 'Logins, comma-separated', 'Ask', (text) => logins(text).length && onAsk(logins(text)));
 	return (
 		<>
 			<SectionTitle title="Reviewers" />

@@ -1,27 +1,22 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Section } from '@expo/ui/swift-ui';
+import { create } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { settingsApi, userApi } from '@/api/client';
 import { signOut } from '@/state/account';
 import { settings } from '@/state/settings';
 import { useLoad, useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
-import { AuthMethod, LoginAction, LoginState, PermissionMode, type AppSession, type HarnessAccount } from '@web/gen/banda/v1/banda_pb.js';
+import { AuthMethod, GitIdentitySchema, LoginAction, LoginState, type AppSession, type GitIdentity, type HarnessAccount } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models } from '@web/options.ts';
-import { permissionLabel, permissionModes } from '@web/permissions.ts';
+import { permissionModes } from '@web/permissions.ts';
 import { profiles } from '@web/profiles.ts';
+import { accountState, commitsBy, defaultsOf, type Defaults } from '@web/settings.ts';
 import { color, confirm, useCall } from '@/ui';
 import { ActRow, FormPage, Group, Hint, Line, PickRow, Problem, TextRow } from '@/ui/form';
 import { SecretsForm } from './secrets';
 
-// [dot color, label] of an account.
-function status(a: HarnessAccount) {
-	if (a.authMethod === AuthMethod.API_KEY) return a.apiKeySet ? ([color.success, 'Connected (API key)'] as const) : ([color.attention, 'No API key'] as const);
-	if (a.loginState === LoginState.LOGGED_IN) return [color.success, 'Connected (subscription)'] as const;
-	if (a.loginState === LoginState.LOGGED_OUT) return [color.attention, 'Not logged in'] as const;
-	return [color.faint, 'Not checked yet'] as const;
-}
+const dots = { ok: color.success, missing: color.attention, unknown: color.faint };
 
 export function ClaudeScreen() {
 	const { data: res, error: loadError } = useResource(settings);
@@ -43,7 +38,7 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 	const [chosen, setChosen] = useState<AuthMethod>();
 	const [key, setKey] = useState('');
 	const [saved, setSaved] = useState(0);
-	const [dot, label] = status(a);
+	const state = accountState(a);
 	const method = (chosen ?? a.authMethod) || AuthMethod.SUBSCRIPTION;
 	const subscription = a.authMethod !== AuthMethod.API_KEY;
 	const out = a.loginState === LoginState.LOGGED_IN;
@@ -68,7 +63,7 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 	return (
 		<>
 			<Group title={named ? name : undefined} note="Applies to environments started afterwards.">
-				<Line title={label} dot={dot} note={subscription && a.loginCheckedAt ? `Checked ${since(a.loginCheckedAt)}` : undefined} />
+				<Line title={state.text} dot={dots[state.is]} note={subscription && a.loginCheckedAt ? `Checked ${since(a.loginCheckedAt)}` : undefined} />
 				<PickRow
 					label="Sign in with"
 					value={String(method)}
@@ -95,23 +90,21 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 
 export function GitIdentityScreen() {
 	const { data: res, error: loadError } = useResource(settings);
-	const git = res?.gitIdentity;
 	return (
 		<FormPage error={res ? '' : loadError}>
 			{/* The fields start with what is saved, so they come once that is known. */}
-			{res && <GitForm name={git?.name ?? ''} email={git?.email ?? ''} signInName={git?.signInName ?? ''} signInEmail={git?.signInEmail ?? ''} />}
+			{res && <GitForm saved={res.gitIdentity ?? create(GitIdentitySchema)} />}
 		</FormPage>
 	);
 }
 
-function GitForm(saved: { name: string; email: string; signInName: string; signInEmail: string }) {
+function GitForm({ saved }: { saved: GitIdentity }) {
 	const { busy, error, run } = useCall(settings.load);
 	const [name, setName] = useState(saved.name);
 	const [email, setEmail] = useState(saved.email);
-	const by = `${name.trim() || saved.signInName || 'Banda'} <${email.trim() || saved.signInEmail || 'banda@localhost'}>`;
 	const save = () => run(() => settingsApi.updateMe({ gitIdentity: { name: name.trim(), email: email.trim() } }));
 	return (
-		<Group note={`Commits are by ${by}. Empty fields use your sign-in’s; a thread handed to you uses yours. Applies to environments started afterwards.`}>
+		<Group note={`Commits are by ${commitsBy(name, email, saved)}. Empty fields use your sign-in’s; a thread handed to you uses yours. Applies to environments started afterwards.`}>
 			<TextRow label="Name" start={saved.name} placeholder={saved.signInName || 'Name'} capitals="words" onChange={setName} onSubmit={save} />
 			<TextRow label="Email" start={saved.email} placeholder={saved.signInEmail || 'Email'} keyboard="email-address" onChange={setEmail} onSubmit={save} />
 			<ActRow title="Save" busy={busy} disabled={name.trim() === saved.name && email.trim() === saved.email} onPress={save} />
@@ -120,16 +113,13 @@ function GitForm(saved: { name: string; email: string; signInName: string; signI
 	);
 }
 
-type Defaults = { model: string; effort: string; permissions: string; profile: string };
-
 /** What the new-thread page starts with. */
 export function DefaultsScreen() {
 	const { data: res, error: loadError } = useResource(settings);
 	const { error, run } = useCall(settings.load);
 	// The latest pick shows until it is saved and reloaded, so quick changes build on each other.
 	const [picked, setPicked] = useState<Defaults>();
-	const saved = res?.threadDefaults;
-	const shown = picked ?? { model: saved?.model || models[0], effort: saved?.effort || 'high', permissions: permissionLabel(saved?.permissionMode || PermissionMode.BYPASS), profile: saved?.profile ?? '' };
+	const shown = picked ?? defaultsOf(res?.threadDefaults);
 	async function set(change: Partial<Defaults>) {
 		const d = { ...shown, ...change };
 		setPicked(d);

@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, type SFSymbol } from './icon';
+import { Column, Row } from './stack';
+import { Tap, type TapProps } from './tap';
 import { Text } from './text';
-import { color, gutter, hairline, space, touch, type Tone } from './theme';
+import { color, gutter, hairline, space, touch, type TextKind } from './theme';
 
-type Props = {
+type Props = Pick<TapProps, 'label' | 'href' | 'style'> & {
 	title: ReactNode;
 	subtitle?: ReactNode;
 	leading?: ReactNode;
@@ -13,43 +15,21 @@ type Props = {
 	trailing?: ReactNode;
 	/** It opens a page. */
 	chevron?: boolean;
-	tone?: Tone;
-	/** Quiet: read, or not mine to act on. */
-	muted?: boolean;
 	lines?: number;
-	/** Inside a Group. */
-	inset?: boolean;
 	onPress?: () => void;
-	onLongPress?: () => void;
-	disabled?: boolean;
-	accessibilityLabel?: string;
-	accessibilityActions?: { name: string; label: string }[];
-	onAccessibilityAction?: (e: AccessibilityActionEvent) => void;
-	style?: StyleProp<ViewStyle>;
 };
 
 /** A list row: one or two lines, something before and after. */
-export function ListRow({ title, subtitle, leading, icon, trailing, chevron, tone = 'default', muted, lines = 1, onPress, onLongPress, disabled, style, ...a11y }: Props) {
+export function ListRow({ title, subtitle, leading, icon, trailing, chevron, lines = 1, style, ...tap }: Props) {
 	const cut = lines === 1 ? { oneLine: true } : { numberOfLines: lines };
-	const inner = (
-		<>
-			{leading ?? (icon && <Icon name={icon} size={18} tone={tone === 'default' ? 'muted' : tone} style={styles.icon} />)}
-			<View style={styles.text}>
-				{typeof title === 'string' ? (
-					<Text kind="body" tone={muted ? 'muted' : tone} {...cut}>
-						{title}
-					</Text>
-				) : (
-					title
-				)}
-				{typeof subtitle === 'string' ? (
-					<Text kind="sub" tone="muted" {...cut}>
-						{subtitle}
-					</Text>
-				) : (
-					subtitle
-				)}
-			</View>
+	const said = (text: ReactNode, kind: TextKind) => (typeof text === 'string' ? <Text kind={kind} tone={kind === 'sub' ? 'muted' : 'default'} {...cut}>{text}</Text> : text);
+	const row = (
+		<Row gap={space.m} style={[styles.row, style]}>
+			{leading ?? (icon && <Icon name={icon} size={18} tone="muted" style={styles.icon} />)}
+			<Column gap={1} fill>
+				{said(title, 'body')}
+				{said(subtitle, 'sub')}
+			</Column>
 			{typeof trailing === 'string' ? (
 				<Text kind="sub" tone="muted" numberOfLines={1} style={styles.trailing}>
 					{trailing}
@@ -58,43 +38,27 @@ export function ListRow({ title, subtitle, leading, icon, trailing, chevron, ton
 				trailing
 			)}
 			{chevron && <Icon name="chevron.right" size={13} color={color.faint} weight="semibold" />}
-		</>
+		</Row>
 	);
-	if (!onPress && !onLongPress) return <View style={[styles.row, style]}>{inner}</View>;
-	return (
-		<Pressable
-			accessibilityRole="button"
-			accessibilityState={{ disabled }}
-			{...a11y}
-			disabled={disabled}
-			onPress={onPress}
-			onLongPress={onLongPress}
-			style={({ pressed }) => [styles.row, pressed && { backgroundColor: color.pressed }, disabled && { opacity: 0.4 }, style]}
-		>
-			{inner}
-		</Pressable>
-	);
+	return tap.onPress || tap.href ? <Tap fills {...tap}>{row}</Tap> : row;
 }
 
 /** The line between rows, from where their text starts. */
 export const Separator = ({ inset = gutter }: { inset?: number }) => <View style={[styles.separator, { marginLeft: inset }]} />;
 
-export function SectionTitle({ title, trailing, style }: { title: string; trailing?: ReactNode; style?: StyleProp<ViewStyle> }) {
-	return (
-		<View style={[styles.section, style]}>
-			<Text kind="sub" weight="600" tone="muted" accessibilityRole="header" style={styles.text}>
-				{title}
-			</Text>
-			{trailing}
-		</View>
-	);
-}
+export const SectionTitle = ({ title, trailing, style }: { title: string; trailing?: ReactNode; style?: StyleProp<ViewStyle> }) => (
+	<Row style={[styles.section, style]}>
+		<Text kind="sub" weight="600" tone="muted" accessibilityRole="header" fill>
+			{title}
+		</Text>
+		{trailing}
+	</Row>
+);
 
 const styles = StyleSheet.create({
-	row: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: touch, paddingHorizontal: gutter, paddingVertical: 10 },
+	row: { minHeight: touch, paddingHorizontal: gutter, paddingVertical: 10 },
 	icon: { width: 26, alignItems: 'center' },
-	text: { flex: 1, gap: 1 },
 	trailing: { maxWidth: '45%' },
 	separator: { height: hairline, backgroundColor: color.border },
-	section: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gutter, paddingTop: space.xl, paddingBottom: space.s, gap: space.s }
+	section: { paddingHorizontal: gutter, paddingTop: space.xl, paddingBottom: space.s }
 });

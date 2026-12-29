@@ -1,6 +1,8 @@
 // Run with: node web/src/lib/projects.check.ts
 import assert from 'node:assert/strict';
-import { matches, noRepo } from './projects.ts';
+import { create } from '@bufbuild/protobuf';
+import { BriefResponseSchema } from './gen/banda/v1/banda_pb.js';
+import { briefSections, matches, nameOf, noRepo, projectsOf } from './projects.ts';
 
 const t = { title: 'Fix the login', repoUrl: 'https://github.com/acme/shop.git' };
 const found = (text: string, project = '') => matches(t, { project, text });
@@ -10,4 +12,11 @@ assert.ok(found('LOGIN') && found(' shop ') && found('acme/sh') && found(''));
 assert.ok(!found('github') && !found('https') && !found('.git'));
 assert.ok(found('', t.repoUrl) && !found('', noRepo) && !found('login', noRepo));
 assert.ok(matches({ title: '', repoUrl: '' }, { project: noRepo, text: 'no repo' }));
+assert.deepEqual(projectsOf([t, { repoUrl: '' }, t]), [t.repoUrl, noRepo]);
+
+const users = [{ id: 'u1', name: 'Ada' }];
+assert.deepEqual(['u1', 'gone', 'agent:0123456789'].map((id) => nameOf(users, id)), ['Ada', 'gone', 'Agent · 012345']);
+
+const brief = create(BriefResponseSchema, { finished: [{ threadId: 'a' }], settled: [{ threadId: 'b' }] });
+assert.deepEqual(briefSections(brief).map(([title]) => title), ['Finished', 'Settled']);
 console.log('ok');

@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native';
 import { usePeople } from '@/state/inbox';
 import { ago } from '@web/format.ts';
 import { SearchKind, type SearchResult } from '@web/gen/banda/v1/banda_pb.js';
-import { projectName } from '@web/projects.ts';
+import { projectName, titleOf } from '@web/projects.ts';
 import { Avatar, color, Column, gutter, Icon, Row, Tap, Text } from '@/ui';
 
 /** One search result: who, where and when, then the passage with the matched words marked. Opens the thread at it. */
@@ -10,9 +10,9 @@ export function SearchHit({ hit, project }: { hit: SearchResult; project?: boole
 	const { name } = usePeople();
 	const agent = hit.actor === 'agent' || hit.actor.startsWith('agent:');
 	const who = agent ? 'Agent' : name(hit.actor);
-	const where = `in ${hit.threadTitle || 'Untitled thread'}${project ? ` · ${projectName(hit.repoUrl)}` : ''}`;
+	const where = `in ${titleOf({ title: hit.threadTitle })}${project ? ` · ${projectName(hit.repoUrl)}` : ''}`;
 	return (
-		<Tap href={`/t/${hit.threadId}?seq=${hit.seq}`} accessibilityRole="button" label={`${who} ${where}, ${ago(hit.time)}. ${hit.snippet.join('')}`} fills>
+		<Tap href={`/t/${hit.threadId}?seq=${hit.seq}`} label={`${who} ${where}, ${ago(hit.time)}. ${hit.snippet.join('')}`} fills>
 			<Column gap={3} style={styles.hit}>
 				<Row gap={6}>
 					{hit.kind === SearchKind.CODE ? <Icon name="terminal" size={15} tone="muted" /> : agent ? <Icon name="sparkle" size={15} tone="muted" /> : <Avatar name={who} size={18} />}

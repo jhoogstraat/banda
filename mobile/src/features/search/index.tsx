@@ -4,23 +4,15 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import type { SearchBarCommands } from 'react-native-screens';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { api } from '@/api/client';
-import { inbox, usePeople } from '@/state/inbox';
+import { inbox, projects, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { pause, useLoad } from '@/state/use-load';
-import { SearchKind } from '@web/gen/banda/v1/banda_pb.js';
-import { noRepo, projectName, projectOf } from '@web/projects.ts';
+import { noRepo, projectName, searchKinds } from '@web/projects.ts';
 import { ChoiceMenu, Empty, ErrorText, gutter, LoadState, Separator, space } from '@/ui';
 import { DateChip } from './filters';
 import { SearchHit } from './hit';
 
 export { SearchHit };
-
-const kinds: [string, string, SearchKind][] = [
-	['', 'Everything', SearchKind.UNSPECIFIED],
-	['people', 'Messages', SearchKind.PEOPLE],
-	['agent', 'Agent replies', SearchKind.AGENT],
-	['code', 'Tool calls and reviews', SearchKind.CODE]
-];
 
 type Filters = { actor?: string; /** A repo URL, `noRepo`, or '' for all. */ project?: string; kind?: string; after?: Date; before?: Date };
 
@@ -40,7 +32,7 @@ export function useSearch(query: string, { actor = '', project = '', kind = '', 
 				query: q,
 				actor,
 				repoUrl: project === noRepo ? '' : project || undefined, // unset is any project
-				kind: kinds.find(([k]) => k === kind)?.[2],
+				kind: searchKinds.find(([k]) => k === kind)?.[2],
 				after: day(after),
 				before: day(before, 1),
 				limit
@@ -71,8 +63,7 @@ export function SearchScreen() {
 		return () => clearTimeout(timer);
 	}, [p.q]);
 	const { users } = usePeople();
-	const projects = useStore(inbox, (s) => [...new Set([...s.list, ...s.mentioned].map(projectOf))]);
-	const known = [...new Set([...projects, ...(filters.project ? [filters.project] : [])])];
+	const known = [...new Set([...useStore(inbox, projects), ...(filters.project ? [filters.project] : [])])];
 	const { results, error, loading } = useSearch(query, filters, 50);
 	const set = (change: Filters) => setFilters((f) => ({ ...f, ...change }));
 
@@ -98,7 +89,7 @@ export function SearchScreen() {
 					<>
 						<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} keyboardShouldPersistTaps="handled">
 							<ChoiceMenu label="Person" value={filters.actor ?? ''} on={!!filters.actor} onPick={(actor) => set({ actor })} options={[['', 'Anyone'], ['agent', 'Agents'], ...users.map((u) => [u.id, u.name] as const)]} />
-							<ChoiceMenu label="Kind" value={filters.kind ?? ''} on={!!filters.kind} onPick={(kind) => set({ kind })} options={kinds.map(([k, text]) => [k, text] as const)} />
+							<ChoiceMenu label="Kind" value={filters.kind ?? ''} on={!!filters.kind} onPick={(kind) => set({ kind })} options={searchKinds.map(([k, text]) => [k, text] as const)} />
 							<ChoiceMenu label="Project" value={filters.project ?? ''} on={!!filters.project} onPick={(project) => set({ project })} options={[['', 'All projects'], ...known.map((u) => [u, projectName(u)] as const)]} />
 							<DateChip label="From" value={filters.after} onPick={(after) => set({ after })} />
 							<DateChip label="To" value={filters.before} onPick={(before) => set({ before })} />

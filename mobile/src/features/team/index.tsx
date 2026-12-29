@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { inbox, usePeople } from '@/state/inbox';
 import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
 import { team, useTeam } from '@/state/team';
-import { boardCounts, boardPeople, projectOf } from '@web/projects.ts';
-import { Avatar, gutter, haptic, Icon, IconButton, LoadState, ListRow, Shelf, space, Text } from '@/ui';
+import { boardCounts, boardPeople, projectOf, projectsOf } from '@web/projects.ts';
+import { Avatar, gutter, haptic, Icon, IconButton, LoadState, ListRow, Page, Shelf, space, Text } from '@/ui';
 import { projectMenu } from '@/ui/project-menu';
 import { BoardGroup } from './board-row';
 import { Brief } from './brief';
@@ -24,15 +24,14 @@ export function TeamScreen() {
 	const [quiet, setQuiet] = useState(false);
 	const mine = me?.id ?? '';
 	const people = boardPeople((board ?? []).filter((t) => !project || projectOf(t) === project), users, mine, now);
-	const projects = [...new Set((board ?? []).map(projectOf))];
 
 	return (
 		<>
 			<Stack.Toolbar placement="right">
 				<Stack.Toolbar.Button icon="flag.checkered" accessibilityLabel="Races" onPress={() => router.push('/compare')} />
-				{projectMenu(project, projects)}
+				{projectMenu(project, projectsOf(board ?? []))}
 			</Stack.Toolbar>
-			<ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
+			<Page style={styles.page}>
 				{offline && board && (
 					<Text kind="foot" tone="muted" style={styles.pad}>
 						Reconnecting…
@@ -59,7 +58,7 @@ export function TeamScreen() {
 												<Icon name={unfolded ? 'chevron.down' : 'chevron.right'} size={13} tone="muted" weight="semibold" />
 											</>
 										}
-										accessibilityLabel={[who, boardCounts(p)].filter(Boolean).join(', ')}
+										label={[who, boardCounts(p)].filter(Boolean).join(', ')}
 										onPress={() => (haptic.pick(), setOpen({ ...open, [p.id]: !unfolded }))}
 									/>
 									{unfolded && (
@@ -79,13 +78,13 @@ export function TeamScreen() {
 							);
 						})}
 				{board && people.some((p) => p.quiet) && <Shelf title="Quiet this week" count={people.filter((p) => p.quiet).length} open={quiet} onToggle={() => setQuiet(!quiet)} />}
-			</ScrollView>
+			</Page>
 		</>
 	);
 }
 
 const styles = StyleSheet.create({
-	page: { paddingBottom: space.xl, gap: space.s },
+	page: { gap: space.s },
 	person: { paddingTop: space.s },
 	pad: { paddingHorizontal: gutter, paddingVertical: space.xs }
 });

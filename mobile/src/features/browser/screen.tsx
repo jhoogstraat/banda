@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { ScrollView } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import type { PreviewPort, Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { pickPort } from '@web/preview.ts';
@@ -7,10 +6,10 @@ import { api } from '@/api/client';
 import { errorText } from '@/api/error';
 import { keepOpen } from '@/state/stream';
 import { useThread, type OpenThread } from '@/state/thread';
-import { Empty } from '@/ui';
+import { Empty, Page } from '@/ui';
 import { EnvironmentState } from '@/ui/environment';
 import { ThreadGate } from '@/ui/thread-gate';
-import { Page } from './page';
+import { Preview } from './page';
 
 /** The app running in the thread's environment. `?port=`: the one to show, once it listens. */
 export function BrowserScreen() {
@@ -44,10 +43,10 @@ function Ports({ open, thread, want }: { open: OpenThread; thread: Thread; want:
 	}, [threadId]);
 
 	if (!running) return <EnvironmentState open={open} thread={thread} error={error} />;
-	if (port) return <Page key={port} threadId={threadId} port={port} ports={ports} onPort={(port) => setState((s) => ({ ...s, port, want: undefined }))} />;
+	if (port) return <Preview key={port} threadId={threadId} port={port} ports={ports} onPort={(port) => setState((s) => ({ ...s, port, want: undefined }))} />;
 	return (
-		<ScrollView contentInsetAdjustmentBehavior="automatic">
+		<Page>
 			<Empty icon="macwindow" title="Nothing is listening yet" text="When the agent starts a dev server, it shows up here." />
-		</ScrollView>
+		</Page>
 	);
 }

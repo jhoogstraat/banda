@@ -8,7 +8,7 @@ import { useStore } from '@/state/store';
 import { apply, newChat, type Item } from '@web/events.ts';
 import { ago } from '@web/format.ts';
 import type { Decision } from '@web/gen/banda/v1/banda_pb.js';
-import { projectName } from '@web/projects.ts';
+import { projectName, titleOf } from '@web/projects.ts';
 import { Avatar, Button, Empty, gutter, LoadState, ListRow, space } from '@/ui';
 
 const key = (d: Decision) => `${d.request!.threadId}#${d.request!.seq}`;
@@ -41,13 +41,13 @@ export function DecisionsScreen() {
 				return (
 					<Animated.View key={key(d)} entering={FadeIn.duration(180).reduceMotion(ReduceMotion.System)} exiting={FadeOut.duration(140).reduceMotion(ReduceMotion.System)} layout={LinearTransition.duration(220).reduceMotion(ReduceMotion.System)}>
 						<ListRow
-							title={t.title || 'Untitled thread'}
+							title={titleOf(t)}
 							subtitle={[!mine && `${name(t.ownerId)}’s thread`, projectName(t.repoUrl)].filter(Boolean).join(' · ')}
 							leading={mine ? undefined : <Avatar name={name(t.ownerId)} />}
 							trailing={ago(d.request!.time, now)}
 							chevron
-							accessibilityLabel={`Decision in ${t.title || 'Untitled thread'}`}
-							onPress={() => router.push(`/t/${t.id}?seq=${d.request!.seq}`)}
+							label={`Decision in ${titleOf(t)}`}
+							href={`/t/${t.id}?seq=${d.request!.seq}`}
 						/>
 						<View style={styles.card}>
 							<RequestCard item={itemOf(d)} thread={t} />

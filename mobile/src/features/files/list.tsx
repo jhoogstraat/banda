@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { LegendList } from '@legendapp/list/react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
@@ -7,7 +7,7 @@ import { api } from '@/api/client';
 import { useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { color, Empty, gutter, Icon, ListRow, space, Text } from '@/ui';
+import { color, Empty, gutter, Icon, ListRow, Row, space, Text } from '@/ui';
 import { EnvironmentState } from '@/ui/environment';
 import { ThreadGate } from '@/ui/thread-gate';
 import { entries, search, type Entry } from './tree';
@@ -65,12 +65,12 @@ function FileRow({ entry: e, onPress }: { entry: Entry; onPress: (e: Entry) => v
 	return (
 		<ListRow
 			style={{ paddingLeft: gutter + Math.min(e.depth, 8) * space.l }}
-			accessibilityLabel={e.folder ? `${e.name}, folder, ${e.open ? 'open' : 'closed'}` : e.path}
+			label={e.folder ? `${e.name}, folder, ${e.open ? 'open' : 'closed'}` : e.path}
 			leading={
-				<View style={styles.lead}>
+				<Row gap={6} style={styles.lead}>
 					{e.folder && <Icon name={e.open ? 'chevron.down' : 'chevron.right'} size={11} tone="muted" weight="semibold" style={styles.chevron} />}
 					<Icon name={e.folder ? 'folder.fill' : 'doc.text'} size={16} color={e.folder ? color.mutedFg : color.faint} />
-				</View>
+				</Row>
 			}
 			title={
 				<Text kind="callout" numberOfLines={1} ellipsizeMode="head">
@@ -85,6 +85,6 @@ function FileRow({ entry: e, onPress }: { entry: Entry; onPress: (e: Entry) => v
 
 const styles = StyleSheet.create({
 	count: { paddingHorizontal: gutter, paddingVertical: space.s },
-	lead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, minWidth: 40 },
+	lead: { justifyContent: 'flex-end', minWidth: 40 },
 	chevron: { width: 14, alignItems: 'center' }
 });

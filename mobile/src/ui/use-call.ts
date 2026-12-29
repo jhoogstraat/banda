@@ -35,7 +35,7 @@ export function useCall(after?: () => unknown) {
 			if (!here.current) Alert.alert('That didn’t work', end.error); // the page that would show it is gone
 			return false;
 		}
-		haptic.done();
+		if (end.result !== false) haptic.done(); // false: they changed their mind
 		if (here.current) then?.(end.result);
 		return true;
 	}

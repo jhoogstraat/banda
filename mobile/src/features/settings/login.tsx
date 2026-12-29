@@ -1,29 +1,27 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { LoginAction } from '@web/gen/banda/v1/banda_pb.js';
 import { Terminal } from '@/features/terminal';
 import { settings } from '@/state/settings';
-import { space, Text } from '@/ui';
+import { Below, space, Text } from '@/ui';
 
 /** The harness's login (or logout) command in the caller's login environment. */
 export function LoginScreen() {
 	const { name = 'Claude Code', action: param } = useLocalSearchParams<{ name?: string; action?: string }>();
 	const action: LoginAction = Number(param) === LoginAction.LOGOUT ? LoginAction.LOGOUT : LoginAction.LOGIN;
 	const out = action === LoginAction.LOGOUT;
-	const top = useHeaderHeight();
 	useEffect(() => () => void settings.load(), []); // the account's row says how it went
 	return (
-		<View style={[styles.page, { paddingTop: top }]}>
+		<Below>
 			<Stack.Screen options={{ title: out ? `Log out of ${name}` : `Log in to ${name}` }} />
 			<Text kind="sub" tone="muted" style={styles.hint}>
 				{out ? 'Signs your account out of all your environments.' : 'Open the link shown below, sign in, and paste the code back here. Your login is shared by all your threads.'} The environment may take a few
 				seconds to start.
 			</Text>
 			<Terminal kind={{ case: 'login', value: action }} onEnd={() => void settings.load()} />
-		</View>
+		</Below>
 	);
 }
 
-const styles = StyleSheet.create({ page: { flex: 1 }, hint: { paddingHorizontal: space.l, paddingVertical: space.s } });
+const styles = StyleSheet.create({ hint: { paddingHorizontal: space.l, paddingVertical: space.s } });

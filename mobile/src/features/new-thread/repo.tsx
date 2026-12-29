@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { api } from '@/api/client';
 import { inbox, projects } from '@/state/inbox';
 import { openInstead } from '@/state/links';
 import { useStore } from '@/state/store';
 import { pause, useLoad } from '@/state/use-load';
-import { ErrorText, gutter, haptic, Icon, Note, ListRow, SectionTitle, Separator, space } from '@/ui';
+import { Close, ErrorText, gutter, haptic, Icon, Note, ListRow, Page, SectionTitle, Separator, space } from '@/ui';
 import { forgeName } from '@web/forge.ts';
 import { noRepo, projectName } from '@web/projects.ts';
 import { pickRepo, useChoices } from './choices';
@@ -43,11 +42,9 @@ export function RepoScreen() {
 	);
 
 	return (
-		<ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: space.xxl }}>
+		<Page keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
 			<Stack.Screen options={{ title: 'Repository', presentation: 'modal' }} />
-			<Stack.Toolbar placement="left">
-				<Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
-			</Stack.Toolbar>
+			<Close />
 			<Stack.SearchBar placeholder="Search yours, or a URL" autoCapitalize="none" hideWhenScrolling={false} onChangeText={(e) => setQuery(e.nativeEvent.text)} onSearchButtonPress={() => isUrl && pick(typed)} />
 			{isUrl && <ListRow icon="link" title={`Use ${typed}`} lines={2} onPress={() => pick(typed)} />}
 			{!typed && row(noRepo, 'No repository', 'The agent works in an empty folder')}
@@ -69,6 +66,6 @@ export function RepoScreen() {
 				</>
 			)}
 			{failed && <ErrorText text="Couldn't list your repositories. A URL still works." style={{ paddingHorizontal: gutter, paddingTop: space.m }} />}
-		</ScrollView>
+		</Page>
 	);
 }

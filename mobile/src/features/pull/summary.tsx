@@ -48,7 +48,7 @@ export function Summary({ pr, s, threadId, owner }: { pr: PullRequest; s: PullRe
 					</View>
 				}
 				chevron
-				accessibilityLabel={`View diff: ${files}, ${pr.additions} added, ${pr.deletions} removed`}
+				label={`View diff: ${files}, ${pr.additions} added, ${pr.deletions} removed`}
 				onPress={() => router.push({ pathname: '/t/[id]/diff', params: { id: threadId } })}
 			/>
 			<View style={styles.body}>

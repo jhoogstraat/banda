@@ -41,7 +41,7 @@ function Check({ c }: { c: PullRequestCheck }) {
 				title={<Text kind="sub">{c.name}</Text>}
 				subtitle={said}
 				trailing={c.url ? <Icon name="arrow.up.right" size={12} color={color.faint} /> : undefined}
-				accessibilityLabel={`${c.name}: ${checkLabels[c.state]}, ${said}`}
+				label={`${c.name}: ${checkLabels[c.state]}, ${said}`}
 				onPress={c.url ? () => openHref(c.url) : undefined}
 			/>
 			<Separator inset={gutter + 38} />

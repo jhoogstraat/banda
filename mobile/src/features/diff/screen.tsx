@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
 import type { LegendListRef } from '@legendapp/list/react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { locate, range, readDiff, startsOpen, type DiffFile } from '@web/diff.ts';
@@ -15,7 +14,7 @@ import { prefs } from '@/state/prefs';
 import { createStore, useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
 import { itemsOf, useThread, type OpenThread } from '@/state/thread';
-import { Button, color, Empty, Glass, gutter as edge, haptic, LoadState, Note, Row, space, Text } from '@/ui';
+import { Below, Button, color, Empty, Glass, gutter as edge, haptic, LoadState, Note, Page, Row, space, Text } from '@/ui';
 import { Sideways, useCodeSize } from '@/ui/code-lines';
 import { ThreadGate } from '@/ui/thread-gate';
 import { FileHeader, gutterOf, linesOf, LineRow, NoteRow, unmarked, wideOf, type Marked } from './parts';
@@ -43,7 +42,7 @@ function Diff({ open, thread }: { open: OpenThread; thread: Thread }) {
 	) : !files.length ? (
 		<Empty icon="plus.forwardslash.minus" title="No changes yet" />
 	) : undefined;
-	if (none) return <ScrollView contentInsetAdjustmentBehavior="automatic">{none}</ScrollView>;
+	if (none) return <Page>{none}</Page>;
 	return <Files open={open} thread={thread} files={files} cut={cut} />;
 }
 
@@ -59,7 +58,6 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 	const list = useRef<LegendListRef>(null);
 	const { width, line: height, char } = useCodeSize();
 	const insets = useSafeAreaInsets();
-	const header = useHeaderHeight(); // the header floats over the page: file headers stick below it
 	const [bar, setBar] = useState(0);
 
 	const posted = reviews.flatMap((i) => ('review' in i ? i.review.map((c) => ({ c, by: i.actor })) : []));
@@ -163,7 +161,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 		);
 
 	return (
-		<View style={[styles.page, { paddingTop: header }]}>
+		<Below>
 			<Stack.Screen options={{ headerTitle: () => <Title count={count} add={add} del={del} /> }} />
 			<Stack.Toolbar placement="right">
 				<Stack.Toolbar.Menu icon="list.bullet" title={count} accessibilityLabel="Go to a file">
@@ -213,7 +211,7 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 					</Row>
 				</Glass>
 			)}
-		</View>
+		</Below>
 	);
 }
 
@@ -227,7 +225,6 @@ const Title = ({ count, add, del }: { count: string; add: number; del: number })
 );
 
 const styles = StyleSheet.create({
-	page: { flex: 1, backgroundColor: color.bg },
 	title: { alignItems: 'center' },
 	cut: { padding: edge },
 	bar: { position: 'absolute', left: space.m, right: space.m, paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.s }
