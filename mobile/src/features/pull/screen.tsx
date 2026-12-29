@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { forgeName } from '@web/forge.ts';
 import { PullState, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { live, noun, ref } from '@web/pullrequests.ts';
 import { api } from '@/api/client';
@@ -19,7 +20,6 @@ import { Talk } from './talk';
 import { usePull } from './use-pull';
 
 export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
-const forgeName = (forge: string) => (forge === 'gitlab' ? 'GitLab' : 'GitHub');
 
 /** The thread's pull request (GitLab: merge request): its state, what it waits on, and its conversation. */
 export function PullScreen() {

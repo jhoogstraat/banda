@@ -5,9 +5,10 @@ import { signOut } from '@/state/account';
 import { inbox } from '@/state/inbox';
 import { settingsPages, type SettingsPage } from '@/state/pages';
 import { prefs } from '@/state/prefs';
-import { github as onGitHub, gitlab as onGitLab, settings } from '@/state/settings';
+import { forges, settings } from '@/state/settings';
 import { useStore } from '@/state/store';
 import { useResource } from '@/state/use-load';
+import { unconnected } from '@web/forge.ts';
 import { AuthMethod, LoginState } from '@web/gen/banda/v1/banda_pb.js';
 import { profileLabel } from '@web/profiles.ts';
 import { confirm } from '@/ui';
@@ -16,14 +17,12 @@ import { ActRow, FormPage, GoRow, Group, Line, Problem } from '@/ui/form';
 /** Everything to set: what is mine, what the team shares, and this phone. */
 export function SettingsScreen() {
 	const { data: res, error } = useResource(settings);
-	const { data: github } = useResource(onGitHub);
-	const { data: gitlab } = useResource(onGitLab);
+	const { data: known } = useResource(forges);
 	const { me, loginNeeded } = useStore(inbox, (s) => ({ me: s.me, loginNeeded: s.loginNeeded }));
 	const { appearance, notify } = useStore(prefs, (s) => s);
 	const server = useStore(session, (s) => s.current?.server ?? '');
 	const claude = loginNeeded || !!res?.accounts.some((a) => a.authMethod !== AuthMethod.API_KEY && a.loginState === LoginState.LOGGED_OUT);
-	const accounts =
-		(!!github?.app && !github.app.error && (!github.connection || github.connection.broken)) || !!gitlab?.hosts.some((h) => h.app && !h.app.error && (!h.connection || h.connection.broken));
+	const accounts = !!known?.forges.some(unconnected);
 
 	const more: Partial<Record<SettingsPage, { value?: string; attention?: boolean }>> = {
 		claude: { attention: claude },

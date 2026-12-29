@@ -7,6 +7,7 @@ import { openInstead } from '@/state/links';
 import { useStore } from '@/state/store';
 import { pause, useLoad } from '@/state/use-load';
 import { ErrorText, gutter, haptic, Icon, Note, Row, SectionTitle, Separator, space } from '@/ui';
+import { forgeName } from '@web/forge.ts';
 import { noRepo, projectName } from '@web/projects.ts';
 import { pickRepo, useChoices } from './choices';
 
@@ -60,7 +61,7 @@ export function RepoScreen() {
 					<Separator />
 					<Row
 						icon="person.crop.circle.badge.plus"
-						title={`Connect ${mine.connectForge === 'gitlab' ? 'GitLab' : 'GitHub'} to list your repositories on ${mine.connectHost}`}
+						title={`Connect ${forgeName(mine.connectForge)} to list your repositories on ${mine.connectHost}`}
 						lines={3}
 						chevron
 						onPress={() => openInstead('/settings/accounts')}

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Button, Label, Menu, Toggle } from '@expo/ui/swift-ui';
 import { contentShape, disabled, frame, shapes } from '@expo/ui/swift-ui/modifiers';
+import { forgeName } from '@web/forge.ts';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { logins, noun } from '@web/pullrequests.ts';
 import { api } from '@/api/client';
@@ -82,7 +83,7 @@ function CreateForm({ open, thread }: { open: OpenThread; thread: Thread }) {
 					</Menu>
 				</Group>
 			)}
-			<Group note={`One that is already open on ${thread.forge === 'gitlab' ? 'GitLab' : 'GitHub'} for this branch.`}>
+			<Group note={`One that is already open on ${forgeName(thread.forge)} for this branch.`}>
 				<Button label="Link the open one for this branch" modifiers={[disabled(busy)]} onPress={() => run(() => api.pullRequestLink({ threadId }), { then: () => router.back() })} />
 			</Group>
 		</Page>

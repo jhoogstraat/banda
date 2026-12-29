@@ -143,15 +143,14 @@ func (s *Service) appFor(ctx context.Context, host string) *forge.App {
 	return a
 }
 
-// lastChange is the latest change to the app that serves host, nil if none.
-func (s *Service) lastChange(ctx context.Context, kind, host string) (*store.ForgeAppChange, error) {
-	all, err := s.store.ForgeAppChanges(ctx)
-	for _, c := range all {
+// lastChange is the latest of changes to the app that serves host, nil if none.
+func lastChange(changes []store.ForgeAppChange, kind, host string) *store.ForgeAppChange {
+	for _, c := range changes {
 		if c.Forge == kind && (kind == forge.GitHub || c.Host == host) {
-			return &c, err
+			return &c
 		}
 	}
-	return nil, err
+	return nil
 }
 
 // madeHere says whether the change c set up a from Settings: otherwise a was
@@ -178,11 +177,11 @@ func (s *Service) replaceable(ctx context.Context, kind, host string, replace bo
 	if a == nil {
 		return nil, nil
 	}
-	last, err := s.lastChange(ctx, kind, host)
+	changes, err := s.store.ForgeAppChanges(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !madeHere(last, a) {
+	if !madeHere(lastChange(changes, kind, host), a) {
 		return nil, refuse(fmt.Sprintf("the %s comes from the deployment (the Secret %s, by Helm or GitOps): change it there", what, appSecret(kind, host)))
 	}
 	if !replace {
@@ -208,11 +207,11 @@ func (s *Service) setApp(ctx context.Context, kind, host string, was, a *forge.A
 	}
 	c.Forge, c.Host, c.By, c.Action = kind, host, user(ctx), "created"
 	if was != nil {
-		last, err := s.lastChange(ctx, kind, host)
+		changes, err := s.store.ForgeAppChanges(ctx)
 		if err != nil {
 			return err
 		}
-		if madeHere(last, was) {
+		if last := lastChange(changes, kind, host); madeHere(last, was) {
 			c.WasOwner = last.Owner
 		}
 		c.Action, c.WasName = "replaced", was.Name()
@@ -238,18 +237,13 @@ func (s *Service) setApp(ctx context.Context, kind, host string, was, a *forge.A
 	return s.store.AddForgeAppChange(ctx, c)
 }
 
-func (s *Service) removeApp(ctx context.Context, kind, host string) error {
-	a, _ := s.app(ctx, kind, host) // an unusable one can be removed too
-	if a != nil {
-		host = a.Host
-	}
-	return s.setApp(ctx, kind, host, a, nil, nil, store.ForgeAppChange{})
-}
-
-// knownHost checks a host the browser names.
+// knownHost checks a host the browser names; "" is the kind's own.
 func knownHost(kind, host string) (string, error) {
 	hosts := Forges.HostsOf(kind)
-	host = strings.ToLower(cmp.Or(strings.TrimSpace(host), hosts[0]))
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" && len(hosts) > 0 {
+		host = hosts[0]
+	}
 	if !slices.Contains(hosts, host) {
 		return "", connect.NewError(connect.CodeInvalidArgument, fmt.Sprintf("%s isn't a %s host Banda knows: name it in FORGE_HOSTS as %s=%s", host, forge.Name(kind), host, kind))
 	}
@@ -283,10 +277,10 @@ func (s *Service) SetGitLabApp(ctx context.Context, req *bandav1.SetGitLabAppReq
 
 var orgName = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 
-// GitHubAppManifest starts creating the team's GitHub App: the browser posts
+// CreateGitHubApp starts creating the team's GitHub App: the browser posts
 // the manifest to GitHub, whose answer returns to /github/app with a state
 // bound to the caller, naming the owner asked for and the app it replaces.
-func (s *Service) GitHubAppManifest(ctx context.Context, req *bandav1.GitHubAppManifestRequest) (*bandav1.GitHubAppManifestResponse, error) {
+func (s *Service) CreateGitHubApp(ctx context.Context, req *bandav1.CreateGitHubAppRequest) (*bandav1.CreateGitHubAppResponse, error) {
 	host, err := knownHost(forge.GitHub, req.Host)
 	if err != nil {
 		return nil, err
@@ -314,7 +308,7 @@ func (s *Service) GitHubAppManifest(ctx context.Context, req *bandav1.GitHubAppM
 	if len(name) > 34 { // GitHub's limit; editable there anyway
 		name = name[:33] + ")"
 	}
-	return &bandav1.GitHubAppManifestResponse{Url: Forges.NewAppURL(host, org, state), Manifest: forge.Manifest(name, s.PublicURL)}, nil
+	return &bandav1.CreateGitHubAppResponse{Url: Forges.NewAppURL(host, org, state), Manifest: forge.Manifest(name, s.PublicURL)}, nil
 }
 
 // createApp turns GitHub's code into the app's Secret, if the app is what
@@ -376,97 +370,85 @@ func (s *Service) ListGitHubInstallations(ctx context.Context, req *bandav1.List
 	return &bandav1.ListGitHubInstallationsResponse{Installations: installations}, nil
 }
 
-func (s *Service) RemoveGitHubApp(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
-	return &emptypb.Empty{}, s.removeApp(ctx, forge.GitHub, "github.com")
+// hostRef is the forge kind of a host the browser names.
+func hostRef(req *bandav1.ForgeHostRef) (kind, host string, err error) {
+	host = strings.ToLower(strings.TrimSpace(req.Host))
+	if kind = Forges.Known()[host]; kind == "" {
+		err = connect.NewError(connect.CodeInvalidArgument, fmt.Sprintf("Banda knows no forge on %q", host))
+	}
+	return kind, host, err
 }
 
-func (s *Service) RemoveGitLabApp(ctx context.Context, req *bandav1.RemoveGitLabAppRequest) (*emptypb.Empty, error) {
-	host, err := knownHost(forge.GitLab, req.Host)
+func (s *Service) RemoveForgeApp(ctx context.Context, req *bandav1.ForgeHostRef) (*emptypb.Empty, error) {
+	kind, host, err := hostRef(req)
 	if err != nil {
 		return nil, err
 	}
-	return &emptypb.Empty{}, s.removeApp(ctx, forge.GitLab, host)
+	a, _ := s.app(ctx, kind, host) // an unusable one can be removed too
+	return &emptypb.Empty{}, s.setApp(ctx, kind, host, a, nil, nil, store.ForgeAppChange{})
 }
 
-func protoConnection(c *store.ForgeConnection) *bandav1.ForgeConnection {
-	if c == nil {
+// GetForges is what Settings shows of the forges, for the caller.
+func (s *Service) GetForges(ctx context.Context, _ *emptypb.Empty) (*bandav1.GetForgesResponse, error) {
+	changes, err := s.store.ForgeAppChanges(ctx)
+	if err != nil {
+		return nil, err
+	}
+	connections, err := s.store.ForgeConnections(ctx, user(ctx))
+	if err != nil {
+		return nil, err
+	}
+	res := &bandav1.GetForgesResponse{}
+	add := func(kind, host string) error {
+		f := &bandav1.Forge{Kind: kind, Host: host}
+		res.Forges = append(res.Forges, f)
+		legacy, err := s.legacyToken(ctx, user(ctx), kind)
+		if err != nil {
+			return err
+		}
+		f.LegacyToken = legacy.Value != ""
+		last := lastChange(changes, kind, host)
+		if last != nil {
+			f.LastChange = &bandav1.ForgeAppChange{Action: last.Action, By: last.By, At: timestamppb.New(last.At), Name: last.Name, WasName: last.WasName, WasOwner: last.WasOwner}
+		}
+		a, err := s.app(ctx, kind, host)
+		switch {
+		case a != nil:
+			f.Host = a.Host
+			f.App = &bandav1.ForgeApp{Name: a.Name(), ByHand: !madeHere(last, a), NeedsAttention: a.Misconfigured()}
+			if !f.App.ByHand {
+				f.App.Owner, f.App.Personal = last.Owner, last.Personal
+			}
+			if kind == forge.GitHub {
+				f.App.Url, f.App.InstallUrl = a.URL(), a.InstallURL()
+			}
+		case err != nil:
+			f.App = &bandav1.ForgeApp{Error: err.Error()}
+		}
+		f.Url = Forges.Base(f.Host)
+		for _, c := range connections {
+			if c.Host == f.Host && a != nil {
+				f.Connection = &bandav1.ForgeConnection{Login: c.Login, AvatarUrl: c.AvatarURL, ConnectedAt: timestamppb.New(c.ConnectedAt), Broken: c.Broken}
+			}
+		}
 		return nil
 	}
-	return &bandav1.ForgeConnection{Host: c.Host, Forge: c.Forge, Login: c.Login, AvatarUrl: c.AvatarURL, ConnectedAt: timestamppb.New(c.ConnectedAt), Broken: c.Broken}
-}
-
-func (s *Service) GetGitHub(ctx context.Context, _ *emptypb.Empty) (*bandav1.GetGitHubResponse, error) {
-	res := &bandav1.GetGitHubResponse{Hosts: Forges.HostsOf(forge.GitHub)}
+	if err := add(forge.GitHub, "github.com"); err != nil {
+		return nil, err
+	}
+	gitHub := res.Forges[0]
+	gitHub.Hosts = Forges.HostsOf(forge.GitHub)
 	s.forges.mu.Lock()
 	if r, ok := s.forges.refusals[user(ctx)]; ok && time.Since(r.at) < time.Hour {
-		res.Refusal = r.r
+		gitHub.Refusal = r.r
 	}
 	s.forges.mu.Unlock()
-	c, err := s.lastChange(ctx, forge.GitHub, "")
-	if err != nil {
-		return nil, err
-	}
-	if c != nil {
-		res.LastChange = &bandav1.GitHubAppChange{Action: c.Action, By: c.By, At: timestamppb.New(c.At), Host: c.Host, Slug: c.Name, Owner: c.Owner,
-			WasSlug: c.WasName, WasOwner: c.WasOwner}
-	}
-	legacy, err := s.legacyToken(ctx, user(ctx), forge.GitHub)
-	if err != nil {
-		return nil, err
-	}
-	res.LegacyToken = legacy.Value != ""
-	a, appErr := s.app(ctx, forge.GitHub, "")
-	if a == nil {
-		if appErr != nil {
-			res.App = &bandav1.GitHubApp{Error: appErr.Error()}
-		}
-		return res, nil
-	}
-	res.App = &bandav1.GitHubApp{Host: a.Host, Slug: a.Slug, Url: a.URL(), InstallUrl: a.InstallURL()}
-	if madeHere(c, a) {
-		res.App.CreatedBy, res.App.CreatedAt, res.App.Owner, res.App.Personal = c.By, timestamppb.New(c.At), c.Owner, c.Personal
-	}
-	conn, err := s.store.ForgeConnection(ctx, user(ctx), a.Host)
-	res.Connection = protoConnection(conn)
-	return res, err
-}
-
-func (s *Service) GetGitLab(ctx context.Context, _ *emptypb.Empty) (*bandav1.GetGitLabResponse, error) {
-	res := &bandav1.GetGitLabResponse{RedirectUri: s.PublicURL + "/gitlab/callback", Scopes: []string{"api", "write_repository"}}
-	legacy, err := s.legacyToken(ctx, user(ctx), forge.GitLab)
-	if err != nil {
-		return nil, err
-	}
-	res.LegacyToken = legacy.Value != ""
 	for _, host := range Forges.HostsOf(forge.GitLab) {
-		h := &bandav1.GitLabHost{Host: host, GroupAppsUrl: Forges.Base(host) + "/groups/{group}/-/settings/applications"}
-		if host != "gitlab.com" {
-			h.AdminAppsUrl = Forges.Base(host) + "/admin/applications"
-		}
-		res.Hosts = append(res.Hosts, h)
-		c, err := s.lastChange(ctx, forge.GitLab, host)
-		if err != nil {
+		if err := add(forge.GitLab, host); err != nil {
 			return nil, err
 		}
-		if c != nil {
-			h.LastChange = &bandav1.GitLabAppChange{Action: c.Action, By: c.By, At: timestamppb.New(c.At), ApplicationId: c.Name, WasApplicationId: c.WasName}
-		}
-		a, appErr := s.app(ctx, forge.GitLab, host)
-		if a == nil {
-			if appErr != nil {
-				h.App = &bandav1.GitLabApp{Error: appErr.Error()}
-			}
-			continue
-		}
-		h.App = &bandav1.GitLabApp{ApplicationId: a.ID, NeedsAttention: a.Misconfigured()}
-		if madeHere(c, a) {
-			h.App.CreatedBy, h.App.CreatedAt = c.By, timestamppb.New(c.At)
-		}
-		conn, err := s.store.ForgeConnection(ctx, user(ctx), host)
-		if err != nil {
-			return nil, err
-		}
-		h.Connection = protoConnection(conn)
+		f := res.Forges[len(res.Forges)-1]
+		f.RedirectUri, f.Scopes = s.PublicURL+"/gitlab/callback", []string{"api", "write_repository"}
 	}
 	return res, nil
 }

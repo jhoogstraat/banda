@@ -11,8 +11,8 @@
 	import GitHubApp from '#lib/components/github-app.svelte';
 	import GitLabApp from '#lib/components/gitlab-app.svelte';
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
-	import { github } from '#lib/github.svelte.js';
-	import { gitlab } from '#lib/gitlab.svelte.js';
+	import { unconnected } from '#lib/forge.js';
+	import { forges } from '#lib/forges.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { ConnectError } from '@connectrpc/connect';
@@ -207,9 +207,7 @@
 	// What waits on me, marked in the nav: Claude Code to log in, an account to connect to a forge the team set up.
 	const attention = $derived({
 		claude: accounts.some((a) => a.authMethod !== AuthMethod.API_KEY && a.loginState === LoginState.LOGGED_OUT),
-		accounts:
-			(!!github.res?.app && !github.res.app.error && (!github.res.connection || github.res.connection.broken)) ||
-			!!gitlab.res?.hosts.some((h) => h.app && !h.app.error && (!h.connection || h.connection.broken))
+		accounts: !!forges.res?.forges.some(unconnected)
 	} as Record<string, boolean>);
 	// The nav marks the section in view: the last whose top has scrolled past the top, the last one at the bottom.
 	let scroller = $state<HTMLElement>();

@@ -210,31 +210,23 @@ const (
 	// SettingsServiceRemoveIdTokenAudienceProcedure is the procedure name of the SettingsService's
 	// RemoveIdTokenAudience RPC.
 	SettingsServiceRemoveIdTokenAudienceProcedure = "/banda.v1.SettingsService/RemoveIdTokenAudience"
-	// SettingsServiceGetGitHubProcedure is the procedure name of the SettingsService's GetGitHub RPC.
-	SettingsServiceGetGitHubProcedure = "/banda.v1.SettingsService/GetGitHub"
-	// SettingsServiceGitHubAppManifestProcedure is the procedure name of the SettingsService's
-	// GitHubAppManifest RPC.
-	SettingsServiceGitHubAppManifestProcedure = "/banda.v1.SettingsService/GitHubAppManifest"
+	// SettingsServiceGetForgesProcedure is the procedure name of the SettingsService's GetForges RPC.
+	SettingsServiceGetForgesProcedure = "/banda.v1.SettingsService/GetForges"
+	// SettingsServiceCreateGitHubAppProcedure is the procedure name of the SettingsService's
+	// CreateGitHubApp RPC.
+	SettingsServiceCreateGitHubAppProcedure = "/banda.v1.SettingsService/CreateGitHubApp"
 	// SettingsServiceListGitHubInstallationsProcedure is the procedure name of the SettingsService's
 	// ListGitHubInstallations RPC.
 	SettingsServiceListGitHubInstallationsProcedure = "/banda.v1.SettingsService/ListGitHubInstallations"
-	// SettingsServiceRemoveGitHubAppProcedure is the procedure name of the SettingsService's
-	// RemoveGitHubApp RPC.
-	SettingsServiceRemoveGitHubAppProcedure = "/banda.v1.SettingsService/RemoveGitHubApp"
-	// SettingsServiceDisconnectGitHubProcedure is the procedure name of the SettingsService's
-	// DisconnectGitHub RPC.
-	SettingsServiceDisconnectGitHubProcedure = "/banda.v1.SettingsService/DisconnectGitHub"
-	// SettingsServiceGetGitLabProcedure is the procedure name of the SettingsService's GetGitLab RPC.
-	SettingsServiceGetGitLabProcedure = "/banda.v1.SettingsService/GetGitLab"
 	// SettingsServiceSetGitLabAppProcedure is the procedure name of the SettingsService's SetGitLabApp
 	// RPC.
 	SettingsServiceSetGitLabAppProcedure = "/banda.v1.SettingsService/SetGitLabApp"
-	// SettingsServiceRemoveGitLabAppProcedure is the procedure name of the SettingsService's
-	// RemoveGitLabApp RPC.
-	SettingsServiceRemoveGitLabAppProcedure = "/banda.v1.SettingsService/RemoveGitLabApp"
-	// SettingsServiceDisconnectGitLabProcedure is the procedure name of the SettingsService's
-	// DisconnectGitLab RPC.
-	SettingsServiceDisconnectGitLabProcedure = "/banda.v1.SettingsService/DisconnectGitLab"
+	// SettingsServiceRemoveForgeAppProcedure is the procedure name of the SettingsService's
+	// RemoveForgeApp RPC.
+	SettingsServiceRemoveForgeAppProcedure = "/banda.v1.SettingsService/RemoveForgeApp"
+	// SettingsServiceDisconnectForgeProcedure is the procedure name of the SettingsService's
+	// DisconnectForge RPC.
+	SettingsServiceDisconnectForgeProcedure = "/banda.v1.SettingsService/DisconnectForge"
 	// RunnerServiceConnectProcedure is the procedure name of the RunnerService's Connect RPC.
 	RunnerServiceConnectProcedure = "/banda.v1.RunnerService/Connect"
 	// RunnerServiceForkPatchProcedure is the procedure name of the RunnerService's ForkPatch RPC.
@@ -2888,18 +2880,18 @@ var (
 			Procedure:  SettingsServiceRemoveIdTokenAudienceProcedure,
 		}
 	})
-	settingsServiceGetGitHubSpec = sync.OnceValue(func() connect.Spec {
+	settingsServiceGetForgesSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("GetGitHub"),
-			Procedure:  SettingsServiceGetGitHubProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("GetForges"),
+			Procedure:  SettingsServiceGetForgesProcedure,
 		}
 	})
-	settingsServiceGitHubAppManifestSpec = sync.OnceValue(func() connect.Spec {
+	settingsServiceCreateGitHubAppSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("GitHubAppManifest"),
-			Procedure:  SettingsServiceGitHubAppManifestProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("CreateGitHubApp"),
+			Procedure:  SettingsServiceCreateGitHubAppProcedure,
 		}
 	})
 	settingsServiceListGitHubInstallationsSpec = sync.OnceValue(func() connect.Spec {
@@ -2909,27 +2901,6 @@ var (
 			Procedure:  SettingsServiceListGitHubInstallationsProcedure,
 		}
 	})
-	settingsServiceRemoveGitHubAppSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("RemoveGitHubApp"),
-			Procedure:  SettingsServiceRemoveGitHubAppProcedure,
-		}
-	})
-	settingsServiceDisconnectGitHubSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("DisconnectGitHub"),
-			Procedure:  SettingsServiceDisconnectGitHubProcedure,
-		}
-	})
-	settingsServiceGetGitLabSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("GetGitLab"),
-			Procedure:  SettingsServiceGetGitLabProcedure,
-		}
-	})
 	settingsServiceSetGitLabAppSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -2937,18 +2908,18 @@ var (
 			Procedure:  SettingsServiceSetGitLabAppProcedure,
 		}
 	})
-	settingsServiceRemoveGitLabAppSpec = sync.OnceValue(func() connect.Spec {
+	settingsServiceRemoveForgeAppSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("RemoveGitLabApp"),
-			Procedure:  SettingsServiceRemoveGitLabAppProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("RemoveForgeApp"),
+			Procedure:  SettingsServiceRemoveForgeAppProcedure,
 		}
 	})
-	settingsServiceDisconnectGitLabSpec = sync.OnceValue(func() connect.Spec {
+	settingsServiceDisconnectForgeSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("DisconnectGitLab"),
-			Procedure:  SettingsServiceDisconnectGitLabProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("SettingsService").Methods().ByName("DisconnectForge"),
+			Procedure:  SettingsServiceDisconnectForgeProcedure,
 		}
 	})
 )
@@ -2977,27 +2948,22 @@ type SettingsServiceClient interface {
 	GetWorkloadIdentity(context.Context, *emptypb.Empty) (*v1.GetWorkloadIdentityResponse, error)
 	AddIdTokenAudience(context.Context, *v1.AudienceRef) (*emptypb.Empty, error)
 	RemoveIdTokenAudience(context.Context, *v1.AudienceRef) (*emptypb.Empty, error)
-	// GitHub: the team's GitHub App (one per Banda, set up by anyone signed in)
-	// and the caller's connection to it. Its keys and tokens stay in the API.
-	GetGitHub(context.Context, *emptypb.Empty) (*v1.GetGitHubResponse, error)
-	// A manifest for the browser to post to the forge, which creates the app and
-	// returns to /github/app; see internal/api/github.go.
-	GitHubAppManifest(context.Context, *v1.GitHubAppManifestRequest) (*v1.GitHubAppManifestResponse, error)
-	// The accounts the app is installed on (asks the forge, cached for a minute).
+	// Every forge host Banda knows, with the team's app on it (one GitHub App, an
+	// application per GitLab host; anyone signed in sets them up) and the
+	// caller's connection. Keys and tokens stay in the API.
+	GetForges(context.Context, *emptypb.Empty) (*v1.GetForgesResponse, error)
+	// A manifest for the browser to post to GitHub, which creates the app and
+	// returns to /github/app; see internal/api/forgeapps.go.
+	CreateGitHubApp(context.Context, *v1.CreateGitHubAppRequest) (*v1.CreateGitHubAppResponse, error)
+	// The accounts the app is installed on (asks GitHub, cached for a minute).
 	ListGitHubInstallations(context.Context, *v1.ListGitHubInstallationsRequest) (*v1.ListGitHubInstallationsResponse, error)
-	// Banda forgets the app; it stays on the forge, where its owner deletes it.
-	RemoveGitHubApp(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
-	// Revokes the caller's connection at the forge and forgets it.
-	DisconnectGitHub(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
-	// GitLab: the team's OAuth application per GitLab host (made by hand on
-	// GitLab, its ID and secret pasted here) and the caller's connections.
-	GetGitLab(context.Context, *emptypb.Empty) (*v1.GetGitLabResponse, error)
-	// Verifies the application's ID and secret with GitLab and keeps them.
+	// Verifies the application's ID and secret, made by hand, with GitLab and keeps them.
 	SetGitLabApp(context.Context, *v1.SetGitLabAppRequest) (*emptypb.Empty, error)
-	// Banda forgets the application and everyone's connections through it.
-	RemoveGitLabApp(context.Context, *v1.RemoveGitLabAppRequest) (*emptypb.Empty, error)
-	// Revokes both of the caller's grants on the host at GitLab and forgets them.
-	DisconnectGitLab(context.Context, *v1.DisconnectGitLabRequest) (*emptypb.Empty, error)
+	// Banda forgets the app and everyone's connections through it; it stays on
+	// the forge, where its owner deletes it.
+	RemoveForgeApp(context.Context, *v1.ForgeHostRef) (*emptypb.Empty, error)
+	// Revokes the caller's connection at the forge and forgets it.
+	DisconnectForge(context.Context, *v1.ForgeHostRef) (*emptypb.Empty, error)
 }
 
 // NewSettingsServiceClient constructs a client for the banda.v1.SettingsService service. Multiple
@@ -3030,27 +2996,22 @@ type SettingsServiceHandler interface {
 	GetWorkloadIdentity(context.Context, *emptypb.Empty) (*v1.GetWorkloadIdentityResponse, error)
 	AddIdTokenAudience(context.Context, *v1.AudienceRef) (*emptypb.Empty, error)
 	RemoveIdTokenAudience(context.Context, *v1.AudienceRef) (*emptypb.Empty, error)
-	// GitHub: the team's GitHub App (one per Banda, set up by anyone signed in)
-	// and the caller's connection to it. Its keys and tokens stay in the API.
-	GetGitHub(context.Context, *emptypb.Empty) (*v1.GetGitHubResponse, error)
-	// A manifest for the browser to post to the forge, which creates the app and
-	// returns to /github/app; see internal/api/github.go.
-	GitHubAppManifest(context.Context, *v1.GitHubAppManifestRequest) (*v1.GitHubAppManifestResponse, error)
-	// The accounts the app is installed on (asks the forge, cached for a minute).
+	// Every forge host Banda knows, with the team's app on it (one GitHub App, an
+	// application per GitLab host; anyone signed in sets them up) and the
+	// caller's connection. Keys and tokens stay in the API.
+	GetForges(context.Context, *emptypb.Empty) (*v1.GetForgesResponse, error)
+	// A manifest for the browser to post to GitHub, which creates the app and
+	// returns to /github/app; see internal/api/forgeapps.go.
+	CreateGitHubApp(context.Context, *v1.CreateGitHubAppRequest) (*v1.CreateGitHubAppResponse, error)
+	// The accounts the app is installed on (asks GitHub, cached for a minute).
 	ListGitHubInstallations(context.Context, *v1.ListGitHubInstallationsRequest) (*v1.ListGitHubInstallationsResponse, error)
-	// Banda forgets the app; it stays on the forge, where its owner deletes it.
-	RemoveGitHubApp(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
-	// Revokes the caller's connection at the forge and forgets it.
-	DisconnectGitHub(context.Context, *emptypb.Empty) (*emptypb.Empty, error)
-	// GitLab: the team's OAuth application per GitLab host (made by hand on
-	// GitLab, its ID and secret pasted here) and the caller's connections.
-	GetGitLab(context.Context, *emptypb.Empty) (*v1.GetGitLabResponse, error)
-	// Verifies the application's ID and secret with GitLab and keeps them.
+	// Verifies the application's ID and secret, made by hand, with GitLab and keeps them.
 	SetGitLabApp(context.Context, *v1.SetGitLabAppRequest) (*emptypb.Empty, error)
-	// Banda forgets the application and everyone's connections through it.
-	RemoveGitLabApp(context.Context, *v1.RemoveGitLabAppRequest) (*emptypb.Empty, error)
-	// Revokes both of the caller's grants on the host at GitLab and forgets them.
-	DisconnectGitLab(context.Context, *v1.DisconnectGitLabRequest) (*emptypb.Empty, error)
+	// Banda forgets the app and everyone's connections through it; it stays on
+	// the forge, where its owner deletes it.
+	RemoveForgeApp(context.Context, *v1.ForgeHostRef) (*emptypb.Empty, error)
+	// Revokes the caller's connection at the forge and forgets it.
+	DisconnectForge(context.Context, *v1.ForgeHostRef) (*emptypb.Empty, error)
 }
 
 // RegisterSettingsServiceHandler registers svc as the banda.v1.SettingsService implementation on
@@ -3067,15 +3028,12 @@ func RegisterSettingsServiceHandler(server *connect.Server, svc SettingsServiceH
 		connect.Method{Spec: settingsServiceGetWorkloadIdentitySpec(), Handler: adapter.getWorkloadIdentity},
 		connect.Method{Spec: settingsServiceAddIdTokenAudienceSpec(), Handler: adapter.addIdTokenAudience},
 		connect.Method{Spec: settingsServiceRemoveIdTokenAudienceSpec(), Handler: adapter.removeIdTokenAudience},
-		connect.Method{Spec: settingsServiceGetGitHubSpec(), Handler: adapter.getGitHub},
-		connect.Method{Spec: settingsServiceGitHubAppManifestSpec(), Handler: adapter.gitHubAppManifest},
+		connect.Method{Spec: settingsServiceGetForgesSpec(), Handler: adapter.getForges},
+		connect.Method{Spec: settingsServiceCreateGitHubAppSpec(), Handler: adapter.createGitHubApp},
 		connect.Method{Spec: settingsServiceListGitHubInstallationsSpec(), Handler: adapter.listGitHubInstallations},
-		connect.Method{Spec: settingsServiceRemoveGitHubAppSpec(), Handler: adapter.removeGitHubApp},
-		connect.Method{Spec: settingsServiceDisconnectGitHubSpec(), Handler: adapter.disconnectGitHub},
-		connect.Method{Spec: settingsServiceGetGitLabSpec(), Handler: adapter.getGitLab},
 		connect.Method{Spec: settingsServiceSetGitLabAppSpec(), Handler: adapter.setGitLabApp},
-		connect.Method{Spec: settingsServiceRemoveGitLabAppSpec(), Handler: adapter.removeGitLabApp},
-		connect.Method{Spec: settingsServiceDisconnectGitLabSpec(), Handler: adapter.disconnectGitLab},
+		connect.Method{Spec: settingsServiceRemoveForgeAppSpec(), Handler: adapter.removeForgeApp},
+		connect.Method{Spec: settingsServiceDisconnectForgeSpec(), Handler: adapter.disconnectForge},
 	)
 }
 
@@ -3118,40 +3076,28 @@ func (UnimplementedSettingsServiceHandler) RemoveIdTokenAudience(context.Context
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.RemoveIdTokenAudience is not implemented")
 }
 
-func (UnimplementedSettingsServiceHandler) GetGitHub(context.Context, *emptypb.Empty) (*v1.GetGitHubResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.GetGitHub is not implemented")
+func (UnimplementedSettingsServiceHandler) GetForges(context.Context, *emptypb.Empty) (*v1.GetForgesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.GetForges is not implemented")
 }
 
-func (UnimplementedSettingsServiceHandler) GitHubAppManifest(context.Context, *v1.GitHubAppManifestRequest) (*v1.GitHubAppManifestResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.GitHubAppManifest is not implemented")
+func (UnimplementedSettingsServiceHandler) CreateGitHubApp(context.Context, *v1.CreateGitHubAppRequest) (*v1.CreateGitHubAppResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.CreateGitHubApp is not implemented")
 }
 
 func (UnimplementedSettingsServiceHandler) ListGitHubInstallations(context.Context, *v1.ListGitHubInstallationsRequest) (*v1.ListGitHubInstallationsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.ListGitHubInstallations is not implemented")
 }
 
-func (UnimplementedSettingsServiceHandler) RemoveGitHubApp(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.RemoveGitHubApp is not implemented")
-}
-
-func (UnimplementedSettingsServiceHandler) DisconnectGitHub(context.Context, *emptypb.Empty) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.DisconnectGitHub is not implemented")
-}
-
-func (UnimplementedSettingsServiceHandler) GetGitLab(context.Context, *emptypb.Empty) (*v1.GetGitLabResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.GetGitLab is not implemented")
-}
-
 func (UnimplementedSettingsServiceHandler) SetGitLabApp(context.Context, *v1.SetGitLabAppRequest) (*emptypb.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.SetGitLabApp is not implemented")
 }
 
-func (UnimplementedSettingsServiceHandler) RemoveGitLabApp(context.Context, *v1.RemoveGitLabAppRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.RemoveGitLabApp is not implemented")
+func (UnimplementedSettingsServiceHandler) RemoveForgeApp(context.Context, *v1.ForgeHostRef) (*emptypb.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.RemoveForgeApp is not implemented")
 }
 
-func (UnimplementedSettingsServiceHandler) DisconnectGitLab(context.Context, *v1.DisconnectGitLabRequest) (*emptypb.Empty, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.DisconnectGitLab is not implemented")
+func (UnimplementedSettingsServiceHandler) DisconnectForge(context.Context, *v1.ForgeHostRef) (*emptypb.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.SettingsService.DisconnectForge is not implemented")
 }
 
 type settingsServiceClient struct {
@@ -3230,17 +3176,17 @@ func (c *settingsServiceClient) RemoveIdTokenAudience(ctx context.Context, req *
 	return &res, nil
 }
 
-func (c *settingsServiceClient) GetGitHub(ctx context.Context, req *emptypb.Empty) (*v1.GetGitHubResponse, error) {
-	var res v1.GetGitHubResponse
-	if err := c.client.CallUnary(ctx, settingsServiceGetGitHubSpec(), req, &res); err != nil {
+func (c *settingsServiceClient) GetForges(ctx context.Context, req *emptypb.Empty) (*v1.GetForgesResponse, error) {
+	var res v1.GetForgesResponse
+	if err := c.client.CallUnary(ctx, settingsServiceGetForgesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *settingsServiceClient) GitHubAppManifest(ctx context.Context, req *v1.GitHubAppManifestRequest) (*v1.GitHubAppManifestResponse, error) {
-	var res v1.GitHubAppManifestResponse
-	if err := c.client.CallUnary(ctx, settingsServiceGitHubAppManifestSpec(), req, &res); err != nil {
+func (c *settingsServiceClient) CreateGitHubApp(ctx context.Context, req *v1.CreateGitHubAppRequest) (*v1.CreateGitHubAppResponse, error) {
+	var res v1.CreateGitHubAppResponse
+	if err := c.client.CallUnary(ctx, settingsServiceCreateGitHubAppSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -3254,30 +3200,6 @@ func (c *settingsServiceClient) ListGitHubInstallations(ctx context.Context, req
 	return &res, nil
 }
 
-func (c *settingsServiceClient) RemoveGitHubApp(ctx context.Context, req *emptypb.Empty) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, settingsServiceRemoveGitHubAppSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *settingsServiceClient) DisconnectGitHub(ctx context.Context, req *emptypb.Empty) (*emptypb.Empty, error) {
-	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, settingsServiceDisconnectGitHubSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *settingsServiceClient) GetGitLab(ctx context.Context, req *emptypb.Empty) (*v1.GetGitLabResponse, error) {
-	var res v1.GetGitLabResponse
-	if err := c.client.CallUnary(ctx, settingsServiceGetGitLabSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
 func (c *settingsServiceClient) SetGitLabApp(ctx context.Context, req *v1.SetGitLabAppRequest) (*emptypb.Empty, error) {
 	var res emptypb.Empty
 	if err := c.client.CallUnary(ctx, settingsServiceSetGitLabAppSpec(), req, &res); err != nil {
@@ -3286,17 +3208,17 @@ func (c *settingsServiceClient) SetGitLabApp(ctx context.Context, req *v1.SetGit
 	return &res, nil
 }
 
-func (c *settingsServiceClient) RemoveGitLabApp(ctx context.Context, req *v1.RemoveGitLabAppRequest) (*emptypb.Empty, error) {
+func (c *settingsServiceClient) RemoveForgeApp(ctx context.Context, req *v1.ForgeHostRef) (*emptypb.Empty, error) {
 	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, settingsServiceRemoveGitLabAppSpec(), req, &res); err != nil {
+	if err := c.client.CallUnary(ctx, settingsServiceRemoveForgeAppSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *settingsServiceClient) DisconnectGitLab(ctx context.Context, req *v1.DisconnectGitLabRequest) (*emptypb.Empty, error) {
+func (c *settingsServiceClient) DisconnectForge(ctx context.Context, req *v1.ForgeHostRef) (*emptypb.Empty, error) {
 	var res emptypb.Empty
-	if err := c.client.CallUnary(ctx, settingsServiceDisconnectGitLabSpec(), req, &res); err != nil {
+	if err := c.client.CallUnary(ctx, settingsServiceDisconnectForgeSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -3412,24 +3334,24 @@ func (h settingsServiceHandler) removeIdTokenAudience(ctx context.Context, _ con
 	return stream.Send(res)
 }
 
-func (h settingsServiceHandler) getGitHub(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+func (h settingsServiceHandler) getForges(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req emptypb.Empty
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.GetGitHub(ctx, &req)
+	res, err := h.svc.GetForges(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h settingsServiceHandler) gitHubAppManifest(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GitHubAppManifestRequest
+func (h settingsServiceHandler) createGitHubApp(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.CreateGitHubAppRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.GitHubAppManifest(ctx, &req)
+	res, err := h.svc.CreateGitHubApp(ctx, &req)
 	if err != nil {
 		return err
 	}
@@ -3448,42 +3370,6 @@ func (h settingsServiceHandler) listGitHubInstallations(ctx context.Context, _ c
 	return stream.Send(res)
 }
 
-func (h settingsServiceHandler) removeGitHubApp(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.RemoveGitHubApp(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h settingsServiceHandler) disconnectGitHub(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.DisconnectGitHub(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h settingsServiceHandler) getGitLab(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.GetGitLab(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
 func (h settingsServiceHandler) setGitLabApp(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.SetGitLabAppRequest
 	if err := stream.Receive(&req); err != nil {
@@ -3496,24 +3382,24 @@ func (h settingsServiceHandler) setGitLabApp(ctx context.Context, _ connect.Spec
 	return stream.Send(res)
 }
 
-func (h settingsServiceHandler) removeGitLabApp(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.RemoveGitLabAppRequest
+func (h settingsServiceHandler) removeForgeApp(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ForgeHostRef
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.RemoveGitLabApp(ctx, &req)
+	res, err := h.svc.RemoveForgeApp(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h settingsServiceHandler) disconnectGitLab(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.DisconnectGitLabRequest
+func (h settingsServiceHandler) disconnectForge(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ForgeHostRef
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.DisconnectGitLab(ctx, &req)
+	res, err := h.svc.DisconnectForge(ctx, &req)
 	if err != nil {
 		return err
 	}

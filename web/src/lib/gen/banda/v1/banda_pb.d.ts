@@ -4277,9 +4277,9 @@ export declare type PullRequestComment = Message$1<"banda.v1.PullRequestComment"
   review: ReviewState;
 
   /**
-   * The first comment of a review thread that can be resolved: the forge's
-   * id of the thread (GitHub's node id, GitLab's discussion id) and whether
-   * it is resolved.
+   * A comment in a review thread that can be resolved and replied in: the
+   * forge's id of the thread (GitHub's node id, GitLab's discussion id) and
+   * whether it is resolved.
    *
    * @generated from field: string thread_id = 11;
    */
@@ -4401,11 +4401,6 @@ export declare type PullRequest = Message$1<"banda.v1.PullRequest"> & {
    * @generated from field: string error = 19;
    */
   error: string;
-
-  /**
-   * @generated from field: string head_sha = 20;
-   */
-  headSha: string;
 
   /**
    * The forge's GraphQL id (drafts are toggled there); GitLab: empty.
@@ -4652,11 +4647,11 @@ export declare type PullRequestCommentRequest = Message$1<"banda.v1.PullRequestC
   body: string;
 
   /**
-   * Reply in the thread of this review comment (PullRequestComment.id).
+   * Reply in this review thread (PullRequestComment.thread_id).
    *
-   * @generated from field: string reply_to = 3;
+   * @generated from field: string review_thread = 3;
    */
-  replyTo: string;
+  reviewThread: string;
 };
 
 /**
@@ -5133,62 +5128,196 @@ export declare type AudienceRef = Message$1<"banda.v1.AudienceRef"> & {
 export declare const AudienceRefSchema: GenMessage<AudienceRef>;
 
 /**
- * @generated from message banda.v1.GetGitHubResponse
+ * @generated from message banda.v1.ForgeHostRef
  */
-export declare type GetGitHubResponse = Message$1<"banda.v1.GetGitHubResponse"> & {
+export declare type ForgeHostRef = Message$1<"banda.v1.ForgeHostRef"> & {
   /**
-   * Unset: no GitHub App yet.
-   *
-   * @generated from field: banda.v1.GitHubApp app = 1;
+   * @generated from field: string host = 1;
    */
-  app?: GitHubApp | undefined;
+  host: string;
+};
+
+/**
+ * Describes the message banda.v1.ForgeHostRef.
+ * Use `create(ForgeHostRefSchema)` to create a new message.
+ */
+export declare const ForgeHostRefSchema: GenMessage<ForgeHostRef>;
+
+/**
+ * @generated from message banda.v1.GetForgesResponse
+ */
+export declare type GetForgesResponse = Message$1<"banda.v1.GetForgesResponse"> & {
+  /**
+   * GitHub first (one entry: there is one app), then each GitLab host,
+   * gitlab.com first.
+   *
+   * @generated from field: repeated banda.v1.Forge forges = 1;
+   */
+  forges: Forge[];
+};
+
+/**
+ * Describes the message banda.v1.GetForgesResponse.
+ * Use `create(GetForgesResponseSchema)` to create a new message.
+ */
+export declare const GetForgesResponseSchema: GenMessage<GetForgesResponse>;
+
+/**
+ * @generated from message banda.v1.Forge
+ */
+export declare type Forge = Message$1<"banda.v1.Forge"> & {
+  /**
+   * "github" or "gitlab"
+   *
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
 
   /**
-   * The caller's, unset: not connected.
+   * GitHub: the app's host, github.com without one.
    *
-   * @generated from field: banda.v1.ForgeConnection connection = 2;
+   * @generated from field: string host = 2;
    */
-  connection?: ForgeConnection | undefined;
+  host: string;
 
   /**
-   * GitHub hosts the app can be created on: github.com and FORGE_HOSTS'.
+   * GitHub: the hosts the app can be created on, github.com and FORGE_HOSTS'.
    *
    * @generated from field: repeated string hosts = 3;
    */
   hosts: string[];
 
   /**
-   * The caller has a GIT_TOKEN secret (deprecated for the app's host).
+   * The host's address, where GitLab's applications are made by hand.
    *
-   * @generated from field: bool legacy_token = 4;
+   * @generated from field: string url = 4;
+   */
+  url: string;
+
+  /**
+   * GitLab: the Redirect URI and the scopes its application needs, Banda's and git's.
+   *
+   * @generated from field: string redirect_uri = 5;
+   */
+  redirectUri: string;
+
+  /**
+   * @generated from field: repeated string scopes = 6;
+   */
+  scopes: string[];
+
+  /**
+   * Unset: none yet.
+   *
+   * @generated from field: banda.v1.ForgeApp app = 7;
+   */
+  app?: ForgeApp | undefined;
+
+  /**
+   * The caller's, unset: not connected.
+   *
+   * @generated from field: banda.v1.ForgeConnection connection = 8;
+   */
+  connection?: ForgeConnection | undefined;
+
+  /**
+   * The latest time someone set up, replaced or removed the app; unset if never.
+   *
+   * @generated from field: banda.v1.ForgeAppChange last_change = 9;
+   */
+  lastChange?: ForgeAppChange | undefined;
+
+  /**
+   * The caller has a token for it in a secret (GIT_TOKEN, for GitLab also
+   * GITLAB_TOKEN), deprecated where an app is.
+   *
+   * @generated from field: bool legacy_token = 10;
    */
   legacyToken: boolean;
 
   /**
-   * The latest time someone created, replaced or removed the app; unset if never.
+   * The app the caller just created on GitHub wasn't what Banda asked for, so Banda didn't keep it.
    *
-   * @generated from field: banda.v1.GitHubAppChange last_change = 5;
-   */
-  lastChange?: GitHubAppChange | undefined;
-
-  /**
-   * The app the caller just created on the forge wasn't what Banda asked for, so Banda didn't keep it.
-   *
-   * @generated from field: banda.v1.GitHubAppRefusal refusal = 6;
+   * @generated from field: banda.v1.GitHubAppRefusal refusal = 11;
    */
   refusal?: GitHubAppRefusal | undefined;
 };
 
 /**
- * Describes the message banda.v1.GetGitHubResponse.
- * Use `create(GetGitHubResponseSchema)` to create a new message.
+ * Describes the message banda.v1.Forge.
+ * Use `create(ForgeSchema)` to create a new message.
  */
-export declare const GetGitHubResponseSchema: GenMessage<GetGitHubResponse>;
+export declare const ForgeSchema: GenMessage<Forge>;
 
 /**
- * @generated from message banda.v1.GitHubAppChange
+ * @generated from message banda.v1.ForgeApp
  */
-export declare type GitHubAppChange = Message$1<"banda.v1.GitHubAppChange"> & {
+export declare type ForgeApp = Message$1<"banda.v1.ForgeApp"> & {
+  /**
+   * GitHub's slug, GitLab's Application ID (public: it is in every authorize
+   * URL). Its secrets are never returned.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Its Secret is there but unusable, and why.
+   *
+   * @generated from field: string error = 2;
+   */
+  error: string;
+
+  /**
+   * Made by hand (a Secret from Helm or GitOps); otherwise from Settings, by
+   * whom and when is Forge.last_change.
+   *
+   * @generated from field: bool by_hand = 3;
+   */
+  byHand: boolean;
+
+  /**
+   * The forge refused its ID or secret when renewing a connection: someone
+   * changed or deleted it there. Connections keep their tokens meanwhile.
+   *
+   * @generated from field: bool needs_attention = 4;
+   */
+  needsAttention: boolean;
+
+  /**
+   * GitHub: its page, where it is installed, and the account that owns it. A
+   * person's (personal) reaches every repository it is installed on.
+   *
+   * @generated from field: string url = 5;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string install_url = 6;
+   */
+  installUrl: string;
+
+  /**
+   * @generated from field: string owner = 7;
+   */
+  owner: string;
+
+  /**
+   * @generated from field: bool personal = 8;
+   */
+  personal: boolean;
+};
+
+/**
+ * Describes the message banda.v1.ForgeApp.
+ * Use `create(ForgeAppSchema)` to create a new message.
+ */
+export declare const ForgeAppSchema: GenMessage<ForgeApp>;
+
+/**
+ * @generated from message banda.v1.ForgeAppChange
+ */
+export declare type ForgeAppChange = Message$1<"banda.v1.ForgeAppChange"> & {
   /**
    * "created", "replaced" or "removed"
    *
@@ -5207,40 +5336,65 @@ export declare type GitHubAppChange = Message$1<"banda.v1.GitHubAppChange"> & {
   at?: Timestamp | undefined;
 
   /**
-   * @generated from field: string host = 4;
-   */
-  host: string;
-
-  /**
-   * The app it put in place; empty on remove.
+   * The app it put in place (ForgeApp.name); empty on remove.
    *
-   * @generated from field: string slug = 5;
+   * @generated from field: string name = 4;
    */
-  slug: string;
+  name: string;
 
   /**
-   * @generated from field: string owner = 6;
-   */
-  owner: string;
-
-  /**
-   * The app it replaced or removed; empty on create.
+   * The one it replaced or removed, and on GitHub its owner; empty on create.
    *
-   * @generated from field: string was_slug = 7;
+   * @generated from field: string was_name = 5;
    */
-  wasSlug: string;
+  wasName: string;
 
   /**
-   * @generated from field: string was_owner = 8;
+   * @generated from field: string was_owner = 6;
    */
   wasOwner: string;
 };
 
 /**
- * Describes the message banda.v1.GitHubAppChange.
- * Use `create(GitHubAppChangeSchema)` to create a new message.
+ * Describes the message banda.v1.ForgeAppChange.
+ * Use `create(ForgeAppChangeSchema)` to create a new message.
  */
-export declare const GitHubAppChangeSchema: GenMessage<GitHubAppChange>;
+export declare const ForgeAppChangeSchema: GenMessage<ForgeAppChange>;
+
+/**
+ * A user's OAuth connection to a forge host.
+ *
+ * @generated from message banda.v1.ForgeConnection
+ */
+export declare type ForgeConnection = Message$1<"banda.v1.ForgeConnection"> & {
+  /**
+   * @generated from field: string login = 1;
+   */
+  login: string;
+
+  /**
+   * @generated from field: string avatar_url = 2;
+   */
+  avatarUrl: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp connected_at = 3;
+   */
+  connectedAt?: Timestamp | undefined;
+
+  /**
+   * The forge no longer accepts it (revoked, expired): connect again.
+   *
+   * @generated from field: bool broken = 4;
+   */
+  broken: boolean;
+};
+
+/**
+ * Describes the message banda.v1.ForgeConnection.
+ * Use `create(ForgeConnectionSchema)` to create a new message.
+ */
+export declare const ForgeConnectionSchema: GenMessage<ForgeConnection>;
 
 /**
  * @generated from message banda.v1.GitHubAppRefusal
@@ -5273,122 +5427,9 @@ export declare type GitHubAppRefusal = Message$1<"banda.v1.GitHubAppRefusal"> & 
 export declare const GitHubAppRefusalSchema: GenMessage<GitHubAppRefusal>;
 
 /**
- * @generated from message banda.v1.GitHubApp
+ * @generated from message banda.v1.CreateGitHubAppRequest
  */
-export declare type GitHubApp = Message$1<"banda.v1.GitHubApp"> & {
-  /**
-   * @generated from field: string host = 1;
-   */
-  host: string;
-
-  /**
-   * @generated from field: string slug = 2;
-   */
-  slug: string;
-
-  /**
-   * The app's page and where it is installed, on the forge.
-   *
-   * @generated from field: string url = 3;
-   */
-  url: string;
-
-  /**
-   * @generated from field: string install_url = 4;
-   */
-  installUrl: string;
-
-  /**
-   * Who created it from Settings, and when; empty when it was made by hand (a Secret from Helm or GitOps).
-   *
-   * @generated from field: string created_by = 5;
-   */
-  createdBy: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp created_at = 6;
-   */
-  createdAt?: Timestamp | undefined;
-
-  /**
-   * The account that owns it.
-   *
-   * @generated from field: string owner = 7;
-   */
-  owner: string;
-
-  /**
-   * Its Secret is there but unusable, and why.
-   *
-   * @generated from field: string error = 8;
-   */
-  error: string;
-
-  /**
-   * A user account owns it: whoever that is reaches every repository it is installed on.
-   *
-   * @generated from field: bool personal = 9;
-   */
-  personal: boolean;
-};
-
-/**
- * Describes the message banda.v1.GitHubApp.
- * Use `create(GitHubAppSchema)` to create a new message.
- */
-export declare const GitHubAppSchema: GenMessage<GitHubApp>;
-
-/**
- * A user's OAuth connection to a forge host.
- *
- * @generated from message banda.v1.ForgeConnection
- */
-export declare type ForgeConnection = Message$1<"banda.v1.ForgeConnection"> & {
-  /**
-   * @generated from field: string host = 1;
-   */
-  host: string;
-
-  /**
-   * "github" or "gitlab"
-   *
-   * @generated from field: string forge = 2;
-   */
-  forge: string;
-
-  /**
-   * @generated from field: string login = 3;
-   */
-  login: string;
-
-  /**
-   * @generated from field: string avatar_url = 4;
-   */
-  avatarUrl: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp connected_at = 5;
-   */
-  connectedAt?: Timestamp | undefined;
-
-  /**
-   * The forge no longer accepts it (revoked, expired): connect again.
-   *
-   * @generated from field: bool broken = 6;
-   */
-  broken: boolean;
-};
-
-/**
- * Describes the message banda.v1.ForgeConnection.
- * Use `create(ForgeConnectionSchema)` to create a new message.
- */
-export declare const ForgeConnectionSchema: GenMessage<ForgeConnection>;
-
-/**
- * @generated from message banda.v1.GitHubAppManifestRequest
- */
-export declare type GitHubAppManifestRequest = Message$1<"banda.v1.GitHubAppManifestRequest"> & {
+export declare type CreateGitHubAppRequest = Message$1<"banda.v1.CreateGitHubAppRequest"> & {
   /**
    * Empty is github.com.
    *
@@ -5413,15 +5454,15 @@ export declare type GitHubAppManifestRequest = Message$1<"banda.v1.GitHubAppMani
 };
 
 /**
- * Describes the message banda.v1.GitHubAppManifestRequest.
- * Use `create(GitHubAppManifestRequestSchema)` to create a new message.
+ * Describes the message banda.v1.CreateGitHubAppRequest.
+ * Use `create(CreateGitHubAppRequestSchema)` to create a new message.
  */
-export declare const GitHubAppManifestRequestSchema: GenMessage<GitHubAppManifestRequest>;
+export declare const CreateGitHubAppRequestSchema: GenMessage<CreateGitHubAppRequest>;
 
 /**
- * @generated from message banda.v1.GitHubAppManifestResponse
+ * @generated from message banda.v1.CreateGitHubAppResponse
  */
-export declare type GitHubAppManifestResponse = Message$1<"banda.v1.GitHubAppManifestResponse"> & {
+export declare type CreateGitHubAppResponse = Message$1<"banda.v1.CreateGitHubAppResponse"> & {
   /**
    * Where the browser posts the form, with the manifest field.
    *
@@ -5436,10 +5477,10 @@ export declare type GitHubAppManifestResponse = Message$1<"banda.v1.GitHubAppMan
 };
 
 /**
- * Describes the message banda.v1.GitHubAppManifestResponse.
- * Use `create(GitHubAppManifestResponseSchema)` to create a new message.
+ * Describes the message banda.v1.CreateGitHubAppResponse.
+ * Use `create(CreateGitHubAppResponseSchema)` to create a new message.
  */
-export declare const GitHubAppManifestResponseSchema: GenMessage<GitHubAppManifestResponse>;
+export declare const CreateGitHubAppResponseSchema: GenMessage<CreateGitHubAppResponse>;
 
 /**
  * @generated from message banda.v1.ListGitHubInstallationsRequest
@@ -5540,179 +5581,6 @@ export declare type GitCredentialResponse = Message$1<"banda.v1.GitCredentialRes
 export declare const GitCredentialResponseSchema: GenMessage<GitCredentialResponse>;
 
 /**
- * @generated from message banda.v1.GetGitLabResponse
- */
-export declare type GetGitLabResponse = Message$1<"banda.v1.GetGitLabResponse"> & {
-  /**
-   * GitLab hosts: gitlab.com and FORGE_HOSTS', gitlab.com first.
-   *
-   * @generated from field: repeated banda.v1.GitLabHost hosts = 1;
-   */
-  hosts: GitLabHost[];
-
-  /**
-   * Where GitLab sends browsers back: the application's Redirect URI.
-   *
-   * @generated from field: string redirect_uri = 2;
-   */
-  redirectUri: string;
-
-  /**
-   * The scopes the application needs: Banda's and git's.
-   *
-   * @generated from field: repeated string scopes = 3;
-   */
-  scopes: string[];
-
-  /**
-   * The caller has a GITLAB_TOKEN or GIT_TOKEN secret (deprecated where an application is).
-   *
-   * @generated from field: bool legacy_token = 4;
-   */
-  legacyToken: boolean;
-};
-
-/**
- * Describes the message banda.v1.GetGitLabResponse.
- * Use `create(GetGitLabResponseSchema)` to create a new message.
- */
-export declare const GetGitLabResponseSchema: GenMessage<GetGitLabResponse>;
-
-/**
- * @generated from message banda.v1.GitLabHost
- */
-export declare type GitLabHost = Message$1<"banda.v1.GitLabHost"> & {
-  /**
-   * @generated from field: string host = 1;
-   */
-  host: string;
-
-  /**
-   * Unset: no application on this host yet.
-   *
-   * @generated from field: banda.v1.GitLabApp app = 2;
-   */
-  app?: GitLabApp | undefined;
-
-  /**
-   * The caller's, unset: not connected.
-   *
-   * @generated from field: banda.v1.ForgeConnection connection = 3;
-   */
-  connection?: ForgeConnection | undefined;
-
-  /**
-   * @generated from field: string admin_apps_url = 5;
-   */
-  adminAppsUrl: string;
-
-  /**
-   * @generated from field: string group_apps_url = 6;
-   */
-  groupAppsUrl: string;
-
-  /**
-   * The latest time someone set up, replaced or removed its application; unset if never.
-   *
-   * @generated from field: banda.v1.GitLabAppChange last_change = 7;
-   */
-  lastChange?: GitLabAppChange | undefined;
-};
-
-/**
- * Describes the message banda.v1.GitLabHost.
- * Use `create(GitLabHostSchema)` to create a new message.
- */
-export declare const GitLabHostSchema: GenMessage<GitLabHost>;
-
-/**
- * @generated from message banda.v1.GitLabAppChange
- */
-export declare type GitLabAppChange = Message$1<"banda.v1.GitLabAppChange"> & {
-  /**
-   * "created", "replaced" or "removed"
-   *
-   * @generated from field: string action = 1;
-   */
-  action: string;
-
-  /**
-   * @generated from field: string by = 2;
-   */
-  by: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp at = 3;
-   */
-  at?: Timestamp | undefined;
-
-  /**
-   * The application it put in place; empty on remove.
-   *
-   * @generated from field: string application_id = 4;
-   */
-  applicationId: string;
-
-  /**
-   * The one it replaced or removed; empty on create.
-   *
-   * @generated from field: string was_application_id = 5;
-   */
-  wasApplicationId: string;
-};
-
-/**
- * Describes the message banda.v1.GitLabAppChange.
- * Use `create(GitLabAppChangeSchema)` to create a new message.
- */
-export declare const GitLabAppChangeSchema: GenMessage<GitLabAppChange>;
-
-/**
- * @generated from message banda.v1.GitLabApp
- */
-export declare type GitLabApp = Message$1<"banda.v1.GitLabApp"> & {
-  /**
-   * Public: GitLab shows it in every authorize URL. The secret is never returned.
-   *
-   * @generated from field: string application_id = 1;
-   */
-  applicationId: string;
-
-  /**
-   * Who set it up from Settings, and when; empty when made by hand (a Secret from Helm or GitOps).
-   *
-   * @generated from field: string created_by = 2;
-   */
-  createdBy: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp created_at = 3;
-   */
-  createdAt?: Timestamp | undefined;
-
-  /**
-   * Its Secret is there but unusable, and why.
-   *
-   * @generated from field: string error = 4;
-   */
-  error: string;
-
-  /**
-   * GitLab refused its ID or secret when renewing a connection: someone
-   * changed or deleted it on GitLab. Connections keep their tokens meanwhile.
-   *
-   * @generated from field: bool needs_attention = 5;
-   */
-  needsAttention: boolean;
-};
-
-/**
- * Describes the message banda.v1.GitLabApp.
- * Use `create(GitLabAppSchema)` to create a new message.
- */
-export declare const GitLabAppSchema: GenMessage<GitLabApp>;
-
-/**
  * @generated from message banda.v1.SetGitLabAppRequest
  */
 export declare type SetGitLabAppRequest = Message$1<"banda.v1.SetGitLabAppRequest"> & {
@@ -5745,38 +5613,6 @@ export declare type SetGitLabAppRequest = Message$1<"banda.v1.SetGitLabAppReques
  * Use `create(SetGitLabAppRequestSchema)` to create a new message.
  */
 export declare const SetGitLabAppRequestSchema: GenMessage<SetGitLabAppRequest>;
-
-/**
- * @generated from message banda.v1.RemoveGitLabAppRequest
- */
-export declare type RemoveGitLabAppRequest = Message$1<"banda.v1.RemoveGitLabAppRequest"> & {
-  /**
-   * @generated from field: string host = 1;
-   */
-  host: string;
-};
-
-/**
- * Describes the message banda.v1.RemoveGitLabAppRequest.
- * Use `create(RemoveGitLabAppRequestSchema)` to create a new message.
- */
-export declare const RemoveGitLabAppRequestSchema: GenMessage<RemoveGitLabAppRequest>;
-
-/**
- * @generated from message banda.v1.DisconnectGitLabRequest
- */
-export declare type DisconnectGitLabRequest = Message$1<"banda.v1.DisconnectGitLabRequest"> & {
-  /**
-   * @generated from field: string host = 1;
-   */
-  host: string;
-};
-
-/**
- * Describes the message banda.v1.DisconnectGitLabRequest.
- * Use `create(DisconnectGitLabRequestSchema)` to create a new message.
- */
-export declare const DisconnectGitLabRequestSchema: GenMessage<DisconnectGitLabRequest>;
 
 /**
  * @generated from enum banda.v1.Status
@@ -7058,29 +6894,30 @@ export declare const SettingsService: GenService<{
     output: typeof EmptySchema;
   },
   /**
-   * GitHub: the team's GitHub App (one per Banda, set up by anyone signed in)
-   * and the caller's connection to it. Its keys and tokens stay in the API.
+   * Every forge host Banda knows, with the team's app on it (one GitHub App, an
+   * application per GitLab host; anyone signed in sets them up) and the
+   * caller's connection. Keys and tokens stay in the API.
    *
-   * @generated from rpc banda.v1.SettingsService.GetGitHub
+   * @generated from rpc banda.v1.SettingsService.GetForges
    */
-  getGitHub: {
+  getForges: {
     methodKind: "unary";
     input: typeof EmptySchema;
-    output: typeof GetGitHubResponseSchema;
+    output: typeof GetForgesResponseSchema;
   },
   /**
-   * A manifest for the browser to post to the forge, which creates the app and
-   * returns to /github/app; see internal/api/github.go.
+   * A manifest for the browser to post to GitHub, which creates the app and
+   * returns to /github/app; see internal/api/forgeapps.go.
    *
-   * @generated from rpc banda.v1.SettingsService.GitHubAppManifest
+   * @generated from rpc banda.v1.SettingsService.CreateGitHubApp
    */
-  gitHubAppManifest: {
+  createGitHubApp: {
     methodKind: "unary";
-    input: typeof GitHubAppManifestRequestSchema;
-    output: typeof GitHubAppManifestResponseSchema;
+    input: typeof CreateGitHubAppRequestSchema;
+    output: typeof CreateGitHubAppResponseSchema;
   },
   /**
-   * The accounts the app is installed on (asks the forge, cached for a minute).
+   * The accounts the app is installed on (asks GitHub, cached for a minute).
    *
    * @generated from rpc banda.v1.SettingsService.ListGitHubInstallations
    */
@@ -7090,38 +6927,7 @@ export declare const SettingsService: GenService<{
     output: typeof ListGitHubInstallationsResponseSchema;
   },
   /**
-   * Banda forgets the app; it stays on the forge, where its owner deletes it.
-   *
-   * @generated from rpc banda.v1.SettingsService.RemoveGitHubApp
-   */
-  removeGitHubApp: {
-    methodKind: "unary";
-    input: typeof EmptySchema;
-    output: typeof EmptySchema;
-  },
-  /**
-   * Revokes the caller's connection at the forge and forgets it.
-   *
-   * @generated from rpc banda.v1.SettingsService.DisconnectGitHub
-   */
-  disconnectGitHub: {
-    methodKind: "unary";
-    input: typeof EmptySchema;
-    output: typeof EmptySchema;
-  },
-  /**
-   * GitLab: the team's OAuth application per GitLab host (made by hand on
-   * GitLab, its ID and secret pasted here) and the caller's connections.
-   *
-   * @generated from rpc banda.v1.SettingsService.GetGitLab
-   */
-  getGitLab: {
-    methodKind: "unary";
-    input: typeof EmptySchema;
-    output: typeof GetGitLabResponseSchema;
-  },
-  /**
-   * Verifies the application's ID and secret with GitLab and keeps them.
+   * Verifies the application's ID and secret, made by hand, with GitLab and keeps them.
    *
    * @generated from rpc banda.v1.SettingsService.SetGitLabApp
    */
@@ -7131,23 +6937,24 @@ export declare const SettingsService: GenService<{
     output: typeof EmptySchema;
   },
   /**
-   * Banda forgets the application and everyone's connections through it.
+   * Banda forgets the app and everyone's connections through it; it stays on
+   * the forge, where its owner deletes it.
    *
-   * @generated from rpc banda.v1.SettingsService.RemoveGitLabApp
+   * @generated from rpc banda.v1.SettingsService.RemoveForgeApp
    */
-  removeGitLabApp: {
+  removeForgeApp: {
     methodKind: "unary";
-    input: typeof RemoveGitLabAppRequestSchema;
+    input: typeof ForgeHostRefSchema;
     output: typeof EmptySchema;
   },
   /**
-   * Revokes both of the caller's grants on the host at GitLab and forgets them.
+   * Revokes the caller's connection at the forge and forgets it.
    *
-   * @generated from rpc banda.v1.SettingsService.DisconnectGitLab
+   * @generated from rpc banda.v1.SettingsService.DisconnectForge
    */
-  disconnectGitLab: {
+  disconnectForge: {
     methodKind: "unary";
-    input: typeof DisconnectGitLabRequestSchema;
+    input: typeof ForgeHostRefSchema;
     output: typeof EmptySchema;
   },
 }>;

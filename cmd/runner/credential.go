@@ -26,8 +26,8 @@ func newAPI() bandav1connect.RunnerServiceClient {
 }
 
 // askCredential asks the API for a short-lived token for the thread's
-// repository (the GitHub App's, see internal/api/github.go; GitLab's git-only
-// OAuth token, internal/api/gitlab.go). A variable for tests.
+// repository (the GitHub App's, or GitLab's git-only OAuth
+// token, see internal/api/forgeconnect.go). A variable for tests.
 var askCredential = func(ctx context.Context) (*bandav1.GitCredentialResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

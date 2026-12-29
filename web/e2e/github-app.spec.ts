@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { test as base, expect, kexec, kube, refused, runnerToken, until, userHash, type Api, type User } from './fixtures.ts';
-import { FakeForge } from './forge';
+import { FakeForge, forgeOf } from './forge';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { AutoPushState, RunnerService } from '../src/lib/gen/banda/v1/banda_pb.js';
@@ -42,7 +42,7 @@ async function follow(api: Api, user: User, url: string, init: RequestInit = {})
 
 /** Creates the team's app as user, as the Settings button does, without a browser. */
 async function createApp(api: Api, user: User) {
-	const m = await user.settings.gitHubAppManifest({});
+	const m = await user.settings.createGitHubApp({});
 	const landed = await follow(api, user, m.url, { method: 'POST', body: new URLSearchParams({ manifest: m.manifest }) });
 	expect(landed.searchParams.get('github-app')).toBe('created');
 }
@@ -142,7 +142,7 @@ test('connected, a pull request goes out as the user, and git in the pod gets a 
 
 	// Only pull access: a read-only token, no workflows.
 	forge.access.alice = 'pull';
-	await alice.settings.disconnectGitHub({});
+	await alice.settings.disconnectForge({ host: 'github.com' });
 	await connect(api, alice, forge, 'alice'); // a new connection asks GitHub afresh
 	await kexec(t.pod, `printf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill`);
 	expect(forge.minted.at(-1)).toMatchObject({ repositories: ['plain'], permissions: { contents: 'read', metadata: 'read' } });
@@ -227,8 +227,8 @@ test('refresh tokens rotate: one refresh, the new pair saved; a token GitHub rev
 		forge.userTokenTTL = 60;
 		await connect(api, alice, forge, 'alice'); // a token about to expire again
 		const kept = await stored(alice);
-		await refused(alice.settings.disconnectGitHub({}), says); // it needs her token to revoke it
-		expect((await alice.settings.getGitHub({})).connection?.broken).toBe(false);
+		await refused(alice.settings.disconnectForge({ host: 'github.com' }), says); // it needs her token to revoke it
+		expect((await forgeOf(alice, 'github')).connection?.broken).toBe(false);
 		expect(await stored(alice)).toEqual(kept);
 	}
 	forge.refreshFails = undefined;
@@ -236,7 +236,7 @@ test('refresh tokens rotate: one refresh, the new pair saved; a token GitHub rev
 	// alice revokes Banda on GitHub: the next call is refused, and Settings says so honestly.
 	forge.revokeAll('alice');
 	await alice.threads.listForgeRepos({});
-	await until(async () => (await alice.settings.getGitHub({})).connection?.broken, () => 'the connection to show as broken');
+	await until(async () => (await forgeOf(alice, 'github')).connection?.broken, () => 'the connection to show as broken');
 	const page = await open(alice, '/settings#github');
 	await expect(section(page, 'GitHub')).toContainText('GitHub no longer accepts your connection as @alice');
 	await expect(section(page, 'GitHub').getByRole('link', { name: 'Reconnect GitHub' })).toBeVisible();
@@ -291,7 +291,7 @@ test('with an app in place, another needs asking for; replacing it revokes every
 	await connect(api, alice, forge, 'alice');
 	await connect(api, bob, forge, 'bob');
 	const tokens = [forge.userToken('alice')!, forge.userToken('bob')!];
-	await refused(bob.settings.gitHubAppManifest({ organization: 'e2e' }), 'the team already has the GitHub App banda-e2e');
+	await refused(bob.settings.createGitHubApp({ organization: 'e2e' }), 'the team already has the GitHub App banda-e2e');
 
 	const page = await open(bob, '/settings#github-app');
 	const app = section(page, 'GitHub App');
@@ -315,7 +315,7 @@ test('with an app in place, another needs asking for; replacing it revokes every
 	expect(forge.userToken('alice')).toBeUndefined();
 	for (const u of [alice, bob]) {
 		expect(await stored(u)).toEqual({});
-		expect((await u.settings.getGitHub({})).connection).toBeUndefined();
+		expect((await forgeOf(u, 'github')).connection).toBeUndefined();
 	}
 	expect(JSON.parse(await kube('get', 'secret', secret, '-o', 'jsonpath={.data}'))['app-id']).toBe(Buffer.from('4243').toString('base64'));
 	// alice sees who replaced it, and connects again.
@@ -326,7 +326,7 @@ test('with an app in place, another needs asking for; replacing it revokes every
 	if (process.env.E2E_SCREENSHOTS) await shoot(alicePage, 'github-reconnect-after-replace', '#github');
 
 	// A replace started before the app changed again isn't taken.
-	const stale = await alice.settings.gitHubAppManifest({ organization: 'e2e', replace: true });
+	const stale = await alice.settings.createGitHubApp({ organization: 'e2e', replace: true });
 	await section(alicePage, 'GitHub App').getByRole('button', { name: 'Remove from Banda' }).click();
 	await alicePage.getByRole('dialog').getByRole('button', { name: 'Remove app' }).click();
 	await expect(section(alicePage, 'GitHub App')).toContainText(`Removed by ${alice.id} · just now, was banda-e2e-2 owned by e2e`);
@@ -363,17 +363,17 @@ test('an app GitHub made other than Banda asked for isn’t kept; one made by ha
 	];
 	for (const [tamper, organization, reason] of cases) {
 		forge.tamper = tamper;
-		const m = await alice.settings.gitHubAppManifest({ organization });
+		const m = await alice.settings.createGitHubApp({ organization });
 		const landed = await follow(api, alice, m.url, { method: 'POST', body: new URLSearchParams({ manifest: m.manifest }) });
 		expect(landed.searchParams.get('github-app')).toBe('refused');
 		expect(await kube('get', 'secret', secret, '--ignore-not-found', '-o', 'name')).toBe('');
-		const res = await alice.settings.getGitHub({});
+		const res = await forgeOf(alice, 'github');
 		expect(res.app).toBeUndefined();
 		expect(res.lastChange).toBeUndefined();
 		expect(res.refusal).toMatchObject({ slug: forge.app!.slug, reason });
 	}
 	const deleteUrl = `${forge.url}/organizations/mallory/settings/apps/${forge.app!.slug}`;
-	expect((await alice.settings.getGitHub({})).refusal?.deleteUrl).toBe(deleteUrl);
+	expect((await forgeOf(alice, 'github')).refusal?.deleteUrl).toBe(deleteUrl);
 	const page = await open(alice, '/settings?github-app=refused#github-app');
 	const app = section(page, 'GitHub App');
 	await expect(app.getByRole('alert')).toContainText(`GitHub made ${forge.app!.slug} other than Banda asked for (owned by mallory, not the organization e2e), so Banda didn’t keep it.`);
@@ -385,8 +385,8 @@ test('an app GitHub made other than Banda asked for isn’t kept; one made by ha
 	const manifest = { setup_url: `${api.url}/github/installed`, hook_attributes: {}, default_permissions: permissions, default_events: [] };
 	const first = forge.makeApp(manifest, 'e2e', 'Organization');
 	await kube('create', 'secret', 'generic', secret, ...Object.entries(first).map(([k, v]) => `--from-literal=${k}=${v}`));
-	await until(async () => (await alice.settings.getGitHub({})).app?.slug === first.slug, () => 'the app made by hand to show', 45_000);
-	await refused(alice.settings.gitHubAppManifest({ organization: 'e2e', replace: true }), `the GitHub App ${first.slug} comes from the deployment`);
+	await until(async () => (await forgeOf(alice, 'github')).app?.name === first.slug, () => 'the app made by hand to show', 45_000);
+	await refused(alice.settings.createGitHubApp({ organization: 'e2e', replace: true }), `the GitHub App ${first.slug} comes from the deployment`);
 	await page.reload();
 	await expect(app).toContainText('Set up by the deployment (the Secret banda-github-app): it is changed there, not here.');
 	await expect(app.getByRole('button', { name: 'Replace the app…' })).toHaveCount(0);
@@ -396,8 +396,8 @@ test('an app GitHub made other than Banda asked for isn’t kept; one made by ha
 	const token = forge.userToken('alice')!;
 	const second = forge.makeApp(manifest, 'e2e', 'Organization');
 	await kube('patch', 'secret', secret, '--type', 'merge', '-p', JSON.stringify({ stringData: second }));
-	await until(async () => (await alice.settings.getGitHub({})).app?.slug === second.slug && forge.revoked.includes(token), () => 'the old app’s connection to end', 45_000);
-	expect((await alice.settings.getGitHub({})).connection).toBeUndefined();
+	await until(async () => (await forgeOf(alice, 'github')).app?.name === second.slug && forge.revoked.includes(token), () => 'the old app’s connection to end', 45_000);
+	expect((await forgeOf(alice, 'github')).connection).toBeUndefined();
 	expect(await stored(alice)).toEqual({});
 });
 

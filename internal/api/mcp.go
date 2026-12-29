@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -364,7 +365,22 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 
 	addTool(ts, &mcp.Tool{Name: "comment_pull_request", Description: "Comment on this thread's own pull request, or reply to one of its review comments (reply_to: the comment's id from read_pull_request). It is posted with the thread owner's forge token, so it appears as theirs: say that you are their agent."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in prCommentIn) (*mcp.CallToolResult, any, error) {
-			if _, err := s.PullRequestComment(WithUser(ctx, caller.OwnerID), &bandav1.PullRequestCommentRequest{ThreadId: caller.ID, Body: in.Body, ReplyTo: in.ReplyTo}); err != nil {
+			req := &bandav1.PullRequestCommentRequest{ThreadId: caller.ID, Body: in.Body}
+			if in.ReplyTo != "" {
+				pr, err := s.store.PullRequest(ctx, caller.ID)
+				if err != nil {
+					return nil, nil, err
+				}
+				for _, c := range pr.GetComments() {
+					if c.Id == in.ReplyTo {
+						req.ReviewThread = c.ThreadId
+					}
+				}
+				if req.ReviewThread == "" {
+					return nil, nil, errors.New("this thread's pull request has no such review comment")
+				}
+			}
+			if _, err := s.PullRequestComment(WithUser(ctx, caller.OwnerID), req); err != nil {
 				return nil, nil, err
 			}
 			return textResult("Comment posted."), nil, nil

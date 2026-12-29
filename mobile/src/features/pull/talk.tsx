@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+import { forgeName } from '@web/forge.ts';
 import { since } from '@web/format.ts';
 import type { PullRequest, PullRequestComment, Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { conversation, lastLines, reviewLabels } from '@web/pullrequests.ts';
@@ -22,8 +23,8 @@ export function Talk({ pr, thread, pull }: { pr: PullRequest; thread: Thread; pu
 	const send = async () => {
 		if (await act(api.pullRequestComment({ threadId, body: comment }))) setComment('');
 	};
-	const sendReply = async (replyTo: string) => {
-		if (!(await act(api.pullRequestComment({ threadId, body: reply, replyTo })))) return;
+	const sendReply = async (reviewThread: string) => {
+		if (!(await act(api.pullRequestComment({ threadId, body: reply, reviewThread })))) return;
 		setReply('');
 		setReplying('');
 	};
@@ -44,22 +45,20 @@ export function Talk({ pr, thread, pull }: { pr: PullRequest; thread: Thread; pu
 							<Comment c={r} threadId={threadId} nested />
 						</View>
 					))}
-					{canComment && !!(c.path || c.threadId) && (
+					{canComment && !!c.threadId && (
 						<View style={styles.nested}>
 							{replying === c.id ? (
 								<>
 									<Field multiline autoFocus value={reply} onChangeText={setReply} placeholder="Reply" accessibilityLabel={`Reply to ${c.author}`} />
 									<ButtonRow>
-										<Button small look="filled" title="Reply" busy={busy} disabled={!reply.trim()} onPress={() => sendReply(c.id)} />
+										<Button small look="filled" title="Reply" busy={busy} disabled={!reply.trim()} onPress={() => sendReply(c.threadId)} />
 										<Button small look="plain" title="Cancel" onPress={() => setReplying('')} />
 									</ButtonRow>
 								</>
 							) : (
 								<ButtonRow>
 									<Button small title="Reply" onPress={() => (setReply(''), setReplying(c.id))} />
-									{!!c.threadId && (
-										<Button small title={c.resolved ? 'Unresolve' : 'Resolve'} disabled={busy} onPress={() => act(api.pullRequestResolve({ threadId, reviewThread: c.threadId, resolved: !c.resolved }))} />
-									)}
+									<Button small title={c.resolved ? 'Unresolve' : 'Resolve'} disabled={busy} onPress={() => act(api.pullRequestResolve({ threadId, reviewThread: c.threadId, resolved: !c.resolved }))} />
 								</ButtonRow>
 							)}
 						</View>
@@ -73,7 +72,7 @@ export function Talk({ pr, thread, pull }: { pr: PullRequest; thread: Thread; pu
 						<Button look="filled" title="Comment" busy={busy} disabled={!comment.trim()} onPress={send} />
 					</>
 				) : (
-					<Connect name={thread.forge === 'gitlab' ? 'GitLab' : 'GitHub'} />
+					<Connect name={forgeName(thread.forge)} />
 				)}
 			</View>
 		</>

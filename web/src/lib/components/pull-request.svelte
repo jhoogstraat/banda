@@ -10,6 +10,7 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { Response } from '#lib/components/ai-elements/response/index.js';
 	import ForgeAction from '#lib/components/forge-action.svelte';
+	import { forgeName } from '#lib/forge.js';
 	import IconButton from '#lib/components/icon-button.svelte';
 	import LoadState from '#lib/components/load-state.svelte';
 	import PullRequestLabels from '#lib/components/pull-request-labels.svelte';
@@ -111,8 +112,8 @@
 		e.preventDefault();
 		if (await act(api.pullRequestComment({ threadId, body: comment }))) comment = '';
 	}
-	async function sendReply(to: string) {
-		if (await act(api.pullRequestComment({ threadId, body: reply, replyTo: to }))) [reply, replying] = ['', ''];
+	async function sendReply(reviewThread: string) {
+		if (await act(api.pullRequestComment({ threadId, body: reply, reviewThread }))) [reply, replying] = ['', ''];
 	}
 
 	const talk = $derived(conversation(pr?.comments ?? []));
@@ -288,21 +289,19 @@
 				<div class="space-y-2">
 					{@render commentCard(c)}
 					{#each replies as r (r.id)}{@render commentCard(r, true)}{/each}
-					{#if (c.path || c.threadId) && canComment}
+					{#if c.threadId && canComment}
 						{#if replying === c.id}
 							<div class="space-y-1.5 border-l-2 pl-3">
 								<Textarea bind:value={reply} rows={2} placeholder="Reply" aria-label="Reply to {c.author}" />
 								<div class="flex gap-2">
-									<Button size="sm" disabled={busy || !reply.trim()} onclick={() => sendReply(c.id)}>Reply</Button>
+									<Button size="sm" disabled={busy || !reply.trim()} onclick={() => sendReply(c.threadId)}>Reply</Button>
 									<Button size="sm" variant="ghost" onclick={() => (replying = '')}>Cancel</Button>
 								</div>
 							</div>
 						{:else}
 							<div class="flex gap-3 pl-3 text-xs text-muted-foreground">
 								<button class="hover:text-foreground hover:underline" onclick={() => ([replying, reply] = [c.id, ''])}>Reply</button>
-								{#if c.threadId}
-									<button class="hover:text-foreground hover:underline" disabled={busy} onclick={() => resolve(c)}>{c.resolved ? 'Unresolve' : 'Resolve'}</button>
-								{/if}
+								<button class="hover:text-foreground hover:underline" disabled={busy} onclick={() => resolve(c)}>{c.resolved ? 'Unresolve' : 'Resolve'}</button>
 							</div>
 						{/if}
 					{/if}
@@ -316,9 +315,8 @@
 					<Button type="submit" size="sm" disabled={busy || !comment.trim()}>Comment</Button>
 				</form>
 			{:else}
-				{@const forge = thread.forge === 'gitlab' ? 'GitLab' : 'GitHub'}
 				<p class="text-xs text-muted-foreground">
-					Comments go out as you: <a href="/settings#{forge.toLowerCase()}" class="underline underline-offset-2">connect {forge}</a>, or add a
+					Comments go out as you: <a href="/settings#{thread.forge}" class="underline underline-offset-2">connect {forgeName(thread.forge)}</a>, or add a
 					<a href="/settings?secret=GIT_TOKEN#secrets" class="underline underline-offset-2">GIT_TOKEN</a> secret, in Settings to comment here.
 				</p>
 			{/if}

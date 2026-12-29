@@ -1,9 +1,9 @@
 // Pull requests through the forges' APIs: each test runs an API of its own against a fake forge (./forge.ts)
 // that knows the run's git server, so a pull request needs the thread's branch really pushed.
 import type { Page } from '@playwright/test';
-import { test as base, expect, refused, sql, type Api, type User } from './fixtures';
+import { test as base, expect, refused, sql, until, type Api, type User } from './fixtures';
 import { FakeForge } from './forge';
-import { AutoPushState } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { AutoPushState, PullState } from '../src/lib/gen/banda/v1/banda_pb.js';
 
 const test = base.extend<{ forge: FakeForge }>({
 	forge: async ({}, use) => {
@@ -143,6 +143,23 @@ test('the owner merges with a merge method; a teammate is refused and sees who m
 	await expect(pane(page).getByText('Merged by alice')).toBeVisible();
 	expect(forge.pull(1)).toMatchObject({ state: 'merged', mergedBy: 'alice', mergeMethod: 'merge' });
 	await expect(bobs.getByRole('button', { name: 'PR #1 · Merged' })).toBeVisible(); // live for the teammate too
+});
+
+test('a poll that asked the forge before a merge doesn’t undo it here, nor tell it twice', async ({ as, startApi, forge }) => {
+	const { alice, t } = await world(as, startApi, forge);
+	await alice.threads.pullRequestCreate({ threadId: t.id, title: 'Hello', body: '' });
+	const page = await open(alice, t.id); // someone looking: polled every second
+	const poll = forge.hold();
+	await poll.held; // it has read the pull request as open
+	const merging = alice.threads.pullRequestMerge({ threadId: t.id, method: 'merge' });
+	await until(async () => forge.pull(1).state === 'merged', () => 'the merge to reach the forge');
+	await Promise.race([merging, new Promise((r) => setTimeout(r, 2000))]);
+	poll.release();
+	await merging;
+	await expect(page.getByText(`Pull request #1 was merged by ${alice.id}`)).toBeVisible();
+	await page.waitForTimeout(3000); // two more polls, if it were still open here
+	expect((await alice.threads.pullRequestGet({ threadId: t.id })).pullRequest?.summary?.state).toBe(PullState.MERGED);
+	expect((await t.of('pullRequestChanged')).map((c) => c.change)).toEqual(['opened', 'merged']);
 });
 
 test('a self-hosted GitLab (FORGE_HOSTS): link the open merge request of the branch, an approval and the pipeline, merged squashed', async ({ as, startApi, forge }) => {

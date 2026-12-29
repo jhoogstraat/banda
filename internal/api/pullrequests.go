@@ -267,10 +267,28 @@ func equalIgnoringFetch(a, b *bandav1.PullRequest) bool {
 	return proto.Equal(a, b)
 }
 
-// refresh fetches the thread's pull request with the owner's token and
-// stores it; changes are told as by actor. A failure is kept with the last
-// snapshot, so everyone sees why it is stale.
-func (s *Service) refresh(ctx context.Context, t store.Thread, old *bandav1.PullRequest, actor string) (*bandav1.PullRequest, error) {
+// pullLocks are held per thread from reading its stored pull request to
+// storing the next: a slower fetch can't put an older one back, or tell a
+// change twice.
+// ponytail: one mutex per thread with a pull request, for good, in one API.
+var pullLocks sync.Map // thread id: *sync.Mutex
+
+func pullLock(id string) *sync.Mutex {
+	mu, _ := pullLocks.LoadOrStore(id, new(sync.Mutex))
+	return mu.(*sync.Mutex)
+}
+
+// refresh fetches the thread's pull request (nil if it has none) with the
+// owner's token and stores it; changes are told as by actor. A failure is
+// kept with the last snapshot, so everyone sees why it is stale.
+func (s *Service) refresh(ctx context.Context, t store.Thread, actor string) (*bandav1.PullRequest, error) {
+	mu := pullLock(t.ID)
+	mu.Lock()
+	defer mu.Unlock()
+	old, err := s.store.PullRequest(ctx, t.ID)
+	if old == nil {
+		return nil, err
+	}
 	f, err := s.openForge(ctx, t, t.OwnerID)
 	var cur *bandav1.PullRequest
 	if err == nil {
@@ -303,12 +321,12 @@ func (s *Service) PullRequestGet(ctx context.Context, req *bandav1.PullRequestGe
 	if err != nil {
 		return nil, err
 	}
+	if req.Refresh {
+		s.refresh(ctx, t, "system") // a failure is in the snapshot's error
+	}
 	pr, err := s.store.PullRequest(ctx, t.ID)
 	if err != nil {
 		return nil, err
-	}
-	if pr != nil && req.Refresh {
-		pr, _ = s.refresh(ctx, t, pr, "system") // a failure is in pr.Error
 	}
 	res := &bandav1.PullRequestGetResponse{PullRequest: pr}
 	if repo, ok := Forges.Repo(t.RepoURL); ok {
@@ -340,12 +358,13 @@ func (s *Service) ownerForge(ctx context.Context, id string) (store.Thread, *ban
 }
 
 // link fetches pull request n and links it to the thread, telling the chat.
-func (s *Service) link(ctx context.Context, t store.Thread, f forge.Forge, n int, change string) (*bandav1.PullRequest, error) {
+// The caller holds the thread's pullLock.
+func (s *Service) link(ctx context.Context, t store.Thread, f forge.Forge, n int, actor, change string) (*bandav1.PullRequest, error) {
 	pr, err := f.Get(ctx, n)
 	if err != nil {
 		return nil, forgeError(err)
 	}
-	return pr, s.storePullRequest(ctx, t, nil, pr, user(ctx), change)
+	return pr, s.storePullRequest(ctx, t, nil, pr, actor, change)
 }
 
 func alreadyLinked(pr *bandav1.PullRequest) error {
@@ -356,6 +375,9 @@ func (s *Service) PullRequestCreate(ctx context.Context, req *bandav1.PullReques
 	if strings.TrimSpace(req.Title) == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "a title is required")
 	}
+	mu := pullLock(req.ThreadId)
+	mu.Lock()
+	defer mu.Unlock()
 	t, pr, f, err := s.ownerForge(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err
@@ -373,7 +395,7 @@ func (s *Service) PullRequestCreate(ctx context.Context, req *bandav1.PullReques
 		opened := &bandav1.PullRequest{Summary: &bandav1.PullRequestSummary{Number: int32(n), Title: req.Title}}
 		editErr = f.Update(ctx, opened, forge.Edit{Reviewers: req.Reviewers, AddLabels: req.Labels})
 	}
-	pr, err = s.link(ctx, t, f, n, "opened")
+	pr, err = s.link(ctx, t, f, n, user(ctx), "opened")
 	if err == nil && editErr != nil {
 		msg, ce := editErr.Error(), (*connect.Error)(nil)
 		if editErr = forgeError(editErr); errors.As(editErr, &ce) {
@@ -385,6 +407,9 @@ func (s *Service) PullRequestCreate(ctx context.Context, req *bandav1.PullReques
 }
 
 func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.PullRequestLinkRequest) (*bandav1.PullRequest, error) {
+	mu := pullLock(req.ThreadId)
+	mu.Lock()
+	defer mu.Unlock()
 	t, pr, f, err := s.ownerForge(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err
@@ -401,7 +426,7 @@ func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.PullRequestL
 			return nil, connect.NewError(connect.CodeNotFound, "no open pull request has "+t.Branch+" as its branch")
 		}
 	}
-	return s.link(ctx, t, f, n, "linked")
+	return s.link(ctx, t, f, n, user(ctx), "linked")
 }
 
 // linked returns the caller's thread with its pull request and forge, refusing a thread without one.
@@ -425,7 +450,7 @@ func (s *Service) PullRequestUpdate(ctx context.Context, req *bandav1.PullReques
 		AddLabels: req.AddLabels, RemoveLabels: req.RemoveLabels}); err != nil {
 		return nil, forgeError(err)
 	}
-	pr, err = s.refresh(ctx, t, pr, user(ctx))
+	pr, err = s.refresh(ctx, t, user(ctx))
 	return pr, forgeError(err)
 }
 
@@ -437,7 +462,7 @@ func (s *Service) PullRequestMerge(ctx context.Context, req *bandav1.PullRequest
 	if err := f.Merge(ctx, int(pr.Summary.Number), req.Method); err != nil {
 		return nil, forgeError(err)
 	}
-	pr, err = s.refresh(ctx, t, pr, user(ctx))
+	pr, err = s.refresh(ctx, t, user(ctx))
 	return pr, forgeError(err)
 }
 
@@ -446,16 +471,7 @@ func (s *Service) PullRequestComment(ctx context.Context, req *bandav1.PullReque
 		return nil, connect.NewError(connect.CodeInvalidArgument, "the comment is empty")
 	}
 	return s.asCaller(ctx, req.ThreadId, func(f forge.Forge, pr *bandav1.PullRequest) error {
-		thread := ""
-		for _, c := range pr.Comments {
-			if c.Id == req.ReplyTo {
-				thread = c.ThreadId
-			}
-		}
-		if req.ReplyTo != "" && thread == "" {
-			return connect.NewError(connect.CodeNotFound, "there is no such review comment")
-		}
-		return f.Comment(ctx, int(pr.Summary.Number), req.Body, thread)
+		return f.Comment(ctx, int(pr.Summary.Number), req.Body, req.ReviewThread)
 	})
 }
 
@@ -489,7 +505,7 @@ func (s *Service) asCaller(ctx context.Context, id string, do func(f forge.Forge
 	if err := do(f, pr); err != nil {
 		return nil, forgeError(err)
 	}
-	pr, _ = s.refresh(ctx, t, pr, "system") // a failure is in pr.Error; it is done
+	pr, _ = s.refresh(ctx, t, "system") // a failure is in pr.Error; it is done
 	return pr, nil
 }
 
@@ -502,18 +518,17 @@ func (s *Service) PullRequestChoices(ctx context.Context, req *bandav1.ThreadRef
 	return res, forgeError(err)
 }
 
-var spotting sync.Map // thread ids
-
 // spot links the open pull request of the thread's branch when the thread has
 // none: one the agent opened itself (gh, a GitLab push option) or someone on the forge. It
 // says so like a link, by nobody. Quiet when the forge or the owner's token is
 // unknown.
 // ponytail: asks the forge at every turn's end and push while nothing is linked; a webhook would say when.
 func (s *Service) spot(ctx context.Context, id string) {
-	if _, busy := spotting.LoadOrStore(id, true); busy { // a turn's end and its push come together
+	mu := pullLock(id)
+	if !mu.TryLock() { // being linked, or spotted: a turn's end and its push come together
 		return
 	}
-	defer spotting.Delete(id)
+	defer mu.Unlock()
 	t, err := s.store.Get(ctx, id)
 	if err != nil || t.RepoURL == "" || t.Branch == "" || !s.forgeReady(ctx, t) {
 		return
@@ -526,14 +541,8 @@ func (s *Service) spot(ctx context.Context, id string) {
 	if err == nil {
 		n, err = f.Find(ctx, t.Branch)
 	}
-	var pr *bandav1.PullRequest
 	if err == nil && n != 0 {
-		pr, err = f.Get(ctx, n)
-	}
-	if err == nil && pr != nil {
-		if cur, _ := s.store.PullRequest(ctx, id); cur == nil { // the owner may have linked one meanwhile
-			err = s.storePullRequest(ctx, t, nil, pr, "system", "linked")
-		}
+		_, err = s.link(ctx, t, f, n, "system", "linked")
 	}
 	if err != nil {
 		slog.Info("spot pull request", "thread", id, "err", err)
@@ -593,7 +602,7 @@ func (s *Service) ListForgeRepos(ctx context.Context, req *bandav1.ListForgeRepo
 // someone has open every `watched`, other open ones every 10×, closed ones
 // only while watched, merged ones never. An owner whose forge reported its
 // rate limit used up waits 5 minutes.
-// ponytail: polls one at a time from one API; webhooks would make it instant, LISTEN/NOTIFY several APIs.
+// ponytail: polls from one API; webhooks would make it instant, LISTEN/NOTIFY several APIs.
 func (s *Service) PollPullRequests(ctx context.Context, watched time.Duration) {
 	tick := time.NewTicker(max(watched/3, time.Second))
 	defer tick.Stop()
@@ -608,6 +617,7 @@ func (s *Service) PollPullRequests(ctx context.Context, watched time.Duration) {
 			slog.Error("pull requests to poll", "err", err)
 			continue
 		}
+		byOwner := map[string][]string{} // threads
 		for _, p := range due {
 			s.mu.Lock()
 			seen := len(s.watchers[p.ThreadID]) > 0
@@ -616,39 +626,44 @@ func (s *Service) PollPullRequests(ctx context.Context, watched time.Duration) {
 			if !seen {
 				every = 10 * watched
 			}
-			if time.Since(p.PolledAt) < every || (!seen && p.State == bandav1.PullState_PULL_STATE_CLOSED) {
+			if time.Since(p.PolledAt) < every || (!seen && p.State == bandav1.PullState_PULL_STATE_CLOSED.String()) {
 				continue
 			}
-			s.poll(ctx, p.ThreadID)
+			byOwner[p.OwnerID] = append(byOwner[p.OwnerID], p.ThreadID)
 		}
+		// Four owners at once, each one's in turn: a slow forge holds up only its own people.
+		var wg sync.WaitGroup
+		free := make(chan struct{}, 4)
+		for owner, threads := range byOwner {
+			free <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-free }()
+				for _, id := range threads {
+					s.poll(ctx, owner, id)
+				}
+			})
+		}
+		wg.Wait()
 	}
 }
 
-func (s *Service) poll(ctx context.Context, id string) {
-	t, err := s.store.Get(ctx, id)
-	if err == nil {
-		s.tokens.mu.Lock()
-		wait := time.Now().Before(s.tokens.backoff[t.OwnerID])
-		s.tokens.mu.Unlock()
-		if wait {
-			return
-		}
-	}
-	var pr *bandav1.PullRequest
-	if err == nil {
-		pr, err = s.store.PullRequest(ctx, id)
-	}
-	if err != nil || pr == nil {
-		if err != nil {
-			slog.Error("poll pull request", "thread", id, "err", err)
-		}
+func (s *Service) poll(ctx context.Context, owner, id string) {
+	s.tokens.mu.Lock()
+	wait := time.Now().Before(s.tokens.backoff[owner])
+	s.tokens.mu.Unlock()
+	if wait {
 		return
 	}
-	_, err = s.refresh(ctx, t, pr, "system")
+	t, err := s.store.Get(ctx, id)
+	if err != nil {
+		slog.Error("poll pull request", "thread", id, "err", err)
+		return
+	}
+	_, err = s.refresh(ctx, t, "system") // a failure is kept with the snapshot
 	var fe *forge.Error
 	if errors.As(err, &fe) && fe.Code == forge.RateLimited {
 		s.tokens.mu.Lock()
-		s.tokens.backoff[t.OwnerID] = time.Now().Add(5 * time.Minute)
+		s.tokens.backoff[owner] = time.Now().Add(5 * time.Minute)
 		s.tokens.mu.Unlock()
 	}
 }

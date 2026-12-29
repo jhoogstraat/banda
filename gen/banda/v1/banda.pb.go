@@ -9727,9 +9727,9 @@ type PullRequestComment struct {
 	ReplyTo  string `protobuf:"bytes,9,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"`
 	// A review: its verdict.
 	Review ReviewState `protobuf:"varint,10,opt,name=review,proto3,enum=banda.v1.ReviewState" json:"review,omitempty"`
-	// The first comment of a review thread that can be resolved: the forge's
-	// id of the thread (GitHub's node id, GitLab's discussion id) and whether
-	// it is resolved.
+	// A comment in a review thread that can be resolved and replied in: the
+	// forge's id of the thread (GitHub's node id, GitLab's discussion id) and
+	// whether it is resolved.
 	ThreadId      string `protobuf:"bytes,11,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	Resolved      bool   `protobuf:"varint,12,opt,name=resolved,proto3" json:"resolved,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -9874,7 +9874,6 @@ type PullRequest struct {
 	// When Banda last fetched it, and why the latest refresh failed if it did.
 	FetchedAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=fetched_at,json=fetchedAt,proto3" json:"fetched_at,omitempty"`
 	Error     string                 `protobuf:"bytes,19,opt,name=error,proto3" json:"error,omitempty"`
-	HeadSha   string                 `protobuf:"bytes,20,opt,name=head_sha,json=headSha,proto3" json:"head_sha,omitempty"`
 	// The forge's GraphQL id (drafts are toggled there); GitLab: empty.
 	NodeId        string `protobuf:"bytes,21,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -10040,13 +10039,6 @@ func (x *PullRequest) GetFetchedAt() *timestamppb.Timestamp {
 func (x *PullRequest) GetError() string {
 	if x != nil {
 		return x.Error
-	}
-	return ""
-}
-
-func (x *PullRequest) GetHeadSha() string {
-	if x != nil {
-		return x.HeadSha
 	}
 	return ""
 }
@@ -10512,8 +10504,8 @@ type PullRequestCommentRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	ThreadId string                 `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	Body     string                 `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
-	// Reply in the thread of this review comment (PullRequestComment.id).
-	ReplyTo       string `protobuf:"bytes,3,opt,name=reply_to,json=replyTo,proto3" json:"reply_to,omitempty"`
+	// Reply in this review thread (PullRequestComment.thread_id).
+	ReviewThread  string `protobuf:"bytes,3,opt,name=review_thread,json=reviewThread,proto3" json:"review_thread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10562,9 +10554,9 @@ func (x *PullRequestCommentRequest) GetBody() string {
 	return ""
 }
 
-func (x *PullRequestCommentRequest) GetReplyTo() string {
+func (x *PullRequestCommentRequest) GetReviewThread() string {
 	if x != nil {
-		return x.ReplyTo
+		return x.ReviewThread
 	}
 	return ""
 }
@@ -11582,38 +11574,27 @@ func (x *AudienceRef) GetAudience() string {
 	return ""
 }
 
-type GetGitHubResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Unset: no GitHub App yet.
-	App *GitHubApp `protobuf:"bytes,1,opt,name=app,proto3" json:"app,omitempty"`
-	// The caller's, unset: not connected.
-	Connection *ForgeConnection `protobuf:"bytes,2,opt,name=connection,proto3" json:"connection,omitempty"`
-	// GitHub hosts the app can be created on: github.com and FORGE_HOSTS'.
-	Hosts []string `protobuf:"bytes,3,rep,name=hosts,proto3" json:"hosts,omitempty"`
-	// The caller has a GIT_TOKEN secret (deprecated for the app's host).
-	LegacyToken bool `protobuf:"varint,4,opt,name=legacy_token,json=legacyToken,proto3" json:"legacy_token,omitempty"`
-	// The latest time someone created, replaced or removed the app; unset if never.
-	LastChange *GitHubAppChange `protobuf:"bytes,5,opt,name=last_change,json=lastChange,proto3" json:"last_change,omitempty"`
-	// The app the caller just created on the forge wasn't what Banda asked for, so Banda didn't keep it.
-	Refusal       *GitHubAppRefusal `protobuf:"bytes,6,opt,name=refusal,proto3" json:"refusal,omitempty"`
+type ForgeHostRef struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Host          string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetGitHubResponse) Reset() {
-	*x = GetGitHubResponse{}
+func (x *ForgeHostRef) Reset() {
+	*x = ForgeHostRef{}
 	mi := &file_banda_v1_banda_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetGitHubResponse) String() string {
+func (x *ForgeHostRef) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetGitHubResponse) ProtoMessage() {}
+func (*ForgeHostRef) ProtoMessage() {}
 
-func (x *GetGitHubResponse) ProtoReflect() protoreflect.Message {
+func (x *ForgeHostRef) ProtoReflect() protoreflect.Message {
 	mi := &file_banda_v1_banda_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -11625,349 +11606,410 @@ func (x *GetGitHubResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetGitHubResponse.ProtoReflect.Descriptor instead.
-func (*GetGitHubResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ForgeHostRef.ProtoReflect.Descriptor instead.
+func (*ForgeHostRef) Descriptor() ([]byte, []int) {
 	return file_banda_v1_banda_proto_rawDescGZIP(), []int{150}
 }
 
-func (x *GetGitHubResponse) GetApp() *GitHubApp {
+func (x *ForgeHostRef) GetHost() string {
 	if x != nil {
-		return x.App
+		return x.Host
+	}
+	return ""
+}
+
+type GetForgesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// GitHub first (one entry: there is one app), then each GitLab host,
+	// gitlab.com first.
+	Forges        []*Forge `protobuf:"bytes,1,rep,name=forges,proto3" json:"forges,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetForgesResponse) Reset() {
+	*x = GetForgesResponse{}
+	mi := &file_banda_v1_banda_proto_msgTypes[151]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetForgesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetForgesResponse) ProtoMessage() {}
+
+func (x *GetForgesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_banda_v1_banda_proto_msgTypes[151]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetForgesResponse.ProtoReflect.Descriptor instead.
+func (*GetForgesResponse) Descriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{151}
+}
+
+func (x *GetForgesResponse) GetForges() []*Forge {
+	if x != nil {
+		return x.Forges
 	}
 	return nil
 }
 
-func (x *GetGitHubResponse) GetConnection() *ForgeConnection {
-	if x != nil {
-		return x.Connection
-	}
-	return nil
+type Forge struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "github" or "gitlab"
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// GitHub: the app's host, github.com without one.
+	Host string `protobuf:"bytes,2,opt,name=host,proto3" json:"host,omitempty"`
+	// GitHub: the hosts the app can be created on, github.com and FORGE_HOSTS'.
+	Hosts []string `protobuf:"bytes,3,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	// The host's address, where GitLab's applications are made by hand.
+	Url string `protobuf:"bytes,4,opt,name=url,proto3" json:"url,omitempty"`
+	// GitLab: the Redirect URI and the scopes its application needs, Banda's and git's.
+	RedirectUri string   `protobuf:"bytes,5,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
+	Scopes      []string `protobuf:"bytes,6,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	// Unset: none yet.
+	App *ForgeApp `protobuf:"bytes,7,opt,name=app,proto3" json:"app,omitempty"`
+	// The caller's, unset: not connected.
+	Connection *ForgeConnection `protobuf:"bytes,8,opt,name=connection,proto3" json:"connection,omitempty"`
+	// The latest time someone set up, replaced or removed the app; unset if never.
+	LastChange *ForgeAppChange `protobuf:"bytes,9,opt,name=last_change,json=lastChange,proto3" json:"last_change,omitempty"`
+	// The caller has a token for it in a secret (GIT_TOKEN, for GitLab also
+	// GITLAB_TOKEN), deprecated where an app is.
+	LegacyToken bool `protobuf:"varint,10,opt,name=legacy_token,json=legacyToken,proto3" json:"legacy_token,omitempty"`
+	// The app the caller just created on GitHub wasn't what Banda asked for, so Banda didn't keep it.
+	Refusal       *GitHubAppRefusal `protobuf:"bytes,11,opt,name=refusal,proto3" json:"refusal,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetGitHubResponse) GetHosts() []string {
+func (x *Forge) Reset() {
+	*x = Forge{}
+	mi := &file_banda_v1_banda_proto_msgTypes[152]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Forge) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Forge) ProtoMessage() {}
+
+func (x *Forge) ProtoReflect() protoreflect.Message {
+	mi := &file_banda_v1_banda_proto_msgTypes[152]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Forge.ProtoReflect.Descriptor instead.
+func (*Forge) Descriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{152}
+}
+
+func (x *Forge) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Forge) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *Forge) GetHosts() []string {
 	if x != nil {
 		return x.Hosts
 	}
 	return nil
 }
 
-func (x *GetGitHubResponse) GetLegacyToken() bool {
-	if x != nil {
-		return x.LegacyToken
-	}
-	return false
-}
-
-func (x *GetGitHubResponse) GetLastChange() *GitHubAppChange {
-	if x != nil {
-		return x.LastChange
-	}
-	return nil
-}
-
-func (x *GetGitHubResponse) GetRefusal() *GitHubAppRefusal {
-	if x != nil {
-		return x.Refusal
-	}
-	return nil
-}
-
-type GitHubAppChange struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// "created", "replaced" or "removed"
-	Action string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
-	By     string                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
-	At     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
-	Host   string                 `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
-	// The app it put in place; empty on remove.
-	Slug  string `protobuf:"bytes,5,opt,name=slug,proto3" json:"slug,omitempty"`
-	Owner string `protobuf:"bytes,6,opt,name=owner,proto3" json:"owner,omitempty"`
-	// The app it replaced or removed; empty on create.
-	WasSlug       string `protobuf:"bytes,7,opt,name=was_slug,json=wasSlug,proto3" json:"was_slug,omitempty"`
-	WasOwner      string `protobuf:"bytes,8,opt,name=was_owner,json=wasOwner,proto3" json:"was_owner,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GitHubAppChange) Reset() {
-	*x = GitHubAppChange{}
-	mi := &file_banda_v1_banda_proto_msgTypes[151]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GitHubAppChange) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GitHubAppChange) ProtoMessage() {}
-
-func (x *GitHubAppChange) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[151]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GitHubAppChange.ProtoReflect.Descriptor instead.
-func (*GitHubAppChange) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{151}
-}
-
-func (x *GitHubAppChange) GetAction() string {
-	if x != nil {
-		return x.Action
-	}
-	return ""
-}
-
-func (x *GitHubAppChange) GetBy() string {
-	if x != nil {
-		return x.By
-	}
-	return ""
-}
-
-func (x *GitHubAppChange) GetAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.At
-	}
-	return nil
-}
-
-func (x *GitHubAppChange) GetHost() string {
-	if x != nil {
-		return x.Host
-	}
-	return ""
-}
-
-func (x *GitHubAppChange) GetSlug() string {
-	if x != nil {
-		return x.Slug
-	}
-	return ""
-}
-
-func (x *GitHubAppChange) GetOwner() string {
-	if x != nil {
-		return x.Owner
-	}
-	return ""
-}
-
-func (x *GitHubAppChange) GetWasSlug() string {
-	if x != nil {
-		return x.WasSlug
-	}
-	return ""
-}
-
-func (x *GitHubAppChange) GetWasOwner() string {
-	if x != nil {
-		return x.WasOwner
-	}
-	return ""
-}
-
-type GitHubAppRefusal struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// How it differs, e.g. "public, other permissions".
-	Reason string `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
-	// Where its owner deletes it on the forge.
-	DeleteUrl     string `protobuf:"bytes,2,opt,name=delete_url,json=deleteUrl,proto3" json:"delete_url,omitempty"`
-	Slug          string `protobuf:"bytes,3,opt,name=slug,proto3" json:"slug,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GitHubAppRefusal) Reset() {
-	*x = GitHubAppRefusal{}
-	mi := &file_banda_v1_banda_proto_msgTypes[152]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GitHubAppRefusal) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GitHubAppRefusal) ProtoMessage() {}
-
-func (x *GitHubAppRefusal) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[152]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GitHubAppRefusal.ProtoReflect.Descriptor instead.
-func (*GitHubAppRefusal) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{152}
-}
-
-func (x *GitHubAppRefusal) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-func (x *GitHubAppRefusal) GetDeleteUrl() string {
-	if x != nil {
-		return x.DeleteUrl
-	}
-	return ""
-}
-
-func (x *GitHubAppRefusal) GetSlug() string {
-	if x != nil {
-		return x.Slug
-	}
-	return ""
-}
-
-type GitHubApp struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Host  string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
-	Slug  string                 `protobuf:"bytes,2,opt,name=slug,proto3" json:"slug,omitempty"`
-	// The app's page and where it is installed, on the forge.
-	Url        string `protobuf:"bytes,3,opt,name=url,proto3" json:"url,omitempty"`
-	InstallUrl string `protobuf:"bytes,4,opt,name=install_url,json=installUrl,proto3" json:"install_url,omitempty"`
-	// Who created it from Settings, and when; empty when it was made by hand (a Secret from Helm or GitOps).
-	CreatedBy string                 `protobuf:"bytes,5,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
-	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// The account that owns it.
-	Owner string `protobuf:"bytes,7,opt,name=owner,proto3" json:"owner,omitempty"`
-	// Its Secret is there but unusable, and why.
-	Error string `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"`
-	// A user account owns it: whoever that is reaches every repository it is installed on.
-	Personal      bool `protobuf:"varint,9,opt,name=personal,proto3" json:"personal,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GitHubApp) Reset() {
-	*x = GitHubApp{}
-	mi := &file_banda_v1_banda_proto_msgTypes[153]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GitHubApp) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GitHubApp) ProtoMessage() {}
-
-func (x *GitHubApp) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[153]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GitHubApp.ProtoReflect.Descriptor instead.
-func (*GitHubApp) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{153}
-}
-
-func (x *GitHubApp) GetHost() string {
-	if x != nil {
-		return x.Host
-	}
-	return ""
-}
-
-func (x *GitHubApp) GetSlug() string {
-	if x != nil {
-		return x.Slug
-	}
-	return ""
-}
-
-func (x *GitHubApp) GetUrl() string {
+func (x *Forge) GetUrl() string {
 	if x != nil {
 		return x.Url
 	}
 	return ""
 }
 
-func (x *GitHubApp) GetInstallUrl() string {
+func (x *Forge) GetRedirectUri() string {
 	if x != nil {
-		return x.InstallUrl
+		return x.RedirectUri
 	}
 	return ""
 }
 
-func (x *GitHubApp) GetCreatedBy() string {
+func (x *Forge) GetScopes() []string {
 	if x != nil {
-		return x.CreatedBy
-	}
-	return ""
-}
-
-func (x *GitHubApp) GetCreatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.CreatedAt
+		return x.Scopes
 	}
 	return nil
 }
 
-func (x *GitHubApp) GetOwner() string {
+func (x *Forge) GetApp() *ForgeApp {
 	if x != nil {
-		return x.Owner
+		return x.App
+	}
+	return nil
+}
+
+func (x *Forge) GetConnection() *ForgeConnection {
+	if x != nil {
+		return x.Connection
+	}
+	return nil
+}
+
+func (x *Forge) GetLastChange() *ForgeAppChange {
+	if x != nil {
+		return x.LastChange
+	}
+	return nil
+}
+
+func (x *Forge) GetLegacyToken() bool {
+	if x != nil {
+		return x.LegacyToken
+	}
+	return false
+}
+
+func (x *Forge) GetRefusal() *GitHubAppRefusal {
+	if x != nil {
+		return x.Refusal
+	}
+	return nil
+}
+
+type ForgeApp struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// GitHub's slug, GitLab's Application ID (public: it is in every authorize
+	// URL). Its secrets are never returned.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Its Secret is there but unusable, and why.
+	Error string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	// Made by hand (a Secret from Helm or GitOps); otherwise from Settings, by
+	// whom and when is Forge.last_change.
+	ByHand bool `protobuf:"varint,3,opt,name=by_hand,json=byHand,proto3" json:"by_hand,omitempty"`
+	// The forge refused its ID or secret when renewing a connection: someone
+	// changed or deleted it there. Connections keep their tokens meanwhile.
+	NeedsAttention bool `protobuf:"varint,4,opt,name=needs_attention,json=needsAttention,proto3" json:"needs_attention,omitempty"`
+	// GitHub: its page, where it is installed, and the account that owns it. A
+	// person's (personal) reaches every repository it is installed on.
+	Url           string `protobuf:"bytes,5,opt,name=url,proto3" json:"url,omitempty"`
+	InstallUrl    string `protobuf:"bytes,6,opt,name=install_url,json=installUrl,proto3" json:"install_url,omitempty"`
+	Owner         string `protobuf:"bytes,7,opt,name=owner,proto3" json:"owner,omitempty"`
+	Personal      bool   `protobuf:"varint,8,opt,name=personal,proto3" json:"personal,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForgeApp) Reset() {
+	*x = ForgeApp{}
+	mi := &file_banda_v1_banda_proto_msgTypes[153]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForgeApp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForgeApp) ProtoMessage() {}
+
+func (x *ForgeApp) ProtoReflect() protoreflect.Message {
+	mi := &file_banda_v1_banda_proto_msgTypes[153]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForgeApp.ProtoReflect.Descriptor instead.
+func (*ForgeApp) Descriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{153}
+}
+
+func (x *ForgeApp) GetName() string {
+	if x != nil {
+		return x.Name
 	}
 	return ""
 }
 
-func (x *GitHubApp) GetError() string {
+func (x *ForgeApp) GetError() string {
 	if x != nil {
 		return x.Error
 	}
 	return ""
 }
 
-func (x *GitHubApp) GetPersonal() bool {
+func (x *ForgeApp) GetByHand() bool {
+	if x != nil {
+		return x.ByHand
+	}
+	return false
+}
+
+func (x *ForgeApp) GetNeedsAttention() bool {
+	if x != nil {
+		return x.NeedsAttention
+	}
+	return false
+}
+
+func (x *ForgeApp) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *ForgeApp) GetInstallUrl() string {
+	if x != nil {
+		return x.InstallUrl
+	}
+	return ""
+}
+
+func (x *ForgeApp) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
+}
+
+func (x *ForgeApp) GetPersonal() bool {
 	if x != nil {
 		return x.Personal
 	}
 	return false
 }
 
+type ForgeAppChange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "created", "replaced" or "removed"
+	Action string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
+	By     string                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
+	At     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
+	// The app it put in place (ForgeApp.name); empty on remove.
+	Name string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	// The one it replaced or removed, and on GitHub its owner; empty on create.
+	WasName       string `protobuf:"bytes,5,opt,name=was_name,json=wasName,proto3" json:"was_name,omitempty"`
+	WasOwner      string `protobuf:"bytes,6,opt,name=was_owner,json=wasOwner,proto3" json:"was_owner,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForgeAppChange) Reset() {
+	*x = ForgeAppChange{}
+	mi := &file_banda_v1_banda_proto_msgTypes[154]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForgeAppChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForgeAppChange) ProtoMessage() {}
+
+func (x *ForgeAppChange) ProtoReflect() protoreflect.Message {
+	mi := &file_banda_v1_banda_proto_msgTypes[154]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForgeAppChange.ProtoReflect.Descriptor instead.
+func (*ForgeAppChange) Descriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{154}
+}
+
+func (x *ForgeAppChange) GetAction() string {
+	if x != nil {
+		return x.Action
+	}
+	return ""
+}
+
+func (x *ForgeAppChange) GetBy() string {
+	if x != nil {
+		return x.By
+	}
+	return ""
+}
+
+func (x *ForgeAppChange) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *ForgeAppChange) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ForgeAppChange) GetWasName() string {
+	if x != nil {
+		return x.WasName
+	}
+	return ""
+}
+
+func (x *ForgeAppChange) GetWasOwner() string {
+	if x != nil {
+		return x.WasOwner
+	}
+	return ""
+}
+
 // A user's OAuth connection to a forge host.
 type ForgeConnection struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Host  string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
-	// "github" or "gitlab"
-	Forge       string                 `protobuf:"bytes,2,opt,name=forge,proto3" json:"forge,omitempty"`
-	Login       string                 `protobuf:"bytes,3,opt,name=login,proto3" json:"login,omitempty"`
-	AvatarUrl   string                 `protobuf:"bytes,4,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
-	ConnectedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=connected_at,json=connectedAt,proto3" json:"connected_at,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Login       string                 `protobuf:"bytes,1,opt,name=login,proto3" json:"login,omitempty"`
+	AvatarUrl   string                 `protobuf:"bytes,2,opt,name=avatar_url,json=avatarUrl,proto3" json:"avatar_url,omitempty"`
+	ConnectedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=connected_at,json=connectedAt,proto3" json:"connected_at,omitempty"`
 	// The forge no longer accepts it (revoked, expired): connect again.
-	Broken        bool `protobuf:"varint,6,opt,name=broken,proto3" json:"broken,omitempty"`
+	Broken        bool `protobuf:"varint,4,opt,name=broken,proto3" json:"broken,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ForgeConnection) Reset() {
 	*x = ForgeConnection{}
-	mi := &file_banda_v1_banda_proto_msgTypes[154]
+	mi := &file_banda_v1_banda_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11979,7 +12021,7 @@ func (x *ForgeConnection) String() string {
 func (*ForgeConnection) ProtoMessage() {}
 
 func (x *ForgeConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[154]
+	mi := &file_banda_v1_banda_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11992,21 +12034,7 @@ func (x *ForgeConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeConnection.ProtoReflect.Descriptor instead.
 func (*ForgeConnection) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{154}
-}
-
-func (x *ForgeConnection) GetHost() string {
-	if x != nil {
-		return x.Host
-	}
-	return ""
-}
-
-func (x *ForgeConnection) GetForge() string {
-	if x != nil {
-		return x.Forge
-	}
-	return ""
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *ForgeConnection) GetLogin() string {
@@ -12037,7 +12065,69 @@ func (x *ForgeConnection) GetBroken() bool {
 	return false
 }
 
-type GitHubAppManifestRequest struct {
+type GitHubAppRefusal struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How it differs, e.g. "public, other permissions".
+	Reason string `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
+	// Where its owner deletes it on the forge.
+	DeleteUrl     string `protobuf:"bytes,2,opt,name=delete_url,json=deleteUrl,proto3" json:"delete_url,omitempty"`
+	Slug          string `protobuf:"bytes,3,opt,name=slug,proto3" json:"slug,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubAppRefusal) Reset() {
+	*x = GitHubAppRefusal{}
+	mi := &file_banda_v1_banda_proto_msgTypes[156]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubAppRefusal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubAppRefusal) ProtoMessage() {}
+
+func (x *GitHubAppRefusal) ProtoReflect() protoreflect.Message {
+	mi := &file_banda_v1_banda_proto_msgTypes[156]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubAppRefusal.ProtoReflect.Descriptor instead.
+func (*GitHubAppRefusal) Descriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{156}
+}
+
+func (x *GitHubAppRefusal) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *GitHubAppRefusal) GetDeleteUrl() string {
+	if x != nil {
+		return x.DeleteUrl
+	}
+	return ""
+}
+
+func (x *GitHubAppRefusal) GetSlug() string {
+	if x != nil {
+		return x.Slug
+	}
+	return ""
+}
+
+type CreateGitHubAppRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty is github.com.
 	Host string `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
@@ -12050,21 +12140,21 @@ type GitHubAppManifestRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GitHubAppManifestRequest) Reset() {
-	*x = GitHubAppManifestRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[155]
+func (x *CreateGitHubAppRequest) Reset() {
+	*x = CreateGitHubAppRequest{}
+	mi := &file_banda_v1_banda_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GitHubAppManifestRequest) String() string {
+func (x *CreateGitHubAppRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GitHubAppManifestRequest) ProtoMessage() {}
+func (*CreateGitHubAppRequest) ProtoMessage() {}
 
-func (x *GitHubAppManifestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[155]
+func (x *CreateGitHubAppRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_banda_v1_banda_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12075,33 +12165,33 @@ func (x *GitHubAppManifestRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GitHubAppManifestRequest.ProtoReflect.Descriptor instead.
-func (*GitHubAppManifestRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{155}
+// Deprecated: Use CreateGitHubAppRequest.ProtoReflect.Descriptor instead.
+func (*CreateGitHubAppRequest) Descriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{157}
 }
 
-func (x *GitHubAppManifestRequest) GetHost() string {
+func (x *CreateGitHubAppRequest) GetHost() string {
 	if x != nil {
 		return x.Host
 	}
 	return ""
 }
 
-func (x *GitHubAppManifestRequest) GetOrganization() string {
+func (x *CreateGitHubAppRequest) GetOrganization() string {
 	if x != nil {
 		return x.Organization
 	}
 	return ""
 }
 
-func (x *GitHubAppManifestRequest) GetReplace() bool {
+func (x *CreateGitHubAppRequest) GetReplace() bool {
 	if x != nil {
 		return x.Replace
 	}
 	return false
 }
 
-type GitHubAppManifestResponse struct {
+type CreateGitHubAppResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Where the browser posts the form, with the manifest field.
 	Url           string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
@@ -12110,21 +12200,21 @@ type GitHubAppManifestResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GitHubAppManifestResponse) Reset() {
-	*x = GitHubAppManifestResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[156]
+func (x *CreateGitHubAppResponse) Reset() {
+	*x = CreateGitHubAppResponse{}
+	mi := &file_banda_v1_banda_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GitHubAppManifestResponse) String() string {
+func (x *CreateGitHubAppResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GitHubAppManifestResponse) ProtoMessage() {}
+func (*CreateGitHubAppResponse) ProtoMessage() {}
 
-func (x *GitHubAppManifestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[156]
+func (x *CreateGitHubAppResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_banda_v1_banda_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12135,19 +12225,19 @@ func (x *GitHubAppManifestResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GitHubAppManifestResponse.ProtoReflect.Descriptor instead.
-func (*GitHubAppManifestResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{156}
+// Deprecated: Use CreateGitHubAppResponse.ProtoReflect.Descriptor instead.
+func (*CreateGitHubAppResponse) Descriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{158}
 }
 
-func (x *GitHubAppManifestResponse) GetUrl() string {
+func (x *CreateGitHubAppResponse) GetUrl() string {
 	if x != nil {
 		return x.Url
 	}
 	return ""
 }
 
-func (x *GitHubAppManifestResponse) GetManifest() string {
+func (x *CreateGitHubAppResponse) GetManifest() string {
 	if x != nil {
 		return x.Manifest
 	}
@@ -12164,7 +12254,7 @@ type ListGitHubInstallationsRequest struct {
 
 func (x *ListGitHubInstallationsRequest) Reset() {
 	*x = ListGitHubInstallationsRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[157]
+	mi := &file_banda_v1_banda_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12176,7 +12266,7 @@ func (x *ListGitHubInstallationsRequest) String() string {
 func (*ListGitHubInstallationsRequest) ProtoMessage() {}
 
 func (x *ListGitHubInstallationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[157]
+	mi := &file_banda_v1_banda_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12189,7 +12279,7 @@ func (x *ListGitHubInstallationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGitHubInstallationsRequest.ProtoReflect.Descriptor instead.
 func (*ListGitHubInstallationsRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{157}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *ListGitHubInstallationsRequest) GetFresh() bool {
@@ -12208,7 +12298,7 @@ type ListGitHubInstallationsResponse struct {
 
 func (x *ListGitHubInstallationsResponse) Reset() {
 	*x = ListGitHubInstallationsResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[158]
+	mi := &file_banda_v1_banda_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12220,7 +12310,7 @@ func (x *ListGitHubInstallationsResponse) String() string {
 func (*ListGitHubInstallationsResponse) ProtoMessage() {}
 
 func (x *ListGitHubInstallationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[158]
+	mi := &file_banda_v1_banda_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12233,7 +12323,7 @@ func (x *ListGitHubInstallationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGitHubInstallationsResponse.ProtoReflect.Descriptor instead.
 func (*ListGitHubInstallationsResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{158}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *ListGitHubInstallationsResponse) GetInstallations() []*GitHubInstallation {
@@ -12257,7 +12347,7 @@ type GitHubInstallation struct {
 
 func (x *GitHubInstallation) Reset() {
 	*x = GitHubInstallation{}
-	mi := &file_banda_v1_banda_proto_msgTypes[159]
+	mi := &file_banda_v1_banda_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12269,7 +12359,7 @@ func (x *GitHubInstallation) String() string {
 func (*GitHubInstallation) ProtoMessage() {}
 
 func (x *GitHubInstallation) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[159]
+	mi := &file_banda_v1_banda_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12282,7 +12372,7 @@ func (x *GitHubInstallation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubInstallation.ProtoReflect.Descriptor instead.
 func (*GitHubInstallation) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{159}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *GitHubInstallation) GetAccount() string {
@@ -12331,7 +12421,7 @@ type GitCredentialResponse struct {
 
 func (x *GitCredentialResponse) Reset() {
 	*x = GitCredentialResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[160]
+	mi := &file_banda_v1_banda_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12343,7 +12433,7 @@ func (x *GitCredentialResponse) String() string {
 func (*GitCredentialResponse) ProtoMessage() {}
 
 func (x *GitCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[160]
+	mi := &file_banda_v1_banda_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12356,7 +12446,7 @@ func (x *GitCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitCredentialResponse.ProtoReflect.Descriptor instead.
 func (*GitCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{160}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *GitCredentialResponse) GetUsername() string {
@@ -12380,325 +12470,6 @@ func (x *GitCredentialResponse) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
-type GetGitLabResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// GitLab hosts: gitlab.com and FORGE_HOSTS', gitlab.com first.
-	Hosts []*GitLabHost `protobuf:"bytes,1,rep,name=hosts,proto3" json:"hosts,omitempty"`
-	// Where GitLab sends browsers back: the application's Redirect URI.
-	RedirectUri string `protobuf:"bytes,2,opt,name=redirect_uri,json=redirectUri,proto3" json:"redirect_uri,omitempty"`
-	// The scopes the application needs: Banda's and git's.
-	Scopes []string `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	// The caller has a GITLAB_TOKEN or GIT_TOKEN secret (deprecated where an application is).
-	LegacyToken   bool `protobuf:"varint,4,opt,name=legacy_token,json=legacyToken,proto3" json:"legacy_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GetGitLabResponse) Reset() {
-	*x = GetGitLabResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[161]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetGitLabResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetGitLabResponse) ProtoMessage() {}
-
-func (x *GetGitLabResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[161]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetGitLabResponse.ProtoReflect.Descriptor instead.
-func (*GetGitLabResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{161}
-}
-
-func (x *GetGitLabResponse) GetHosts() []*GitLabHost {
-	if x != nil {
-		return x.Hosts
-	}
-	return nil
-}
-
-func (x *GetGitLabResponse) GetRedirectUri() string {
-	if x != nil {
-		return x.RedirectUri
-	}
-	return ""
-}
-
-func (x *GetGitLabResponse) GetScopes() []string {
-	if x != nil {
-		return x.Scopes
-	}
-	return nil
-}
-
-func (x *GetGitLabResponse) GetLegacyToken() bool {
-	if x != nil {
-		return x.LegacyToken
-	}
-	return false
-}
-
-type GitLabHost struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Host  string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
-	// Unset: no application on this host yet.
-	App *GitLabApp `protobuf:"bytes,2,opt,name=app,proto3" json:"app,omitempty"`
-	// The caller's, unset: not connected.
-	Connection   *ForgeConnection `protobuf:"bytes,3,opt,name=connection,proto3" json:"connection,omitempty"`
-	AdminAppsUrl string           `protobuf:"bytes,5,opt,name=admin_apps_url,json=adminAppsUrl,proto3" json:"admin_apps_url,omitempty"`
-	GroupAppsUrl string           `protobuf:"bytes,6,opt,name=group_apps_url,json=groupAppsUrl,proto3" json:"group_apps_url,omitempty"`
-	// The latest time someone set up, replaced or removed its application; unset if never.
-	LastChange    *GitLabAppChange `protobuf:"bytes,7,opt,name=last_change,json=lastChange,proto3" json:"last_change,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *GitLabHost) Reset() {
-	*x = GitLabHost{}
-	mi := &file_banda_v1_banda_proto_msgTypes[162]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GitLabHost) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GitLabHost) ProtoMessage() {}
-
-func (x *GitLabHost) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[162]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GitLabHost.ProtoReflect.Descriptor instead.
-func (*GitLabHost) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{162}
-}
-
-func (x *GitLabHost) GetHost() string {
-	if x != nil {
-		return x.Host
-	}
-	return ""
-}
-
-func (x *GitLabHost) GetApp() *GitLabApp {
-	if x != nil {
-		return x.App
-	}
-	return nil
-}
-
-func (x *GitLabHost) GetConnection() *ForgeConnection {
-	if x != nil {
-		return x.Connection
-	}
-	return nil
-}
-
-func (x *GitLabHost) GetAdminAppsUrl() string {
-	if x != nil {
-		return x.AdminAppsUrl
-	}
-	return ""
-}
-
-func (x *GitLabHost) GetGroupAppsUrl() string {
-	if x != nil {
-		return x.GroupAppsUrl
-	}
-	return ""
-}
-
-func (x *GitLabHost) GetLastChange() *GitLabAppChange {
-	if x != nil {
-		return x.LastChange
-	}
-	return nil
-}
-
-type GitLabAppChange struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// "created", "replaced" or "removed"
-	Action string                 `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
-	By     string                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`
-	At     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=at,proto3" json:"at,omitempty"`
-	// The application it put in place; empty on remove.
-	ApplicationId string `protobuf:"bytes,4,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
-	// The one it replaced or removed; empty on create.
-	WasApplicationId string `protobuf:"bytes,5,opt,name=was_application_id,json=wasApplicationId,proto3" json:"was_application_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *GitLabAppChange) Reset() {
-	*x = GitLabAppChange{}
-	mi := &file_banda_v1_banda_proto_msgTypes[163]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GitLabAppChange) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GitLabAppChange) ProtoMessage() {}
-
-func (x *GitLabAppChange) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[163]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GitLabAppChange.ProtoReflect.Descriptor instead.
-func (*GitLabAppChange) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{163}
-}
-
-func (x *GitLabAppChange) GetAction() string {
-	if x != nil {
-		return x.Action
-	}
-	return ""
-}
-
-func (x *GitLabAppChange) GetBy() string {
-	if x != nil {
-		return x.By
-	}
-	return ""
-}
-
-func (x *GitLabAppChange) GetAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.At
-	}
-	return nil
-}
-
-func (x *GitLabAppChange) GetApplicationId() string {
-	if x != nil {
-		return x.ApplicationId
-	}
-	return ""
-}
-
-func (x *GitLabAppChange) GetWasApplicationId() string {
-	if x != nil {
-		return x.WasApplicationId
-	}
-	return ""
-}
-
-type GitLabApp struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Public: GitLab shows it in every authorize URL. The secret is never returned.
-	ApplicationId string `protobuf:"bytes,1,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
-	// Who set it up from Settings, and when; empty when made by hand (a Secret from Helm or GitOps).
-	CreatedBy string                 `protobuf:"bytes,2,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
-	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// Its Secret is there but unusable, and why.
-	Error string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
-	// GitLab refused its ID or secret when renewing a connection: someone
-	// changed or deleted it on GitLab. Connections keep their tokens meanwhile.
-	NeedsAttention bool `protobuf:"varint,5,opt,name=needs_attention,json=needsAttention,proto3" json:"needs_attention,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *GitLabApp) Reset() {
-	*x = GitLabApp{}
-	mi := &file_banda_v1_banda_proto_msgTypes[164]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GitLabApp) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GitLabApp) ProtoMessage() {}
-
-func (x *GitLabApp) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[164]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GitLabApp.ProtoReflect.Descriptor instead.
-func (*GitLabApp) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{164}
-}
-
-func (x *GitLabApp) GetApplicationId() string {
-	if x != nil {
-		return x.ApplicationId
-	}
-	return ""
-}
-
-func (x *GitLabApp) GetCreatedBy() string {
-	if x != nil {
-		return x.CreatedBy
-	}
-	return ""
-}
-
-func (x *GitLabApp) GetCreatedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.CreatedAt
-	}
-	return nil
-}
-
-func (x *GitLabApp) GetError() string {
-	if x != nil {
-		return x.Error
-	}
-	return ""
-}
-
-func (x *GitLabApp) GetNeedsAttention() bool {
-	if x != nil {
-		return x.NeedsAttention
-	}
-	return false
-}
-
 type SetGitLabAppRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Host          string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
@@ -12713,7 +12484,7 @@ type SetGitLabAppRequest struct {
 
 func (x *SetGitLabAppRequest) Reset() {
 	*x = SetGitLabAppRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[165]
+	mi := &file_banda_v1_banda_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12725,7 +12496,7 @@ func (x *SetGitLabAppRequest) String() string {
 func (*SetGitLabAppRequest) ProtoMessage() {}
 
 func (x *SetGitLabAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[165]
+	mi := &file_banda_v1_banda_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12738,7 +12509,7 @@ func (x *SetGitLabAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGitLabAppRequest.ProtoReflect.Descriptor instead.
 func (*SetGitLabAppRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{165}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *SetGitLabAppRequest) GetHost() string {
@@ -12767,94 +12538,6 @@ func (x *SetGitLabAppRequest) GetReplace() bool {
 		return x.Replace
 	}
 	return false
-}
-
-type RemoveGitLabAppRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Host          string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RemoveGitLabAppRequest) Reset() {
-	*x = RemoveGitLabAppRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[166]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RemoveGitLabAppRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RemoveGitLabAppRequest) ProtoMessage() {}
-
-func (x *RemoveGitLabAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[166]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RemoveGitLabAppRequest.ProtoReflect.Descriptor instead.
-func (*RemoveGitLabAppRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{166}
-}
-
-func (x *RemoveGitLabAppRequest) GetHost() string {
-	if x != nil {
-		return x.Host
-	}
-	return ""
-}
-
-type DisconnectGitLabRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Host          string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DisconnectGitLabRequest) Reset() {
-	*x = DisconnectGitLabRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[167]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DisconnectGitLabRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DisconnectGitLabRequest) ProtoMessage() {}
-
-func (x *DisconnectGitLabRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[167]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DisconnectGitLabRequest.ProtoReflect.Descriptor instead.
-func (*DisconnectGitLabRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{167}
-}
-
-func (x *DisconnectGitLabRequest) GetHost() string {
-	if x != nil {
-		return x.Host
-	}
-	return ""
 }
 
 var File_banda_v1_banda_proto protoreflect.FileDescriptor
@@ -13537,7 +13220,7 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\x06review\x18\n" +
 	" \x01(\x0e2\x15.banda.v1.ReviewStateR\x06review\x12\x1b\n" +
 	"\tthread_id\x18\v \x01(\tR\bthreadId\x12\x1a\n" +
-	"\bresolved\x18\f \x01(\bR\bresolved\"\xb5\x06\n" +
+	"\bresolved\x18\f \x01(\bR\bresolved\"\xa0\x06\n" +
 	"\vPullRequest\x126\n" +
 	"\asummary\x18\x01 \x01(\v2\x1c.banda.v1.PullRequestSummaryR\asummary\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04body\x12\x16\n" +
@@ -13562,9 +13245,8 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\tmerged_by\x18\x11 \x01(\tR\bmergedBy\x129\n" +
 	"\n" +
 	"fetched_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tfetchedAt\x12\x14\n" +
-	"\x05error\x18\x13 \x01(\tR\x05error\x12\x19\n" +
-	"\bhead_sha\x18\x14 \x01(\tR\aheadSha\x12\x17\n" +
-	"\anode_id\x18\x15 \x01(\tR\x06nodeId\"m\n" +
+	"\x05error\x18\x13 \x01(\tR\x05error\x12\x17\n" +
+	"\anode_id\x18\x15 \x01(\tR\x06nodeIdJ\x04\b\x14\x10\x15\"m\n" +
 	"\x12PullRequestChanged\x12?\n" +
 	"\fpull_request\x18\x01 \x01(\v2\x1c.banda.v1.PullRequestSummaryR\vpullRequest\x12\x16\n" +
 	"\x06change\x18\x02 \x01(\tR\x06change\"N\n" +
@@ -13599,11 +13281,11 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\x06_draft\"N\n" +
 	"\x17PullRequestMergeRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x16\n" +
-	"\x06method\x18\x02 \x01(\tR\x06method\"g\n" +
+	"\x06method\x18\x02 \x01(\tR\x06method\"q\n" +
 	"\x19PullRequestCommentRequest\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x12\n" +
-	"\x04body\x18\x02 \x01(\tR\x04body\x12\x19\n" +
-	"\breply_to\x18\x03 \x01(\tR\areplyTo\"-\n" +
+	"\x04body\x18\x02 \x01(\tR\x04body\x12#\n" +
+	"\rreview_thread\x18\x03 \x01(\tR\freviewThread\"-\n" +
 	"\x15ListForgeReposRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\"\x8b\x01\n" +
 	"\x16ListForgeReposResponse\x12)\n" +
@@ -13671,57 +13353,60 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\badded_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aaddedAt\x12\x19\n" +
 	"\badded_by\x18\x04 \x01(\tR\aaddedBy\")\n" +
 	"\vAudienceRef\x12\x1a\n" +
-	"\baudience\x18\x01 \x01(\tR\baudience\"\xa0\x02\n" +
-	"\x11GetGitHubResponse\x12%\n" +
-	"\x03app\x18\x01 \x01(\v2\x13.banda.v1.GitHubAppR\x03app\x129\n" +
+	"\baudience\x18\x01 \x01(\tR\baudience\"\"\n" +
+	"\fForgeHostRef\x12\x12\n" +
+	"\x04host\x18\x01 \x01(\tR\x04host\"<\n" +
+	"\x11GetForgesResponse\x12'\n" +
+	"\x06forges\x18\x01 \x03(\v2\x0f.banda.v1.ForgeR\x06forges\"\x87\x03\n" +
+	"\x05Forge\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04host\x18\x02 \x01(\tR\x04host\x12\x14\n" +
+	"\x05hosts\x18\x03 \x03(\tR\x05hosts\x12\x10\n" +
+	"\x03url\x18\x04 \x01(\tR\x03url\x12!\n" +
+	"\fredirect_uri\x18\x05 \x01(\tR\vredirectUri\x12\x16\n" +
+	"\x06scopes\x18\x06 \x03(\tR\x06scopes\x12$\n" +
+	"\x03app\x18\a \x01(\v2\x12.banda.v1.ForgeAppR\x03app\x129\n" +
 	"\n" +
-	"connection\x18\x02 \x01(\v2\x19.banda.v1.ForgeConnectionR\n" +
-	"connection\x12\x14\n" +
-	"\x05hosts\x18\x03 \x03(\tR\x05hosts\x12!\n" +
-	"\flegacy_token\x18\x04 \x01(\bR\vlegacyToken\x12:\n" +
-	"\vlast_change\x18\x05 \x01(\v2\x19.banda.v1.GitHubAppChangeR\n" +
-	"lastChange\x124\n" +
-	"\arefusal\x18\x06 \x01(\v2\x1a.banda.v1.GitHubAppRefusalR\arefusal\"\xdb\x01\n" +
-	"\x0fGitHubAppChange\x12\x16\n" +
+	"connection\x18\b \x01(\v2\x19.banda.v1.ForgeConnectionR\n" +
+	"connection\x129\n" +
+	"\vlast_change\x18\t \x01(\v2\x18.banda.v1.ForgeAppChangeR\n" +
+	"lastChange\x12!\n" +
+	"\flegacy_token\x18\n" +
+	" \x01(\bR\vlegacyToken\x124\n" +
+	"\arefusal\x18\v \x01(\v2\x1a.banda.v1.GitHubAppRefusalR\arefusal\"\xdb\x01\n" +
+	"\bForgeApp\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12\x17\n" +
+	"\aby_hand\x18\x03 \x01(\bR\x06byHand\x12'\n" +
+	"\x0fneeds_attention\x18\x04 \x01(\bR\x0eneedsAttention\x12\x10\n" +
+	"\x03url\x18\x05 \x01(\tR\x03url\x12\x1f\n" +
+	"\vinstall_url\x18\x06 \x01(\tR\n" +
+	"installUrl\x12\x14\n" +
+	"\x05owner\x18\a \x01(\tR\x05owner\x12\x1a\n" +
+	"\bpersonal\x18\b \x01(\bR\bpersonal\"\xb0\x01\n" +
+	"\x0eForgeAppChange\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x12\x0e\n" +
 	"\x02by\x18\x02 \x01(\tR\x02by\x12*\n" +
 	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x12\n" +
-	"\x04host\x18\x04 \x01(\tR\x04host\x12\x12\n" +
-	"\x04slug\x18\x05 \x01(\tR\x04slug\x12\x14\n" +
-	"\x05owner\x18\x06 \x01(\tR\x05owner\x12\x19\n" +
-	"\bwas_slug\x18\a \x01(\tR\awasSlug\x12\x1b\n" +
-	"\twas_owner\x18\b \x01(\tR\bwasOwner\"]\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12\x19\n" +
+	"\bwas_name\x18\x05 \x01(\tR\awasName\x12\x1b\n" +
+	"\twas_owner\x18\x06 \x01(\tR\bwasOwner\"\x9d\x01\n" +
+	"\x0fForgeConnection\x12\x14\n" +
+	"\x05login\x18\x01 \x01(\tR\x05login\x12\x1d\n" +
+	"\n" +
+	"avatar_url\x18\x02 \x01(\tR\tavatarUrl\x12=\n" +
+	"\fconnected_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\vconnectedAt\x12\x16\n" +
+	"\x06broken\x18\x04 \x01(\bR\x06broken\"]\n" +
 	"\x10GitHubAppRefusal\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x1d\n" +
 	"\n" +
 	"delete_url\x18\x02 \x01(\tR\tdeleteUrl\x12\x12\n" +
-	"\x04slug\x18\x03 \x01(\tR\x04slug\"\x88\x02\n" +
-	"\tGitHubApp\x12\x12\n" +
-	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
-	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x10\n" +
-	"\x03url\x18\x03 \x01(\tR\x03url\x12\x1f\n" +
-	"\vinstall_url\x18\x04 \x01(\tR\n" +
-	"installUrl\x12\x1d\n" +
-	"\n" +
-	"created_by\x18\x05 \x01(\tR\tcreatedBy\x129\n" +
-	"\n" +
-	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x14\n" +
-	"\x05owner\x18\a \x01(\tR\x05owner\x12\x14\n" +
-	"\x05error\x18\b \x01(\tR\x05error\x12\x1a\n" +
-	"\bpersonal\x18\t \x01(\bR\bpersonal\"\xc7\x01\n" +
-	"\x0fForgeConnection\x12\x12\n" +
-	"\x04host\x18\x01 \x01(\tR\x04host\x12\x14\n" +
-	"\x05forge\x18\x02 \x01(\tR\x05forge\x12\x14\n" +
-	"\x05login\x18\x03 \x01(\tR\x05login\x12\x1d\n" +
-	"\n" +
-	"avatar_url\x18\x04 \x01(\tR\tavatarUrl\x12=\n" +
-	"\fconnected_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\vconnectedAt\x12\x16\n" +
-	"\x06broken\x18\x06 \x01(\bR\x06broken\"l\n" +
-	"\x18GitHubAppManifestRequest\x12\x12\n" +
+	"\x04slug\x18\x03 \x01(\tR\x04slug\"j\n" +
+	"\x16CreateGitHubAppRequest\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\"\n" +
 	"\forganization\x18\x02 \x01(\tR\forganization\x12\x18\n" +
-	"\areplace\x18\x03 \x01(\bR\areplace\"I\n" +
-	"\x19GitHubAppManifestResponse\x12\x10\n" +
+	"\areplace\x18\x03 \x01(\bR\areplace\"G\n" +
+	"\x17CreateGitHubAppResponse\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
 	"\bmanifest\x18\x02 \x01(\tR\bmanifest\"6\n" +
 	"\x1eListGitHubInstallationsRequest\x12\x14\n" +
@@ -13740,46 +13425,12 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x129\n" +
 	"\n" +
-	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x9d\x01\n" +
-	"\x11GetGitLabResponse\x12*\n" +
-	"\x05hosts\x18\x01 \x03(\v2\x14.banda.v1.GitLabHostR\x05hosts\x12!\n" +
-	"\fredirect_uri\x18\x02 \x01(\tR\vredirectUri\x12\x16\n" +
-	"\x06scopes\x18\x03 \x03(\tR\x06scopes\x12!\n" +
-	"\flegacy_token\x18\x04 \x01(\bR\vlegacyToken\"\x90\x02\n" +
-	"\n" +
-	"GitLabHost\x12\x12\n" +
-	"\x04host\x18\x01 \x01(\tR\x04host\x12%\n" +
-	"\x03app\x18\x02 \x01(\v2\x13.banda.v1.GitLabAppR\x03app\x129\n" +
-	"\n" +
-	"connection\x18\x03 \x01(\v2\x19.banda.v1.ForgeConnectionR\n" +
-	"connection\x12$\n" +
-	"\x0eadmin_apps_url\x18\x05 \x01(\tR\fadminAppsUrl\x12$\n" +
-	"\x0egroup_apps_url\x18\x06 \x01(\tR\fgroupAppsUrl\x12:\n" +
-	"\vlast_change\x18\a \x01(\v2\x19.banda.v1.GitLabAppChangeR\n" +
-	"lastChangeJ\x04\b\x04\x10\x05\"\xba\x01\n" +
-	"\x0fGitLabAppChange\x12\x16\n" +
-	"\x06action\x18\x01 \x01(\tR\x06action\x12\x0e\n" +
-	"\x02by\x18\x02 \x01(\tR\x02by\x12*\n" +
-	"\x02at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12%\n" +
-	"\x0eapplication_id\x18\x04 \x01(\tR\rapplicationId\x12,\n" +
-	"\x12was_application_id\x18\x05 \x01(\tR\x10wasApplicationId\"\xcb\x01\n" +
-	"\tGitLabApp\x12%\n" +
-	"\x0eapplication_id\x18\x01 \x01(\tR\rapplicationId\x12\x1d\n" +
-	"\n" +
-	"created_by\x18\x02 \x01(\tR\tcreatedBy\x129\n" +
-	"\n" +
-	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\x12'\n" +
-	"\x0fneeds_attention\x18\x05 \x01(\bR\x0eneedsAttention\"\x82\x01\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x82\x01\n" +
 	"\x13SetGitLabAppRequest\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12%\n" +
 	"\x0eapplication_id\x18\x02 \x01(\tR\rapplicationId\x12\x16\n" +
 	"\x06secret\x18\x03 \x01(\tR\x06secret\x12\x18\n" +
-	"\areplace\x18\x04 \x01(\bR\areplace\",\n" +
-	"\x16RemoveGitLabAppRequest\x12\x12\n" +
-	"\x04host\x18\x01 \x01(\tR\x04host\"-\n" +
-	"\x17DisconnectGitLabRequest\x12\x12\n" +
-	"\x04host\x18\x01 \x01(\tR\x04host*\x8e\x01\n" +
+	"\areplace\x18\x04 \x01(\bR\areplace*\x8e\x01\n" +
 	"\x06Status\x12\x16\n" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fSTATUS_STARTING\x10\x01\x12\x12\n" +
@@ -13927,8 +13578,7 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\tListUsers\x12\x16.google.protobuf.Empty\x1a\x1b.banda.v1.ListUsersResponse\x12M\n" +
 	"\fAppAuthorize\x12\x1d.banda.v1.AppAuthorizeRequest\x1a\x1e.banda.v1.AppAuthorizeResponse\x12L\n" +
 	"\x0fListAppSessions\x12\x16.google.protobuf.Empty\x1a!.banda.v1.ListAppSessionsResponse\x12M\n" +
-	"\x10RevokeAppSession\x12!.banda.v1.RevokeAppSessionRequest\x1a\x16.google.protobuf.Empty2\xd9\n" +
-	"\n" +
+	"\x10RevokeAppSession\x12!.banda.v1.RevokeAppSessionRequest\x1a\x16.google.protobuf.Empty2\xf3\b\n" +
 	"\x0fSettingsService\x12D\n" +
 	"\vGetSettings\x12\x16.google.protobuf.Empty\x1a\x1d.banda.v1.GetSettingsResponse\x12G\n" +
 	"\rSetAuthMethod\x12\x1e.banda.v1.SetAuthMethodRequest\x1a\x16.google.protobuf.Empty\x12?\n" +
@@ -13939,15 +13589,12 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\x13GetWorkloadIdentity\x12\x16.google.protobuf.Empty\x1a%.banda.v1.GetWorkloadIdentityResponse\x12C\n" +
 	"\x12AddIdTokenAudience\x12\x15.banda.v1.AudienceRef\x1a\x16.google.protobuf.Empty\x12F\n" +
 	"\x15RemoveIdTokenAudience\x12\x15.banda.v1.AudienceRef\x1a\x16.google.protobuf.Empty\x12@\n" +
-	"\tGetGitHub\x12\x16.google.protobuf.Empty\x1a\x1b.banda.v1.GetGitHubResponse\x12\\\n" +
-	"\x11GitHubAppManifest\x12\".banda.v1.GitHubAppManifestRequest\x1a#.banda.v1.GitHubAppManifestResponse\x12n\n" +
-	"\x17ListGitHubInstallations\x12(.banda.v1.ListGitHubInstallationsRequest\x1a).banda.v1.ListGitHubInstallationsResponse\x12A\n" +
-	"\x0fRemoveGitHubApp\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x12B\n" +
-	"\x10DisconnectGitHub\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x12@\n" +
-	"\tGetGitLab\x12\x16.google.protobuf.Empty\x1a\x1b.banda.v1.GetGitLabResponse\x12E\n" +
-	"\fSetGitLabApp\x12\x1d.banda.v1.SetGitLabAppRequest\x1a\x16.google.protobuf.Empty\x12K\n" +
-	"\x0fRemoveGitLabApp\x12 .banda.v1.RemoveGitLabAppRequest\x1a\x16.google.protobuf.Empty\x12M\n" +
-	"\x10DisconnectGitLab\x12!.banda.v1.DisconnectGitLabRequest\x1a\x16.google.protobuf.Empty2\x99\x02\n" +
+	"\tGetForges\x12\x16.google.protobuf.Empty\x1a\x1b.banda.v1.GetForgesResponse\x12V\n" +
+	"\x0fCreateGitHubApp\x12 .banda.v1.CreateGitHubAppRequest\x1a!.banda.v1.CreateGitHubAppResponse\x12n\n" +
+	"\x17ListGitHubInstallations\x12(.banda.v1.ListGitHubInstallationsRequest\x1a).banda.v1.ListGitHubInstallationsResponse\x12E\n" +
+	"\fSetGitLabApp\x12\x1d.banda.v1.SetGitLabAppRequest\x1a\x16.google.protobuf.Empty\x12@\n" +
+	"\x0eRemoveForgeApp\x12\x16.banda.v1.ForgeHostRef\x1a\x16.google.protobuf.Empty\x12A\n" +
+	"\x0fDisconnectForge\x12\x16.banda.v1.ForgeHostRef\x1a\x16.google.protobuf.Empty2\x99\x02\n" +
 	"\rRunnerService\x12B\n" +
 	"\aConnect\x12\x18.banda.v1.ConnectRequest\x1a\x19.banda.v1.ConnectResponse(\x010\x01\x12>\n" +
 	"\tForkPatch\x12\x14.banda.v1.RunnerAuth\x1a\x1b.banda.v1.ForkPatchResponse\x12<\n" +
@@ -13969,7 +13616,7 @@ func file_banda_v1_banda_proto_rawDescGZIP() []byte {
 }
 
 var file_banda_v1_banda_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
-var file_banda_v1_banda_proto_msgTypes = make([]protoimpl.MessageInfo, 173)
+var file_banda_v1_banda_proto_msgTypes = make([]protoimpl.MessageInfo, 169)
 var file_banda_v1_banda_proto_goTypes = []any{
 	(Status)(0),                             // 0: banda.v1.Status
 	(Mode)(0),                               // 1: banda.v1.Mode
@@ -14135,39 +13782,35 @@ var file_banda_v1_banda_proto_goTypes = []any{
 	(*GetWorkloadIdentityResponse)(nil),     // 161: banda.v1.GetWorkloadIdentityResponse
 	(*IdTokenAudience)(nil),                 // 162: banda.v1.IdTokenAudience
 	(*AudienceRef)(nil),                     // 163: banda.v1.AudienceRef
-	(*GetGitHubResponse)(nil),               // 164: banda.v1.GetGitHubResponse
-	(*GitHubAppChange)(nil),                 // 165: banda.v1.GitHubAppChange
-	(*GitHubAppRefusal)(nil),                // 166: banda.v1.GitHubAppRefusal
-	(*GitHubApp)(nil),                       // 167: banda.v1.GitHubApp
-	(*ForgeConnection)(nil),                 // 168: banda.v1.ForgeConnection
-	(*GitHubAppManifestRequest)(nil),        // 169: banda.v1.GitHubAppManifestRequest
-	(*GitHubAppManifestResponse)(nil),       // 170: banda.v1.GitHubAppManifestResponse
-	(*ListGitHubInstallationsRequest)(nil),  // 171: banda.v1.ListGitHubInstallationsRequest
-	(*ListGitHubInstallationsResponse)(nil), // 172: banda.v1.ListGitHubInstallationsResponse
-	(*GitHubInstallation)(nil),              // 173: banda.v1.GitHubInstallation
-	(*GitCredentialResponse)(nil),           // 174: banda.v1.GitCredentialResponse
-	(*GetGitLabResponse)(nil),               // 175: banda.v1.GetGitLabResponse
-	(*GitLabHost)(nil),                      // 176: banda.v1.GitLabHost
-	(*GitLabAppChange)(nil),                 // 177: banda.v1.GitLabAppChange
-	(*GitLabApp)(nil),                       // 178: banda.v1.GitLabApp
-	(*SetGitLabAppRequest)(nil),             // 179: banda.v1.SetGitLabAppRequest
-	(*RemoveGitLabAppRequest)(nil),          // 180: banda.v1.RemoveGitLabAppRequest
-	(*DisconnectGitLabRequest)(nil),         // 181: banda.v1.DisconnectGitLabRequest
-	nil,                                     // 182: banda.v1.PermissionResolved.AnswersEntry
-	nil,                                     // 183: banda.v1.PermissionAnswerRequest.AnswersEntry
-	nil,                                     // 184: banda.v1.PermissionVoteRequest.AnswersEntry
-	nil,                                     // 185: banda.v1.PermissionVoted.AnswersEntry
-	nil,                                     // 186: banda.v1.PermissionCommand.AnswersEntry
-	(*timestamppb.Timestamp)(nil),           // 187: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),                   // 188: google.protobuf.Empty
+	(*ForgeHostRef)(nil),                    // 164: banda.v1.ForgeHostRef
+	(*GetForgesResponse)(nil),               // 165: banda.v1.GetForgesResponse
+	(*Forge)(nil),                           // 166: banda.v1.Forge
+	(*ForgeApp)(nil),                        // 167: banda.v1.ForgeApp
+	(*ForgeAppChange)(nil),                  // 168: banda.v1.ForgeAppChange
+	(*ForgeConnection)(nil),                 // 169: banda.v1.ForgeConnection
+	(*GitHubAppRefusal)(nil),                // 170: banda.v1.GitHubAppRefusal
+	(*CreateGitHubAppRequest)(nil),          // 171: banda.v1.CreateGitHubAppRequest
+	(*CreateGitHubAppResponse)(nil),         // 172: banda.v1.CreateGitHubAppResponse
+	(*ListGitHubInstallationsRequest)(nil),  // 173: banda.v1.ListGitHubInstallationsRequest
+	(*ListGitHubInstallationsResponse)(nil), // 174: banda.v1.ListGitHubInstallationsResponse
+	(*GitHubInstallation)(nil),              // 175: banda.v1.GitHubInstallation
+	(*GitCredentialResponse)(nil),           // 176: banda.v1.GitCredentialResponse
+	(*SetGitLabAppRequest)(nil),             // 177: banda.v1.SetGitLabAppRequest
+	nil,                                     // 178: banda.v1.PermissionResolved.AnswersEntry
+	nil,                                     // 179: banda.v1.PermissionAnswerRequest.AnswersEntry
+	nil,                                     // 180: banda.v1.PermissionVoteRequest.AnswersEntry
+	nil,                                     // 181: banda.v1.PermissionVoted.AnswersEntry
+	nil,                                     // 182: banda.v1.PermissionCommand.AnswersEntry
+	(*timestamppb.Timestamp)(nil),           // 183: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),                   // 184: google.protobuf.Empty
 }
 var file_banda_v1_banda_proto_depIdxs = []int32{
 	16,  // 0: banda.v1.ThreadList.threads:type_name -> banda.v1.Thread
 	0,   // 1: banda.v1.Thread.status:type_name -> banda.v1.Status
 	1,   // 2: banda.v1.Thread.mode:type_name -> banda.v1.Mode
-	187, // 3: banda.v1.Thread.created_at:type_name -> google.protobuf.Timestamp
-	187, // 4: banda.v1.Thread.updated_at:type_name -> google.protobuf.Timestamp
-	187, // 5: banda.v1.Thread.snoozed_until:type_name -> google.protobuf.Timestamp
+	183, // 3: banda.v1.Thread.created_at:type_name -> google.protobuf.Timestamp
+	183, // 4: banda.v1.Thread.updated_at:type_name -> google.protobuf.Timestamp
+	183, // 5: banda.v1.Thread.snoozed_until:type_name -> google.protobuf.Timestamp
 	82,  // 6: banda.v1.Thread.activity:type_name -> banda.v1.TeamActivity
 	5,   // 7: banda.v1.Thread.auto_push:type_name -> banda.v1.AutoPushState
 	2,   // 8: banda.v1.Thread.permission_mode:type_name -> banda.v1.PermissionMode
@@ -14175,7 +13818,7 @@ var file_banda_v1_banda_proto_depIdxs = []int32{
 	17,  // 10: banda.v1.Thread.overlaps:type_name -> banda.v1.Overlap
 	134, // 11: banda.v1.Thread.pull_request:type_name -> banda.v1.PullRequestSummary
 	0,   // 12: banda.v1.Overlap.status:type_name -> banda.v1.Status
-	187, // 13: banda.v1.Event.time:type_name -> google.protobuf.Timestamp
+	183, // 13: banda.v1.Event.time:type_name -> google.protobuf.Timestamp
 	28,  // 14: banda.v1.Event.message:type_name -> banda.v1.Message
 	34,  // 15: banda.v1.Event.agent_text:type_name -> banda.v1.AgentText
 	35,  // 16: banda.v1.Event.agent_text_delta:type_name -> banda.v1.AgentTextDelta
@@ -14185,13 +13828,13 @@ var file_banda_v1_banda_proto_depIdxs = []int32{
 	39,  // 20: banda.v1.Event.turn_ended:type_name -> banda.v1.TurnEnded
 	40,  // 21: banda.v1.Event.status_changed:type_name -> banda.v1.StatusChanged
 	41,  // 22: banda.v1.Event.mode_changed:type_name -> banda.v1.ModeChanged
-	188, // 23: banda.v1.Event.diff_changed:type_name -> google.protobuf.Empty
+	184, // 23: banda.v1.Event.diff_changed:type_name -> google.protobuf.Empty
 	42,  // 24: banda.v1.Event.notice:type_name -> banda.v1.Notice
 	43,  // 25: banda.v1.Event.setup_step:type_name -> banda.v1.SetupStep
 	31,  // 26: banda.v1.Event.turn_request:type_name -> banda.v1.TurnRequest
 	32,  // 27: banda.v1.Event.turn_request_resolved:type_name -> banda.v1.TurnRequestResolved
 	44,  // 28: banda.v1.Event.presence_changed:type_name -> banda.v1.PresenceChanged
-	188, // 29: banda.v1.Event.typing:type_name -> google.protobuf.Empty
+	184, // 29: banda.v1.Event.typing:type_name -> google.protobuf.Empty
 	49,  // 30: banda.v1.Event.agent_settings:type_name -> banda.v1.AgentSettings
 	57,  // 31: banda.v1.Event.auto_push:type_name -> banda.v1.AutoPush
 	95,  // 32: banda.v1.Event.permission_requested:type_name -> banda.v1.PermissionRequested
@@ -14226,7 +13869,7 @@ var file_banda_v1_banda_proto_depIdxs = []int32{
 	30,  // 61: banda.v1.CreateThreadsRequest.attachments:type_name -> banda.v1.Attachment
 	28,  // 62: banda.v1.SendMessageRequest.message:type_name -> banda.v1.Message
 	1,   // 63: banda.v1.SetModeRequest.mode:type_name -> banda.v1.Mode
-	187, // 64: banda.v1.SnoozeRequest.until:type_name -> google.protobuf.Timestamp
+	183, // 64: banda.v1.SnoozeRequest.until:type_name -> google.protobuf.Timestamp
 	5,   // 65: banda.v1.AutoPush.state:type_name -> banda.v1.AutoPushState
 	8,   // 66: banda.v1.TerminalTarget.login:type_name -> banda.v1.LoginAction
 	58,  // 67: banda.v1.OpenTerminalRequest.target:type_name -> banda.v1.TerminalTarget
@@ -14235,29 +13878,29 @@ var file_banda_v1_banda_proto_depIdxs = []int32{
 	66,  // 70: banda.v1.PreviewWatchResponse.ports:type_name -> banda.v1.PreviewPort
 	19,  // 71: banda.v1.MeResponse.user:type_name -> banda.v1.User
 	19,  // 72: banda.v1.ListUsersResponse.users:type_name -> banda.v1.User
-	187, // 73: banda.v1.AppSession.created:type_name -> google.protobuf.Timestamp
-	187, // 74: banda.v1.AppSession.expires:type_name -> google.protobuf.Timestamp
+	183, // 73: banda.v1.AppSession.created:type_name -> google.protobuf.Timestamp
+	183, // 74: banda.v1.AppSession.expires:type_name -> google.protobuf.Timestamp
 	73,  // 75: banda.v1.ListAppSessionsResponse.sessions:type_name -> banda.v1.AppSession
 	6,   // 76: banda.v1.HarnessAccount.auth_method:type_name -> banda.v1.AuthMethod
 	7,   // 77: banda.v1.HarnessAccount.login_state:type_name -> banda.v1.LoginState
-	187, // 78: banda.v1.HarnessAccount.login_checked_at:type_name -> google.protobuf.Timestamp
-	187, // 79: banda.v1.SecretInfo.updated_at:type_name -> google.protobuf.Timestamp
+	183, // 78: banda.v1.HarnessAccount.login_checked_at:type_name -> google.protobuf.Timestamp
+	183, // 79: banda.v1.SecretInfo.updated_at:type_name -> google.protobuf.Timestamp
 	76,  // 80: banda.v1.GetSettingsResponse.accounts:type_name -> banda.v1.HarnessAccount
 	77,  // 81: banda.v1.GetSettingsResponse.secrets:type_name -> banda.v1.SecretInfo
 	77,  // 82: banda.v1.GetSettingsResponse.team_secrets:type_name -> banda.v1.SecretInfo
 	152, // 83: banda.v1.GetSettingsResponse.git_identity:type_name -> banda.v1.GitIdentity
 	154, // 84: banda.v1.GetSettingsResponse.thread_defaults:type_name -> banda.v1.ThreadDefaults
 	6,   // 85: banda.v1.SetAuthMethodRequest.auth_method:type_name -> banda.v1.AuthMethod
-	187, // 86: banda.v1.TeamActivity.time:type_name -> google.protobuf.Timestamp
+	183, // 86: banda.v1.TeamActivity.time:type_name -> google.protobuf.Timestamp
 	16,  // 87: banda.v1.TeamWatchResponse.threads:type_name -> banda.v1.Thread
-	187, // 88: banda.v1.BriefResponse.since:type_name -> google.protobuf.Timestamp
-	187, // 89: banda.v1.BriefResponse.until:type_name -> google.protobuf.Timestamp
+	183, // 88: banda.v1.BriefResponse.since:type_name -> google.protobuf.Timestamp
+	183, // 89: banda.v1.BriefResponse.until:type_name -> google.protobuf.Timestamp
 	85,  // 90: banda.v1.BriefResponse.finished:type_name -> banda.v1.BriefItem
 	85,  // 91: banda.v1.BriefResponse.waiting:type_name -> banda.v1.BriefItem
 	85,  // 92: banda.v1.BriefResponse.spawned:type_name -> banda.v1.BriefItem
 	85,  // 93: banda.v1.BriefResponse.settled:type_name -> banda.v1.BriefItem
-	187, // 94: banda.v1.BriefItem.time:type_name -> google.protobuf.Timestamp
-	187, // 95: banda.v1.BriefSeenRequest.until:type_name -> google.protobuf.Timestamp
+	183, // 94: banda.v1.BriefItem.time:type_name -> google.protobuf.Timestamp
+	183, // 95: banda.v1.BriefSeenRequest.until:type_name -> google.protobuf.Timestamp
 	16,  // 96: banda.v1.InboxWatchResponse.threads:type_name -> banda.v1.Thread
 	16,  // 97: banda.v1.InboxWatchResponse.mentioned:type_name -> banda.v1.Thread
 	88,  // 98: banda.v1.InboxWatchResponse.decisions:type_name -> banda.v1.Decision
@@ -14266,12 +13909,12 @@ var file_banda_v1_banda_proto_depIdxs = []int32{
 	20,  // 101: banda.v1.HistoryResponse.events:type_name -> banda.v1.Event
 	3,   // 102: banda.v1.PermissionResolved.decision:type_name -> banda.v1.PermissionDecision
 	2,   // 103: banda.v1.PermissionResolved.mode:type_name -> banda.v1.PermissionMode
-	182, // 104: banda.v1.PermissionResolved.answers:type_name -> banda.v1.PermissionResolved.AnswersEntry
+	178, // 104: banda.v1.PermissionResolved.answers:type_name -> banda.v1.PermissionResolved.AnswersEntry
 	3,   // 105: banda.v1.PermissionAnswerRequest.decision:type_name -> banda.v1.PermissionDecision
 	2,   // 106: banda.v1.PermissionAnswerRequest.mode:type_name -> banda.v1.PermissionMode
-	183, // 107: banda.v1.PermissionAnswerRequest.answers:type_name -> banda.v1.PermissionAnswerRequest.AnswersEntry
-	184, // 108: banda.v1.PermissionVoteRequest.answers:type_name -> banda.v1.PermissionVoteRequest.AnswersEntry
-	185, // 109: banda.v1.PermissionVoted.answers:type_name -> banda.v1.PermissionVoted.AnswersEntry
+	179, // 107: banda.v1.PermissionAnswerRequest.answers:type_name -> banda.v1.PermissionAnswerRequest.AnswersEntry
+	180, // 108: banda.v1.PermissionVoteRequest.answers:type_name -> banda.v1.PermissionVoteRequest.AnswersEntry
+	181, // 109: banda.v1.PermissionVoted.answers:type_name -> banda.v1.PermissionVoted.AnswersEntry
 	2,   // 110: banda.v1.PermissionSetModeRequest.mode:type_name -> banda.v1.PermissionMode
 	2,   // 111: banda.v1.PermissionModeChanged.mode:type_name -> banda.v1.PermissionMode
 	20,  // 112: banda.v1.WatchThreadResponse.event:type_name -> banda.v1.Event
@@ -14285,32 +13928,32 @@ var file_banda_v1_banda_proto_depIdxs = []int32{
 	110, // 120: banda.v1.ConnectRequest.login_status:type_name -> banda.v1.LoginStatus
 	123, // 121: banda.v1.ConnectRequest.http_tunnel:type_name -> banda.v1.HttpTunnel
 	124, // 122: banda.v1.ConnectRequest.preview_ports:type_name -> banda.v1.PreviewPorts
-	188, // 123: banda.v1.ConnectRequest.pong:type_name -> google.protobuf.Empty
+	184, // 123: banda.v1.ConnectRequest.pong:type_name -> google.protobuf.Empty
 	57,  // 124: banda.v1.ConnectRequest.pushed:type_name -> banda.v1.AutoPush
 	117, // 125: banda.v1.ConnectResponse.prompt:type_name -> banda.v1.Prompt
-	188, // 126: banda.v1.ConnectResponse.stop:type_name -> google.protobuf.Empty
+	184, // 126: banda.v1.ConnectResponse.stop:type_name -> google.protobuf.Empty
 	119, // 127: banda.v1.ConnectResponse.push:type_name -> banda.v1.Push
 	120, // 128: banda.v1.ConnectResponse.terminal_open:type_name -> banda.v1.TerminalOpen
 	121, // 129: banda.v1.ConnectResponse.terminal_input:type_name -> banda.v1.TerminalInput
-	188, // 130: banda.v1.ConnectResponse.terminal_close:type_name -> google.protobuf.Empty
+	184, // 130: banda.v1.ConnectResponse.terminal_close:type_name -> google.protobuf.Empty
 	122, // 131: banda.v1.ConnectResponse.file_request:type_name -> banda.v1.FileRequest
 	49,  // 132: banda.v1.ConnectResponse.agent_settings:type_name -> banda.v1.AgentSettings
 	123, // 133: banda.v1.ConnectResponse.http_tunnel:type_name -> banda.v1.HttpTunnel
 	116, // 134: banda.v1.ConnectResponse.permission:type_name -> banda.v1.PermissionCommand
-	188, // 135: banda.v1.ConnectResponse.ping:type_name -> google.protobuf.Empty
-	188, // 136: banda.v1.ConnectResponse.id_tokens_changed:type_name -> google.protobuf.Empty
+	184, // 135: banda.v1.ConnectResponse.ping:type_name -> google.protobuf.Empty
+	184, // 136: banda.v1.ConnectResponse.id_tokens_changed:type_name -> google.protobuf.Empty
 	3,   // 137: banda.v1.PermissionCommand.decision:type_name -> banda.v1.PermissionDecision
 	2,   // 138: banda.v1.PermissionCommand.mode:type_name -> banda.v1.PermissionMode
-	186, // 139: banda.v1.PermissionCommand.answers:type_name -> banda.v1.PermissionCommand.AnswersEntry
+	182, // 139: banda.v1.PermissionCommand.answers:type_name -> banda.v1.PermissionCommand.AnswersEntry
 	118, // 140: banda.v1.Prompt.images:type_name -> banda.v1.AttachmentImage
 	66,  // 141: banda.v1.PreviewPorts.ports:type_name -> banda.v1.PreviewPort
 	125, // 142: banda.v1.ForkRequest.tries:type_name -> banda.v1.RaceTry
 	129, // 143: banda.v1.RaceCompareResponse.entries:type_name -> banda.v1.RaceEntry
 	16,  // 144: banda.v1.RaceEntry.thread:type_name -> banda.v1.Thread
 	9,   // 145: banda.v1.SearchRequest.kind:type_name -> banda.v1.SearchKind
-	187, // 146: banda.v1.SearchRequest.after:type_name -> google.protobuf.Timestamp
-	187, // 147: banda.v1.SearchRequest.before:type_name -> google.protobuf.Timestamp
-	187, // 148: banda.v1.SearchResult.time:type_name -> google.protobuf.Timestamp
+	183, // 146: banda.v1.SearchRequest.after:type_name -> google.protobuf.Timestamp
+	183, // 147: banda.v1.SearchRequest.before:type_name -> google.protobuf.Timestamp
+	183, // 148: banda.v1.SearchResult.time:type_name -> google.protobuf.Timestamp
 	9,   // 149: banda.v1.SearchResult.kind:type_name -> banda.v1.SearchKind
 	132, // 150: banda.v1.SearchResponse.results:type_name -> banda.v1.SearchResult
 	10,  // 151: banda.v1.PullRequestSummary.state:type_name -> banda.v1.PullState
@@ -14318,216 +13961,204 @@ var file_banda_v1_banda_proto_depIdxs = []int32{
 	12,  // 153: banda.v1.PullRequestSummary.review:type_name -> banda.v1.ReviewState
 	13,  // 154: banda.v1.PullRequestSummary.mergeable:type_name -> banda.v1.Mergeable
 	11,  // 155: banda.v1.PullRequestCheck.state:type_name -> banda.v1.ChecksState
-	187, // 156: banda.v1.PullRequestCheck.started_at:type_name -> google.protobuf.Timestamp
-	187, // 157: banda.v1.PullRequestCheck.completed_at:type_name -> google.protobuf.Timestamp
+	183, // 156: banda.v1.PullRequestCheck.started_at:type_name -> google.protobuf.Timestamp
+	183, // 157: banda.v1.PullRequestCheck.completed_at:type_name -> google.protobuf.Timestamp
 	12,  // 158: banda.v1.PullRequestReviewer.state:type_name -> banda.v1.ReviewState
-	187, // 159: banda.v1.PullRequestComment.created_at:type_name -> google.protobuf.Timestamp
+	183, // 159: banda.v1.PullRequestComment.created_at:type_name -> google.protobuf.Timestamp
 	12,  // 160: banda.v1.PullRequestComment.review:type_name -> banda.v1.ReviewState
 	134, // 161: banda.v1.PullRequest.summary:type_name -> banda.v1.PullRequestSummary
 	136, // 162: banda.v1.PullRequest.reviewers:type_name -> banda.v1.PullRequestReviewer
 	135, // 163: banda.v1.PullRequest.checks:type_name -> banda.v1.PullRequestCheck
 	137, // 164: banda.v1.PullRequest.comments:type_name -> banda.v1.PullRequestComment
-	187, // 165: banda.v1.PullRequest.created_at:type_name -> google.protobuf.Timestamp
-	187, // 166: banda.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
-	187, // 167: banda.v1.PullRequest.fetched_at:type_name -> google.protobuf.Timestamp
+	183, // 165: banda.v1.PullRequest.created_at:type_name -> google.protobuf.Timestamp
+	183, // 166: banda.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
+	183, // 167: banda.v1.PullRequest.fetched_at:type_name -> google.protobuf.Timestamp
 	134, // 168: banda.v1.PullRequestChanged.pull_request:type_name -> banda.v1.PullRequestSummary
 	138, // 169: banda.v1.PullRequestGetResponse.pull_request:type_name -> banda.v1.PullRequest
 	149, // 170: banda.v1.ListForgeReposResponse.repos:type_name -> banda.v1.ForgeRepo
 	2,   // 171: banda.v1.ThreadDefaults.permission_mode:type_name -> banda.v1.PermissionMode
 	160, // 172: banda.v1.IdTokensResponse.tokens:type_name -> banda.v1.IdToken
-	187, // 173: banda.v1.IdToken.expires_at:type_name -> google.protobuf.Timestamp
+	183, // 173: banda.v1.IdToken.expires_at:type_name -> google.protobuf.Timestamp
 	162, // 174: banda.v1.GetWorkloadIdentityResponse.audiences:type_name -> banda.v1.IdTokenAudience
-	187, // 175: banda.v1.IdTokenAudience.added_at:type_name -> google.protobuf.Timestamp
-	167, // 176: banda.v1.GetGitHubResponse.app:type_name -> banda.v1.GitHubApp
-	168, // 177: banda.v1.GetGitHubResponse.connection:type_name -> banda.v1.ForgeConnection
-	165, // 178: banda.v1.GetGitHubResponse.last_change:type_name -> banda.v1.GitHubAppChange
-	166, // 179: banda.v1.GetGitHubResponse.refusal:type_name -> banda.v1.GitHubAppRefusal
-	187, // 180: banda.v1.GitHubAppChange.at:type_name -> google.protobuf.Timestamp
-	187, // 181: banda.v1.GitHubApp.created_at:type_name -> google.protobuf.Timestamp
-	187, // 182: banda.v1.ForgeConnection.connected_at:type_name -> google.protobuf.Timestamp
-	173, // 183: banda.v1.ListGitHubInstallationsResponse.installations:type_name -> banda.v1.GitHubInstallation
-	187, // 184: banda.v1.GitCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
-	176, // 185: banda.v1.GetGitLabResponse.hosts:type_name -> banda.v1.GitLabHost
-	178, // 186: banda.v1.GitLabHost.app:type_name -> banda.v1.GitLabApp
-	168, // 187: banda.v1.GitLabHost.connection:type_name -> banda.v1.ForgeConnection
-	177, // 188: banda.v1.GitLabHost.last_change:type_name -> banda.v1.GitLabAppChange
-	187, // 189: banda.v1.GitLabAppChange.at:type_name -> google.protobuf.Timestamp
-	187, // 190: banda.v1.GitLabApp.created_at:type_name -> google.protobuf.Timestamp
-	45,  // 191: banda.v1.ThreadService.CreateThreads:input_type -> banda.v1.CreateThreadsRequest
-	46,  // 192: banda.v1.ThreadService.ListThreads:input_type -> banda.v1.ListThreadsRequest
-	14,  // 193: banda.v1.ThreadService.GetThread:input_type -> banda.v1.ThreadRef
-	14,  // 194: banda.v1.ThreadService.GetDiff:input_type -> banda.v1.ThreadRef
-	47,  // 195: banda.v1.ThreadService.SendMessage:input_type -> banda.v1.SendMessageRequest
-	14,  // 196: banda.v1.ThreadService.Interrupt:input_type -> banda.v1.ThreadRef
-	48,  // 197: banda.v1.ThreadService.SetMode:input_type -> banda.v1.SetModeRequest
-	50,  // 198: banda.v1.ThreadService.SetAgentSettings:input_type -> banda.v1.SetAgentSettingsRequest
-	14,  // 199: banda.v1.ThreadService.Retry:input_type -> banda.v1.ThreadRef
-	51,  // 200: banda.v1.ThreadService.ResolveTurn:input_type -> banda.v1.ResolveTurnRequest
-	52,  // 201: banda.v1.ThreadService.Trust:input_type -> banda.v1.TrustRequest
-	53,  // 202: banda.v1.ThreadService.SetTeamIdentity:input_type -> banda.v1.SetTeamIdentityRequest
-	14,  // 203: banda.v1.ThreadService.LineageChildren:input_type -> banda.v1.ThreadRef
-	92,  // 204: banda.v1.ThreadService.WatchThread:input_type -> banda.v1.WatchThreadRequest
-	93,  // 205: banda.v1.ThreadService.History:input_type -> banda.v1.HistoryRequest
-	55,  // 206: banda.v1.ThreadService.Snooze:input_type -> banda.v1.SnoozeRequest
-	56,  // 207: banda.v1.ThreadService.Settle:input_type -> banda.v1.SettleRequest
-	14,  // 208: banda.v1.ThreadService.Push:input_type -> banda.v1.ThreadRef
-	14,  // 209: banda.v1.ThreadService.EnvironmentRecreate:input_type -> banda.v1.ThreadRef
-	59,  // 210: banda.v1.ThreadService.OpenTerminal:input_type -> banda.v1.OpenTerminalRequest
-	60,  // 211: banda.v1.ThreadService.WriteTerminal:input_type -> banda.v1.WriteTerminalRequest
-	14,  // 212: banda.v1.ThreadService.ListFiles:input_type -> banda.v1.ThreadRef
-	62,  // 213: banda.v1.ThreadService.ReadFile:input_type -> banda.v1.ReadFileRequest
-	64,  // 214: banda.v1.ThreadService.PreviewWatch:input_type -> banda.v1.PreviewWatchRequest
-	67,  // 215: banda.v1.ThreadService.PreviewOpen:input_type -> banda.v1.PreviewOpenRequest
-	188, // 216: banda.v1.ThreadService.InboxWatch:input_type -> google.protobuf.Empty
-	14,  // 217: banda.v1.ThreadService.InboxMarkRead:input_type -> banda.v1.ThreadRef
-	89,  // 218: banda.v1.ThreadService.PushSubscribe:input_type -> banda.v1.PushSubscribeRequest
-	90,  // 219: banda.v1.ThreadService.PushUnsubscribe:input_type -> banda.v1.PushEndpoint
-	90,  // 220: banda.v1.ThreadService.PushTest:input_type -> banda.v1.PushEndpoint
-	91,  // 221: banda.v1.ThreadService.ReportActive:input_type -> banda.v1.ReportActiveRequest
-	14,  // 222: banda.v1.ThreadService.SendTyping:input_type -> banda.v1.ThreadRef
-	188, // 223: banda.v1.ThreadService.TeamWatch:input_type -> google.protobuf.Empty
-	188, // 224: banda.v1.ThreadService.Brief:input_type -> google.protobuf.Empty
-	86,  // 225: banda.v1.ThreadService.BriefSeen:input_type -> banda.v1.BriefSeenRequest
-	97,  // 226: banda.v1.ThreadService.PermissionAnswer:input_type -> banda.v1.PermissionAnswerRequest
-	102, // 227: banda.v1.ThreadService.PermissionSetMode:input_type -> banda.v1.PermissionSetModeRequest
-	98,  // 228: banda.v1.ThreadService.PermissionVote:input_type -> banda.v1.PermissionVoteRequest
-	100, // 229: banda.v1.ThreadService.PermissionRevoke:input_type -> banda.v1.PermissionRevokeRequest
-	126, // 230: banda.v1.ThreadService.Fork:input_type -> banda.v1.ForkRequest
-	127, // 231: banda.v1.ThreadService.RaceCompare:input_type -> banda.v1.RaceCompareRequest
-	188, // 232: banda.v1.ThreadService.RaceList:input_type -> google.protobuf.Empty
-	14,  // 233: banda.v1.ThreadService.RacePick:input_type -> banda.v1.ThreadRef
-	131, // 234: banda.v1.ThreadService.Search:input_type -> banda.v1.SearchRequest
-	54,  // 235: banda.v1.ThreadService.HandoffOffer:input_type -> banda.v1.HandoffOfferRequest
-	14,  // 236: banda.v1.ThreadService.HandoffAccept:input_type -> banda.v1.ThreadRef
-	14,  // 237: banda.v1.ThreadService.HandoffDecline:input_type -> banda.v1.ThreadRef
-	140, // 238: banda.v1.ThreadService.PullRequestGet:input_type -> banda.v1.PullRequestGetRequest
-	142, // 239: banda.v1.ThreadService.PullRequestCreate:input_type -> banda.v1.PullRequestCreateRequest
-	143, // 240: banda.v1.ThreadService.PullRequestLink:input_type -> banda.v1.PullRequestLinkRequest
-	144, // 241: banda.v1.ThreadService.PullRequestUpdate:input_type -> banda.v1.PullRequestUpdateRequest
-	145, // 242: banda.v1.ThreadService.PullRequestMerge:input_type -> banda.v1.PullRequestMergeRequest
-	146, // 243: banda.v1.ThreadService.PullRequestComment:input_type -> banda.v1.PullRequestCommentRequest
-	147, // 244: banda.v1.ThreadService.ListForgeRepos:input_type -> banda.v1.ListForgeReposRequest
-	14,  // 245: banda.v1.ThreadService.PullRequestChoices:input_type -> banda.v1.ThreadRef
-	151, // 246: banda.v1.ThreadService.PullRequestResolve:input_type -> banda.v1.PullRequestResolveRequest
-	158, // 247: banda.v1.ThreadService.AddRepository:input_type -> banda.v1.AddRepositoryRequest
-	157, // 248: banda.v1.ThreadService.RenameThread:input_type -> banda.v1.RenameThreadRequest
-	188, // 249: banda.v1.UserService.Me:input_type -> google.protobuf.Empty
-	188, // 250: banda.v1.UserService.ListUsers:input_type -> google.protobuf.Empty
-	71,  // 251: banda.v1.UserService.AppAuthorize:input_type -> banda.v1.AppAuthorizeRequest
-	188, // 252: banda.v1.UserService.ListAppSessions:input_type -> google.protobuf.Empty
-	75,  // 253: banda.v1.UserService.RevokeAppSession:input_type -> banda.v1.RevokeAppSessionRequest
-	188, // 254: banda.v1.SettingsService.GetSettings:input_type -> google.protobuf.Empty
-	79,  // 255: banda.v1.SettingsService.SetAuthMethod:input_type -> banda.v1.SetAuthMethodRequest
-	80,  // 256: banda.v1.SettingsService.SetSecret:input_type -> banda.v1.SetSecretRequest
-	81,  // 257: banda.v1.SettingsService.DeleteSecret:input_type -> banda.v1.DeleteSecretRequest
-	153, // 258: banda.v1.SettingsService.SetGitIdentity:input_type -> banda.v1.SetGitIdentityRequest
-	154, // 259: banda.v1.SettingsService.SetThreadDefaults:input_type -> banda.v1.ThreadDefaults
-	188, // 260: banda.v1.SettingsService.GetWorkloadIdentity:input_type -> google.protobuf.Empty
-	163, // 261: banda.v1.SettingsService.AddIdTokenAudience:input_type -> banda.v1.AudienceRef
-	163, // 262: banda.v1.SettingsService.RemoveIdTokenAudience:input_type -> banda.v1.AudienceRef
-	188, // 263: banda.v1.SettingsService.GetGitHub:input_type -> google.protobuf.Empty
-	169, // 264: banda.v1.SettingsService.GitHubAppManifest:input_type -> banda.v1.GitHubAppManifestRequest
-	171, // 265: banda.v1.SettingsService.ListGitHubInstallations:input_type -> banda.v1.ListGitHubInstallationsRequest
-	188, // 266: banda.v1.SettingsService.RemoveGitHubApp:input_type -> google.protobuf.Empty
-	188, // 267: banda.v1.SettingsService.DisconnectGitHub:input_type -> google.protobuf.Empty
-	188, // 268: banda.v1.SettingsService.GetGitLab:input_type -> google.protobuf.Empty
-	179, // 269: banda.v1.SettingsService.SetGitLabApp:input_type -> banda.v1.SetGitLabAppRequest
-	180, // 270: banda.v1.SettingsService.RemoveGitLabApp:input_type -> banda.v1.RemoveGitLabAppRequest
-	181, // 271: banda.v1.SettingsService.DisconnectGitLab:input_type -> banda.v1.DisconnectGitLabRequest
-	107, // 272: banda.v1.RunnerService.Connect:input_type -> banda.v1.ConnectRequest
-	108, // 273: banda.v1.RunnerService.ForkPatch:input_type -> banda.v1.RunnerAuth
-	108, // 274: banda.v1.RunnerService.IdTokens:input_type -> banda.v1.RunnerAuth
-	108, // 275: banda.v1.RunnerService.GitCredential:input_type -> banda.v1.RunnerAuth
-	15,  // 276: banda.v1.ThreadService.CreateThreads:output_type -> banda.v1.ThreadList
-	15,  // 277: banda.v1.ThreadService.ListThreads:output_type -> banda.v1.ThreadList
-	16,  // 278: banda.v1.ThreadService.GetThread:output_type -> banda.v1.Thread
-	113, // 279: banda.v1.ThreadService.GetDiff:output_type -> banda.v1.Diff
-	188, // 280: banda.v1.ThreadService.SendMessage:output_type -> google.protobuf.Empty
-	188, // 281: banda.v1.ThreadService.Interrupt:output_type -> google.protobuf.Empty
-	188, // 282: banda.v1.ThreadService.SetMode:output_type -> google.protobuf.Empty
-	188, // 283: banda.v1.ThreadService.SetAgentSettings:output_type -> google.protobuf.Empty
-	188, // 284: banda.v1.ThreadService.Retry:output_type -> google.protobuf.Empty
-	188, // 285: banda.v1.ThreadService.ResolveTurn:output_type -> google.protobuf.Empty
-	188, // 286: banda.v1.ThreadService.Trust:output_type -> google.protobuf.Empty
-	188, // 287: banda.v1.ThreadService.SetTeamIdentity:output_type -> google.protobuf.Empty
-	15,  // 288: banda.v1.ThreadService.LineageChildren:output_type -> banda.v1.ThreadList
-	106, // 289: banda.v1.ThreadService.WatchThread:output_type -> banda.v1.WatchThreadResponse
-	94,  // 290: banda.v1.ThreadService.History:output_type -> banda.v1.HistoryResponse
-	188, // 291: banda.v1.ThreadService.Snooze:output_type -> google.protobuf.Empty
-	188, // 292: banda.v1.ThreadService.Settle:output_type -> google.protobuf.Empty
-	188, // 293: banda.v1.ThreadService.Push:output_type -> google.protobuf.Empty
-	188, // 294: banda.v1.ThreadService.EnvironmentRecreate:output_type -> google.protobuf.Empty
-	112, // 295: banda.v1.ThreadService.OpenTerminal:output_type -> banda.v1.TerminalOutput
-	188, // 296: banda.v1.ThreadService.WriteTerminal:output_type -> google.protobuf.Empty
-	61,  // 297: banda.v1.ThreadService.ListFiles:output_type -> banda.v1.ListFilesResponse
-	63,  // 298: banda.v1.ThreadService.ReadFile:output_type -> banda.v1.ReadFileResponse
-	65,  // 299: banda.v1.ThreadService.PreviewWatch:output_type -> banda.v1.PreviewWatchResponse
-	68,  // 300: banda.v1.ThreadService.PreviewOpen:output_type -> banda.v1.PreviewOpenResponse
-	87,  // 301: banda.v1.ThreadService.InboxWatch:output_type -> banda.v1.InboxWatchResponse
-	188, // 302: banda.v1.ThreadService.InboxMarkRead:output_type -> google.protobuf.Empty
-	188, // 303: banda.v1.ThreadService.PushSubscribe:output_type -> google.protobuf.Empty
-	188, // 304: banda.v1.ThreadService.PushUnsubscribe:output_type -> google.protobuf.Empty
-	188, // 305: banda.v1.ThreadService.PushTest:output_type -> google.protobuf.Empty
-	188, // 306: banda.v1.ThreadService.ReportActive:output_type -> google.protobuf.Empty
-	188, // 307: banda.v1.ThreadService.SendTyping:output_type -> google.protobuf.Empty
-	83,  // 308: banda.v1.ThreadService.TeamWatch:output_type -> banda.v1.TeamWatchResponse
-	84,  // 309: banda.v1.ThreadService.Brief:output_type -> banda.v1.BriefResponse
-	188, // 310: banda.v1.ThreadService.BriefSeen:output_type -> google.protobuf.Empty
-	188, // 311: banda.v1.ThreadService.PermissionAnswer:output_type -> google.protobuf.Empty
-	188, // 312: banda.v1.ThreadService.PermissionSetMode:output_type -> google.protobuf.Empty
-	188, // 313: banda.v1.ThreadService.PermissionVote:output_type -> google.protobuf.Empty
-	188, // 314: banda.v1.ThreadService.PermissionRevoke:output_type -> google.protobuf.Empty
-	15,  // 315: banda.v1.ThreadService.Fork:output_type -> banda.v1.ThreadList
-	128, // 316: banda.v1.ThreadService.RaceCompare:output_type -> banda.v1.RaceCompareResponse
-	15,  // 317: banda.v1.ThreadService.RaceList:output_type -> banda.v1.ThreadList
-	188, // 318: banda.v1.ThreadService.RacePick:output_type -> google.protobuf.Empty
-	133, // 319: banda.v1.ThreadService.Search:output_type -> banda.v1.SearchResponse
-	188, // 320: banda.v1.ThreadService.HandoffOffer:output_type -> google.protobuf.Empty
-	188, // 321: banda.v1.ThreadService.HandoffAccept:output_type -> google.protobuf.Empty
-	188, // 322: banda.v1.ThreadService.HandoffDecline:output_type -> google.protobuf.Empty
-	141, // 323: banda.v1.ThreadService.PullRequestGet:output_type -> banda.v1.PullRequestGetResponse
-	138, // 324: banda.v1.ThreadService.PullRequestCreate:output_type -> banda.v1.PullRequest
-	138, // 325: banda.v1.ThreadService.PullRequestLink:output_type -> banda.v1.PullRequest
-	138, // 326: banda.v1.ThreadService.PullRequestUpdate:output_type -> banda.v1.PullRequest
-	138, // 327: banda.v1.ThreadService.PullRequestMerge:output_type -> banda.v1.PullRequest
-	138, // 328: banda.v1.ThreadService.PullRequestComment:output_type -> banda.v1.PullRequest
-	148, // 329: banda.v1.ThreadService.ListForgeRepos:output_type -> banda.v1.ListForgeReposResponse
-	150, // 330: banda.v1.ThreadService.PullRequestChoices:output_type -> banda.v1.PullRequestChoicesResponse
-	138, // 331: banda.v1.ThreadService.PullRequestResolve:output_type -> banda.v1.PullRequest
-	188, // 332: banda.v1.ThreadService.AddRepository:output_type -> google.protobuf.Empty
-	188, // 333: banda.v1.ThreadService.RenameThread:output_type -> google.protobuf.Empty
-	69,  // 334: banda.v1.UserService.Me:output_type -> banda.v1.MeResponse
-	70,  // 335: banda.v1.UserService.ListUsers:output_type -> banda.v1.ListUsersResponse
-	72,  // 336: banda.v1.UserService.AppAuthorize:output_type -> banda.v1.AppAuthorizeResponse
-	74,  // 337: banda.v1.UserService.ListAppSessions:output_type -> banda.v1.ListAppSessionsResponse
-	188, // 338: banda.v1.UserService.RevokeAppSession:output_type -> google.protobuf.Empty
-	78,  // 339: banda.v1.SettingsService.GetSettings:output_type -> banda.v1.GetSettingsResponse
-	188, // 340: banda.v1.SettingsService.SetAuthMethod:output_type -> google.protobuf.Empty
-	188, // 341: banda.v1.SettingsService.SetSecret:output_type -> google.protobuf.Empty
-	188, // 342: banda.v1.SettingsService.DeleteSecret:output_type -> google.protobuf.Empty
-	188, // 343: banda.v1.SettingsService.SetGitIdentity:output_type -> google.protobuf.Empty
-	188, // 344: banda.v1.SettingsService.SetThreadDefaults:output_type -> google.protobuf.Empty
-	161, // 345: banda.v1.SettingsService.GetWorkloadIdentity:output_type -> banda.v1.GetWorkloadIdentityResponse
-	188, // 346: banda.v1.SettingsService.AddIdTokenAudience:output_type -> google.protobuf.Empty
-	188, // 347: banda.v1.SettingsService.RemoveIdTokenAudience:output_type -> google.protobuf.Empty
-	164, // 348: banda.v1.SettingsService.GetGitHub:output_type -> banda.v1.GetGitHubResponse
-	170, // 349: banda.v1.SettingsService.GitHubAppManifest:output_type -> banda.v1.GitHubAppManifestResponse
-	172, // 350: banda.v1.SettingsService.ListGitHubInstallations:output_type -> banda.v1.ListGitHubInstallationsResponse
-	188, // 351: banda.v1.SettingsService.RemoveGitHubApp:output_type -> google.protobuf.Empty
-	188, // 352: banda.v1.SettingsService.DisconnectGitHub:output_type -> google.protobuf.Empty
-	175, // 353: banda.v1.SettingsService.GetGitLab:output_type -> banda.v1.GetGitLabResponse
-	188, // 354: banda.v1.SettingsService.SetGitLabApp:output_type -> google.protobuf.Empty
-	188, // 355: banda.v1.SettingsService.RemoveGitLabApp:output_type -> google.protobuf.Empty
-	188, // 356: banda.v1.SettingsService.DisconnectGitLab:output_type -> google.protobuf.Empty
-	115, // 357: banda.v1.RunnerService.Connect:output_type -> banda.v1.ConnectResponse
-	130, // 358: banda.v1.RunnerService.ForkPatch:output_type -> banda.v1.ForkPatchResponse
-	159, // 359: banda.v1.RunnerService.IdTokens:output_type -> banda.v1.IdTokensResponse
-	174, // 360: banda.v1.RunnerService.GitCredential:output_type -> banda.v1.GitCredentialResponse
-	276, // [276:361] is the sub-list for method output_type
-	191, // [191:276] is the sub-list for method input_type
-	191, // [191:191] is the sub-list for extension type_name
-	191, // [191:191] is the sub-list for extension extendee
-	0,   // [0:191] is the sub-list for field type_name
+	183, // 175: banda.v1.IdTokenAudience.added_at:type_name -> google.protobuf.Timestamp
+	166, // 176: banda.v1.GetForgesResponse.forges:type_name -> banda.v1.Forge
+	167, // 177: banda.v1.Forge.app:type_name -> banda.v1.ForgeApp
+	169, // 178: banda.v1.Forge.connection:type_name -> banda.v1.ForgeConnection
+	168, // 179: banda.v1.Forge.last_change:type_name -> banda.v1.ForgeAppChange
+	170, // 180: banda.v1.Forge.refusal:type_name -> banda.v1.GitHubAppRefusal
+	183, // 181: banda.v1.ForgeAppChange.at:type_name -> google.protobuf.Timestamp
+	183, // 182: banda.v1.ForgeConnection.connected_at:type_name -> google.protobuf.Timestamp
+	175, // 183: banda.v1.ListGitHubInstallationsResponse.installations:type_name -> banda.v1.GitHubInstallation
+	183, // 184: banda.v1.GitCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
+	45,  // 185: banda.v1.ThreadService.CreateThreads:input_type -> banda.v1.CreateThreadsRequest
+	46,  // 186: banda.v1.ThreadService.ListThreads:input_type -> banda.v1.ListThreadsRequest
+	14,  // 187: banda.v1.ThreadService.GetThread:input_type -> banda.v1.ThreadRef
+	14,  // 188: banda.v1.ThreadService.GetDiff:input_type -> banda.v1.ThreadRef
+	47,  // 189: banda.v1.ThreadService.SendMessage:input_type -> banda.v1.SendMessageRequest
+	14,  // 190: banda.v1.ThreadService.Interrupt:input_type -> banda.v1.ThreadRef
+	48,  // 191: banda.v1.ThreadService.SetMode:input_type -> banda.v1.SetModeRequest
+	50,  // 192: banda.v1.ThreadService.SetAgentSettings:input_type -> banda.v1.SetAgentSettingsRequest
+	14,  // 193: banda.v1.ThreadService.Retry:input_type -> banda.v1.ThreadRef
+	51,  // 194: banda.v1.ThreadService.ResolveTurn:input_type -> banda.v1.ResolveTurnRequest
+	52,  // 195: banda.v1.ThreadService.Trust:input_type -> banda.v1.TrustRequest
+	53,  // 196: banda.v1.ThreadService.SetTeamIdentity:input_type -> banda.v1.SetTeamIdentityRequest
+	14,  // 197: banda.v1.ThreadService.LineageChildren:input_type -> banda.v1.ThreadRef
+	92,  // 198: banda.v1.ThreadService.WatchThread:input_type -> banda.v1.WatchThreadRequest
+	93,  // 199: banda.v1.ThreadService.History:input_type -> banda.v1.HistoryRequest
+	55,  // 200: banda.v1.ThreadService.Snooze:input_type -> banda.v1.SnoozeRequest
+	56,  // 201: banda.v1.ThreadService.Settle:input_type -> banda.v1.SettleRequest
+	14,  // 202: banda.v1.ThreadService.Push:input_type -> banda.v1.ThreadRef
+	14,  // 203: banda.v1.ThreadService.EnvironmentRecreate:input_type -> banda.v1.ThreadRef
+	59,  // 204: banda.v1.ThreadService.OpenTerminal:input_type -> banda.v1.OpenTerminalRequest
+	60,  // 205: banda.v1.ThreadService.WriteTerminal:input_type -> banda.v1.WriteTerminalRequest
+	14,  // 206: banda.v1.ThreadService.ListFiles:input_type -> banda.v1.ThreadRef
+	62,  // 207: banda.v1.ThreadService.ReadFile:input_type -> banda.v1.ReadFileRequest
+	64,  // 208: banda.v1.ThreadService.PreviewWatch:input_type -> banda.v1.PreviewWatchRequest
+	67,  // 209: banda.v1.ThreadService.PreviewOpen:input_type -> banda.v1.PreviewOpenRequest
+	184, // 210: banda.v1.ThreadService.InboxWatch:input_type -> google.protobuf.Empty
+	14,  // 211: banda.v1.ThreadService.InboxMarkRead:input_type -> banda.v1.ThreadRef
+	89,  // 212: banda.v1.ThreadService.PushSubscribe:input_type -> banda.v1.PushSubscribeRequest
+	90,  // 213: banda.v1.ThreadService.PushUnsubscribe:input_type -> banda.v1.PushEndpoint
+	90,  // 214: banda.v1.ThreadService.PushTest:input_type -> banda.v1.PushEndpoint
+	91,  // 215: banda.v1.ThreadService.ReportActive:input_type -> banda.v1.ReportActiveRequest
+	14,  // 216: banda.v1.ThreadService.SendTyping:input_type -> banda.v1.ThreadRef
+	184, // 217: banda.v1.ThreadService.TeamWatch:input_type -> google.protobuf.Empty
+	184, // 218: banda.v1.ThreadService.Brief:input_type -> google.protobuf.Empty
+	86,  // 219: banda.v1.ThreadService.BriefSeen:input_type -> banda.v1.BriefSeenRequest
+	97,  // 220: banda.v1.ThreadService.PermissionAnswer:input_type -> banda.v1.PermissionAnswerRequest
+	102, // 221: banda.v1.ThreadService.PermissionSetMode:input_type -> banda.v1.PermissionSetModeRequest
+	98,  // 222: banda.v1.ThreadService.PermissionVote:input_type -> banda.v1.PermissionVoteRequest
+	100, // 223: banda.v1.ThreadService.PermissionRevoke:input_type -> banda.v1.PermissionRevokeRequest
+	126, // 224: banda.v1.ThreadService.Fork:input_type -> banda.v1.ForkRequest
+	127, // 225: banda.v1.ThreadService.RaceCompare:input_type -> banda.v1.RaceCompareRequest
+	184, // 226: banda.v1.ThreadService.RaceList:input_type -> google.protobuf.Empty
+	14,  // 227: banda.v1.ThreadService.RacePick:input_type -> banda.v1.ThreadRef
+	131, // 228: banda.v1.ThreadService.Search:input_type -> banda.v1.SearchRequest
+	54,  // 229: banda.v1.ThreadService.HandoffOffer:input_type -> banda.v1.HandoffOfferRequest
+	14,  // 230: banda.v1.ThreadService.HandoffAccept:input_type -> banda.v1.ThreadRef
+	14,  // 231: banda.v1.ThreadService.HandoffDecline:input_type -> banda.v1.ThreadRef
+	140, // 232: banda.v1.ThreadService.PullRequestGet:input_type -> banda.v1.PullRequestGetRequest
+	142, // 233: banda.v1.ThreadService.PullRequestCreate:input_type -> banda.v1.PullRequestCreateRequest
+	143, // 234: banda.v1.ThreadService.PullRequestLink:input_type -> banda.v1.PullRequestLinkRequest
+	144, // 235: banda.v1.ThreadService.PullRequestUpdate:input_type -> banda.v1.PullRequestUpdateRequest
+	145, // 236: banda.v1.ThreadService.PullRequestMerge:input_type -> banda.v1.PullRequestMergeRequest
+	146, // 237: banda.v1.ThreadService.PullRequestComment:input_type -> banda.v1.PullRequestCommentRequest
+	147, // 238: banda.v1.ThreadService.ListForgeRepos:input_type -> banda.v1.ListForgeReposRequest
+	14,  // 239: banda.v1.ThreadService.PullRequestChoices:input_type -> banda.v1.ThreadRef
+	151, // 240: banda.v1.ThreadService.PullRequestResolve:input_type -> banda.v1.PullRequestResolveRequest
+	158, // 241: banda.v1.ThreadService.AddRepository:input_type -> banda.v1.AddRepositoryRequest
+	157, // 242: banda.v1.ThreadService.RenameThread:input_type -> banda.v1.RenameThreadRequest
+	184, // 243: banda.v1.UserService.Me:input_type -> google.protobuf.Empty
+	184, // 244: banda.v1.UserService.ListUsers:input_type -> google.protobuf.Empty
+	71,  // 245: banda.v1.UserService.AppAuthorize:input_type -> banda.v1.AppAuthorizeRequest
+	184, // 246: banda.v1.UserService.ListAppSessions:input_type -> google.protobuf.Empty
+	75,  // 247: banda.v1.UserService.RevokeAppSession:input_type -> banda.v1.RevokeAppSessionRequest
+	184, // 248: banda.v1.SettingsService.GetSettings:input_type -> google.protobuf.Empty
+	79,  // 249: banda.v1.SettingsService.SetAuthMethod:input_type -> banda.v1.SetAuthMethodRequest
+	80,  // 250: banda.v1.SettingsService.SetSecret:input_type -> banda.v1.SetSecretRequest
+	81,  // 251: banda.v1.SettingsService.DeleteSecret:input_type -> banda.v1.DeleteSecretRequest
+	153, // 252: banda.v1.SettingsService.SetGitIdentity:input_type -> banda.v1.SetGitIdentityRequest
+	154, // 253: banda.v1.SettingsService.SetThreadDefaults:input_type -> banda.v1.ThreadDefaults
+	184, // 254: banda.v1.SettingsService.GetWorkloadIdentity:input_type -> google.protobuf.Empty
+	163, // 255: banda.v1.SettingsService.AddIdTokenAudience:input_type -> banda.v1.AudienceRef
+	163, // 256: banda.v1.SettingsService.RemoveIdTokenAudience:input_type -> banda.v1.AudienceRef
+	184, // 257: banda.v1.SettingsService.GetForges:input_type -> google.protobuf.Empty
+	171, // 258: banda.v1.SettingsService.CreateGitHubApp:input_type -> banda.v1.CreateGitHubAppRequest
+	173, // 259: banda.v1.SettingsService.ListGitHubInstallations:input_type -> banda.v1.ListGitHubInstallationsRequest
+	177, // 260: banda.v1.SettingsService.SetGitLabApp:input_type -> banda.v1.SetGitLabAppRequest
+	164, // 261: banda.v1.SettingsService.RemoveForgeApp:input_type -> banda.v1.ForgeHostRef
+	164, // 262: banda.v1.SettingsService.DisconnectForge:input_type -> banda.v1.ForgeHostRef
+	107, // 263: banda.v1.RunnerService.Connect:input_type -> banda.v1.ConnectRequest
+	108, // 264: banda.v1.RunnerService.ForkPatch:input_type -> banda.v1.RunnerAuth
+	108, // 265: banda.v1.RunnerService.IdTokens:input_type -> banda.v1.RunnerAuth
+	108, // 266: banda.v1.RunnerService.GitCredential:input_type -> banda.v1.RunnerAuth
+	15,  // 267: banda.v1.ThreadService.CreateThreads:output_type -> banda.v1.ThreadList
+	15,  // 268: banda.v1.ThreadService.ListThreads:output_type -> banda.v1.ThreadList
+	16,  // 269: banda.v1.ThreadService.GetThread:output_type -> banda.v1.Thread
+	113, // 270: banda.v1.ThreadService.GetDiff:output_type -> banda.v1.Diff
+	184, // 271: banda.v1.ThreadService.SendMessage:output_type -> google.protobuf.Empty
+	184, // 272: banda.v1.ThreadService.Interrupt:output_type -> google.protobuf.Empty
+	184, // 273: banda.v1.ThreadService.SetMode:output_type -> google.protobuf.Empty
+	184, // 274: banda.v1.ThreadService.SetAgentSettings:output_type -> google.protobuf.Empty
+	184, // 275: banda.v1.ThreadService.Retry:output_type -> google.protobuf.Empty
+	184, // 276: banda.v1.ThreadService.ResolveTurn:output_type -> google.protobuf.Empty
+	184, // 277: banda.v1.ThreadService.Trust:output_type -> google.protobuf.Empty
+	184, // 278: banda.v1.ThreadService.SetTeamIdentity:output_type -> google.protobuf.Empty
+	15,  // 279: banda.v1.ThreadService.LineageChildren:output_type -> banda.v1.ThreadList
+	106, // 280: banda.v1.ThreadService.WatchThread:output_type -> banda.v1.WatchThreadResponse
+	94,  // 281: banda.v1.ThreadService.History:output_type -> banda.v1.HistoryResponse
+	184, // 282: banda.v1.ThreadService.Snooze:output_type -> google.protobuf.Empty
+	184, // 283: banda.v1.ThreadService.Settle:output_type -> google.protobuf.Empty
+	184, // 284: banda.v1.ThreadService.Push:output_type -> google.protobuf.Empty
+	184, // 285: banda.v1.ThreadService.EnvironmentRecreate:output_type -> google.protobuf.Empty
+	112, // 286: banda.v1.ThreadService.OpenTerminal:output_type -> banda.v1.TerminalOutput
+	184, // 287: banda.v1.ThreadService.WriteTerminal:output_type -> google.protobuf.Empty
+	61,  // 288: banda.v1.ThreadService.ListFiles:output_type -> banda.v1.ListFilesResponse
+	63,  // 289: banda.v1.ThreadService.ReadFile:output_type -> banda.v1.ReadFileResponse
+	65,  // 290: banda.v1.ThreadService.PreviewWatch:output_type -> banda.v1.PreviewWatchResponse
+	68,  // 291: banda.v1.ThreadService.PreviewOpen:output_type -> banda.v1.PreviewOpenResponse
+	87,  // 292: banda.v1.ThreadService.InboxWatch:output_type -> banda.v1.InboxWatchResponse
+	184, // 293: banda.v1.ThreadService.InboxMarkRead:output_type -> google.protobuf.Empty
+	184, // 294: banda.v1.ThreadService.PushSubscribe:output_type -> google.protobuf.Empty
+	184, // 295: banda.v1.ThreadService.PushUnsubscribe:output_type -> google.protobuf.Empty
+	184, // 296: banda.v1.ThreadService.PushTest:output_type -> google.protobuf.Empty
+	184, // 297: banda.v1.ThreadService.ReportActive:output_type -> google.protobuf.Empty
+	184, // 298: banda.v1.ThreadService.SendTyping:output_type -> google.protobuf.Empty
+	83,  // 299: banda.v1.ThreadService.TeamWatch:output_type -> banda.v1.TeamWatchResponse
+	84,  // 300: banda.v1.ThreadService.Brief:output_type -> banda.v1.BriefResponse
+	184, // 301: banda.v1.ThreadService.BriefSeen:output_type -> google.protobuf.Empty
+	184, // 302: banda.v1.ThreadService.PermissionAnswer:output_type -> google.protobuf.Empty
+	184, // 303: banda.v1.ThreadService.PermissionSetMode:output_type -> google.protobuf.Empty
+	184, // 304: banda.v1.ThreadService.PermissionVote:output_type -> google.protobuf.Empty
+	184, // 305: banda.v1.ThreadService.PermissionRevoke:output_type -> google.protobuf.Empty
+	15,  // 306: banda.v1.ThreadService.Fork:output_type -> banda.v1.ThreadList
+	128, // 307: banda.v1.ThreadService.RaceCompare:output_type -> banda.v1.RaceCompareResponse
+	15,  // 308: banda.v1.ThreadService.RaceList:output_type -> banda.v1.ThreadList
+	184, // 309: banda.v1.ThreadService.RacePick:output_type -> google.protobuf.Empty
+	133, // 310: banda.v1.ThreadService.Search:output_type -> banda.v1.SearchResponse
+	184, // 311: banda.v1.ThreadService.HandoffOffer:output_type -> google.protobuf.Empty
+	184, // 312: banda.v1.ThreadService.HandoffAccept:output_type -> google.protobuf.Empty
+	184, // 313: banda.v1.ThreadService.HandoffDecline:output_type -> google.protobuf.Empty
+	141, // 314: banda.v1.ThreadService.PullRequestGet:output_type -> banda.v1.PullRequestGetResponse
+	138, // 315: banda.v1.ThreadService.PullRequestCreate:output_type -> banda.v1.PullRequest
+	138, // 316: banda.v1.ThreadService.PullRequestLink:output_type -> banda.v1.PullRequest
+	138, // 317: banda.v1.ThreadService.PullRequestUpdate:output_type -> banda.v1.PullRequest
+	138, // 318: banda.v1.ThreadService.PullRequestMerge:output_type -> banda.v1.PullRequest
+	138, // 319: banda.v1.ThreadService.PullRequestComment:output_type -> banda.v1.PullRequest
+	148, // 320: banda.v1.ThreadService.ListForgeRepos:output_type -> banda.v1.ListForgeReposResponse
+	150, // 321: banda.v1.ThreadService.PullRequestChoices:output_type -> banda.v1.PullRequestChoicesResponse
+	138, // 322: banda.v1.ThreadService.PullRequestResolve:output_type -> banda.v1.PullRequest
+	184, // 323: banda.v1.ThreadService.AddRepository:output_type -> google.protobuf.Empty
+	184, // 324: banda.v1.ThreadService.RenameThread:output_type -> google.protobuf.Empty
+	69,  // 325: banda.v1.UserService.Me:output_type -> banda.v1.MeResponse
+	70,  // 326: banda.v1.UserService.ListUsers:output_type -> banda.v1.ListUsersResponse
+	72,  // 327: banda.v1.UserService.AppAuthorize:output_type -> banda.v1.AppAuthorizeResponse
+	74,  // 328: banda.v1.UserService.ListAppSessions:output_type -> banda.v1.ListAppSessionsResponse
+	184, // 329: banda.v1.UserService.RevokeAppSession:output_type -> google.protobuf.Empty
+	78,  // 330: banda.v1.SettingsService.GetSettings:output_type -> banda.v1.GetSettingsResponse
+	184, // 331: banda.v1.SettingsService.SetAuthMethod:output_type -> google.protobuf.Empty
+	184, // 332: banda.v1.SettingsService.SetSecret:output_type -> google.protobuf.Empty
+	184, // 333: banda.v1.SettingsService.DeleteSecret:output_type -> google.protobuf.Empty
+	184, // 334: banda.v1.SettingsService.SetGitIdentity:output_type -> google.protobuf.Empty
+	184, // 335: banda.v1.SettingsService.SetThreadDefaults:output_type -> google.protobuf.Empty
+	161, // 336: banda.v1.SettingsService.GetWorkloadIdentity:output_type -> banda.v1.GetWorkloadIdentityResponse
+	184, // 337: banda.v1.SettingsService.AddIdTokenAudience:output_type -> google.protobuf.Empty
+	184, // 338: banda.v1.SettingsService.RemoveIdTokenAudience:output_type -> google.protobuf.Empty
+	165, // 339: banda.v1.SettingsService.GetForges:output_type -> banda.v1.GetForgesResponse
+	172, // 340: banda.v1.SettingsService.CreateGitHubApp:output_type -> banda.v1.CreateGitHubAppResponse
+	174, // 341: banda.v1.SettingsService.ListGitHubInstallations:output_type -> banda.v1.ListGitHubInstallationsResponse
+	184, // 342: banda.v1.SettingsService.SetGitLabApp:output_type -> google.protobuf.Empty
+	184, // 343: banda.v1.SettingsService.RemoveForgeApp:output_type -> google.protobuf.Empty
+	184, // 344: banda.v1.SettingsService.DisconnectForge:output_type -> google.protobuf.Empty
+	115, // 345: banda.v1.RunnerService.Connect:output_type -> banda.v1.ConnectResponse
+	130, // 346: banda.v1.RunnerService.ForkPatch:output_type -> banda.v1.ForkPatchResponse
+	159, // 347: banda.v1.RunnerService.IdTokens:output_type -> banda.v1.IdTokensResponse
+	176, // 348: banda.v1.RunnerService.GitCredential:output_type -> banda.v1.GitCredentialResponse
+	267, // [267:349] is the sub-list for method output_type
+	185, // [185:267] is the sub-list for method input_type
+	185, // [185:185] is the sub-list for extension type_name
+	185, // [185:185] is the sub-list for extension extendee
+	0,   // [0:185] is the sub-list for field type_name
 }
 
 func init() { file_banda_v1_banda_proto_init() }
@@ -14612,7 +14243,7 @@ func file_banda_v1_banda_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_banda_v1_banda_proto_rawDesc), len(file_banda_v1_banda_proto_rawDesc)),
 			NumEnums:      14,
-			NumMessages:   173,
+			NumMessages:   169,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

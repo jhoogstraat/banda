@@ -22,7 +22,7 @@ func (s *Store) PullRequest(ctx context.Context, threadID string) (*bandav1.Pull
 		return nil, err
 	}
 	pr := new(bandav1.PullRequest)
-	return pr, protojson.Unmarshal(data, pr)
+	return pr, protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(data, pr) // an older snapshot may have fields since dropped
 }
 
 // PutPullRequest stores the thread's pull request and records the poll.
@@ -38,28 +38,15 @@ func (s *Store) PutPullRequest(ctx context.Context, threadID string, pr *bandav1
 
 // Polled is a linked pull request that may be due for a poll.
 type Polled struct {
-	ThreadID string
-	State    bandav1.PullState
-	PolledAt time.Time
+	ThreadID, OwnerID string
+	State             string // bandav1.PullState name
+	PolledAt          time.Time
 }
 
 // PullRequestsToPoll lists the linked pull requests that aren't merged, least recently polled first.
 func (s *Store) PullRequestsToPoll(ctx context.Context) ([]Polled, error) {
-	rows, err := s.db.Query(ctx, `SELECT thread_id, coalesce(data->'summary'->>'state', ''), polled_at FROM pull_requests
-		WHERE coalesce(data->'summary'->>'state', '') <> 'PULL_STATE_MERGED' ORDER BY polled_at`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Polled
-	for rows.Next() {
-		var p Polled
-		var state string
-		if err := rows.Scan(&p.ThreadID, &state, &p.PolledAt); err != nil {
-			return nil, err
-		}
-		p.State = bandav1.PullState(bandav1.PullState_value[state])
-		out = append(out, p)
-	}
-	return out, rows.Err()
+	rows, _ := s.db.Query(ctx, `SELECT p.thread_id, t.owner_id, coalesce(p.data->'summary'->>'state', '') AS state, p.polled_at
+		FROM pull_requests p JOIN threads t ON t.id = p.thread_id
+		WHERE coalesce(p.data->'summary'->>'state', '') <> 'PULL_STATE_MERGED' ORDER BY p.polled_at`) // CollectRows returns its error
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Polled])
 }

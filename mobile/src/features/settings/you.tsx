@@ -4,18 +4,15 @@ import { Section } from '@expo/ui/swift-ui';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { settingsApi, userApi } from '@/api/client';
 import { signOut } from '@/state/account';
-import { userName } from '@/state/inbox';
-import { openWeb } from '@/state/links';
-import { github, gitlab, settings } from '@/state/settings';
+import { settings } from '@/state/settings';
 import { useLoad, useResource } from '@/state/use-load';
-import { connectUrl, gitLabConnectUrl } from '@web/forge.ts';
 import { since } from '@web/format.ts';
-import { AuthMethod, LoginAction, LoginState, PermissionMode, type AppSession, type ForgeConnection, type HarnessAccount } from '@web/gen/banda/v1/banda_pb.js';
+import { AuthMethod, LoginAction, LoginState, PermissionMode, type AppSession, type HarnessAccount } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models } from '@web/options.ts';
 import { permissionLabel, permissionModes } from '@web/permissions.ts';
 import { profiles } from '@web/profiles.ts';
 import { color, confirm, useCall } from '@/ui';
-import { ActRow, FormPage, GoRow, Group, Hint, Line, Loading, PickRow, Problem, TextRow } from '@/ui/form';
+import { ActRow, FormPage, Group, Hint, Line, PickRow, Problem, TextRow } from '@/ui/form';
 import { SecretsForm } from './secrets';
 
 // [dot color, label] of an account.
@@ -93,162 +90,6 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 				</Group>
 			)}
 		</>
-	);
-}
-
-/** One forge host: connected as @login, broken, or not connected. */
-function Forge({ name, host, showHost, conn, connect, reload, note, disconnect, body }: {
-	name: string;
-	host: string;
-	showHost: boolean;
-	conn?: ForgeConnection;
-	connect: string;
-	reload: () => Promise<unknown>;
-	/** What connecting involves. */
-	note?: string;
-	disconnect: () => Promise<unknown>;
-	/** What disconnecting does. */
-	body: string;
-}) {
-	const { busy, error, run } = useCall(reload);
-	const title = showHost ? `${name} on ${host}` : name;
-	async function drop() {
-		if (await confirm(`Disconnect ${title}?`, body, 'Disconnect', true)) await run(disconnect);
-	}
-	return (
-		<Section title={title} footer={!conn || conn.broken ? <Hint>{`${note ? `${note} ` : ''}The browser opens for it; close it when it says you’re connected.`}</Hint> : undefined}>
-			{conn?.broken ? (
-				<Line title={`${name} no longer accepts your connection as @${conn.login}`} dot={color.attention} />
-			) : conn ? (
-				<Line title={`Connected as @${conn.login}`} dot={color.success} note={since(conn.connectedAt)} />
-			) : (
-				<Line title="Not connected" dot={color.faint} />
-			)}
-			{(!conn || conn.broken) && <ActRow title={`${conn ? 'Reconnect' : 'Connect'} ${name}`} icon="arrow.up.right" onPress={() => openWeb(connect).finally(reload)} />}
-			{conn && <ActRow title="Disconnect" destructive busy={busy} onPress={drop} />}
-			<Problem text={error} />
-		</Section>
-	);
-}
-
-/** My own forge accounts, one per forge and host the team has set up. Pull requests and pushes from my threads then go out as me. */
-export function AccountsScreen() {
-	const { data: gh, error: githubError } = useResource(github);
-	const { data: gl, error: gitlabError } = useResource(gitlab);
-	const app = gh?.app;
-	const conn = gh?.connection;
-	const host = app?.host || 'github.com';
-	const change = gh?.lastChange;
-	const ready = gl?.hosts.filter((h) => h.app && !h.app.error) ?? [];
-	const gitlabBroken = !!gl?.hosts.some((h) => h.app?.error);
-	// Someone replaced or removed a host's application, which ended everyone's connection through the old one.
-	const ended =
-		gl?.hosts.filter((h) => !h.connection && ((h.lastChange?.action === 'replaced' && h.app?.applicationId === h.lastChange.applicationId) || (h.lastChange?.action === 'removed' && !h.app))) ?? [];
-	// GitLab shows once the team uses it; GitHub unless only GitLab is in use (it is the default forge).
-	const showGitLab = ready.length > 0 || gitlabBroken || ended.length > 0;
-	const showGitHub = !!app || !!gh?.legacyToken || change?.action === 'removed' || !showGitLab;
-	const loading = (!gh && !githubError) || (!gl && !gitlabError);
-
-	const legacy = !gh?.legacyToken
-		? ''
-		: conn && !conn.broken
-			? `Your GIT_TOKEN secret is no longer used on ${host}. Delete it unless you need it elsewhere.`
-			: app && !app.error
-				? `Until you connect, Banda uses your GIT_TOKEN secret on ${host}. Personal tokens there are deprecated.`
-				: 'Meanwhile Banda uses your GIT_TOKEN secret.';
-	const was = change?.wasSlug ? ` (${change.action === 'replaced' ? 'it was ' : ''}${change.wasSlug}${change.action === 'replaced' && change.wasOwner ? `, owned by ${change.wasOwner}` : ''})` : '';
-	const changed =
-		!change || conn || !(change.action === 'removed' ? !app : change.action === 'replaced' && change.slug === app?.slug)
-			? ''
-			: change.action === 'replaced'
-				? `${userName(change.by)} replaced the team’s GitHub App ${since(change.at)}${was}, which ended every connection to the old one. Connect again to keep working as you.`
-				: `${userName(change.by)} removed the team’s GitHub App ${since(change.at)}${was}, which ended every connection to it.`;
-
-	const unavailable = (name: 'GitHub' | 'GitLab', broken: boolean) => (
-		<Section title={name}>
-			<Line
-				title={broken ? `The team’s ${name === 'GitHub' ? 'GitHub App' : 'GitLab application'} needs attention before you can connect.` : 'Nothing to connect yet: the team’s GitHub App isn’t set up.'}
-				dot={broken ? color.attention : undefined}
-			/>
-			<GoRow title={broken ? 'See what’s wrong' : 'Set it up'} onPress={() => router.push(name === 'GitHub' ? '/settings/github-app' : '/settings/gitlab-app')} />
-		</Section>
-	);
-
-	return (
-		<FormPage>
-			<Section>
-				<Hint>Connect once, so your threads open pull requests and push as you.</Hint>
-				{loading && <Loading />}
-				<Problem text={githubError || gitlabError} />
-			</Section>
-			{!loading && gh && showGitHub && (
-				<>
-					{app && !app.error ? (
-						<Forge
-							name="GitHub"
-							host={host}
-							showHost={host !== 'github.com'}
-							conn={conn}
-							connect={connectUrl}
-							reload={github.load}
-							disconnect={() => settingsApi.disconnectGitHub({})}
-							body={`Banda revokes its access to @${conn?.login}. Pull requests and pushes from your threads stop until you connect again.`}
-						/>
-					) : (
-						unavailable('GitHub', !!app?.error)
-					)}
-					{(legacy || changed) && (
-						<Section>
-							{changed ? <Hint>{changed}</Hint> : null}
-							{legacy ? <Hint>{legacy}</Hint> : null}
-						</Section>
-					)}
-				</>
-			)}
-			{!loading && gl && showGitLab && (
-				<>
-					{ready.map((h) => (
-						<Forge
-							key={h.host}
-							name="GitLab"
-							host={h.host}
-							showHost={ready.length > 1 || h.host !== 'gitlab.com'}
-							conn={h.connection}
-							connect={gitLabConnectUrl(h.host)}
-							reload={gitlab.load}
-							note="GitLab asks you to approve twice: once for Banda, once for git in your threads."
-							disconnect={() => settingsApi.disconnectGitLab({ host: h.host })}
-							body={`Banda revokes both of its tokens for @${h.connection?.login}. Merge requests and pushes from your threads stop until you connect again.`}
-						/>
-					))}
-					{!ready.length && gitlabBroken && unavailable('GitLab', true)}
-					{ready
-						.filter((h) => h.app?.needsAttention)
-						.map((h) => (
-							<Section key={h.host}>
-								<Hint tone="warning">{`The team’s GitLab application for ${h.host} needs attention: GitLab refused its ID or secret, so Banda can’t renew connections there. Your tokens are kept.`}</Hint>
-								<GoRow title="See the application" onPress={() => router.push('/settings/gitlab-app')} />
-							</Section>
-						))}
-					{(ended.length > 0 || (gl.legacyToken && ready.length > 0)) && (
-						<Section>
-							{ended.map((h) => (
-								<Hint key={h.host}>
-									{`${userName(h.lastChange!.by)} ${h.lastChange!.action} the team’s GitLab application for ${h.host} ${since(h.lastChange!.at)}, which ended every connection ${h.lastChange!.action === 'replaced' ? 'to the old one. Connect again to keep working as you.' : 'to it.'}`}
-								</Hint>
-							))}
-							{gl.legacyToken && ready.length > 0 && (
-								<Hint>
-									{ready.every((h) => h.connection && !h.connection.broken)
-										? `Your GITLAB_TOKEN or GIT_TOKEN secret is no longer used on ${ready.map((h) => h.host).join(', ')}. Delete it unless you need it elsewhere.`
-										: 'Until you connect, Banda uses your GITLAB_TOKEN or GIT_TOKEN secret. Personal tokens are deprecated where the team has an application.'}
-								</Hint>
-							)}
-						</Section>
-					)}
-				</>
-			)}
-		</FormPage>
 	);
 }
 

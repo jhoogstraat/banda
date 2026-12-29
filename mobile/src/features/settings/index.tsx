@@ -1,11 +1,12 @@
 import type { ComponentType } from 'react';
 import type { SettingsPage } from '@/state/pages';
 import { named } from '@/ui/named';
+import { AccountsScreen, GitHubScreen, GitLabScreen } from './forges';
 import { RecipesScreen, WorkloadIdentityScreen } from './identity';
 import { LoginScreen } from './login';
 import { AppearanceScreen, NotificationsScreen } from './phone';
-import { GitHubScreen, GitLabScreen, TeamSecretsScreen } from './team';
-import { AccountsScreen, ClaudeScreen, DefaultsScreen, GitIdentityScreen, PhonesScreen, SecretsScreen } from './you';
+import { TeamSecretsScreen } from './team';
+import { ClaudeScreen, DefaultsScreen, GitIdentityScreen, PhonesScreen, SecretsScreen } from './you';
 
 export { SettingsScreen } from './root';
 

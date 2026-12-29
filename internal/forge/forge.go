@@ -134,6 +134,20 @@ func (c Config) Base(host string) string {
 	return "https://" + host
 }
 
+// NewPullURL is the forge's page to open a pull request for branch, "" if it
+// isn't a known forge's repository.
+func (c Config) NewPullURL(repoURL, base, branch string) string {
+	r, _ := c.Repo(repoURL)
+	switch r.Kind {
+	case GitHub:
+		return c.Base(r.Host) + "/" + r.Path + "/compare/" + base + "..." + branch + "?expand=1"
+	case GitLab:
+		q := url.Values{"merge_request[source_branch]": {branch}, "merge_request[target_branch]": {base}}
+		return c.Base(r.Host) + "/" + r.Path + "/-/merge_requests/new?" + q.Encode()
+	}
+	return ""
+}
+
 // Open returns the repository's forge as the token's user.
 func (c Config) Open(r Repo, token Token) Forge {
 	api := newClient(r.Kind, c.Base(r.Host), token)

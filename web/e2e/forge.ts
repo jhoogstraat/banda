@@ -3,7 +3,7 @@
 // TEST_FORGE_URL; the test changes its state (checks, reviews) as a forge's users would.
 import { createHash, generateKeyPairSync, randomBytes, verify, type KeyObject } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { kexec } from './fixtures';
+import { kexec, type User } from './fixtures';
 
 export type Check = { name: string; status: 'queued' | 'in_progress' | 'completed'; conclusion?: 'success' | 'failure' | 'skipped' };
 /** thread: a GitLab discussion without a file, which is resolvable like one on a line (a plain note isn't). */
@@ -56,6 +56,13 @@ export class FakeForge {
 	refreshFails?: string | number;
 	/** Accounts it is installed on (each with two repositories selected). */
 	installedOn: string[] = [];
+	/** Holds the next answer to GitHub's pull request query, made by then, until release is called: a slow poll. */
+	hold() {
+		let release = () => {};
+		const held = new Promise<void>((asked) => (this.holding = () => (asked(), new Promise<void>((r) => (release = r)))));
+		return { held, release: () => release() };
+	}
+	private holding?: () => Promise<void>;
 	/** Who is signed in to the fake GitHub in the browser, for its authorize page. */
 	signedIn = '';
 	/** What each GitHub login may do with the repositories, default push. */
@@ -244,7 +251,7 @@ export class FakeForge {
 	}
 
 	/** The query for a pull request with all Banda shows of it, and the mutations REST doesn't have. */
-	private githubGraphQL(query: string, vars: Record<string, any>, login: string, res: ServerResponse) {
+	private async githubGraphQL(query: string, vars: Record<string, any>, login: string, res: ServerResponse) {
 		const roots = (p: Pull) => p.comments.filter((c) => c.path && !c.inReplyTo);
 		const missing = (what: string) => send(res, 200, { data: null, errors: [{ type: 'NOT_FOUND', message: `Could not resolve to ${what}.` }] });
 		if (query.includes('ReviewThread(') || query.includes('ReviewThreadReply(')) {
@@ -266,7 +273,7 @@ export class FakeForge {
 		const nodes = <T, U>(list: T[], shape: (t: T) => U) => ({ nodes: list.map(shape) });
 		const who = (login?: string) => (login ? { __typename: 'User', login } : null);
 		const card = (c: Comment) => ({ id: `C_${c.id}`, author: who(c.login), body: c.body, createdAt: c.at, url: `${this.url}/e2e/plain/pull/${p.number}#c${c.id}` });
-		return send(res, 200, { data: { repository: { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false, pullRequest: {
+		const answer = { data: { repository: { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false, pullRequest: {
 			id: `PR_${p.number}`, url: `${this.url}/e2e/plain/pull/${p.number}`, title: p.title, body: p.body, state: p.state.toUpperCase(), isDraft: p.draft,
 			mergeStateStatus: p.draft ? 'DRAFT' : 'CLEAN', author: who(p.author), headRefName: p.head, baseRefName: p.base,
 			additions: p.stats?.[0] ?? 1, deletions: p.stats?.[1] ?? 0, changedFiles: p.stats?.[2] ?? 1,
@@ -279,7 +286,11 @@ export class FakeForge {
 				comments: nodes([root, ...p.comments.filter((c) => c.inReplyTo === root.id)], (c) => ({ ...card(c), state: 'SUBMITTED', diffHunk: c.hunk ?? '@@ -0,0 +1 @@\n+hello' })) })),
 			commits: { nodes: [{ commit: { statusCheckRollup: p.checks.length ? { contexts: nodes(p.checks, (c) => ({ name: c.name, status: c.status.toUpperCase(),
 				conclusion: c.conclusion?.toUpperCase() ?? null, detailsUrl: `${this.url}/ci/${c.name}`, startedAt: new Date(Date.now() - 65_000).toISOString(), checkSuite: { workflowRun: null } })) } : null } }] }
-		} } } });
+		} } } };
+		const holding = this.holding;
+		this.holding = undefined;
+		await holding?.();
+		return send(res, 200, answer);
 	}
 
 	/** The app's own endpoints, and GitHub's pages a browser goes through; false for anything else. */
@@ -566,6 +577,9 @@ export class FakeForge {
 		send(res, 404, { message: '404 Not Found' });
 	}
 }
+
+/** What Settings shows user of a kind of forge, its own host's. */
+export const forgeOf = async (user: User, kind: 'github' | 'gitlab') => (await user.settings.getForges({})).forges.find((f) => f.kind === kind)!;
 
 function send(res: ServerResponse, status: number, body: unknown) {
 	res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));

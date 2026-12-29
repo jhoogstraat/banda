@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import FolderIcon from '@lucide/svelte/icons/folder';
-	import GitHubMark from '#lib/components/github-mark.svelte';
-	import GitLabMark from '#lib/components/gitlab-mark.svelte';
+	import ForgeMark from '#lib/components/forge-mark.svelte';
 	import FolderGit2Icon from '@lucide/svelte/icons/folder-git-2';
 	import GitBranchIcon from '@lucide/svelte/icons/git-branch';
 	import * as PromptInput from '#lib/components/ai-elements/prompt-input/index.js';
@@ -10,6 +9,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { api } from '#lib/api.js';
+	import { forgeName } from '#lib/forge.js';
 	import type { ForgeRepo } from '#lib/gen/banda/v1/banda_pb.js';
 	import { noRepo, projectName, projects } from '#lib/threads.svelte.js';
 
@@ -89,12 +89,8 @@
 			<DropdownMenu.RadioItem value={noRepo} title="For work without code: the agent starts in an empty folder">No repository</DropdownMenu.RadioItem>
 		</DropdownMenu.RadioGroup>
 		{#if connectHost}
-			<DropdownMenu.Item class="text-xs text-muted-foreground" onSelect={() => goto(connectForge === 'gitlab' ? '/settings#gitlab' : '/settings#github')}>
-				{#if connectForge === 'gitlab'}
-					<GitLabMark class="size-3.5" /> Connect GitLab to list your repositories on {connectHost}
-				{:else}
-					<GitHubMark class="size-3.5" /> Connect GitHub to list your repositories on {connectHost}
-				{/if}
+			<DropdownMenu.Item class="text-xs text-muted-foreground" onSelect={() => goto(`/settings#${connectForge}`)}>
+				<ForgeMark kind={connectForge} class="size-3.5" /> Connect {forgeName(connectForge)} to list your repositories on {connectHost}
 			</DropdownMenu.Item>
 		{/if}
 		{#if listFailed}<p class="px-2 py-1 text-xs text-destructive">Couldn't list your repositories. A URL still works.</p>{/if}

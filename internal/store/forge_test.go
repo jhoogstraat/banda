@@ -80,3 +80,25 @@ func TestForgeAppChangesMigrated(t *testing.T) {
 		t.Errorf("after another GitHub App: %+v", got)
 	}
 }
+
+// Snapshots stored before a field was dropped (head_sha) are still read.
+func TestOldPullRequestSnapshot(t *testing.T) {
+	ctx, db := context.Background(), testDB(t)
+	if err := migrate(ctx, db, embedded(t)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode, runner_token)
+		VALUES ('t', 'alice', '', '', '', '', '', '', '', '', '')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO pull_requests (thread_id, data) VALUES ('t', '{"summary": {"number": 7, "state": "PULL_STATE_OPEN"}, "headSha": "abc"}')`); err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	if pr, err := s.PullRequest(ctx, "t"); err != nil || pr.Summary.Number != 7 {
+		t.Errorf("got %v, %v", pr, err)
+	}
+	if due, err := s.PullRequestsToPoll(ctx); err != nil || len(due) != 1 || due[0].OwnerID != "alice" || due[0].State != "PULL_STATE_OPEN" {
+		t.Errorf("to poll: %v, %v", due, err)
+	}
+}

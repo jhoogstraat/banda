@@ -5,9 +5,9 @@
 import type { Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { test as base, expect, kexec, kube, refused, sql, until, userHash, type Api, type User } from './fixtures.ts';
-import { FakeForge } from './forge';
+import { FakeForge, forgeOf } from './forge';
 import { toJsonString } from '@bufbuild/protobuf';
-import { AutoPushState, GetGitLabResponseSchema } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { AutoPushState, GetForgesResponseSchema } from '../src/lib/gen/banda/v1/banda_pb.js';
 
 const test = base.extend<{ forge: FakeForge }>({
 	forge: async ({}, use) => {
@@ -119,7 +119,7 @@ test('team setup from Settings: where to create the application, the exact value
 	expect(Object.keys(data).sort()).toEqual(['application-id', 'host', 'secret']);
 	expect(Buffer.from(data.secret, 'base64').toString()).toBe(appSecret);
 	expect(await page.content()).not.toContain(appSecret);
-	expect(toJsonString(GetGitLabResponseSchema, await alice.settings.getGitLab({}))).not.toContain(appSecret);
+	expect(toJsonString(GetForgesResponseSchema, await alice.settings.getForges({}))).not.toContain(appSecret);
 	await expect(section(page, 'GitLab').getByRole('link', { name: 'Connect GitLab' })).toBeVisible();
 	if (process.env.E2E_SCREENSHOTS) {
 		await shoot(page, 'gitlab-app-connect');
@@ -301,7 +301,7 @@ test('refresh tokens rotate per grant: one refresh each, the new pairs saved; a 
 	// alice revokes Banda in her GitLab settings: the next call is refused, and Settings says so honestly.
 	forge.gitlabRevokeAll('alice');
 	await alice.threads.listForgeRepos({});
-	await until(async () => (await alice.settings.getGitLab({})).hosts[0].connection?.broken, () => 'the connection to show as broken');
+	await until(async () => (await forgeOf(alice, 'gitlab')).connection?.broken, () => 'the connection to show as broken');
 	expect(await stored(alice)).toEqual({});
 	expect(await credentialFill(t.pod)).toContain('Banda: reconnect GitLab in Settings');
 	const page = await open(alice, '/settings#gitlab');
@@ -324,7 +324,7 @@ test('an access token GitLab calls expired before Banda thought it would is refr
 	await alice.threads.listForgeRepos({});
 	await until(async () => forge.gitlabRefreshed.includes(apiFirst), () => 'the api grant to be refreshed');
 	expect(forge.grants.every((g) => !g.revoked)).toBe(true);
-	expect((await alice.settings.getGitLab({})).hosts[0].connection?.broken).toBe(false);
+	expect((await forgeOf(alice, 'gitlab')).connection?.broken).toBe(false);
 	await until(async () => (await stored(alice))['refresh-token'] === forge.grant('alice', 'api')!.refresh, () => 'the new pair to be saved');
 	expect(forge.grant('alice', 'api')!.refresh).not.toBe(apiFirst);
 
@@ -420,9 +420,9 @@ test('replacing the application is asked for, ends every connection through the 
 		['bob', 'write_repository', old.clientId, true]
 	]);
 	expect(await stored(bob)).toEqual({});
-	const host = (await bob.settings.getGitLab({})).hosts[0];
+	const host = (await forgeOf(bob, 'gitlab'));
 	expect(host.connection).toBeUndefined();
-	expect(host.lastChange).toMatchObject({ action: 'replaced', by: carol.id, applicationId: next.clientId, wasApplicationId: old.clientId });
+	expect(host.lastChange).toMatchObject({ action: 'replaced', by: carol.id, name: next.clientId, wasName: old.clientId });
 	expect(await sql(`select concat_ws(' ', action, by_user, app_id, was_name) from forge_app_changes order by id`, api.db)).toBe(
 		`created ${alice.id} ${old.clientId} \nreplaced ${carol.id} ${next.clientId} ${old.clientId}`
 	);
@@ -452,7 +452,7 @@ test('an application made by hand can’t be replaced from Settings, and another
 	const { api, secret } = await startWorld(startApi, forge);
 	const alice = as('alice', api);
 	await kube('create', 'secret', 'generic', secret, `--from-literal=application-id=${appId}`, `--from-literal=secret=${appSecret}`);
-	await until(async () => (await alice.settings.getGitLab({})).hosts[0].app?.applicationId === appId, () => 'the application made by hand to show', 45_000);
+	await until(async () => (await forgeOf(alice, 'gitlab')).app?.name === appId, () => 'the application made by hand to show', 45_000);
 	await refused(alice.settings.setGitLabApp({ host: 'gitlab.com', applicationId: appId, secret: appSecret, replace: true }), 'the GitLab application for gitlab.com comes from the deployment');
 	const page = await open(alice, '/settings#gitlab-app');
 	const app = section(page, 'GitLab application');
@@ -465,12 +465,12 @@ test('an application made by hand can’t be replaced from Settings, and another
 	forge.gitlabApp = next;
 	await kube('patch', 'secret', secret, '--type', 'merge', '-p', JSON.stringify({ stringData: { 'application-id': next.clientId, secret: next.clientSecret } }));
 	await until(
-		async () => (await alice.settings.getGitLab({})).hosts[0].app?.applicationId === next.clientId && forge.grants.every((g) => g.revoked),
+		async () => (await forgeOf(alice, 'gitlab')).app?.name === next.clientId && forge.grants.every((g) => g.revoked),
 		() => `the old application's connections to end: ${JSON.stringify(forge.grants)}`,
 		45_000
 	);
 	expect(forge.grants.map((g) => g.clientId)).toEqual([old.clientId, old.clientId]);
-	expect((await alice.settings.getGitLab({})).hosts[0].connection).toBeUndefined();
+	expect((await forgeOf(alice, 'gitlab')).connection).toBeUndefined();
 	expect(await stored(alice)).toEqual({});
 });
 
@@ -488,7 +488,7 @@ test('a refresh refused for the application’s credentials, a rate limit or an 
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
 	await expect.poll(async () => (await t.of('autoPush')).at(-1)?.detail).toContain('the team\'s GitLab application for gitlab.com needs attention');
 	expect(await credentialFill(t.pod)).toContain('needs attention, so your connection can\'t be renewed: see GitLab in Settings');
-	let host = (await alice.settings.getGitLab({})).hosts[0];
+	let host = (await forgeOf(alice, 'gitlab'));
 	expect(host.app?.needsAttention).toBe(true);
 	expect(host.connection?.broken).toBe(false);
 	expect(await stored(alice)).toEqual(kept);
@@ -503,14 +503,14 @@ test('a refresh refused for the application’s credentials, a rate limit or an 
 	for (const fails of [429, 503, 'invalid_request'] as const) {
 		forge.gitlabRefreshFails = fails;
 		expect(await credentialFill(t.pod)).toContain('GitLab couldn\'t renew your connection just now');
-		expect((await alice.settings.getGitLab({})).hosts[0].connection?.broken).toBe(false);
+		expect((await forgeOf(alice, 'gitlab')).connection?.broken).toBe(false);
 		expect(await stored(alice)).toEqual(kept);
 	}
 
 	// Fixed: the kept refresh token works, and the warning goes.
 	forge.gitlabRefreshFails = undefined;
 	expect(await credentialFill(t.pod)).toContain(`password=${forge.grant('alice', 'write_repository')!.access}`);
-	host = (await alice.settings.getGitLab({})).hosts[0];
+	host = (await forgeOf(alice, 'gitlab'));
 	expect(host.app?.needsAttention).toBe(false);
 });
 
@@ -525,7 +525,7 @@ test('both grants must come from one GitLab account: otherwise both are revoked,
 		['mallory', 'write_repository', true]
 	]);
 	expect(await stored(alice)).toEqual({});
-	expect((await alice.settings.getGitLab({})).hosts[0].connection).toBeUndefined();
+	expect((await forgeOf(alice, 'gitlab')).connection).toBeUndefined();
 	const page = await open(alice, '/settings?gitlab=account&login=alice#gitlab');
 	await expect(section(page, 'Accounts').getByRole('status')).toContainText('Both approvals have to come from one GitLab account');
 	await expect(section(page, 'Accounts').getByRole('status')).toContainText('sign in to GitLab as @alice');

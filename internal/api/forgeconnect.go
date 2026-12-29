@@ -357,30 +357,18 @@ func (s *Service) endConnections(ctx context.Context, a *forge.App) error {
 	return errors.Join(errs...)
 }
 
-// disconnect revokes the caller's grants on the forge, then forgets them.
-func (s *Service) disconnect(ctx context.Context, a *forge.App, host string) error {
-	if a != nil {
-		if err := s.revoke(ctx, a, user(ctx)); err != nil {
-			return forgeError(err)
-		}
-	}
-	return s.forgetConnection(ctx, user(ctx), host)
-}
-
-func (s *Service) DisconnectGitHub(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
-	a, err := s.app(ctx, forge.GitHub, "")
-	if a == nil {
-		return &emptypb.Empty{}, err
-	}
-	return &emptypb.Empty{}, s.disconnect(ctx, a, a.Host)
-}
-
-func (s *Service) DisconnectGitLab(ctx context.Context, req *bandav1.DisconnectGitLabRequest) (*emptypb.Empty, error) {
-	host, err := knownHost(forge.GitLab, req.Host)
+// DisconnectForge revokes the caller's grants on the forge, then forgets them.
+func (s *Service) DisconnectForge(ctx context.Context, req *bandav1.ForgeHostRef) (*emptypb.Empty, error) {
+	_, host, err := hostRef(req)
 	if err != nil {
 		return nil, err
 	}
-	return &emptypb.Empty{}, s.disconnect(ctx, s.appFor(ctx, host), host)
+	if a := s.appFor(ctx, host); a != nil {
+		if err := s.revoke(ctx, a, user(ctx)); err != nil {
+			return nil, forgeError(err)
+		}
+	}
+	return &emptypb.Empty{}, s.forgetConnection(ctx, user(ctx), host)
 }
 
 func refuse(msg string) error { return connect.NewError(connect.CodeFailedPrecondition, msg) }

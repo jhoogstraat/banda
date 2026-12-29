@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { confirmAction } from '#lib/components/confirm-dialog.svelte';
 	// Settings: the team's GitHub App, set up by anyone once: create it on GitHub from a manifest, install it on
 	// the accounts whose repositories threads use, and each teammate connects under Accounts. Its keys stay in the
 	// API. Until it exists this is a guided list of steps; then a summary of the app and where it's installed.
@@ -7,22 +6,24 @@
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import { ConnectError } from '@connectrpc/connect';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
-	import GitHubMark from '#lib/components/github-mark.svelte';
+	import ForgeApp from '#lib/components/forge-app.svelte';
+	import ForgeMark from '#lib/components/forge-mark.svelte';
+	import ForgeNudge from '#lib/components/forge-nudge.svelte';
 	import SettingsHeading from '#lib/components/settings-heading.svelte';
 	import SetupSteps from '#lib/components/setup-steps.svelte';
+	import Warning from '#lib/components/warning.svelte';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { settingsApi } from '#lib/api.js';
-	import type { GitHubAppChange, GitHubInstallation } from '#lib/gen/banda/v1/banda_pb.js';
-	import { connectUrl } from '#lib/forge.js';
-	import { github, loadGitHub } from '#lib/github.svelte.js';
+	import type { GitHubInstallation } from '#lib/gen/banda/v1/banda_pb.js';
+	import { connected, personalText, removedText } from '#lib/forge.js';
+	import { end, forges, loadForges } from '#lib/forges.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
-	import { initials, since } from '#lib/utils.js';
+	import { initials } from '#lib/utils.js';
 
 	const outcomes: Record<string, string> = {
 		failed: 'GitHub didn’t hand the new app over to Banda. Create it again; delete the unfinished one under your GitHub developer settings.',
@@ -40,14 +41,10 @@
 	});
 
 	$effect(() => {
-		loadGitHub();
+		loadForges();
 	});
-	const res = $derived(github.res);
+	const res = $derived(forges.res?.forges.find((f) => f.kind === 'github'));
 	const app = $derived(res?.app?.error ? undefined : res?.app);
-	const broken = $derived(res?.app?.error ?? '');
-	// The latest create, replace or remove: shown while it describes what is there now.
-	const change = $derived(res?.lastChange);
-	const was = (c: GitHubAppChange) => (c.wasSlug ? `, was ${c.wasSlug}${c.wasOwner ? ` owned by ${c.wasOwner}` : ''}` : '');
 
 	// Where it's installed: asked of GitHub only here, once the app exists, without holding up the rest of the page.
 	let installs = $state<GitHubInstallation[]>();
@@ -55,7 +52,7 @@
 	// Back from installing it (/github/installed): ask GitHub afresh.
 	const installed = page.url.searchParams.get('github-app') === 'installed';
 	$effect(() => {
-		if (!app?.slug) return;
+		if (!app?.name) return;
 		installs = undefined;
 		settingsApi
 			.listGitHubInstallations({ fresh: installed })
@@ -76,7 +73,7 @@
 		error = '';
 		creating = true;
 		try {
-			const r = await settingsApi.gitHubAppManifest({
+			const r = await settingsApi.createGitHubApp({
 				host: host || res?.hosts[0],
 				organization: owner === 'org' ? org.trim() : '',
 				replace: replacing
@@ -93,27 +90,11 @@
 	}
 
 	async function remove() {
-		const what = app ? `${app.slug} on ${app.host}` : 'the app';
-		if (!(await confirmAction({ title: `Remove ${what} from Banda?`, body: 'Everyone’s GitHub connections end, and pushes fall back to GIT_TOKEN secrets. The app stays on GitHub, where its owner can delete it. Settings shows everyone that you removed it.', action: 'Remove app' }))) return;
-		try {
-			await settingsApi.removeGitHubApp({});
-			error = '';
-		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
-		}
-		await loadGitHub();
+		error = (await end('remove', res!)) ?? error;
 	}
 
 	const repos = (i: GitHubInstallation) => (i.allRepositories ? 'All repositories' : i.repositories === 1 ? '1 repository' : `${i.repositories} repositories`);
-	const me = $derived(res?.connection);
 </script>
-
-{#snippet warning(text: string)}
-	<p class="flex gap-1.5 text-xs text-warning-foreground">
-		<TriangleAlertIcon class="mt-px size-3.5 shrink-0" />
-		<span>{text}</span>
-	</p>
-{/snippet}
 
 {#snippet form(submit: string)}
 	<form class="space-y-3" onsubmit={create}>
@@ -140,9 +121,7 @@
 			</label>
 		</fieldset>
 		{#if owner === 'me'}
-			{@render warning(
-				'Owned by your account: you’ll be able to reach every repository it’s installed on, whatever your own access. For an organization’s repositories, create it in the organization.'
-			)}
+			<Warning text="Owned by your account: you’ll be able to reach every repository it’s installed on, whatever your own access. For an organization’s repositories, create it in the organization." />
 		{/if}
 		<details class="group/perms text-xs text-muted-foreground">
 			<summary class="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm select-none hover:text-foreground [&::-webkit-details-marker]:hidden">
@@ -157,7 +136,7 @@
 		</details>
 		<div class="flex gap-2">
 			<Button type="submit" size="sm" variant={replacing ? 'destructive' : 'default'} disabled={creating || (owner === 'org' && !org.trim())}>
-				<GitHubMark class="size-3.5" />
+				<ForgeMark kind="github" class="size-3.5" />
 				{creating ? 'Opening GitHub…' : submit}
 			</Button>
 			{#if replacing}
@@ -177,12 +156,10 @@
 		</p>
 	{/if}
 	{#if !res}
-		<p class="rounded-lg border p-4 text-sm text-muted-foreground">{github.error ? 'Couldn’t load.' : 'Loading…'}</p>
+		<p class="rounded-lg border p-4 text-sm text-muted-foreground">{forges.error ? 'Couldn’t load.' : 'Loading…'}</p>
 	{:else if !res.app}
-		{#if change?.action === 'removed'}
-			<p class="mb-3 text-xs text-muted-foreground" title={change.at && timestampDate(change.at).toLocaleString()}>
-				Removed by {userName(change.by)} · {since(change.at)}{was(change)}
-			</p>
+		{#if removedText(res, userName)}
+			<p class="mb-3 text-xs text-muted-foreground" title={res.lastChange?.at && timestampDate(res.lastChange.at).toLocaleString()}>{removedText(res, userName)}</p>
 		{/if}
 		<SetupSteps steps={['Create the app on GitHub', 'Install it where your repositories are', 'Everyone connects their account']} current={1}>
 			{#snippet body(n: number)}
@@ -197,43 +174,23 @@
 		</SetupSteps>
 	{:else}
 		<div class="divide-y rounded-lg border">
-			<div class="flex flex-wrap items-start gap-x-3 gap-y-2 p-4">
-				<span class="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><GitHubMark class="size-5" /></span>
+			<ForgeApp forge={res}>
 				{#if app}
-					<div class="min-w-0 flex-1 basis-48 space-y-0.5">
-						<p class="text-sm">
-							<span class="font-medium">{app.slug}</span>
-							<span class="text-muted-foreground">on {app.host}{#if app.owner}, owned by {app.owner}{/if}</span>
-						</p>
-						{#if !app.createdBy}
-							<p class="text-xs text-muted-foreground">Set up by the deployment (the Secret banda-github-app): it is changed there, not here.</p>
-						{:else if change?.action === 'replaced' && change.slug === app.slug}
-							<p class="text-xs text-muted-foreground" title={change.at && timestampDate(change.at).toLocaleString()}>
-								Replaced by {userName(change.by)} · {since(change.at)}{was(change)}
-							</p>
-						{:else}
-							<p class="text-xs text-muted-foreground" title={app.createdAt && timestampDate(app.createdAt).toLocaleString()}>
-								Set up by {userName(app.createdBy)} · {since(app.createdAt)}
-							</p>
-						{/if}
-					</div>
-					<Button size="sm" variant="ghost" class="text-muted-foreground" href={app.url} target="_blank" rel="noreferrer">
-						View on GitHub <ExternalLinkIcon />
-					</Button>
-				{:else}
-					<p class="min-w-0 flex-1 basis-48 text-sm text-destructive">
-						Banda can’t use the app it has: {broken}. Fix the Secret, or remove it from Banda below and create the app again.
+					<p class="text-sm">
+						<span class="font-medium">{app.name}</span>
+						<span class="text-muted-foreground">on {res.host}{#if app.owner}, owned by {app.owner}{/if}</span>
 					</p>
 				{/if}
-			</div>
+				{#snippet actions()}
+					{#if app}
+						<Button size="sm" variant="ghost" class="text-muted-foreground" href={app.url} target="_blank" rel="noreferrer">
+							View on GitHub <ExternalLinkIcon />
+						</Button>
+					{/if}
+				{/snippet}
+			</ForgeApp>
 
-			{#if app?.personal}
-				<div class="px-4 py-3">
-					{@render warning(
-						`Owned by ${app.owner}’s personal account: they reach every repository it’s installed on, whatever their own access. For an organization’s repositories, create it in the organization.`
-					)}
-				</div>
-			{/if}
+			{#if app?.personal}<div class="px-4 py-3"><Warning text={personalText(app.owner)} /></div>{/if}
 
 			{#if app}
 				<div class="space-y-2 p-4">
@@ -267,36 +224,26 @@
 						<p class="max-w-prose text-sm text-muted-foreground">
 							Pick the accounts and repositories threads work on. GitHub brings you back here; until then pushes and pull requests use personal tokens.
 						</p>
-						<Button size="sm" href={app.installUrl}><GitHubMark class="size-3.5" /> Install on GitHub</Button>
+						<Button size="sm" href={app.installUrl}><ForgeMark kind="github" class="size-3.5" /> Install on GitHub</Button>
 					{/if}
 				</div>
-				{#if installs?.length && (!me || me.broken)}
-					<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
-						<p class="min-w-0 flex-1 basis-48 text-muted-foreground">
-							Everyone connects their own GitHub account once, under Accounts. You haven’t yet.
-						</p>
-						<Button size="sm" variant="outline" href={connectUrl} data-sveltekit-reload>
-							<GitHubMark class="size-3.5" />
-							{me?.broken ? 'Reconnect GitHub' : 'Connect GitHub'}
-						</Button>
-					</div>
-				{/if}
+				{#if installs?.length && !connected(res)}<ForgeNudge forge={res} />{/if}
 			{/if}
 
 			{#if replacing && app}
 				<div class="space-y-3 bg-warning/5 p-4" role="group" aria-label="Replace the app">
 					<p class="max-w-prose text-sm">
-						<span class="font-medium">Replacing {app.slug} ends everyone’s GitHub connection.</span>
+						<span class="font-medium">Replacing {app.name} ends everyone’s GitHub connection.</span>
 						Banda revokes them, each teammate connects again, and an owner of
 						{installs?.length ? installs.map((i) => i.account).join(', ') : 'each account it’s installed on'} installs the new app there.
-						Settings shows everyone that you replaced it. {app.slug} stays on GitHub, where its owner can delete it.
+						Settings shows everyone that you replaced it. {app.name} stays on GitHub, where its owner can delete it.
 					</p>
 					{@render form('Replace on GitHub')}
 				</div>
 			{/if}
 		</div>
 		<div class="mt-2 flex justify-end gap-1">
-			{#if app?.createdBy && !replacing}
+			{#if app && !app.byHand && !replacing}
 				<Button size="xs" variant="ghost" class="text-muted-foreground" onclick={() => (replacing = true)}>Replace the app…</Button>
 			{/if}
 			<Button size="xs" variant="ghost" class="text-muted-foreground hover:text-destructive" onclick={remove}>Remove from Banda</Button>
