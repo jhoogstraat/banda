@@ -55,7 +55,7 @@ From an empty cluster to a signed-in team. You need:
 
 4. Open `https://banda.example.com` and sign in. Before the first thread, each teammate connects Claude Code once (**Connect** above the composer): it opens Claude Code's login in a terminal, and the login is shared by all their threads. Then [usage.md](usage.md). Each thread's pod starts in the namespace `banda`: `kubectl -n banda get pods`.
 
-Upgrades: `helm upgrade banda oci://ghcr.io/jhoogstraat/charts/banda -n banda -f banda.values.yaml --version <new>`. Running environments keep the runner of the image they started with, and an older one can't show files or previews, get fresh identity tokens, or push before it is paused, until the environment restarts.
+Upgrades: `helm upgrade banda oci://ghcr.io/jhoogstraat/charts/banda -n banda -f banda.values.yaml --version <new>`. Nothing else is needed, also from 1.1.0: the settings, the generated secrets, the volumes and everyone's threads stay, and the API migrates the database when it starts. A turn that runs during the upgrade is lost, as with any restart of the API, and its thread says so. Environments that were running start again on the new sandbox image as soon as the API is back; paused ones do when they are next used. That image has Node 26 where 1.1.0's had 20, and no `corepack`: a repo or setup script that needs another Node, or pnpm or yarn, names it in its mise config.
 
 ### Without Helm
 

@@ -1,4 +1,4 @@
-package kind
+package wire
 
 import (
 	"testing"

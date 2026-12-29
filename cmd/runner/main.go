@@ -24,7 +24,7 @@ import (
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
-	"github.com/jhoogstraat/banda/internal/kind"
+	"github.com/jhoogstraat/banda/internal/wire"
 )
 
 var (
@@ -98,7 +98,7 @@ func run(ctx context.Context) error {
 	defer stream.Close()
 	r.stream = stream
 	if err := r.send(message(&bandav1.Hello{
-		ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN"), LoginUserId: loginUser})); err != nil {
+		ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN"), LoginUserId: loginUser, Contract: wire.Contract})); err != nil {
 		return err
 	}
 	if loginUser != "" {
@@ -195,10 +195,10 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 
 // message and event wrap what the runner sends.
 func message(of proto.Message) *bandav1.ConnectRequest {
-	return kind.Set(&bandav1.ConnectRequest{}, of)
+	return wire.Set(&bandav1.ConnectRequest{}, of)
 }
 
-func event(of proto.Message) *bandav1.Event { return kind.Set(&bandav1.Event{}, of) }
+func event(of proto.Message) *bandav1.Event { return wire.Set(&bandav1.Event{}, of) }
 
 func (r *runner) send(m *bandav1.ConnectRequest) error {
 	r.sendMu.Lock()

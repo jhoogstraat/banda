@@ -7463,7 +7463,9 @@ type Hello struct {
 	ThreadId string `protobuf:"bytes,1,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
 	Token    string `protobuf:"bytes,2,opt,name=token,proto3" json:"token,omitempty"`
 	// Set instead of thread_id by a user's login environment.
-	LoginUserId   string `protobuf:"bytes,3,opt,name=login_user_id,json=loginUserId,proto3" json:"login_user_id,omitempty"`
+	LoginUserId string `protobuf:"bytes,3,opt,name=login_user_id,json=loginUserId,proto3" json:"login_user_id,omitempty"`
+	// The contract the runner was built with (internal/wire).
+	Contract      uint32 `protobuf:"varint,4,opt,name=contract,proto3" json:"contract,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7517,6 +7519,13 @@ func (x *Hello) GetLoginUserId() string {
 		return x.LoginUserId
 	}
 	return ""
+}
+
+func (x *Hello) GetContract() uint32 {
+	if x != nil {
+		return x.Contract
+	}
+	return 0
 }
 
 type LoginStatus struct {
@@ -12553,7 +12562,7 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\baccepted\x18\x02 \x01(\bR\baccepted\"f\n" +
 	"\x13WatchThreadResponse\x12%\n" +
 	"\x05event\x18\x01 \x01(\v2\x0f.banda.v1.EventR\x05event\x12(\n" +
-	"\x06thread\x18\x02 \x01(\v2\x10.banda.v1.ThreadR\x06thread\"\xb3\x04\n" +
+	"\x06thread\x18\x02 \x01(\v2\x10.banda.v1.ThreadR\x06thread\"\xb9\x04\n" +
 	"\x0eConnectRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x10 \x01(\tR\trequestId\x12'\n" +
@@ -12568,15 +12577,16 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\x04pong\x18\n" +
 	" \x01(\v2\x16.google.protobuf.EmptyH\x00R\x04pong\x12,\n" +
 	"\x06pushed\x18\x0f \x01(\v2\x12.banda.v1.AutoPushH\x00R\x06pushedB\x06\n" +
-	"\x04kind\"?\n" +
+	"\x04kindJ\x04\b\b\x10\t\"?\n" +
 	"\n" +
 	"RunnerAuth\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x14\n" +
-	"\x05token\x18\x02 \x01(\tR\x05token\"^\n" +
+	"\x05token\x18\x02 \x01(\tR\x05token\"z\n" +
 	"\x05Hello\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\x12\"\n" +
-	"\rlogin_user_id\x18\x03 \x01(\tR\vloginUserId\"D\n" +
+	"\rlogin_user_id\x18\x03 \x01(\tR\vloginUserId\x12\x1a\n" +
+	"\bcontract\x18\x04 \x01(\rR\bcontract\"D\n" +
 	"\vLoginStatus\x12\x18\n" +
 	"\aharness\x18\x01 \x01(\tR\aharness\x12\x1b\n" +
 	"\tlogged_in\x18\x02 \x01(\bR\bloggedIn\"(\n" +
@@ -12594,7 +12604,7 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12\x18\n" +
 	"\acontent\x18\x04 \x01(\tR\acontent\x12\x16\n" +
 	"\x06binary\x18\x05 \x01(\bR\x06binary\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\tR\x05error\"\xdd\x05\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\"\xe3\x05\n" +
 	"\x0fConnectResponse\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x11 \x01(\tR\trequestId\x12*\n" +
@@ -12613,7 +12623,7 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"permission\x12,\n" +
 	"\x04ping\x18\x0f \x01(\v2\x16.google.protobuf.EmptyH\x00R\x04ping\x121\n" +
 	"\tid_tokens\x18\x12 \x01(\v2\x12.banda.v1.IdTokensH\x00R\bidTokensB\x06\n" +
-	"\x04kindJ\x04\b\x06\x10\aJ\x04\b\x10\x10\x11\"\x87\x03\n" +
+	"\x04kindJ\x04\b\x06\x10\aJ\x04\b\v\x10\fJ\x04\b\x10\x10\x11\"\x87\x03\n" +
 	"\x11PermissionCommand\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x128\n" +

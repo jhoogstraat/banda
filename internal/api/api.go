@@ -67,6 +67,9 @@ type Service struct {
 	AppRedirects []string
 	apps         appSessions
 
+	// since is when this API started: environments started later run its sandbox image.
+	since time.Time
+
 	mu sync.Mutex
 	// lives holds what runs, by thread id, or loginKey for login environments.
 	lives map[string]*live
@@ -95,6 +98,7 @@ type Service struct {
 func New(st *store.Store, sb *sandbox.Client) *Service {
 	s := &Service{
 		store:        st,
+		since:        time.Now(),
 		sandboxes:    sb,
 		lives:        map[string]*live{},
 		lists:        map[*list]struct{}{},

@@ -1142,6 +1142,7 @@ message WatchThreadResponse {
 
 // Runner -> API.
 message ConnectRequest {
+  reserved 8; // a tunnel's bytes, until 1.1.0
   // Set on the answer to the ConnectResponse with this request_id.
   string request_id = 16;
   oneof kind {
@@ -1176,6 +1177,8 @@ message Hello {
   string token = 2;
   // Set instead of thread_id by a user's login environment.
   string login_user_id = 3;
+  // The contract the runner was built with (internal/wire).
+  uint32 contract = 4;
 }
 
 message LoginStatus {
@@ -1212,7 +1215,7 @@ message FileResponse {
 
 // API -> runner.
 message ConnectResponse {
-  reserved 6, 16; // of Banda 1.1.0
+  reserved 6, 11, 16; // a terminal's size, a tunnel's bytes, "fetch your tokens", until 1.1.0
   // Set if the API waits for an answer: to a ping (pong), a Push before a
   // suspend (pushed) and a FileRequest (file_response).
   string request_id = 17;

@@ -17,6 +17,7 @@ import (
 	"github.com/jhoogstraat/banda/internal/sandbox"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
+	"github.com/jhoogstraat/banda/internal/wire"
 )
 
 func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServiceConnectServerStream) error {
@@ -33,6 +34,9 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 	id, owner := hello.ThreadId, hello.LoginUserId
 	if owner != "" {
 		id = loginKey(owner)
+	}
+	if owner == "" && hello.Contract != wire.Contract {
+		return s.replaceOutdated(ctx, id, hello.Token)
 	}
 	if err := s.register(ctx, id, owner, hello.Token, r); err != nil {
 		return err
@@ -124,6 +128,36 @@ func (s *Service) register(ctx context.Context, id, owner, token string, r *conn
 		return nil
 	})
 	return err
+}
+
+// replaceOutdated refuses the runner of another release than the API's, and
+// starts its environment again on the API's sandbox image, with its volumes. It
+// is no loss: a runner exits with its connection, so this one is a container
+// that just restarted, and has no turn. A login environment's may stay, as its
+// terminal is all it has.
+func (s *Service) replaceOutdated(ctx context.Context, id, token string) error {
+	if _, err := s.runnerThread(ctx, id, token); err != nil {
+		return err
+	}
+	_, err := s.change(ctx, id, func(c *change) error {
+		switch {
+		case !isRunner(*c.Thread, token):
+			return errBadToken
+		case c.Status == thread.Suspended: // on its way out
+		case c.EnvStartedAt.After(s.since):
+			c.lose(0, reasonWrongImage)
+		default:
+			c.resolvePermissions(bandav1.PermissionDecision_PERMISSION_DECISION_LOST, "")
+			c.lose(0, reasonOutdated)
+			c.Status = thread.Starting
+			c.restart()
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return connect.NewError(connect.CodeFailedPrecondition, "this runner is of another release than the API")
 }
 
 // lost: r's connection ended. If it still was id's runner, so did the

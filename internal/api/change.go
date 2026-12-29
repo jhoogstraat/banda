@@ -11,9 +11,9 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/internal/kind"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
+	"github.com/jhoogstraat/banda/internal/wire"
 )
 
 // change is a thread being changed: see Service.change.
@@ -110,7 +110,7 @@ func (c *change) emit(actor string, kind proto.Message) *bandav1.Event {
 func (c *change) tell(msg *bandav1.ConnectResponse) { c.tells = append(c.tells, msg) }
 
 func event(actor string, of proto.Message) *bandav1.Event {
-	return kind.Set(&bandav1.Event{Actor: actor}, of)
+	return wire.Set(&bandav1.Event{Actor: actor}, of)
 }
 
 // ephemeral is an event that is shown but never stored.
@@ -121,7 +121,7 @@ func ephemeral(id, actor string, kind proto.Message) *bandav1.Event {
 }
 
 func command(of proto.Message) *bandav1.ConnectResponse {
-	return kind.Set(&bandav1.ConnectResponse{}, of)
+	return wire.Set(&bandav1.ConnectResponse{}, of)
 }
 
 // lose: the environment is gone, and with it the turns but the kept ones, whose
@@ -155,6 +155,8 @@ const (
 	reasonDisconnected = "Lost the environment: its runner disconnected (the pod crashed, restarted or was deleted)"
 	reasonUnreachable  = "Lost the environment: its runner was gone when a prompt was sent"
 	reasonProvision    = "Couldn't create the environment"
+	reasonOutdated     = "Banda was updated: the environment starts again on the new release"
+	reasonWrongImage   = "The sandbox image is of another release than Banda: an admin has to set SANDBOX_IMAGE to the one of this release"
 )
 
 // restart has a new environment started for the thread, in place of the one it

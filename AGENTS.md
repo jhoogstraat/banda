@@ -11,7 +11,7 @@ When you notice an inefficiency or make a mistake that a clearer instruction wou
 
 ## Layout
 
-- `cmd/api`: Go API (Connect RPC, OIDC sign-in, MCP at `/mcp`). `internal/` holds its packages: `api`, `thread` (state machine), `sandbox` (agent-sandbox pods), `store` (Postgres), `identity` (the workload identity issuer).
+- `cmd/api`: Go API (Connect RPC, OIDC sign-in, MCP at `/mcp`). `internal/` holds its packages: `api`, `thread` (state machine), `sandbox` (agent-sandbox pods), `store` (Postgres), `identity` (the workload identity issuer), `wire` (what the API and the runner share about their messages; its `Contract` goes up with a change that an older runner would misunderstand).
 - `cmd/runner`: runs inside each sandbox pod, drives the unmodified `claude` CLI and calls back to the API.
 - `proto/` → `gen/` via `mise run gen` (buf). Don't edit `gen/`.
 - `web/`: SvelteKit static SPA (Svelte 5, Tailwind, pnpm); `src/lib/ui` holds the building blocks (button, dialog, menu, picker, …), `src/lib/chat` the conversation.

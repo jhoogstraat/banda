@@ -74,6 +74,39 @@ func TestReplacedRunnerIsIgnored(t *testing.T) {
 	}
 }
 
+// The runner of an environment from before an update gets a new environment
+// with the thread's volumes; one of the API's own image means a wrong image,
+// which mustn't be started over and over.
+func TestOutdatedRunnerIsReplaced(t *testing.T) {
+	s := testService(t, nil)
+	hash := store.TokenHash("old")
+	put(t, s, store.Thread{ID: "t", RunnerHash: hash, EnvStartedAt: s.since.Add(-time.Hour), State: thread.State{Status: thread.Working, Turns: 1}})
+	if err := s.replaceOutdated(t.Context(), "t", "wrong"); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("with a wrong token: %v", err)
+	}
+	if err := s.replaceOutdated(t.Context(), "t", "old"); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("the runner got %v", err)
+	}
+	got := get(t, s, "t")
+	if got.Status != thread.Starting || got.Turns != 0 || got.RunnerHash == hash {
+		t.Errorf("the thread is %s with %d turns, its runner token the same: %v", got.Status, got.Turns, got.RunnerHash == hash)
+	}
+	if n, _ := s.store.Count(t.Context(), "t", "notice"); n != 1 {
+		t.Errorf("%d notices of the lost turn", n)
+	}
+
+	put(t, s, store.Thread{ID: "wrong", RunnerHash: hash, EnvStartedAt: time.Now(), State: thread.State{Status: thread.Starting}})
+	put(t, s, store.Thread{ID: "paused", RunnerHash: hash, State: thread.State{Status: thread.Suspended}})
+	for id, want := range map[string]thread.Status{"wrong": thread.Errored, "paused": thread.Suspended} {
+		if err := s.replaceOutdated(t.Context(), id, "old"); err == nil {
+			t.Errorf("the runner of %s was taken", id)
+		}
+		if got := get(t, s, id); got.Status != want || got.RunnerHash != hash {
+			t.Errorf("the thread %s is %s", id, got.Status)
+		}
+	}
+}
+
 // A runner is in an untrusted sandbox: it reports what its agent does, not
 // what people do, and never frees the agent from asking.
 func TestRunnerSaysOnlyItsOwn(t *testing.T) {

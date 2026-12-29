@@ -3250,6 +3250,13 @@ export declare type Hello = Message$1<"banda.v1.Hello"> & {
    * @generated from field: string login_user_id = 3;
    */
   loginUserId: string;
+
+  /**
+   * The contract the runner was built with (internal/wire).
+   *
+   * @generated from field: uint32 contract = 4;
+   */
+  contract: number;
 };
 
 /**
