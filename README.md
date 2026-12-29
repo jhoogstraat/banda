@@ -78,7 +78,7 @@ There is no Compose file and no operator: sandboxes are Kubernetes objects, so B
   - **Names.** Banda says in plain text that it runs Claude Code, and uses no Claude or Anthropic logo, as nothing may suggest "Anthropic built, endorses, or is partnered with your product".
 
   The quotes, the open points and the decision are in [the research](docs/research/claude-terms.md#decision-2026-10-24) and [PLAN.md](PLAN.md#constraint-claude-subscriptions).
-- **Security.** Sandboxes run untrusted code next to a user's Claude login and secrets. The known risks are listed in [PLAN.md](PLAN.md#constraint-claude-subscriptions); report vulnerabilities as described in [SECURITY.md](SECURITY.md).
+- **Security.** Sandboxes run untrusted code next to a user's Claude login and secrets. The known risks are listed in [PLAN.md](PLAN.md#open-risks); report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
 ## Documentation
 
