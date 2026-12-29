@@ -810,7 +810,13 @@ func TestContractMCP(t *testing.T) {
 // and claude takes the next prompt.
 func TestContractInterrupt(t *testing.T) {
 	contractEnv(t)
-	newFakeAPI(t, calls("hold", toolUse("toolu_hold", "Bash", `{"command":"sleep 30","description":"Wait"}`)).reply)
+	asked := 0
+	api := newFakeAPI(t, func(r *apiReq) []map[string]any {
+		if asked++; asked > 1 {
+			return nil
+		}
+		return []map[string]any{toolUse("toolu_hold", "Bash", `{"command":"sleep 30","description":"Wait"}`)}
+	})
 	s := start(t, settings{})
 	s.setMode(bandav1.PermissionMode_PERMISSION_MODE_BYPASS)
 	s.say("hold")
@@ -821,6 +827,10 @@ func TestContractInterrupt(t *testing.T) {
 		t.Errorf("interrupted: %s", line)
 	}
 	want(t, s.turn("next", nil), "agent_text:ok", "turn_ended:false")
+	// The CLI sends the prompt in one message with the cancelled call's result.
+	if sent, _ := json.Marshal(api.requests()[1].Messages); !strings.Contains(string(sent), `"next"`) {
+		t.Errorf("after the interrupt the model was asked %s", sent)
+	}
 }
 
 // At a usage limit (a 429 with the unified rate-limit headers) the CLI in
