@@ -3,10 +3,8 @@ package store
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"reflect"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -184,36 +182,5 @@ func TestUpdate(t *testing.T) {
 	}
 	if after, _ := s.Get(ctx, "t"); after.Title != "" || after.LastSeq != 2 {
 		t.Errorf("an error saved %+v", after)
-	}
-}
-
-// Diffs from before 0015 get their counts.
-func TestMigrateDiffStats(t *testing.T) {
-	db, ctx := testDB(t), context.Background()
-	old := fstest.MapFS{}
-	names, _ := fs.Glob(embedded(t), "*.sql")
-	for _, n := range names {
-		if n < "0015" {
-			b, _ := fs.ReadFile(embedded(t), n)
-			old[n] = &fstest.MapFile{Data: b}
-		}
-	}
-	if err := migrate(ctx, db, old); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(ctx, `INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode, diff)
-		VALUES ('a', 'alice', '', '', '', '', '', '', 'suspended', 'agent', $1), ('b', 'alice', '', '', '', '', '', '', 'suspended', 'agent', '')`,
-		"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,3 @@\n-a\n+b\n+c\n+\n d\n"); err != nil {
-		t.Fatal(err)
-	}
-	if err := migrate(ctx, db, embedded(t)); err != nil {
-		t.Fatal(err)
-	}
-	s := &Store{db}
-	if a, err := s.Get(ctx, "a"); err != nil || a.Additions != 3 || a.Deletions != 1 {
-		t.Errorf("+%d -%d, %v", a.Additions, a.Deletions, err)
-	}
-	if b, err := s.Get(ctx, "b"); err != nil || b.Additions != 0 || b.Deletions != 0 {
-		t.Errorf("+%d -%d, %v", b.Additions, b.Deletions, err)
 	}
 }

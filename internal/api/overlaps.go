@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -40,20 +39,11 @@ func (s *Service) noticeOverlaps(ctx context.Context, id string) {
 		return
 	}
 	for _, o := range all[id] {
-		if fresh, err := s.store.ClaimOverlap(ctx, id, o.ThreadId, o.Paths); err != nil || !fresh {
-			if err != nil {
-				slog.Error("claim overlap", "thread", id, "with", o.ThreadId, "err", err)
-			}
+		if fresh, err := s.store.ClaimOverlap(ctx, id, o.ThreadId, o.Paths); logged("claim overlap", id, err) || !fresh {
 			continue
 		}
-		s.postOverlap(ctx, id, &bandav1.Overlap{ThreadId: o.ThreadId, Title: o.Title, OwnerId: o.OwnerId, Paths: o.Paths})
-		s.postOverlap(ctx, o.ThreadId, &bandav1.Overlap{ThreadId: id, Title: me.Title, OwnerId: me.OwnerID, Paths: o.Paths})
-	}
-}
-
-func (s *Service) postOverlap(ctx context.Context, id string, o *bandav1.Overlap) {
-	if err := s.post(ctx, id, "system", o); err != nil {
-		slog.Error("post overlap", "thread", id, "with", o.ThreadId, "err", err)
+		logged("post overlap", id, s.post(ctx, id, "system", &bandav1.Overlap{ThreadId: o.ThreadId, Title: o.Title, OwnerId: o.OwnerId, Paths: o.Paths}))
+		logged("post overlap", o.ThreadId, s.post(ctx, o.ThreadId, "system", &bandav1.Overlap{ThreadId: id, Title: me.Title, OwnerId: me.OwnerID, Paths: o.Paths}))
 	}
 }
 

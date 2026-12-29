@@ -16,11 +16,7 @@ type Audience struct {
 }
 
 func (s *Store) Audiences(ctx context.Context) ([]Audience, error) {
-	rows, err := s.db.Query(ctx, `SELECT audience, added_by, added_at FROM id_token_audiences ORDER BY added_at, audience`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Audience])
+	return all[Audience](ctx, s, `SELECT audience, added_by, added_at FROM id_token_audiences ORDER BY added_at, audience`)
 }
 
 // AddAudience adds it; one already there keeps who added it.
@@ -50,9 +46,6 @@ func (s *Store) IdentityEmail(ctx context.Context, userID string) (email string,
 
 // RecentRepos are the repository URLs of threads, most recently used first.
 func (s *Store) RecentRepos(ctx context.Context, limit int) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT repo_url FROM threads WHERE repo_url <> '' GROUP BY repo_url ORDER BY max(updated_at) DESC LIMIT $1`, limit)
-	if err != nil {
-		return nil, err
-	}
+	rows, _ := s.db.Query(ctx, `SELECT repo_url FROM threads WHERE repo_url <> '' GROUP BY repo_url ORDER BY max(updated_at) DESC LIMIT $1`, limit)
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }

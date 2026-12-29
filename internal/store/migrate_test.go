@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -62,18 +63,13 @@ func applied(t *testing.T, db *pgxpool.Pool) string {
 	return s
 }
 
-func TestMigrateFreshAndAgain(t *testing.T) {
-	db, ctx := testDB(t), context.Background()
-	fsys := with(t, map[string]string{"9002_note.sql": `ALTER TABLE threads ADD COLUMN note text NOT NULL DEFAULT ''`})
-	if err := migrate(ctx, db, fsys); err != nil {
+// migrateTo brings db to the migrations before the one named.
+func migrateTo(t *testing.T, db *pgxpool.Pool, name string) {
+	t.Helper()
+	fsys := with(t, nil).(fstest.MapFS)
+	maps.DeleteFunc(fsys, func(n string, _ *fstest.MapFile) bool { return n >= name })
+	if err := migrate(context.Background(), db, fsys); err != nil {
 		t.Fatal(err)
-	}
-	// 9002 isn't idempotent: running everything again must skip it.
-	if err := migrate(ctx, db, fsys); err != nil {
-		t.Fatal(err)
-	}
-	if got := applied(t, db); got != migrationNames(t, "9002_note.sql") {
-		t.Fatalf("applied %s", got)
 	}
 }
 
@@ -140,7 +136,7 @@ func TestMigrateConcurrentStarts(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	for _, err := range errs {
+	for _, err := range append(errs, migrate(context.Background(), db, fsys)) { // and once more, later
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,26 +149,38 @@ func TestMigrateConcurrentStarts(t *testing.T) {
 // A team's secrets keep who set them and when.
 func TestMigrateTeamSecrets(t *testing.T) {
 	db, ctx := testDB(t), context.Background()
-	old := fstest.MapFS{}
-	all := with(t, nil).(fstest.MapFS)
-	for name, f := range all {
-		if name < "0016" {
-			old[name] = f
-		}
-	}
-	if err := migrate(ctx, db, old); err != nil {
-		t.Fatal(err)
-	}
+	migrateTo(t, db, "0016")
 	if _, err := db.Exec(ctx, `INSERT INTO secrets (user_id, name) VALUES ('alice', 'A');
 		INSERT INTO team_secrets VALUES ('A', 'bob', '2026-01-02')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate(ctx, db, all); err != nil {
+	if err := migrate(ctx, db, embedded(t)); err != nil {
 		t.Fatal(err)
 	}
 	var got string
 	if err := db.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', user_id, name, updated_by), ', ' ORDER BY user_id) || max(updated_at) FILTER (WHERE user_id = '')::date
 		FROM secrets`).Scan(&got); err != nil || got != " A bob, alice A alice2026-01-02" {
 		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+// Diffs from before 0015 get their counts.
+func TestMigrateDiffStats(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	migrateTo(t, db, "0015")
+	if _, err := db.Exec(ctx, `INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode, diff)
+		VALUES ('a', 'alice', '', '', '', '', '', '', 'suspended', 'agent', $1), ('b', 'alice', '', '', '', '', '', '', 'suspended', 'agent', '')`,
+		"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,3 @@\n-a\n+b\n+c\n+\n d\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embedded(t)); err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	if a, err := s.Get(ctx, "a"); err != nil || a.Additions != 3 || a.Deletions != 1 {
+		t.Errorf("+%d -%d, %v", a.Additions, a.Deletions, err)
+	}
+	if b, err := s.Get(ctx, "b"); err != nil || b.Additions != 0 || b.Deletions != 0 {
+		t.Errorf("+%d -%d, %v", b.Additions, b.Deletions, err)
 	}
 }

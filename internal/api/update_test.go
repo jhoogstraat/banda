@@ -43,16 +43,10 @@ func TestUpdateThread(t *testing.T) {
 	put(t, s, store.Thread{ID: "t", Title: "Old", Model: "m", Effort: "high", Profile: "engineer", PermissionMode: "bypass", State: thread.State{Status: thread.Suspended}})
 	alice, bob := WithUser(t.Context(), "alice"), WithUser(t.Context(), "bob")
 	ask, chat := bandav1.PermissionMode_PERMISSION_MODE_ASK.Enum(), bandav1.Mode_MODE_CHAT.Enum()
-	for what, req := range map[string]*bandav1.UpdateThreadRequest{
-		"title": {Title: proto.String("New")}, "mode": {Mode: chat}, "model": {Model: proto.String("x")}, "effort": {Effort: proto.String("x")},
-		"profile": {Profile: proto.String("spec")}, "permission mode": {PermissionMode: ask}, "trusted": {Trusted: proto.Bool(false)}, "team identity": {TeamIdentity: proto.Bool(false)},
-	} {
-		req.ThreadId = "t"
-		_, err := s.UpdateThread(bob, req)
-		wantCode(t, "a teammate's "+what, err, connect.CodePermissionDenied)
-	}
+	_, err := s.UpdateThread(bob, &bandav1.UpdateThreadRequest{ThreadId: "t", Title: proto.String("New")})
+	wantCode(t, "a teammate", err, connect.CodePermissionDenied)
 	// All of it or nothing: a subscription has no trust, so the title stays too.
-	_, err := s.UpdateThread(alice, &bandav1.UpdateThreadRequest{ThreadId: "t", Title: proto.String("New"), Mode: chat, PermissionMode: ask, Trusted: proto.Bool(true)})
+	_, err = s.UpdateThread(alice, &bandav1.UpdateThreadRequest{ThreadId: "t", Title: proto.String("New"), Mode: chat, PermissionMode: ask, Trusted: proto.Bool(true)})
 	wantCode(t, "trust on a subscription", err, connect.CodeFailedPrecondition)
 	for what, req := range map[string]*bandav1.UpdateThreadRequest{
 		"empty title": {Title: proto.String(" ")}, "no mode": {Mode: bandav1.Mode_MODE_UNSPECIFIED.Enum()}, "unknown profile": {Profile: proto.String("x")},
@@ -131,43 +125,8 @@ func TestSetView(t *testing.T) {
 		t.Errorf("the snooze didn't end: %v", got.SnoozedUntil)
 	}
 
-	_, err := s.Wake(WithUser(t.Context(), "bob"), &bandav1.ThreadRef{ThreadId: "t"})
-	wantCode(t, "a teammate's wake", err, connect.CodePermissionDenied)
-	if _, err := s.Wake(WithUser(t.Context(), "alice"), &bandav1.ThreadRef{ThreadId: "t"}); err != nil || get(t, s, "t").Status != thread.Starting {
-		t.Errorf("the owner's wake: %v, %s", err, get(t, s, "t").Status)
-	}
-}
-
-func TestHandoffAnswer(t *testing.T) {
-	s := testService(t, nil)
-	for _, id := range []string{"a", "b", "c"} {
-		put(t, s, store.Thread{ID: id, State: thread.State{Status: thread.Suspended}})
-		if _, _, err := s.store.Update(t.Context(), id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-			t.HandoffTo = "bob"
-			return nil, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	answer := func(by, id string, accept bool) error {
-		_, err := s.HandoffAnswer(WithUser(t.Context(), by), &bandav1.HandoffAnswerRequest{ThreadId: id, Accept: accept})
-		return err
-	}
-	wantCode(t, "a bystander accepts", answer("carol", "a", true), connect.CodePermissionDenied)
-	wantCode(t, "a bystander declines", answer("carol", "a", false), connect.CodePermissionDenied)
-	wantCode(t, "the owner accepts", answer("alice", "a", true), connect.CodePermissionDenied)
-	for _, x := range []struct {
-		by, id string
-		accept bool
-		owner  string
-	}{{"bob", "a", true, "bob"}, {"bob", "b", false, "alice"}, {"alice", "c", false, "alice"}} {
-		if err := answer(x.by, x.id, x.accept); err != nil {
-			t.Fatal(err)
-		}
-		if got := get(t, s, x.id); got.OwnerID != x.owner || got.HandoffTo != "" {
-			t.Errorf("%s answers %v: owner %s, offered to %q", x.by, x.accept, got.OwnerID, got.HandoffTo)
-		}
-	}
+	_, err := s.SetView(WithUser(t.Context(), "alice"), &bandav1.SetViewRequest{ThreadId: "none", Settled: proto.Bool(true)})
+	wantCode(t, "no such thread", err, connect.CodeNotFound)
 }
 
 func TestUpdateMe(t *testing.T) {

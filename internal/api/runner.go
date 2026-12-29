@@ -234,7 +234,8 @@ func (c *change) agentEvent(e *bandav1.Event) {
 	said := &bandav1.Event{Actor: "agent", Kind: e.Kind}
 	switch k := e.Kind.(type) {
 	case *bandav1.Event_AgentText, *bandav1.Event_AgentThinking, *bandav1.Event_PlanChanged, *bandav1.Event_SlashCommands,
-		*bandav1.Event_ToolCall, *bandav1.Event_ToolResult:
+		*bandav1.Event_ToolCall, *bandav1.Event_ToolResult,
+		*bandav1.Event_SetupStep, *bandav1.Event_TurnEnded:
 	case *bandav1.Event_Notice:
 		said.Actor = "system"
 	case *bandav1.Event_AutoPush:
@@ -255,8 +256,6 @@ func (c *change) agentEvent(e *bandav1.Event) {
 		}
 		delete(c.Permissions, k.PermissionResolved.Id)
 		said.Actor = "system"
-	case *bandav1.Event_SetupStep:
-	case *bandav1.Event_TurnEnded:
 	default:
 		slog.Warn("a runner sent an event that isn't its own", "thread", c.ID, "kind", fmt.Sprintf("%T", e.Kind))
 		return

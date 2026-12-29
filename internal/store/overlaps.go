@@ -63,7 +63,7 @@ type Overlap struct {
 // change some of the same files. Both must have changed since since and not be settled by their owners;
 // the threads of one race or fork, and a fork and its source, are alternatives, not overlaps.
 func (s *Store) Overlaps(ctx context.Context, ids []string, since time.Time) ([]Overlap, error) {
-	rows, err := s.db.Query(ctx, `SELECT me.id, o.id, o.title, o.owner_id, o.status, array_agg(p.path ORDER BY p.path)
+	return all[Overlap](ctx, s, `SELECT me.id, o.id, o.title, o.owner_id, o.status, array_agg(p.path ORDER BY p.path)
 		FROM threads me
 		JOIN thread_paths mp ON mp.thread_id = me.id
 		JOIN thread_paths p ON p.path = mp.path AND p.thread_id <> me.id
@@ -74,19 +74,6 @@ func (s *Store) Overlaps(ctx context.Context, ids []string, since time.Time) ([]
 			AND NOT EXISTS (SELECT 1 FROM thread_views v WHERE v.user_id = o.owner_id AND v.thread_id = o.id AND v.settled_at IS NOT NULL)
 			AND NOT (me.race_id <> '' AND me.race_id = o.race_id) AND me.forked_from <> o.id AND o.forked_from <> me.id
 		GROUP BY me.id, o.id ORDER BY o.updated_at DESC`, ids, since)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Overlap
-	for rows.Next() {
-		var o Overlap
-		if err := rows.Scan(&o.Of, &o.ID, &o.Title, &o.OwnerID, &o.Status, &o.Paths); err != nil {
-			return nil, err
-		}
-		out = append(out, o)
-	}
-	return out, rows.Err()
 }
 
 // ClaimOverlap reports whether threads a and b share a file they weren't told about yet, and records

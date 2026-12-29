@@ -29,8 +29,7 @@ func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor s
 			base = parent.Branch
 		}
 	}
-	by := actor
-	team := false
+	by, team := actor, false
 	if actor == "agent" { // the parent's agent wrote the prompt
 		by = "agent:" + parent.ID
 		// Its turn may be a teammate's, so its sub-thread can't run on the
@@ -44,7 +43,7 @@ func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor s
 		BaseBranch: base, Model: parent.Model, Effort: parent.Effort, Profile: cmp.Or(req.Profile, parent.Profile),
 		PermissionMode: parent.PermissionMode, WakeParent: wake}, by, req) // an agent's sub-thread asks no less than it does
 	for _, child := range children {
-		s.lineage(ctx, child, actor, &bandav1.LineageUpdate{ThreadId: child.ID, Title: child.Title, Status: bandav1.Status_STATUS_STARTING})
+		logged("report to parent thread", child.ID, s.post(ctx, child.ParentID, actor, &bandav1.LineageUpdate{ThreadId: child.ID, Title: child.Title, Status: bandav1.Status_STATUS_STARTING}))
 	}
 	return children, err
 }
@@ -75,13 +74,6 @@ func (s *Service) checkFanOut(ctx context.Context, parent store.Thread) error {
 // maxLineage is how much of a reply or an error a LineageUpdate quotes.
 const maxLineage = 200
 
-// lineage posts a LineageUpdate about child into its parent's chat.
-func (s *Service) lineage(ctx context.Context, child store.Thread, actor string, u *bandav1.LineageUpdate) {
-	if err := s.post(ctx, child.ParentID, actor, u); err != nil {
-		slog.Error("report to parent thread", "thread", child.ID, "parent", child.ParentID, "err", err)
-	}
-}
-
 // reportToParent tells the parent of t, if it has one, when these events of
 // its last change mean that it finished its turns or failed, and wakes the
 // parent's agent if t asks for it.
@@ -96,7 +88,7 @@ func (s *Service) reportToParent(ctx context.Context, t store.Thread, events []*
 		text = firstLine(last, maxLineage)
 	}
 	u := &bandav1.LineageUpdate{ThreadId: t.ID, Title: t.Title, Status: status, Text: text}
-	s.lineage(ctx, t, "system", u)
+	logged("report to parent thread", t.ID, s.post(ctx, t.ParentID, "system", u))
 	if t.WakeParent {
 		s.wakeParent(ctx, t, u)
 	}
@@ -108,10 +100,7 @@ func (s *Service) reportToParent(ctx context.Context, t store.Thread, events []*
 // A starting or errored parent isn't woken. mayWake is the loop guard.
 func (s *Service) wakeParent(ctx context.Context, child store.Thread, u *bandav1.LineageUpdate) {
 	posted, err := s.store.LastPost(ctx, child.ID, child.ParentID)
-	if logged("last post", child.ID, err) {
-		return
-	}
-	if !mayWake(child.WokeParent, posted) {
+	if logged("last post", child.ID, err) || !mayWake(child.WokeParent, posted) {
 		return
 	}
 	_, err = s.SendMessage(WithUser(ctx, "agent:"+child.ID), &bandav1.SendMessageRequest{ThreadId: child.ParentID,
@@ -120,9 +109,8 @@ func (s *Service) wakeParent(ctx context.Context, child store.Thread, u *bandav1
 		slog.Warn("wake parent thread", "thread", child.ID, "parent", child.ParentID, "err", err)
 		return
 	}
-	if _, err := s.change(ctx, child.ID, func(c *change) error { c.WokeParent = new(time.Now()); return nil }); err != nil {
-		slog.Error("record parent wake", "thread", child.ID, "err", err)
-	}
+	_, err = s.change(ctx, child.ID, func(c *change) error { c.WokeParent = new(time.Now()); return nil })
+	logged("record parent wake", child.ID, err)
 }
 
 // mayWake is the loop guard, so that two agents don't keep each other busy

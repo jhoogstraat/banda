@@ -55,10 +55,11 @@ func (s *Service) offer(ctx context.Context, id, by, actor, to, note string) err
 // briefingRequest asks the agent, as the owner's last turn, to brief the
 // teammate who takes the thread over.
 func briefingRequest(names map[string]string, from, to, note string) string {
-	text := fmt.Sprintf("%s is handing this thread over to %s. Your next turns run in a new Claude Code session for %s that gets this conversation, but not your tool calls. "+
-		"Write a short briefing for %s: the state of the work, what's done, what's next and the open risks.", actorName(names, from), actorName(names, to), actorName(names, to), actorName(names, to))
+	from, to = actorName(names, from), actorName(names, to)
+	text := fmt.Sprintf("%s is handing this thread over to %s. Your next turns run in a new Claude Code session for %[2]s that gets this conversation, but not your tool calls. "+
+		"Write a short briefing for %[2]s: the state of the work, what's done, what's next and the open risks.", from, to)
 	if note != "" {
-		text += fmt.Sprintf(" %s's note for them: %s", actorName(names, from), note)
+		text += fmt.Sprintf(" %s's note for them: %s", from, note)
 	}
 	return text
 }

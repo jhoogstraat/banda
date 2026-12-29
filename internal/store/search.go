@@ -58,7 +58,7 @@ func (s *Store) Search(ctx context.Context, q SearchQuery) ([]SearchHit, error) 
 	if tq == "" {
 		return nil, nil
 	}
-	rows, err := s.db.Query(ctx, `
+	return all[SearchHit](ctx, s, `
 WITH hits AS (
   SELECT e.thread_id, e.seq, e.body, ts_rank(e.search, q) AS rank, `+searchKind+` AS kind
   FROM events e, to_tsquery('english', $1) q
@@ -72,24 +72,9 @@ WITH hits AS (
   LIMIT $7
 )
 SELECT e.thread_id, t.title, t.repo_url, e.seq, coalesce(e.body->>'actor', ''), (e.body->>'time')::timestamptz, e.kind,
-  ts_headline('english', `+searchDoc+`, to_tsquery('english', $1),
-    'StartSel=' || chr(2) || ', StopSel=' || chr(3) || ', MaxWords=35, MinWords=12, MaxFragments=2, FragmentDelimiter=" … "')
+  string_to_array(translate(ts_headline('english', `+searchDoc+`, to_tsquery('english', $1),
+    'StartSel=' || chr(2) || ', StopSel=' || chr(3) || ', MaxWords=35, MinWords=12, MaxFragments=2, FragmentDelimiter=" … "'), chr(3), chr(2)), chr(2))
 FROM hits e JOIN threads t ON t.id = e.thread_id
 ORDER BY e.rank DESC, (e.body->>'time') DESC NULLS LAST`,
 		tq, q.Actor, q.RepoURL, q.Kind, q.After, q.Before, min(max(q.Limit, 1), 100))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []SearchHit
-	for rows.Next() {
-		var h SearchHit
-		var snippet string
-		if err := rows.Scan(&h.ThreadID, &h.Title, &h.RepoURL, &h.Seq, &h.Actor, &h.Time, &h.Kind, &snippet); err != nil {
-			return nil, err
-		}
-		h.Snippet = strings.Split(strings.ReplaceAll(snippet, "\x03", "\x02"), "\x02")
-		out = append(out, h)
-	}
-	return out, rows.Err()
 }

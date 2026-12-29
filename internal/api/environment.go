@@ -238,9 +238,7 @@ func (s *Service) Sweep(ctx context.Context, idle, every time.Duration) {
 			pushed = time.Now().Add(-s.DeleteIdleAfter)
 		}
 		threads, err := s.store.Due(ctx, before, pushed)
-		if err != nil {
-			slog.Error("find threads to sweep", "err", err)
-		}
+		logged("find threads to sweep", "", err)
 		for _, t := range threads {
 			switch {
 			case t.Status == thread.Starting:
@@ -254,12 +252,8 @@ func (s *Service) Sweep(ctx context.Context, idle, every time.Duration) {
 			}
 		}
 		s.suspendIdleLogins(ctx)
-		if err := s.store.PrunePushSubscriptions(ctx, time.Now().Add(-30*24*time.Hour)); err != nil {
-			slog.Error("prune push subscriptions", "err", err)
-		}
-		if err := s.store.PruneAppSessions(ctx); err != nil {
-			slog.Error("prune app sessions", "err", err)
-		}
+		logged("prune push subscriptions", "", s.store.PrunePushSubscriptions(ctx, time.Now().Add(-30*24*time.Hour)))
+		logged("prune app sessions", "", s.store.PruneAppSessions(ctx))
 	}
 }
 

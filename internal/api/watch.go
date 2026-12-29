@@ -40,47 +40,18 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 		return stream.Send(&bandav1.WatchThreadResponse{Event: ephemeral(req.ThreadId, "system", l)})
 	}
 	last := req.AfterSeq
-	var stored []*bandav1.Event
-	var err error
-	if last == 0 && req.Tail > 0 {
-		stored, err = s.store.Before(ctx, req.ThreadId, math.MaxInt64, int(req.Tail))
-		if err == nil && len(stored) > 0 && stored[0].Seq > 1 {
-			for _, kind := range []string{"planChanged", "slashCommands"} {
-				var latest []*bandav1.Event
-				if latest, err = s.store.LatestOf(ctx, req.ThreadId, stored[0].Seq, 1, kind); err != nil {
-					break
-				}
-				for _, e := range latest {
-					e.Context = true
-				}
-				stored = append(latest, stored...)
-			}
-		}
-	} else {
-		stored, err = s.store.Events(ctx, req.ThreadId, last)
-	}
-	if err != nil {
-		return err
-	}
-	for _, e := range stored {
-		if err := stream.Send(&bandav1.WatchThreadResponse{Event: slim(e)}); err != nil {
-			return err
-		}
-		if !e.Context {
-			last = e.Seq
-		}
-	}
-	// catchUp sends the stored events after last.
-	catchUp := func() error {
-		missed, err := s.store.Events(ctx, req.ThreadId, last)
-		for _, m := range missed {
+	replay := func(stored []*bandav1.Event, err error) error {
+		for _, e := range stored {
 			if err == nil {
-				err = stream.Send(&bandav1.WatchThreadResponse{Event: slim(m)})
+				err = stream.Send(&bandav1.WatchThreadResponse{Event: slim(e)})
 			}
-			last = m.Seq
+			if !e.Context {
+				last = e.Seq
+			}
 		}
 		return err
 	}
+	catchUp := func() error { return replay(s.store.Events(ctx, req.ThreadId, last)) }
 	deliver := func(e *bandav1.Event) error {
 		if e.Seq != 0 && e.Seq <= last {
 			return nil
@@ -93,7 +64,16 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 		}
 		return stream.Send(&bandav1.WatchThreadResponse{Event: slim(e)})
 	}
-	if err := showLive(); err != nil {
+	var err error
+	if last == 0 && req.Tail > 0 {
+		err = replay(s.tail(ctx, req.ThreadId, int(req.Tail)))
+	} else {
+		err = catchUp()
+	}
+	if err == nil {
+		err = showLive()
+	}
+	if err != nil {
 		return err
 	}
 	repair := time.NewTicker(s.Keepalive)
@@ -137,6 +117,27 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 			}
 		}
 	}
+}
+
+// tail are the thread's newest n events, after the plan and the slash commands
+// from before them that still hold (Event.context).
+func (s *Service) tail(ctx context.Context, id string, n int) ([]*bandav1.Event, error) {
+	events, err := s.store.Before(ctx, id, math.MaxInt64, n)
+	if err != nil || len(events) == 0 || events[0].Seq == 1 {
+		return events, err
+	}
+	first := events[0].Seq
+	for _, kind := range []string{"planChanged", "slashCommands"} {
+		latest, err := s.store.LatestOf(ctx, id, first, 1, kind)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range latest {
+			e.Context = true
+		}
+		events = append(latest, events...)
+	}
+	return events, nil
 }
 
 // threadDelay coalesces the changes of a thread into one that viewers get.

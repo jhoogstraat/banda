@@ -312,6 +312,12 @@ func one[T any](v T, err error) (T, error) {
 	return v, err
 }
 
+// all are the query's rows, each a T by the order of its fields.
+func all[T any](ctx context.Context, s *Store, query string, args ...any) ([]T, error) {
+	rows, _ := s.db.Query(ctx, query, args...)
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+}
+
 // scalar is the query's only value, or its zero value without a row.
 func scalar[T any](ctx context.Context, s *Store, query string, args ...any) (T, error) {
 	rows, _ := s.db.Query(ctx, query, args...)
@@ -385,11 +391,10 @@ type Work struct {
 
 // Works returns the Work of each of the threads, by id.
 func (s *Store) Works(ctx context.Context, ids []string) (map[string]Work, error) {
-	rows, _ := s.db.Query(ctx, `SELECT t.id, count(e.seq) AS turns, coalesce(sum((e.body->'turnEnded'->>'costUsd')::float8), 0) AS cost_usd,
-		coalesce(sum((e.body->'turnEnded'->>'durationMs')::bigint), 0)::bigint AS duration_ms,
-		coalesce((SELECT a.body->'agentText'->>'text' FROM events a WHERE a.thread_id = t.id AND a.kind = 'agentText' ORDER BY a.seq DESC LIMIT 1), '') AS reply, t.diff
+	works, err := all[Work](ctx, s, `SELECT t.id, count(e.seq), coalesce(sum((e.body->'turnEnded'->>'costUsd')::float8), 0),
+		coalesce(sum((e.body->'turnEnded'->>'durationMs')::bigint), 0)::bigint,
+		coalesce((SELECT a.body->'agentText'->>'text' FROM events a WHERE a.thread_id = t.id AND a.kind = 'agentText' ORDER BY a.seq DESC LIMIT 1), ''), t.diff
 		FROM threads t LEFT JOIN events e ON e.thread_id = t.id AND e.kind = 'turnEnded' WHERE t.id = ANY($1) GROUP BY t.id`, ids)
-	works, err := pgx.CollectRows(rows, pgx.RowToStructByName[Work])
 	out := map[string]Work{}
 	for _, w := range works {
 		out[w.ID] = w
@@ -432,18 +437,7 @@ func (s *Store) LastPost(ctx context.Context, ids ...string) (*time.Time, error)
 
 // StatusCounts is how many threads have each status.
 func (s *Store) StatusCounts(ctx context.Context) (map[string]int, error) {
-	rows, err := s.db.Query(ctx, `SELECT status, count(*) FROM threads GROUP BY status`)
-	if err != nil {
-		return nil, err
-	}
-	counts := map[string]int{}
-	var status string
-	var n int
-	_, err = pgx.ForEachRow(rows, []any{&status, &n}, func() error {
-		counts[status] = n
-		return nil
-	})
-	return counts, err
+	return scalar[map[string]int](ctx, s, `SELECT coalesce(jsonb_object_agg(status, n), '{}') FROM (SELECT status, count(*) AS n FROM threads GROUP BY status) c`)
 }
 
 // Pushed reports whether the thread's branch was ever pushed to origin.

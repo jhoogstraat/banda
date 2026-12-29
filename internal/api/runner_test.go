@@ -249,13 +249,6 @@ func TestSameTeamIdentity(t *testing.T) {
 	}
 }
 
-func TestSetViewOfNoThread(t *testing.T) {
-	s := testService(t, nil)
-	if _, err := s.SetView(WithUser(t.Context(), "alice"), &bandav1.SetViewRequest{ThreadId: "none", Settled: new(true)}); connect.CodeOf(err) != connect.CodeNotFound {
-		t.Errorf("got %v", err)
-	}
-}
-
 // A thread that is woken while its environment is scheduled for deletion
 // keeps it: Kubernetes is told to start it last.
 func TestWakeCancelsDeletion(t *testing.T) {

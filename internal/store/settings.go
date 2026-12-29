@@ -57,8 +57,7 @@ func (s *Store) SetLogin(ctx context.Context, userID, harness string, loggedIn b
 
 // Secrets are what a user's threads get: the team's and their own.
 func (s *Store) Secrets(ctx context.Context, userID string) ([]Secret, error) {
-	rows, _ := s.db.Query(ctx, `SELECT user_id, name, updated_by, updated_at FROM secrets WHERE user_id IN ('', $1) ORDER BY name`, userID)
-	return pgx.CollectRows(rows, pgx.RowToStructByName[Secret])
+	return all[Secret](ctx, s, `SELECT user_id, name, updated_by, updated_at FROM secrets WHERE user_id IN ('', $1) ORDER BY name`, userID)
 }
 
 func (s *Store) PutSecret(ctx context.Context, userID, name, by string) error {

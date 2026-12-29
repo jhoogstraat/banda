@@ -30,8 +30,7 @@ func (u User) Commits() (name, email string) {
 }
 
 func (s *Store) Users(ctx context.Context) ([]User, error) {
-	rows, _ := s.db.Query(ctx, `SELECT `+userCols+` FROM users ORDER BY name`)
-	return pgx.CollectRows(rows, pgx.RowToStructByName[User])
+	return all[User](ctx, s, `SELECT `+userCols+` FROM users ORDER BY name`)
 }
 
 // User is the user with that id, who may never have signed in.
