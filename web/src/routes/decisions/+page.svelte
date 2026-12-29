@@ -8,8 +8,9 @@
 	import { apply, newChat } from '#lib/events.js';
 	import { PermissionDecision, PermissionMode, type Decision } from '#lib/gen/banda/v1/banda_pb.js';
 	import { ui } from '#lib/shortcuts.svelte.js';
-	import { projectName, threads, userName } from '#lib/threads.svelte.js';
+	import { threads, userName } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/format.js';
+	import { projectName, titleOf } from '#lib/projects.js';
 
 	// Every pending decision in the threads I can decide, oldest first, live from the inbox stream. Each is the
 	// chat's own card, so answering here makes the same calls; the keys answer the selected one.
@@ -110,7 +111,7 @@
 				>
 					<header class="flex min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground">
 						{#if !mine}<UserAvatar name={userName(t.ownerId)} class="size-4" />{/if}
-						<a href={href(d)} class="min-w-0 truncate font-medium text-foreground hover:underline">{t.title || 'Untitled thread'}</a>
+						<a href={href(d)} class="min-w-0 truncate font-medium text-foreground hover:underline">{titleOf(t)}</a>
 						<span class="hidden shrink-0 sm:inline">{projectName(t.repoUrl)}</span>
 						{#if !mine}<span class="shrink-0">{userName(t.ownerId)}’s thread</span>{/if}
 						<span class="ml-auto shrink-0 tabular-nums">{ago(d.request!.time, threads.now)}</span>

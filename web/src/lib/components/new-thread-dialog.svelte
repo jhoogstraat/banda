@@ -2,8 +2,9 @@
 	import { goto } from '$app/navigation';
 	import DownloadIcon from '@lucide/svelte/icons/download';
 	import FolderGit2Icon from '@lucide/svelte/icons/folder-git-2';
-	import { noRepo, projectName, projects } from '#lib/threads.svelte.js';
+	import { projects } from '#lib/threads.svelte.js';
 	import Picker from '#lib/ui/picker.svelte';
+	import { noRepo, projectName } from '#lib/projects.js';
 
 	let { onclose }: { onclose: () => void } = $props();
 

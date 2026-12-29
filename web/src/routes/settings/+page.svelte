@@ -29,10 +29,11 @@
 	import { permissionLabel, permissionModes } from '#lib/permissions.js';
 	import { shortcuts } from '#lib/shortcuts.svelte.js';
 	import { askNotify, notifyKinds, setNotifyKind, threads } from '#lib/threads.svelte.js';
-	import type { AlertKind } from '#lib/inbox.js';
+	import { alertKinds } from '#lib/inbox.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
 	import { since } from '#lib/format.js';
 	import { look, setLook } from '#lib/look.svelte.js';
+	import { accountState, commitsBy, defaultsOf, type Defaults } from '#lib/settings.js';
 	import { themeOf, themes } from '#lib/themes.js';
 
 	const settings = new Loaded(() => settingsApi.getSettings({}));
@@ -43,13 +44,7 @@
 	const act = (at: string, change: Promise<unknown>) => ((changed = at), settings.act(change));
 	const errorOf = (id: string) => (changed === id ? settings.error : '');
 
-	// [dot colour, label] of an account.
-	function status(a: HarnessAccount): [string, string] {
-		if (a.authMethod === AuthMethod.API_KEY) return a.apiKeySet ? ['bg-success', 'Connected (API key)'] : ['attention-dot', 'No API key'];
-		if (a.loginState === LoginState.LOGGED_IN) return ['bg-success', 'Connected (subscription)'];
-		if (a.loginState === LoginState.LOGGED_OUT) return ['attention-dot', 'Not logged in'];
-		return ['border border-muted-foreground', 'Not checked yet'];
-	}
+	const dots = { ok: 'bg-success', missing: 'attention-dot', unknown: 'border border-muted-foreground' };
 
 	// The login dialog, and per harness the method picked but not saved yet: being saved, or API key waiting for a key.
 	// Dropping the pick (also when saving fails) shows the server's method again.
@@ -75,12 +70,8 @@
 
 	// What new threads start with: Banda's default until changed (the API's, as in the composer). The latest pick
 	// shows until it is saved and reloaded, so quick changes build on each other, not on a reload still on its way.
-	type Defaults = { model: string; effort: string; permissions: string; profile: string };
 	let picked = $state.raw<Defaults>();
-	const shown = $derived.by<Defaults>(() => {
-		const d = settings.value?.threadDefaults;
-		return picked ?? { model: d?.model || models[0], effort: d?.effort || 'high', permissions: permissionLabel(d?.permissionMode || PermissionMode.BYPASS), profile: d?.profile ?? '' };
-	});
+	const shown = $derived(picked ?? defaultsOf(settings.value?.threadDefaults));
 	async function setDefaults(change: Partial<Defaults>) {
 		const d = (picked = { ...shown, ...change });
 		await act('defaults', settingsApi.updateMe({ threadDefaults: { ...d, permissionMode: permissionModes[d.permissions] } }));
@@ -94,16 +85,6 @@
 		e.preventDefault();
 		if (await act('git', settingsApi.updateMe({ gitIdentity: git }))) typed = {};
 	}
-	const commitsBy = $derived(
-		`${gitIdentity?.name || gitIdentity?.signInName || 'Banda'} <${gitIdentity?.email || gitIdentity?.signInEmail || 'banda@localhost'}>`
-	);
-
-	const kinds: [AlertKind, string, string][] = [
-		['asks', 'My agent asks or fails', 'a permission, a plan, a question, a teammate asks to run it, or the thread failed'],
-		['done', 'My agent finishes', ''],
-		['mention', 'Mentions', 'also a thread handed to me'],
-		['login', 'Login needed', 'Claude Code needs me to log in again']
-	];
 	// The browser's permission: 'denied' also where there are no notifications. iOS has them only in the app added
 	// to the Home Screen, and browsers only on https (or localhost).
 	const ios = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches;
@@ -163,7 +144,7 @@
 	const sections = groups.flatMap(([, , s]) => s);
 	// What waits on me, marked in the nav: Claude Code to log in, an account to connect to a forge the team set up.
 	const attention = $derived({
-		claude: accounts.some((a) => a.authMethod !== AuthMethod.API_KEY && a.loginState === LoginState.LOGGED_OUT),
+		claude: accounts.some((a) => accountState(a).is === 'missing'),
 		accounts: !!forges.res?.forges.some(unconnected)
 	} as Record<string, boolean>);
 	// The nav marks the section in view: the last whose top has scrolled past the top, the last one at the bottom.
@@ -218,15 +199,15 @@
 			<SettingsSection id="claude" title="Claude Code" note="applies to environments started afterwards" error={errorOf('claude')}>
 				<div class="divide-y rounded-lg border">
 					{#each accounts as a (a.harness)}
-						{@const [dot, label] = status(a)}
+						{@const state = accountState(a)}
 						{@const method = chosen[a.harness] ?? a.authMethod}
 						<div class="space-y-3 p-4">
 							<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 								<!-- One harness: the heading names it already. -->
 								{#if accounts.length > 1}<span class="font-medium">{a.displayName || a.harness}</span>{/if}
 								<span class="inline-flex items-center gap-1.5 text-sm">
-									<span class="size-2 shrink-0 rounded-full {dot}"></span>
-									{label}
+									<span class="size-2 shrink-0 rounded-full {dots[state.is]}"></span>
+									{state.text}
 								</span>
 								{#if a.authMethod !== AuthMethod.API_KEY && a.loginCheckedAt}
 									<span class="text-xs text-muted-foreground" title={timestampDate(a.loginCheckedAt).toLocaleString()}>
@@ -290,7 +271,7 @@
 						<Button type="submit" size="sm" variant="outline">Save</Button>
 					</div>
 					<p class="text-xs text-muted-foreground">
-						Commits are by <span class="font-mono">{commitsBy}</span>. Empty fields use your sign-in’s; a thread handed to you uses yours.
+						Commits are by <span class="font-mono">{commitsBy(git.name, git.email, gitIdentity)}</span>. Empty fields use your sign-in’s; a thread handed to you uses yours.
 					</p>
 				</form>
 			</SettingsSection>
@@ -341,7 +322,7 @@
 							{/if}
 						</div>
 					{/if}
-					{#each kinds as [kind, label, note] (kind)}
+					{#each alertKinds as [kind, label, note] (kind)}
 						<label class="flex items-start gap-3 px-4 py-3 text-sm">
 							<input
 								type="checkbox"

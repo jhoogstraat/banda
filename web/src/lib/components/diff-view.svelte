@@ -13,6 +13,7 @@
 	import { endsAt, locate, parseDiff, tone, type Comment } from '#lib/diff.js';
 	import type { Overlap } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
+	import { titleOf } from '#lib/projects.js';
 
 	// A unified diff to review: click a line number (drag or shift-click for a range) to comment.
 	// Comments collect in `pending` until the review is sent; `posted` (from the chat) show where they still apply.
@@ -44,7 +45,7 @@
 	// Per file, what the threads that also change it are called.
 	const shared = $derived.by(() => {
 		const by = new Map<string, string[]>();
-		for (const o of overlaps) for (const p of o.paths) by.set(p, [...(by.get(p) ?? []), o.title || 'Untitled thread']);
+		for (const o of overlaps) for (const p of o.paths) by.set(p, [...(by.get(p) ?? []), titleOf(o)]);
 		return by;
 	});
 	let scroller = $state<HTMLElement>();

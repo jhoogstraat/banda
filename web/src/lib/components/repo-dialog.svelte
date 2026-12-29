@@ -3,9 +3,10 @@
 	import { api } from '#lib/api.js';
 	import Input from '#lib/ui/input.svelte';
 	import { Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { noRepo, projects } from '#lib/threads.svelte.js';
+	import { projects } from '#lib/threads.svelte.js';
 	import Button from '#lib/ui/button.svelte';
 	import FormDialog from '#lib/ui/form-dialog.svelte';
+	import { noRepo } from '#lib/projects.js';
 
 	// Gives the owner's thread without a repository one, or changes or removes one whose checkout failed (prefilled).
 	// The environment restarts on it.

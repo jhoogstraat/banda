@@ -3,11 +3,10 @@ import { page } from '$app/state';
 import { api, userApi } from './api';
 import { type Decision, type Thread, type User } from './gen/banda/v1/banda_pb.js';
 import { alerts, families, sectionOf, type Alert, type AlertKind, type Family, type Inbox } from './inbox';
-import { boardGroup as groupAt, projectOf, projectName, waitingFor } from './projects';
+import { boardGroup as groupAt, nameOf, projectName, projectOf, projectsOf, waitingFor } from './projects';
 import { show } from './show';
 import { keepOpen } from './stream';
 
-export { branchOf, lastActive, noRepo, projectName, projectOf, type BoardGroups } from './projects';
 
 // `search` and `project` (a repo URL, or noRepo) filter the sidebar's threads.
 export const threads = $state({
@@ -192,15 +191,10 @@ export function setNotifyKind(kind: AlertKind, on: boolean) {
 	subscribePush();
 }
 
-// Actors are user ids, or "agent:<threadId>" for other agents posting through MCP.
-export function userName(id: string) {
-	return id.startsWith('agent:')
-		? `Agent · ${id.slice(6, 12)}`
-		: (threads.users.find((u) => u.id === id)?.name ?? id);
-}
+export const userName = (id: string) => nameOf(threads.users, id);
 
 // The projects of all loaded threads, most recently active first.
-export const projects = () => [...new Set([...threads.list, ...threads.mentioned].map(projectOf))];
+export const projects = () => projectsOf([...threads.list, ...threads.mentioned]);
 
 export function matches(t: Thread) {
 	const q = threads.search.trim().toLowerCase();

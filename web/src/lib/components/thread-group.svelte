@@ -4,8 +4,8 @@
 	import PullRequestChip from '#lib/components/pull-request-chip.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { projectName, threads, unread, userName, waiting } from '#lib/threads.svelte.js';
-	import { doing as doingFor } from '#lib/projects.js';
+	import { threads, unread, userName, waiting } from '#lib/threads.svelte.js';
+	import { doing as doingFor, projectName, titleOf } from '#lib/projects.js';
 	import { ago } from '#lib/format.js';
 
 	// One group of a person's threads as cards (the team board, a person's page), the first `max` shown until unfolded.
@@ -37,7 +37,7 @@
 	>
 		<div class="flex items-center gap-2">
 			<StatusDot status={t.status} waiting={waiting(t)} />
-			<span class="truncate {unread(t) ? 'font-semibold' : ''}">{t.title || 'Untitled thread'}</span>
+			<span class="truncate {unread(t) ? 'font-semibold' : ''}">{titleOf(t)}</span>
 			{#if unread(t)}<span class="sr-only">Unread</span>{/if}
 		</div>
 		<p class="mt-1 text-xs {t.envWaiting ? 'break-words' : 'truncate'} {t.status === Status.ERRORED ? 'text-destructive' : 'text-muted-foreground'}" title={doing(t)}>
@@ -48,7 +48,7 @@
 			<span class="shrink-0 tabular-nums">{ago(t.activity?.time ?? t.updatedAt, threads.now)}</span>
 			{#if t.pullRequest}<PullRequestChip pr={t.pullRequest} small />{/if}
 			{#if t.overlaps.length}
-				{@const label = `Overlaps with ${t.overlaps.map((o) => o.title || 'Untitled thread').join(', ')}`}
+				{@const label = `Overlaps with ${t.overlaps.map((o) => titleOf(o)).join(', ')}`}
 				<span role="img" class="flex shrink-0 items-center gap-0.5 text-warning-foreground" aria-label={label} title={label}>
 					<GitMergeConflictIcon class="size-3" />{t.overlaps.length}
 				</span>

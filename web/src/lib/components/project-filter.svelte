@@ -1,9 +1,10 @@
 <script lang="ts">
 	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
-	import { noRepo, projectName, threads } from '#lib/threads.svelte.js';
+	import { threads } from '#lib/threads.svelte.js';
 	import IconButton from '#lib/ui/icon-button.svelte';
 	import MenuItem from '#lib/ui/menu-item.svelte';
 	import Menu from '#lib/ui/menu.svelte';
+	import { noRepo, projectName } from '#lib/projects.js';
 
 	// Shows one project's threads only, in the sidebar and on the team board alike.
 	let { projects }: { projects: string[] } = $props();

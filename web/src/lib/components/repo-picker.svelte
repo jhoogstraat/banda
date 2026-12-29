@@ -7,11 +7,12 @@
 	import { api } from '#lib/api.js';
 	import { forgeName } from '#lib/forge.js';
 	import type { ForgeRepo, ListForgeReposResponse } from '#lib/gen/banda/v1/banda_pb.js';
-	import { noRepo, projectName, projects } from '#lib/threads.svelte.js';
+	import { projects } from '#lib/threads.svelte.js';
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import MenuItem from '#lib/ui/menu-item.svelte';
 	import Menu from '#lib/ui/menu.svelte';
+	import { noRepo, projectName } from '#lib/projects.js';
 
 	// The composer chip for the repository (or noRepo) and base branch of a new thread.
 	let { repoUrl = $bindable(), baseBranch = $bindable() }: { repoUrl: string; baseBranch: string } = $props();

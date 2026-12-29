@@ -8,7 +8,8 @@
 	import Button from '#lib/ui/button.svelte';
 	import { api } from '#lib/api.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { boardGroup, threads, userName, watchTeam, type BoardGroups } from '#lib/threads.svelte.js';
+	import { boardGroup, threads, userName, watchTeam } from '#lib/threads.svelte.js';
+	import { type BoardGroups, titleOf } from '#lib/projects.js';
 
 	// A person's page: who they are, whether they're here, their threads grouped as on the team board. The recent,
 	// unsettled ones come live from TeamWatch (status, presence); the rest (settled, or quiet for a week) from one
@@ -70,7 +71,7 @@
 						{#if here}
 							<p class="truncate text-xs text-muted-foreground">
 								<span class="mr-1 inline-block size-1.5 rounded-full bg-success align-middle"></span>Here now in
-								<a href="/t/{here.id}" class="text-foreground hover:underline">{here.title || 'Untitled thread'}</a>
+								<a href="/t/{here.id}" class="text-foreground hover:underline">{titleOf(here)}</a>
 							</p>
 						{/if}
 					</div>

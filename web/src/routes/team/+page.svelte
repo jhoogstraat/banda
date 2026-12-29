@@ -4,8 +4,8 @@
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import ProjectFilter from '#lib/components/project-filter.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { boardCounts, boardPeople } from '#lib/projects.js';
-	import { projectOf, threads, userName, watchTeam } from '#lib/threads.svelte.js';
+	import { boardCounts, boardPeople, projectOf } from '#lib/projects.js';
+	import { threads, userName, watchTeam } from '#lib/threads.svelte.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Brief from '#lib/components/brief.svelte';
 

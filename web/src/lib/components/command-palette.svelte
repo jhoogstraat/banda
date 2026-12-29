@@ -13,8 +13,9 @@
 	import { api } from '#lib/api.js';
 	import type { SearchResult, Thread, User } from '#lib/gen/banda/v1/banda_pb.js';
 	import { newThread, recent, ui, type Command } from '#lib/shortcuts.svelte.js';
-	import { projectName, threads, userName, waiting } from '#lib/threads.svelte.js';
+	import { threads, userName, waiting } from '#lib/threads.svelte.js';
 	import Picker, { type Line } from '#lib/ui/picker.svelte';
+	import { projectName, titleOf } from '#lib/projects.js';
 
 	let { onclose }: { onclose: () => void } = $props();
 
@@ -98,7 +99,7 @@
 			<UserAvatar name={user.name} class="size-4" />Go to {user.id === threads.me?.id ? 'your profile' : user.name}
 		{:else if t}
 			<StatusDot status={t.status} waiting={waiting(t)} />
-			<span class="truncate">{t.title || 'Untitled thread'}</span>
+			<span class="truncate">{titleOf(t)}</span>
 			{#if t.parentId}<span class="min-w-0 shrink truncate text-xs text-muted-foreground">↖ {t.parentTitle}</span>{/if}
 			<span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
 				{projectName(t.repoUrl)}

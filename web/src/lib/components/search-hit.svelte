@@ -3,8 +3,9 @@
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import { SearchKind, type SearchResult } from '#lib/gen/banda/v1/banda_pb.js';
-	import { projectName, userName } from '#lib/threads.svelte.js';
+	import { userName } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/format.js';
+	import { projectName } from '#lib/projects.js';
 
 	// One search result: who, where and when, then the passage with the matched words marked. `people`: the author's
 	// name links to their page (when the row's own link lies under it).

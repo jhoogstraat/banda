@@ -7,6 +7,7 @@
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import { since } from '#lib/format.js';
+	import { secretNameProblem } from '#lib/settings.js';
 
 	// Secrets in Settings: my own, or the team's (`team`), which anyone may replace or delete. Values are write-only.
 	// `act` runs a change and says whether it worked; `name` fills in the form to add one.
@@ -15,13 +16,11 @@
 	let value = $state('');
 	let replacing = $state('');
 	let newValue = $state('');
-	const valid = $derived(/^[A-Z_][A-Z0-9_]*$/.test(name));
+	const problem = $derived(secretNameProblem(name));
 
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
-		const change = valid
-			? settingsApi.setSecret({ name, value, team })
-			: Promise.reject(new Error('Names are environment variables: capital letters, digits and _, not starting with a digit.'));
+		const change = problem ? Promise.reject(new Error(problem)) : settingsApi.setSecret({ name, value, team });
 		if (await act(change)) name = value = '';
 	}
 
@@ -63,7 +62,7 @@
 		</div>
 	{/each}
 	<form class="flex flex-wrap gap-2 p-4" onsubmit={add}>
-		<Input class="w-48 flex-auto font-mono" aria-label="Name" placeholder="NAME" autocomplete="off" aria-invalid={!!name && !valid} bind:value={name} />
+		<Input class="w-48 flex-auto font-mono" aria-label="Name" placeholder="NAME" autocomplete="off" aria-invalid={!!name && !!problem} bind:value={name} />
 		<Input class="w-48 flex-[2_1_12rem]" type="password" autocomplete="off" aria-label="Value" placeholder="value" bind:value />
 		<Button type="submit" size="sm" disabled={!name || !value}>Add</Button>
 	</form>

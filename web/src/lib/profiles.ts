@@ -7,6 +7,4 @@ export const profiles = [
 ];
 /** A menu of them: what is stored, and what it is called. */
 export const profileOptions = profiles.map((p) => [p.name, p.label] as const);
-export const profileLabels = profiles.map((p) => p.label);
 export const profileLabel = (name?: string) => profiles.find((p) => p.name === name)?.label ?? 'Engineer';
-export const profileName = (label: string) => profiles.find((p) => p.label === label)?.name ?? 'engineer';

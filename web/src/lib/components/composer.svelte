@@ -28,7 +28,7 @@
 	import type { Chat } from '#lib/events.js';
 	import { Mode, Status, type Attachment, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { permissionLabel, permissionModes, ruleLabel } from '#lib/permissions.js';
-	import { profileLabel, profileLabels, profileName } from '#lib/profiles.js';
+	import { profileLabel, profileOptions, profiles } from '#lib/profiles.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 
 	// The bottom of a thread: the context line (activity, typing, mode), the error, banners, the plan and the prompt box.
@@ -154,12 +154,7 @@
 				<!-- A running agent switches model, effort and profile once its turns have ended, permissions at once. -->
 				<OptionMenu label="Model" icon={CpuIcon} bind:value={() => thread!.model, (model) => setAgent({ model })} options={models} />
 				<OptionMenu label="Effort" icon={BrainIcon} bind:value={() => thread!.effort, (effort) => setAgent({ effort })} options={efforts} />
-				<OptionMenu
-					label="Profile"
-					icon={ContactRoundIcon}
-					options={profileLabels}
-					bind:value={() => profileLabel(thread!.profile), (v) => setAgent({ profile: profileName(v) })}
-				/>
+				<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => thread!.profile || profiles[0].name, (profile) => setAgent({ profile })} options={profileOptions} />
 				<OptionMenu
 					label="Permissions"
 					icon={ShieldIcon}

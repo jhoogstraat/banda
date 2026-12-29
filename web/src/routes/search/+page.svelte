@@ -9,8 +9,9 @@
 	import Input from '#lib/ui/input.svelte';
 	import Select from '#lib/ui/select.svelte';
 	import { api } from '#lib/api.js';
-	import { SearchKind, type SearchResult } from '#lib/gen/banda/v1/banda_pb.js';
-	import { noRepo, projectName, projects, threads } from '#lib/threads.svelte.js';
+	import type { SearchResult } from '#lib/gen/banda/v1/banda_pb.js';
+	import { noRepo, projectName, searchKinds } from '#lib/projects.js';
+	import { projects, threads } from '#lib/threads.svelte.js';
 
 	// Everything the team and its agents said, searchable; the filters live in the URL so a search can be shared.
 	const p = page.url.searchParams;
@@ -22,7 +23,6 @@
 		after: p.get('after') ?? '',
 		before: p.get('before') ?? ''
 	});
-	const kinds: Record<string, SearchKind> = { people: SearchKind.PEOPLE, agent: SearchKind.AGENT, code: SearchKind.CODE };
 	let results = $state<SearchResult[]>();
 	let error = $state('');
 	let asked = 0;
@@ -43,7 +43,7 @@
 			if (!q.trim()) return (results = undefined);
 			try {
 				const repoUrl = repo === noRepo ? '' : repo || undefined; // unset is any project
-				const res = await api.search({ query: q, actor, repoUrl, kind: kinds[kind], after: day(after), before: day(before, 1), limit: 50 });
+				const res = await api.search({ query: q, actor, repoUrl, kind: searchKinds.find(([k]) => k === kind)?.[2], after: day(after), before: day(before, 1), limit: 50 });
 				if (n === asked) [results, error] = [res.results, ''];
 			} catch (e) {
 				if (n === asked) error = ConnectError.from(e).rawMessage;
@@ -64,7 +64,7 @@
 			</div>
 			<div class="flex flex-wrap items-center gap-2 text-sm">
 				<Select small bind:value={f.actor} aria-label="Person" options={[['', 'Anyone'], ['agent', 'Agents'], ...threads.users.map((u) => [u.id, u.name] as const)]} />
-				<Select small bind:value={f.kind} aria-label="Kind" options={[['', 'Everything'], ['people', 'Messages'], ['agent', 'Agent replies'], ['code', 'Tool calls and reviews']]} />
+				<Select small bind:value={f.kind} aria-label="Kind" options={searchKinds.map(([k, text]) => [k, text] as const)} />
 				<Select small bind:value={f.repo} aria-label="Project" options={[['', 'All projects'], ...[...new Set([...projects(), ...(f.repo ? [f.repo] : [])])].map((url) => [url, projectName(url)] as const)]} />
 				<!-- The range wraps as one. -->
 				<div class="flex items-center gap-1.5 text-muted-foreground">

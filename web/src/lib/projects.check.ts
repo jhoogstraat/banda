@@ -22,7 +22,7 @@ const brief = create(BriefResponseSchema, { finished: [{ threadId: 'a' }], settl
 assert.deepEqual(briefSections(brief).map(([title]) => title), ['Finished', 'Settled']);
 
 // The latest thread on the repository says which branch the next one starts from, a failed one doesn't.
-const on = (baseBranch: string, at: number, status = Status.IDLE, repoUrl = 'a') => create(ThreadSchema, { baseBranch, repoUrl, status, createdAt: timestampFromMs(at) });
-const threads = [on('old', 1), on('new', 2), on('typo', 3, Status.ERRORED), on('other', 4, Status.IDLE, 'b')];
+const on = (baseBranch: string, at: number, status = Status.SUSPENDED, repoUrl = 'a') => create(ThreadSchema, { baseBranch, repoUrl, status, createdAt: timestampFromMs(at) });
+const threads = [on('old', 1), on('new', 2), on('typo', 3, Status.ERRORED), on('other', 4, Status.SUSPENDED, 'b')];
 assert.deepEqual(['a', 'b', 'c'].map((repoUrl) => branchOf(threads, repoUrl)), ['new', 'other', 'main']);
 console.log('ok');

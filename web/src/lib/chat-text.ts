@@ -5,7 +5,7 @@ import { forgeAction } from './forge.ts';
 import { Mode, PermissionDecision, SetupState, Status, type HandoffOffered, type HandoffResolved, type PermissionResolved, type Thread, type TurnRequestResolved } from './gen/banda/v1/banda_pb.js';
 import { permissionLabel, ruleLabel } from './permissions.ts';
 import { profileLabel } from './profiles.ts';
-import { projectName } from './projects.ts';
+import { projectName, titleOf } from './projects.ts';
 import { changeText, duration } from './pullrequests.ts';
 import { usd } from './format.ts';
 import { text } from './tools.ts';
@@ -69,7 +69,7 @@ export function mentionLine(item: Item, name: Name, threadId: string): Mention |
 		}
 		case 'overlap': {
 			const o = item.value;
-			return { before: 'Now overlaps with ', subject: o.title || 'Untitled thread', after: ` by ${name(o.ownerId)}: ${o.paths.join(', ')}`, href: `/t/${o.threadId}` };
+			return { before: 'Now overlaps with ', subject: titleOf(o), after: ` by ${name(o.ownerId)}: ${o.paths.join(', ')}`, href: `/t/${o.threadId}` };
 		}
 		case 'pullRequestChanged':
 			return { before: `${changeText(item.value, item.actor === 'system' ? '' : name(item.actor))}: `, subject: item.value.pullRequest!.title, href: `/t/${threadId}/pull` };

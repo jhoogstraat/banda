@@ -4,6 +4,7 @@
 	import { api } from '#lib/api.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { threads, unread } from '#lib/threads.svelte.js';
+	import { titleOf } from '#lib/projects.js';
 
 	// `version` changes with the parent's lineage events, which refetch the list.
 	let { threadId, version = 0 }: { threadId: string; version?: number } = $props();
@@ -30,7 +31,7 @@
 				class="flex max-w-52 shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 hover:bg-muted {unread(c) ? 'font-semibold' : 'text-muted-foreground'}"
 			>
 				<StatusDot status={c.status} />
-				<span class="truncate">{c.title || 'Untitled thread'}</span>
+				<span class="truncate">{titleOf(c)}</span>
 				{#if unread(c)}<span class="size-1.5 shrink-0 rounded-full bg-primary" aria-label="Unread"></span>{/if}
 			</a>
 		{/each}

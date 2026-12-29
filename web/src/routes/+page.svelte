@@ -2,6 +2,7 @@
 	import ForgeAction from '#lib/components/forge-action.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { ConnectError } from '@connectrpc/connect';
 	import BrainIcon from '@lucide/svelte/icons/brain';
 	import ContactRoundIcon from '@lucide/svelte/icons/contact-round';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
@@ -20,33 +21,31 @@
 	import Popover from '#lib/ui/popover.svelte';
 	import { api, settingsApi } from '#lib/api.js';
 	import ShieldIcon from '@lucide/svelte/icons/shield';
-	import { AuthMethod, LoginState, PermissionMode, type Attachment } from '#lib/gen/banda/v1/banda_pb.js';
-	import { permissionLabel, permissionModes } from '#lib/permissions.js';
-	import { profileLabel, profileLabels, profileName } from '#lib/profiles.js';
-	import { branchOf, noRepo, projects, threads } from '#lib/threads.svelte.js';
+	import type { Attachment } from '#lib/gen/banda/v1/banda_pb.js';
+	import { permissionModes } from '#lib/permissions.js';
+	import { profileLabel, profileOptions } from '#lib/profiles.js';
+	import { connectHint, defaultsOf, type Defaults } from '#lib/settings.js';
+	import { projects, threads } from '#lib/threads.svelte.js';
+	import { branchOf, noRepo } from '#lib/projects.js';
 
-	// A new thread is an empty chat: the first message creates it. The last choices are remembered
+	// A new thread is an empty chat: the first message creates it. The last repository is remembered
 	// (the app is a client-only SPA, so localStorage is always there).
-	const saved = (key: string, fallback: string) => localStorage.getItem(`banda.${key}`) ?? fallback;
-	let repoUrl = $state(threads.project || saved('repoUrl', ''));
+	let repoUrl = $state(threads.project || localStorage.getItem('banda.repoUrl') || '');
 	// Typed for this repository, else what its last thread started from.
 	const typedBranches: Record<string, string> = $state({});
 	const baseBranch = $derived(typedBranches[repoUrl] ?? branchOf([...threads.list, ...threads.mentioned], repoUrl));
-	// Not remembered: they start at the defaults from Settings (Banda's until loaded; '' profile: the API uses the default).
-	let model = $state(models[0]);
-	let effort = $state('high');
-	let permissions = $state(permissionLabel(PermissionMode.BYPASS));
-	let profile = $state('');
-	// Not remembered: every try runs (and bills) its own agent.
+	// Not remembered: it starts at the defaults from Settings (Banda's until loaded), and every try runs (and bills) its own agent.
+	let defaults = $state.raw(defaultsOf());
+	const picked = $state<Partial<Defaults>>({});
+	const chosen = $derived({ ...defaults, ...picked });
 	let tries = $state(tryOptions[0]);
 	// The Options chip names only what differs from these.
-	const defaults = $state({ model: models[0], effort: 'high', permissions: permissionLabel(PermissionMode.BYPASS), profile: '' });
 	const changed = $derived(
 		[
-			model !== defaults.model && model,
-			effort !== defaults.effort && effort,
-			profile !== defaults.profile && profileLabel(profile),
-			permissions !== defaults.permissions && permissions,
+			chosen.model !== defaults.model && chosen.model,
+			chosen.effort !== defaults.effort && chosen.effort,
+			chosen.profile !== defaults.profile && profileLabel(chosen.profile),
+			chosen.permissions !== defaults.permissions && chosen.permissions,
 			tries !== tryOptions[0] && tries
 		]
 			.filter(Boolean)
@@ -61,33 +60,16 @@
 		const repo = page.url.searchParams.get('repo');
 		if (repo) repoUrl = repo;
 	});
-	// A hint, not a gate: threads can still be started without a usable Claude account.
-	// Why the account isn't usable: no subscription login, or the API key method without a key.
-	let connect = $state<'' | 'login' | 'key'>('');
+	let connect = $state<ReturnType<typeof connectHint>>('');
 	let loginOpen = $state(false);
 	const checkAccount = () =>
-		settingsApi
-			.getSettings({})
-			.then(({ accounts, threadDefaults: d }) => {
-				if (!profile) {
-					// The first load: the defaults, not what was picked since (closing the login dialog reloads).
-					profile = d?.profile ?? '';
-					model = d?.model || model;
-					effort = d?.effort || effort;
-					if (d?.permissionMode) permissions = permissionLabel(d.permissionMode);
-					Object.assign(defaults, { model, effort, permissions, profile });
-				}
-				const a = accounts.find((a) => a.harness === 'claude');
-				if (!a) connect = '';
-				else if (a.authMethod === AuthMethod.API_KEY) connect = a.apiKeySet ? '' : 'key';
-				else connect = a.loginState === LoginState.LOGGED_IN ? '' : 'login';
-			})
-			.catch((e) => (error = `Couldn't load your defaults, so these are Banda's: ${e.message}`));
-	$effect(() => {
-		checkAccount();
-	});
+		settingsApi.getSettings({}).then(
+			({ accounts, threadDefaults }) => ([connect, defaults] = [connectHint(accounts), defaultsOf(threadDefaults)]),
+			(e) => (error = `Couldn't load your defaults, so these are Banda's: ${ConnectError.from(e).rawMessage}`)
+		);
 	let busy = $state(false);
 	let error = $state('');
+	checkAccount();
 
 	async function start(prompt: string, attachments: Attachment[]) {
 		if (!repoUrl) throw new Error('Choose a repository first.');
@@ -96,9 +78,9 @@
 			repoUrl: repoUrl === noRepo ? '' : repoUrl,
 			baseBranch,
 			prompt,
-			tries: raceTries(tries, model, effort),
-			permissionMode: permissionModes[permissions] ?? PermissionMode.BYPASS,
-			profile,
+			tries: raceTries(tries, chosen.model, chosen.effort),
+			permissionMode: permissionModes[chosen.permissions],
+			profile: chosen.profile,
 			attachments
 		});
 		await goto(threads.length > 1 ? `/compare?race=${threads[0].raceId}` : `/t/${threads[0].id}`);
@@ -144,10 +126,10 @@
 							<span class="max-w-56 truncate">Options{changed ? ` · ${changed}` : ''}</span>
 						</Chip>
 					{/snippet}
-					<OptionMenu label="Model" icon={CpuIcon} bind:value={model} options={models} />
-					<OptionMenu label="Effort" icon={BrainIcon} bind:value={effort} options={efforts} />
-					<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => profileLabel(profile), (v) => (profile = profileName(v))} options={profileLabels} />
-					<OptionMenu label="Permissions" icon={ShieldIcon} bind:value={permissions} options={Object.keys(permissionModes)} />
+					<OptionMenu label="Model" icon={CpuIcon} bind:value={() => chosen.model, (model) => (picked.model = model)} options={models} />
+					<OptionMenu label="Effort" icon={BrainIcon} bind:value={() => chosen.effort, (effort) => (picked.effort = effort)} options={efforts} />
+					<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => chosen.profile, (profile) => (picked.profile = profile)} options={profileOptions} />
+					<OptionMenu label="Permissions" icon={ShieldIcon} bind:value={() => chosen.permissions, (permissions) => (picked.permissions = permissions)} options={Object.keys(permissionModes)} />
 					<OptionMenu label="Try N ways" icon={SplitIcon} bind:value={tries} options={tryOptions} />
 				</Popover>
 			{/snippet}

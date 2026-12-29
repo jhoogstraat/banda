@@ -7,7 +7,7 @@
 	import OptionMenu from '#lib/components/option-menu.svelte';
 	import { api } from '#lib/api.js';
 	import type { Attachment, Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { profileLabel, profileLabels, profileName } from '#lib/profiles.js';
+	import { profileOptions, profiles } from '#lib/profiles.js';
 	import { threads } from '#lib/threads.svelte.js';
 	import Dialog from '#lib/ui/dialog.svelte';
 
@@ -15,7 +15,7 @@
 
 	const draft = untrack(() => draftOf(`spawn-${thread.id}`));
 	// Starts at the parent's, as in the API.
-	let profile = $state(untrack(() => thread.profile));
+	let profile = $state(untrack(() => thread.profile || profiles[0].name));
 	let error = $state('');
 	let busy = $state(false);
 
@@ -39,7 +39,7 @@
 	{#if error}<p role="alert" class="text-destructive">{error}</p>{/if}
 	<MessageBox {draft} send={spawn} bind:error bind:busy disabled={busy} wants="text" submit="Spawn" placeholder="What should it work on?" inputClass="min-h-28">
 		{#snippet chips()}
-			<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={() => profileLabel(profile), (v) => (profile = profileName(v))} options={profileLabels} />
+			<OptionMenu label="Profile" icon={ContactRoundIcon} bind:value={profile} options={profileOptions} />
 		{/snippet}
 	</MessageBox>
 </Dialog>

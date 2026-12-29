@@ -1,4 +1,5 @@
 import type { Overlap, ReviewComment } from './gen/banda/v1/banda_pb.js';
+import { titleOf } from './projects.ts';
 
 // A diff line numbered in the base (`old`) and the branch (`new`) version of its file.
 // Hunk headers and "\ No newline" lines have neither.
@@ -86,4 +87,4 @@ export function notesOf(file: DiffFile, notes: Note[]) {
 }
 
 /** What the threads that also change a file are called. */
-export const sharedWith = (path: string, overlaps: Overlap[]) => overlaps.filter((o) => o.paths.includes(path)).map((o) => o.title || 'Untitled thread');
+export const sharedWith = (path: string, overlaps: Overlap[]) => overlaps.filter((o) => o.paths.includes(path)).map(titleOf);

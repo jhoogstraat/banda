@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { raceTitle } from '#lib/inbox.js';
-	import { diffStats, differences, isPicked, judgePrompt, seconds, tryLabels } from '#lib/race.js';
+	import { changesTry, diffStats, differences, isPicked, judgePrompt, races as racesOf, seconds, tryLabels } from '#lib/race.js';
 	import { usd } from '#lib/format.js';
 	import { page } from '$app/state';
 	import { Code, ConnectError } from '@connectrpc/connect';
@@ -39,9 +39,7 @@
 	async function load() {
 		try {
 			if (!raceId && !threadIds.length) {
-				const by = new Map<string, Thread[]>();
-				for (const t of (await api.listThreads({ races: true })).threads) by.set(t.raceId, [...(by.get(t.raceId) ?? []), t]);
-				races = [...by.values()];
+				races = racesOf((await api.listThreads({ races: true })).threads);
 				return;
 			}
 			entries = (await api.raceCompare({ raceId, threadIds })).entries;
@@ -80,7 +78,7 @@
 				const k = event.kind;
 				if (k.case === 'agentTextDelta') streaming[id] += k.value.text;
 				if (k.case === 'agentText') streaming[id] = '';
-				if (['agentText', 'turnEnded', 'diffChanged', 'statusChanged', 'agentSettings', 'forkNote'].includes(k.case!)) refresh(id);
+				if (changesTry(k)) refresh(id);
 			}
 		});
 	}

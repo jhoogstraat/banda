@@ -47,6 +47,7 @@ test('a review sent from compare reaches the teammate it mentions', async ({ as 
 	const [a, b] = threads.map((t) => alice.thread(t.id));
 	await Promise.all([a.waitForStatus(Status.AWAITING_INPUT), b.waitForStatus(Status.AWAITING_INPUT)]);
 	const inbox = listen((signal) => bob.threads.inboxWatch({}, { signal }));
+	await inbox.until(() => true, 'bob’s first sign-in, for the page to know them');
 	const page = await alice.page();
 	await page.goto(`/compare?race=${threads[0].raceId}`);
 	await page.locator('[data-file="hello1.txt"]').first().getByRole('button', { name: 'Comment on line 1' }).click();

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { api } from '#lib/api.js';
-	import type { BriefItem } from '#lib/gen/banda/v1/banda_pb.js';
 	import { Loaded } from '#lib/loaded.svelte.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/format.js';
+	import { briefSections, titleOf } from '#lib/projects.js';
 
 	// What happened since my last visit. Loading it is seeing it: the next visit starts from here.
 	const loaded = new Loaded(async () => {
@@ -15,16 +15,7 @@
 	let more = $state<Record<string, boolean>>({});
 
 	const me = $derived(threads.me?.id ?? '');
-	const sections = $derived(
-		brief
-			? ([
-					['Waiting on you', brief.waiting],
-					['Finished', brief.finished],
-					['Sub-threads started', brief.spawned],
-					['Settled', brief.settled]
-				] as [string, BriefItem[]][]).filter(([, list]) => list.length)
-			: []
-	);
+	const sections = $derived(brief ? briefSections(brief) : []);
 </script>
 
 {#if loaded.error}
@@ -48,7 +39,7 @@
 							<li>
 								<a href="/t/{i.threadId}" class="flex items-baseline gap-1.5 rounded px-1 py-0.5 text-sm hover:bg-accent" title={i.text}>
 									{#if i.ownerId !== me}<span class="shrink-0 text-xs text-muted-foreground">{userName(i.ownerId)}</span>{/if}
-									<span class="shrink-0 truncate font-medium md:max-w-[50%]">{i.title || 'Untitled thread'}</span>
+									<span class="shrink-0 truncate font-medium md:max-w-[50%]">{titleOf(i)}</span>
 									<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{i.text}</span>
 									<span class="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(i.time, threads.now)}</span>
 								</a>
