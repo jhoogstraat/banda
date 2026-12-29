@@ -189,6 +189,47 @@ func TestAskEndsWithTheRunner(t *testing.T) {
 	}
 }
 
+// The runner of an environment that started under Banda 1.1.0 doesn't say which
+// request it answers. Its turns run and end, its agent's requests are answered,
+// and what waits for an answer fails after a while instead of hanging.
+func TestRunnerWithoutRequestIds(t *testing.T) {
+	s := testService(t, nil)
+	r := running(t, s, store.Thread{ID: "t", State: thread.State{Status: thread.AwaitingInput}})
+	ctx := WithUser(t.Context(), "alice")
+	s.received(ctx, "t", r, ready(false))
+	if _, err := s.SendMessage(ctx, &bandav1.SendMessageRequest{ThreadId: "t", Message: &bandav1.Message{Text: "go"}}); err != nil {
+		t.Fatal(err)
+	}
+	s.received(ctx, "t", r, says(&bandav1.PermissionRequested{Id: "p", ToolName: "Bash"}))
+	if _, err := s.PermissionAnswer(ctx, &bandav1.PermissionAnswerRequest{ThreadId: "t", RequestId: "p", Decision: bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Interrupt(ctx, &bandav1.ThreadRef{ThreadId: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	var told []string
+	for len(r.out) > 0 {
+		told = append(told, strings.TrimPrefix(fmt.Sprintf("%T", (<-r.out).Kind), "*bandav1.ConnectResponse_"))
+	}
+	if got := strings.Join(told, " "); !strings.HasSuffix(got, "Prompt Permission Stop") {
+		t.Errorf("the runner was told %s", got)
+	}
+
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	go func() {
+		<-r.out
+		s.received(ctx, "t", r, &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_FileResponse{FileResponse: &bandav1.FileResponse{Content: "x"}}})
+	}()
+	if _, err := s.ReadFile(short, &bandav1.ReadFileRequest{ThreadId: "t", Path: "x"}); connect.CodeOf(err) != connect.CodeDeadlineExceeded || !strings.Contains(err.Error(), "did not answer") {
+		t.Errorf("reading a file: %v", err)
+	}
+	s.received(ctx, "t", r, says(&bandav1.TurnEnded{Prompts: 1}))
+	if got := get(t, s, "t"); got.Status != thread.AwaitingInput || got.Turns != 0 {
+		t.Errorf("after its turn the thread is %s with %d turns", got.Status, got.Turns)
+	}
+}
+
 // Choosing the login the thread runs on already leaves its environment alone.
 func TestSameTeamIdentity(t *testing.T) {
 	s := testService(t, nil)

@@ -30,6 +30,30 @@ func said(text string) *bandav1.Event {
 	return &bandav1.Event{Actor: "agent", Kind: &bandav1.Event_AgentText{AgentText: &bandav1.AgentText{Text: text}}}
 }
 
+// A database holds what earlier versions stored: fields, kinds and enum values
+// dropped since are left out, the rest is read.
+func TestEventsOfEarlierVersions(t *testing.T) {
+	s, ctx := open(t), t.Context()
+	if err := s.Create(ctx, Thread{ID: "t", State: thread.State{OwnerID: "alice", Status: thread.Suspended, Mode: thread.AgentMode},
+		Activity: &bandav1.TeamActivity{Text: "a"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE threads SET activity = activity || '{"dropped": 1}';
+		INSERT INTO events (thread_id, seq, body) VALUES
+		('t', 1, '{"seq": "1", "actor": "bob", "dropped": [1], "message": {"text": "hi", "dropped": {"a": 1}}}'),
+		('t', 2, '{"seq": "2", "actor": "system", "droppedKind": {"text": "x"}}'),
+		('t', 3, '{"seq": "3", "actor": "system", "statusChanged": {"status": "STATUS_DROPPED", "reason": "r"}}')`); err != nil {
+		t.Fatal(err)
+	}
+	events, err := s.Events(ctx, "t", 0)
+	if err != nil || len(events) != 3 || events[0].GetMessage().GetText() != "hi" || events[1].Seq != 2 || events[2].GetStatusChanged().GetReason() != "r" {
+		t.Errorf("read %v, %v", events, err)
+	}
+	if got, err := s.Get(ctx, "t"); err != nil || got.Activity.GetText() != "a" {
+		t.Errorf("the activity is %v, %v", got.Activity, err)
+	}
+}
+
 // The palette asks for everyone's threads by title: none may be missing.
 func TestRecent(t *testing.T) {
 	s, ctx := open(t), t.Context()

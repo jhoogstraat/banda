@@ -130,7 +130,8 @@ func Open(ctx context.Context, url string) (*Store, error) {
 func New(db *pgxpool.Pool) *Store { return &Store{db} }
 
 // marshal and unmarshal are how jsonb is written and read: messages as
-// protojson, anything else as plain JSON. pgx passes messages as structs, not
+// protojson, anything else as plain JSON. What an earlier version stored may
+// have fields and enum values since dropped: they are left out. pgx passes messages as structs, not
 // pointers, and asks for a pointer to a pointer.
 func marshal(v any) ([]byte, error) {
 	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Struct && reflect.PointerTo(rv.Type()).Implements(reflect.TypeFor[proto.Message]()) {
@@ -150,7 +151,7 @@ func unmarshal(data []byte, v any) error {
 		v = rv.Interface()
 	}
 	if m, ok := v.(proto.Message); ok {
-		return protojson.Unmarshal(data, m)
+		return protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(data, m)
 	}
 	return json.Unmarshal(data, v)
 }
