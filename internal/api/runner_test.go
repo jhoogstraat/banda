@@ -382,6 +382,18 @@ func TestRunnerWithoutRequestIds(t *testing.T) {
 	}
 }
 
+// A thread costs what its turns did.
+func TestThreadCost(t *testing.T) {
+	s := testService(t, nil)
+	r := running(t, s, store.Thread{ID: "t", State: thread.State{Status: thread.AwaitingInput}, CostUSD: 1})
+	for _, cost := range []float64{0.25, 0.5} {
+		s.received(t.Context(), "t", r, says(&bandav1.TurnEnded{CostUsd: cost}))
+	}
+	if w, err := s.store.Works(t.Context(), []string{"t"}); err != nil || w["t"].CostUSD != 1.75 || w["t"].Turns != 2 {
+		t.Errorf("the thread's work: %+v, %v", w["t"], err)
+	}
+}
+
 // Choosing the login the thread runs on already leaves its environment alone.
 func TestSameTeamIdentity(t *testing.T) {
 	s := testService(t, nil)

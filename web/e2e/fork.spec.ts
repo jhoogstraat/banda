@@ -16,20 +16,23 @@ test('a teammate forks a thread with commits: the fork is theirs, starts from th
 	expect((await src.of('forkNote')).filter((n) => n.threadId === fork.id)).toHaveLength(1);
 });
 
-test('a race of 2 runs both tries on their models; compare shows them; picking one settles and pauses the other and notes it in both', { tag: '@key' }, async ({ as }) => {
+test('a race of 2 runs both tries on their models; compare shows them, and what each turn cost; picking one settles and pauses the other and notes it in both', { tag: '@key' }, async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const [a, b] = await alice.race([{}, { model: 'claude-sonnet-5-5' }]);
 	await a.waitForStatus(Status.AWAITING_INPUT);
 	expect(await a.reply()).toContain('with claude-opus-5-5');
 	await b.waitForStatus(Status.AWAITING_INPUT);
 	expect(await b.reply()).toContain('with claude-sonnet-5-5');
+	await test.step('claude reports its session’s total: each turn shows its own cost, also after a resume, and a try costs what its turns did', async () => {
+		await a.say('e2e-cost:0.02');
+		await a.snooze();
+		await a.podGone();
+		await a.say('e2e-cost:0.03');
+		expect((await a.of('turnEnded')).map((e) => e.costUsd.toFixed(2))).toEqual(['0.01', '0.02', '0.03']);
+	});
 	const { entries } = await alice.threads.raceCompare({ raceId: (await a.get()).raceId });
-	expect(entries).toHaveLength(2);
-	for (const e of entries) {
-		expect(e.turns).toBe(1);
-		expect(e.costUsd).toBeGreaterThan(0);
-		expect(e.diff).toContain('hello1.txt');
-	}
+	expect(entries.map((e) => [e.thread?.id, e.turns, e.costUsd.toFixed(2)])).toEqual([[a.id, 3, '0.06'], [b.id, 1, '0.01']]);
+	for (const e of entries) expect(e.diff).toContain('hello1.txt');
 	await refused(bob.threads.racePick({ threadId: a.id }), 'only the thread owner can do this');
 	await alice.threads.racePick({ threadId: a.id });
 	const other = await b.get();

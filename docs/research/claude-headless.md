@@ -27,7 +27,7 @@ To see for yourself, write a test beside `contract_test.go` and run `mise run co
 - **Look at `is_error`, not `subtype`**: a failed request ends as `"subtype":"success","is_error":true,"terminal_reason":"api_error"` [contract].
 - `system/init` comes at every turn, not once [seen].
 - An `assistant` line holds one finished content block (seen in October 2026, not checked again), with `stop_reason` still null [seen].
-- **`total_cost_usd` is the session's total so far, not the turn's cost**, and it goes on after a restart with `--resume` [seen]. On a subscription it is an estimate, not a bill [doc].
+- **`total_cost_usd` is the session's total so far, not the turn's cost.** `--resume` goes on from the total of the session's last clean exit (SIGTERM is one): a killed process forgets what it spent. `/clear` starts another session, at zero; the next `--resume` finds the first one again, with its conversation and its total. The runner's `costs` works out each turn's [contract]. On a subscription it is an estimate, not a bill [doc].
 - **Background work would start turns nobody asked for.** By default a subagent runs in the background: its tool result comes at once, its work ends after the turn's `result`, and then the CLI starts a turn by itself (seen in October 2026). `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` takes `run_in_background` from Agent and Bash [contract].
 - `/compact`, the repository's commands and its skills run when the prompt starts with the slash. Any text before it makes it an ordinary prompt. A compaction sends `system/compact_boundary` and a `result` with `num_turns` 0 [contract].
 
@@ -60,4 +60,4 @@ The runner starts `claude` with `--permission-mode default --permission-prompt-t
 
 ## Raising `CLAUDE_VERSION`
 
-`mise run contract` runs in CI. Then check the claims marked [seen], make `deploy/fake-claude` follow what changed, and read the changelog for "sign-in", "stream-json" and `-p`. The login fixes since 2.1.301 are in [claude-login.md](claude-login.md#what-logs-everyone-out). Known to come: `keep_alive` lines on stream-json (2.1.333), which the runner ignores like any unknown type.
+`mise run contract` runs in CI. Then check the claims marked [seen], make `deploy/fake-claude` follow what changed, and read the changelog for "sign-in", "stream-json" and `-p`. The login fixes since 2.1.301 are in [claude-login.md](claude-login.md#what-logs-everyone-out). Known to come: `keep_alive` lines on stream-json (2.1.333), which the runner ignores like any unknown type. The contract tests were tried on 2.1.358 (2026-12-29): all pass but `TestContractTurn`, as that version keeps the task tools and Banda's MCP tools out of the request until the model looks for them with `ToolSearch`. `ENABLE_TOOL_SEARCH=false` offers them as before, and then it passes too.

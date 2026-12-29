@@ -78,6 +78,7 @@ type Thread struct {
 	WakeParent     bool       // its reports start a turn of the parent's agent
 	WokeParent     *time.Time `db:"woke_parent_at"` // when it last did
 	Handoffs       int        // accepted handoffs; each starts a new Claude Code session
+	CostUSD        float64    // what its turns cost
 	CreatedAt      time.Time  `store:"read"`
 	UpdatedAt      time.Time  `store:"read"` // when an event was last stored
 	EnvStartedAt   time.Time  // when the environment was last started
@@ -392,7 +393,7 @@ type Work struct {
 
 // Works returns the Work of each of the threads, by id.
 func (s *Store) Works(ctx context.Context, ids []string) (map[string]Work, error) {
-	works, err := all[Work](ctx, s, `SELECT t.id, count(e.seq), coalesce(sum((e.body->'turnEnded'->>'costUsd')::float8), 0),
+	works, err := all[Work](ctx, s, `SELECT t.id, count(e.seq), t.cost_usd,
 		coalesce(sum((e.body->'turnEnded'->>'durationMs')::bigint), 0)::bigint,
 		coalesce((SELECT a.body->'agentText'->>'text' FROM events a WHERE a.thread_id = t.id AND a.kind = 'agentText' ORDER BY a.seq DESC LIMIT 1), ''), t.diff
 		FROM threads t LEFT JOIN events e ON e.thread_id = t.id AND e.kind = 'turnEnded' WHERE t.id = ANY($1) GROUP BY t.id`, ids)

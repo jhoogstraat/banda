@@ -72,7 +72,7 @@ type testedAgent struct {
 // testAgent is an agent without a process: its events land in sent.
 func testAgent(t *testing.T) (a *testedAgent, sent *[]*bandav1.Event) {
 	a, sent = &testedAgent{in: &input{}}, &[]*bandav1.Event{}
-	a.agent = agent{claudeProc: &claudeProc{stdin: a.in}, perms: newPermissions(), send: func(e *bandav1.Event) error {
+	a.agent = agent{claudeProc: &claudeProc{stdin: a.in, costs: newCosts("s", false)}, perms: newPermissions(), send: func(e *bandav1.Event) error {
 		*sent = append(*sent, e)
 		return nil
 	}, loggedOut: func() { t.Error("logged out") }}

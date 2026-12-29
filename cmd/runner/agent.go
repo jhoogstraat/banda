@@ -164,6 +164,7 @@ func (a *agent) handle(raw []byte) error {
 			// The CLI folds prompts into a running turn, so a result can end several.
 			te.Prompts = min(te.Prompts, int32(a.pending))
 			a.pending -= int(te.Prompts)
+			te.CostUsd = a.costs.turn(l.SessionID, te.CostUsd)
 			a.rejected = false
 			clear(a.perms.pending)
 		}
@@ -199,7 +200,11 @@ func (a *agent) stop() error {
 	a.stdin.Close()
 	for range a.lines {
 	}
-	return a.cmd.Wait()
+	err := a.cmd.Wait()
+	if a.cmd.ProcessState.Exited() { // not killed
+		a.costs.save()
+	}
+	return err
 }
 
 // readLines sends each line of out until it ends.

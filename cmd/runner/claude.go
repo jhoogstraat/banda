@@ -42,6 +42,7 @@ type line struct {
 		} `json:"delta"`
 	} `json:"event"`
 	// result
+	SessionID    string  `json:"session_id"`
 	IsError      bool    `json:"is_error"`
 	Result       string  `json:"result"`
 	DurationMS   int64   `json:"duration_ms"`
@@ -249,6 +250,7 @@ type claudeProc struct {
 	stdin io.WriteCloser
 	// newSession: there was no transcript to resume.
 	newSession bool
+	costs      *costs
 }
 
 func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
@@ -313,7 +315,7 @@ func startClaude(ctx context.Context, s settings) (*claudeProc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	c := &claudeProc{cmd: cmd, lines: readLines(stdout), stdin: stdin, newSession: !resume}
+	c := &claudeProc{cmd: cmd, lines: readLines(stdout), stdin: stdin, newSession: !resume, costs: newCosts(sid, resume)}
 	// Its reply lists the slash commands, for the owner's composer (translate).
 	return c, c.write(controlRequest(map[string]any{"subtype": "initialize", "hooks": nil}))
 }

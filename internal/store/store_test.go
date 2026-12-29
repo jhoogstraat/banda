@@ -77,7 +77,7 @@ func TestThreadRoundTrip(t *testing.T) {
 		ID: "t", Title: "T", RepoURL: "r", BaseBranch: "main", Branch: "b", Model: "m", Effort: "e", Profile: "spec", PendingPrompt: "p", TeamIdentity: true,
 		PendingImages: []string{"i"}, PendingTeammate: true, RunnerHash: "h", Additions: 1, Deletions: 2, DeliveredSeq: 3, AutoPush: "x", EnvDeleteAt: &at, EnvDeleted: true, EnvPushed: true, SessionMoved: true,
 		PermissionMode: "ask", Permissions: map[string]string{"1": "Bash"}, AllowedTools: []string{"Edit"}, ForkTurn: 4, RaceID: "race", ParentID: "parent",
-		WakeParent: true, WokeParent: &at, Handoffs: 5, EnvStartedAt: at, Activity: &bandav1.TeamActivity{Text: "a"}}
+		WakeParent: true, WokeParent: &at, Handoffs: 5, CostUSD: 2, EnvStartedAt: at, Activity: &bandav1.TeamActivity{Text: "a"}}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[Thread]()) { // a new field must be covered here
 		if f.Tag.Get("store") == "" && f.Name != "APIKey" && f.Name != "ForkedFrom" && reflect.ValueOf(want).FieldByIndex(f.Index).IsZero() {
 			t.Fatalf("%s is not set", f.Name)

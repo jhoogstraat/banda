@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -744,6 +746,46 @@ func TestContractResume(t *testing.T) {
 	if r.Model != "claude-sonnet-5-5" || string(r.OutputConfig) != `{"effort":"low"}` || !strings.Contains(string(b), "first prompt") || !strings.Contains(sys, spec) {
 		t.Errorf("resumed request: model %s, output_config %s, has the first prompt %v, has the spec profile %v",
 			r.Model, r.OutputConfig, strings.Contains(string(b), "first prompt"), strings.Contains(sys, spec))
+	}
+}
+
+// Every turn here costs the same, and the runner says so (costs) though claude
+// reports its session's total: over a restart, after a kill, which loses what
+// claude spent since it started, around /clear and in a new session.
+func TestContractCost(t *testing.T) {
+	contractEnv(t)
+	newFakeAPI(t, nil)
+	var got, totals []float64
+	turn := func(s *session, text string) {
+		s.say(text)
+		events, line := s.result(nil)
+		var l struct {
+			Total float64 `json:"total_cost_usd"`
+		}
+		json.Unmarshal([]byte(line), &l)
+		got, totals = append(got, events[len(events)-1].GetTurnEnded().CostUsd), append(totals, l.Total)
+	}
+	for _, end := range []os.Signal{nil, os.Kill, syscall.SIGTERM, nil} {
+		s := start(t, settings{})
+		turn(s, "hi")
+		turn(s, "hi")
+		if end == nil {
+			turn(s, "/clear")
+			turn(s, "hi")
+		} else {
+			s.cmd.Process.Signal(end)
+		}
+		s.stop()
+	}
+	os.RemoveAll(filepath.Join(configDir(), "projects"))
+	turn(start(t, settings{}), "hi")
+	for i, turns := range []float64{1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1} {
+		if one := got[0]; one <= 0 || math.Abs(got[i]-turns*one) > one/100 {
+			t.Fatalf("the turns cost %v, want the first's cost but for /clear; claude's totals: %v", got, totals)
+		}
+	}
+	if math.Abs(totals[4]-totals[6]) > got[0]/100 {
+		t.Errorf("a killed claude's total goes on: costs needs its file no more; claude's totals: %v", totals)
 	}
 }
 

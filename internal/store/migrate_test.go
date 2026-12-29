@@ -103,6 +103,31 @@ func TestMigrateExistingDatabase(t *testing.T) {
 	}
 }
 
+// 1.1.0 stored the session's total as each turn's cost: a thread costs what its sessions' last totals add up to.
+func TestMigrateCosts(t *testing.T) {
+	db, ctx := testDB(t), context.Background()
+	migrateTo(t, db, "0018_costs.sql")
+	if _, err := db.Exec(ctx, `
+		INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode)
+			SELECT id, 'alice', '', '', '', '', '', '', 'suspended', 'agent' FROM unnest(ARRAY['one', 'two', 'none']) id;
+		INSERT INTO events (thread_id, seq, body) SELECT thread, seq, jsonb_build_object('turnEnded', body::jsonb) FROM (VALUES
+			('one', 1, '{"costUsd": 0.25}'), ('one', 2, '{"costUsd": 0.75}'), ('one', 3, '{"isError": true}'),
+			('two', 1, '{"costUsd": 2}'), ('two', 2, '{"costUsd": 3}'), ('two', 3, '{"costUsd": 0.5}'),
+			('none', 1, '{"isError": true}')) x(thread, seq, body)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embedded(t)); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := db.QueryRow(ctx, `SELECT string_agg(concat_ws(' ', id, cost_usd), ', ' ORDER BY id) FROM threads`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "none 0, one 0.75, two 3.5"; got != want {
+		t.Errorf("costs %s, want %s", got, want)
+	}
+}
+
 func TestMigrateFailureRollsBack(t *testing.T) {
 	db, ctx := testDB(t), context.Background()
 	fsys := with(t, map[string]string{
