@@ -46,7 +46,7 @@ Everything is a mise task (`mise tasks` lists them), with settings from the envi
 
 **`mise run e2e`**: the end-to-end suite in `web/e2e` ([Playwright](https://playwright.dev)), API and browser tests with a fake agent (`deploy/fake-claude`).
 
-- **Arguments** go to Playwright: `mise run e2e -- e2e/fork.spec.ts`, `-- -g "race"`, `-- --grep @key` for the main journeys and security guarantees, which is what CI runs on `main`. `E2E_WORKERS` sets the parallelism (default 4).
+- **Arguments** go to Playwright: `mise run e2e -- e2e/fork.spec.ts`, `-- -g "race"`, `-- --grep @key` for the main journeys and security guarantees, which is what CI runs on `main`. `E2E_WORKERS` sets the parallelism (default 4); the whole suite took 12 minutes with 6 on an otherwise quiet Mac.
 - **Each run has a world of its own**, named after the checkout: namespace, database, image and APIs. It is deleted afterwards in the background; `E2E_KEEP=1` keeps it. `E2E_IMAGE` names a fake image built already. Only a change to `deploy/sandbox.Dockerfile` or `deploy/e2e-pre-receive` costs an image build.
 - **When one fails**, `pnpm -C web exec playwright show-report` has the trace and the thread's last events. The API's log is in `/tmp/banda-e2e-<run>/`.
 - **How to write one**: arrange through the API, look through roles and accessible names, wait on facts (a status, an event), never on time. Never mock the API; `page.route` only where one failing call is the point. For timing, use the fake agent's directives (hold a turn, crash, echo the prompt), the holdable git origin, or an API of the test's own.

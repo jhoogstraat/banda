@@ -24,7 +24,7 @@ Everyone reads every thread. The sidebar shows yours, by what they need:
 
 **Attachments**: paste, drop or pick up to 5 files a message: images (PNG, JPEG, GIF, WebP, up to 5 MB) and text files (UTF-8, up to 256 KB).
 
-**Slash commands**: type `/` for Claude Code's own, the repository's and your own commands and skills. One works only as the whole message.
+**Slash commands**: type `/` for Claude Code's own, the repository's and your own commands and skills. One works only as the whole message. After `/clear` the agent, and a fork of the thread, know nothing from before it; the page still shows it.
 
 **While the agent works**, your next message joins the running turn or waits for its end. The line above the composer says what it is doing, or that Anthropic is overloaded and it tries again; its task list is pinned there. The round button stops it.
 
