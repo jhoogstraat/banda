@@ -323,6 +323,111 @@
 	@apply bg-attention ring-2 ring-attention/30 highlighter:ring-1 highlighter:ring-foreground highlighter:dark:ring-2 highlighter:dark:ring-attention/30;
 }
 
+/* What lib/chat/markdown.svelte renders. */
+@layer components {
+	.markdown {
+		@apply min-w-0;
+		> * + *,
+		:is(li > div, blockquote, details, [data-note] > div) > * + * {
+			@apply mt-3;
+		}
+		:is(h1, h2, h3, h4, h5, h6) {
+			@apply font-semibold;
+		}
+		> :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+			@apply mt-5;
+		}
+		h1 {
+			@apply text-2xl;
+		}
+		h2 {
+			@apply text-xl;
+		}
+		h3 {
+			@apply text-lg;
+		}
+		:is(h4, h5, h6) {
+			@apply text-base;
+		}
+		strong {
+			@apply font-semibold;
+		}
+		a {
+			@apply font-medium wrap-anywhere underline underline-offset-2 hover:text-foreground/80;
+		}
+		:not(pre) > code,
+		kbd {
+			@apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.9em] wrap-anywhere;
+		}
+		blockquote {
+			@apply border-l-4 pl-4 text-muted-foreground;
+		}
+		.alert {
+			@apply border-current py-1;
+			> :not(strong) {
+				@apply text-foreground;
+			}
+		}
+		:is(ol, ul) {
+			@apply ml-5 list-outside space-y-1.5;
+		}
+		ol {
+			@apply list-decimal;
+		}
+		ul {
+			@apply list-disc;
+		}
+		.task {
+			@apply -ml-5 flex list-none items-baseline gap-2;
+		}
+		summary {
+			@apply cursor-pointer;
+		}
+		hr {
+			@apply my-5;
+		}
+		del {
+			@apply text-muted-foreground;
+		}
+		table {
+			@apply w-full border-collapse text-sm;
+		}
+		:is(th, td) {
+			@apply max-w-100 min-w-24 px-4 py-2.5 wrap-break-word;
+		}
+		th:not([align]) {
+			@apply text-left;
+		}
+		thead {
+			@apply bg-muted/80;
+		}
+		tbody tr {
+			@apply border-t;
+		}
+	}
+
+	/* GitHub's colors for code, by the kinds of lib/chat/highlight.ts. */
+	.code-keyword {
+		color: light-dark(#cf222e, #ff7b72);
+	}
+	.code-string {
+		color: light-dark(#0a3069, #a5d6ff);
+	}
+	.code-number,
+	.code-attr {
+		color: light-dark(#0550ae, #79c0ff);
+	}
+	.code-comment {
+		color: light-dark(#59636e, #9198a1);
+	}
+	.code-title {
+		color: light-dark(#8250df, #d2a8ff);
+	}
+	.code-type {
+		color: light-dark(#953800, #ffa657);
+	}
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

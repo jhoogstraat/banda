@@ -32,7 +32,8 @@
 	} from '#lib/components/ai-elements/conversation/index.js';
 	import { Loader } from '#lib/components/ai-elements/loader/index.js';
 	import type { PromptInputMessage } from '#lib/components/ai-elements/prompt-input/index.js';
-	import ChatItem, { agentText } from '#lib/components/chat-item.svelte';
+	import Markdown from '#lib/chat/markdown.svelte';
+	import ChatItem from '#lib/components/chat-item.svelte';
 	import Composer, { useAsDraft } from '#lib/components/composer.svelte';
 	import ForkDialog from '#lib/components/fork-dialog.svelte';
 	import HandoffDialog from '#lib/components/handoff-dialog.svelte';
@@ -479,7 +480,7 @@
 						</div>
 					{/each}
 
-					{#if chat.streaming}{@render agentText(chat.streaming)}{/if}
+					{#if chat.streaming}<Markdown text={chat.streaming} live class="font-prose text-sm" />{/if}
 					{#if thread?.status === Status.STARTING}
 						<!-- What Kubernetes says the start waits on (ephemeral, see EnvWaiting); a start that can't succeed turns errored. -->
 						<div class="flex items-start gap-2 text-sm text-muted-foreground" aria-live="polite">

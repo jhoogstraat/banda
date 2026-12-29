@@ -225,3 +225,29 @@ test.describe('browser', () => {
 		expect((await fetch(`${API}/`)).headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
 	});
 });
+
+test('a picture or link in agent text: nothing is asked of another site until the person says so', { tag: '@key' }, async ({ as }) => {
+	const alice = as('alice');
+	const t = await alice.create({ prompt: 'e2e-noop' });
+	await t.waitForStatus(Status.AWAITING_INPUT);
+	const page = await alice.page();
+	const asked: string[] = [];
+	page.context().on('request', (r) => void (new URL(r.url()).host !== new URL(API).host && asked.push(r.url())));
+	await page.context().route(/pictures\.invalid/, (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }));
+	await page.goto(`/t/${t.id}`);
+	const body = ['![the plan](https://pictures.invalid/a.png?leak=1)', '<img src="https://pictures.invalid/b.png" alt="as HTML">', '[a link](https://pictures.invalid/c)', '[a script](javascript:alert(1))'].join('\n\n');
+	await t.turn(() => t.send(`e2e-noop e2e-echo\n\n${body}`));
+
+	await expect(page.getByRole('button', { name: /^the plan/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^as HTML/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'a script' })).toHaveCount(0);
+	await page.getByRole('link', { name: 'a link' }).click();
+	const ask = page.getByRole('dialog', { name: 'Open external link?' });
+	await expect(ask).toContainText('https://pictures.invalid/c');
+	await ask.getByRole('button', { name: 'Cancel' }).click();
+	expect(asked).toEqual([]);
+
+	await page.getByRole('button', { name: /^the plan/ }).click();
+	await expect(page.getByRole('img', { name: 'the plan' })).toHaveAttribute('src', 'https://pictures.invalid/a.png?leak=1');
+	await expect.poll(() => asked).toEqual(['https://pictures.invalid/a.png?leak=1']);
+});

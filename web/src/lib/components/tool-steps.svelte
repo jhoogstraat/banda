@@ -3,7 +3,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
 	import { Loader } from '#lib/components/ai-elements/loader/index.js';
-	import { Reasoning, ReasoningContent, ReasoningTrigger } from '#lib/components/ai-elements/reasoning/index.js';
+	import Markdown from '#lib/chat/markdown.svelte';
 	import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '#lib/components/ui/collapsible/index.js';
 	import type { Step, Tool } from '#lib/events.js';
 	import { describe, plural } from '#lib/tools.js';
@@ -24,10 +24,10 @@
 	{#if s.kind === 'tool'}
 		<ToolCall tool={s} />
 	{:else}
-		<Reasoning defaultOpen={false} class="mb-0">
-			<ReasoningTrigger><BrainIcon class="size-4" /> Thinking</ReasoningTrigger>
-			<ReasoningContent content={s.text} />
-		</Reasoning>
+		<Collapsible>
+			<CollapsibleTrigger class="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><BrainIcon class="size-4" /> Thinking</CollapsibleTrigger>
+			<CollapsibleContent class="mt-3"><Markdown text={s.text} class="text-sm text-muted-foreground" /></CollapsibleContent>
+		</Collapsible>
 	{/if}
 {/snippet}
 

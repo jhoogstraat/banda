@@ -3,8 +3,7 @@
 	import { ConnectError } from '@connectrpc/connect';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import FilesIcon from '@lucide/svelte/icons/files';
-	import * as Code from '#lib/components/ai-elements/code/index.js';
-	import type { SupportedLanguage } from '#lib/components/ai-elements/code/shiki.js';
+	import Code from '#lib/chat/code.svelte';
 	import { Loader } from '#lib/components/ai-elements/loader/index.js';
 	import IconButton from '#lib/components/icon-button.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -26,12 +25,6 @@
 	let file = $state<ReadFileResponse>();
 	let fileError = $state('');
 
-	const langs: Record<string, SupportedLanguage> = {
-		sh: 'bash', bash: 'bash', diff: 'diff', patch: 'diff', js: 'javascript', mjs: 'javascript', cjs: 'javascript',
-		json: 'json', svelte: 'svelte', ts: 'typescript', py: 'python', tsx: 'tsx', jsx: 'jsx', css: 'css',
-		go: 'go', yaml: 'yaml', yml: 'yaml', html: 'html'
-	};
-	const lang = $derived(langs[/\.(\w+)$/.exec(open ?? '')?.[1] ?? ''] ?? 'text');
 	const shown = $derived(paths.filter((p) => p.toLowerCase().includes(filter.trim().toLowerCase())));
 
 	async function list() {
@@ -78,10 +71,7 @@
 	{:else if file.binary}
 		{@render note('Binary file, not shown.')}
 	{:else}
-		<!-- data-code-overflow lifts the code block's own 650px height cap. -->
-		<Code.Root code={file.content.replace(/\n$/, '')} {lang} data-code-overflow class="rounded-none border-0 bg-transparent">
-			<Code.CopyButton />
-		</Code.Root>
+		<Code code={file.content.replace(/\n$/, '')} name={open} numbers />
 		{#if file.truncated}{@render note('Only the first 512 KiB are shown.')}{/if}
 	{/if}
 {:else if error}

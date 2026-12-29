@@ -1,11 +1,3 @@
-<script lang="ts" module>
-	import ForgeAction from '#lib/components/forge-action.svelte';
-	import { forgeAction } from '#lib/forge.js';
-	import { Message, MessageContent, MessageResponse } from '#lib/components/ai-elements/message/index.js';
-
-	export { agentText };
-</script>
-
 <script lang="ts">
 	// One item of a thread's chat (see events.ts).
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
@@ -26,10 +18,9 @@
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Loader } from '#lib/components/ai-elements/loader/index.js';
-	import { Response } from '#lib/components/ai-elements/response/index.js';
-	import Tool from '#lib/components/ai-elements/tool/tool.svelte';
-	import ToolContent from '#lib/components/ai-elements/tool/tool-content.svelte';
+	import Markdown from '#lib/chat/markdown.svelte';
 	import CopyText from '#lib/components/copy-text.svelte';
+	import ForgeAction from '#lib/components/forge-action.svelte';
 	import IconButton from '#lib/components/icon-button.svelte';
 	import MentionText from '#lib/components/mention-text.svelte';
 	import MessageAttachments from '#lib/components/message-attachments.svelte';
@@ -46,6 +37,7 @@
 	import { clock, lineageVerb, lineText, loginNeeded, requestOutcome } from '#lib/chat-text.js';
 	import { tone, where, type Comment } from '#lib/diff.js';
 	import type { Item } from '#lib/events.js';
+	import { forgeAction } from '#lib/forge.js';
 	import { SetupState, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
@@ -112,12 +104,6 @@
 	</div>
 {/snippet}
 
-{#snippet agentText(text: string)}
-	<Message from="assistant" class="max-w-full">
-		<MessageContent class="w-full"><MessageResponse content={text} class="font-prose" /></MessageContent>
-	</Message>
-{/snippet}
-
 {#if item.kind === 'message'}
 	{@const name = userName(item.actor)}
 	<!-- On a subscription a teammate's @agent post starts nothing (Anthropic's terms): it proposes a prompt, which only the
@@ -138,14 +124,13 @@
 			{#if item.text || proposal}
 				{@const draftable = proposal && owner && ondraft}
 				<!-- A proposal hasn't gone to the agent yet, so for everyone it reads as a draft: dashed and unfilled. -->
-				{@const pending = 'border border-dashed border-muted-foreground/40 group-[.is-user]:bg-transparent'}
+				{@const look = proposal ? 'border border-dashed border-muted-foreground/40' : 'bg-secondary logbook:bg-transparent logbook:px-0'}
 				<!-- Padding, not margin: the chat clips each item at its box (content-visibility), and the chip hangs below the bubble. -->
-				<Message from="user" class="ml-0 max-w-full {draftable ? 'pb-5' : ''}">
+				<div class="is-user {draftable ? 'pb-5' : ''}">
 					<!-- The chip straddles the bubble's bottom border at its right edge, so it belongs to this message; pb-7 keeps the
 					     bubble's last line clear of the 14px it reaches inside. -->
 					<div class="relative w-fit max-w-full">
-						<MessageContent class="group-[.is-user]:ml-0 {proposal ? pending : 'logbook:group-[.is-user]:bg-transparent logbook:group-[.is-user]:px-0'} {draftable ? 'min-w-36 group-[.is-user]:pb-7' : ''}"
-							><p class="whitespace-pre-wrap">{#if item.text}<MentionText text={item.text} />{:else}<span class="text-muted-foreground">The {item.review.length ? 'comments' : 'files'} below</span>{/if}</p></MessageContent>
+						<p class="rounded-lg px-4 pt-3 text-sm whitespace-pre-wrap {look} {draftable ? 'min-w-36 pb-7' : 'pb-3'}">{#if item.text}<MentionText text={item.text} />{:else}<span class="text-muted-foreground">The {item.review.length ? 'comments' : 'files'} below</span>{/if}</p>
 						{#if draftable}
 							<Button
 								size="xs"
@@ -158,7 +143,7 @@
 							</Button>
 						{/if}
 					</div>
-				</Message>
+				</div>
 			{/if}
 			{#if item.attachments.length}<MessageAttachments attachments={item.attachments} />{/if}
 			{@render reviewCards(item.review)}
@@ -248,7 +233,7 @@
 	<PermissionCard {item} {threadId} {owner} trusted={!!thread?.trusted} ownerName={userName(thread?.ownerId ?? '')} {act} />
 {:else if item.kind === 'text'}
 	<div class="group/reply">
-		{@render agentText(item.text)}
+		<Markdown text={item.text} class="font-prose text-sm" />
 		<CopyText text={item.text} label="Copy this reply" class="opacity-0 group-hover/reply:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100" />
 	</div>
 {:else if item.kind === 'steps'}
@@ -296,7 +281,7 @@
 	</div>
 {:else if item.kind === 'notice'}
 	<div class="rounded-lg border px-4 py-3 text-sm {loginNeeded(item.text) ? 'border-attention/40 bg-attention/5 highlighter:border-border highlighter:bg-card' : 'border-warning/40 bg-warning/10'}">
-		<Response content={item.text} class="h-auto" />
+		<Markdown text={item.text} />
 		{#if owner && loginNeeded(item.text)}
 			<Button size="sm" class="mt-2" onclick={onlogin}>Log in to Claude Code</Button>
 		{/if}
@@ -305,7 +290,7 @@
 	<div>
 		{#each item.steps as step (step.id)}
 			{@const failed = step.state === SetupState.FAILED}
-			<Tool class="group/tool mb-0 border-0">
+			<Collapsible class="group/tool">
 				<CollapsibleTrigger
 					disabled={!step.output}
 					class="flex w-full items-center gap-2 rounded-md px-2 py-1 pointer-coarse:py-2 text-left text-xs enabled:hover:bg-muted/50 {failed ? '' : 'text-muted-foreground'}"
@@ -324,13 +309,13 @@
 						<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/tool:rotate-90" />
 					{/if}
 				</CollapsibleTrigger>
-				<ToolContent class="ml-4 border-l pl-2">
+				<CollapsibleContent class="ml-4 border-l pl-2">
 					<pre
 						class="my-1 max-h-64 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap {failed
 							? 'bg-destructive/10 text-destructive'
 							: 'bg-muted/50'}">{step.output}</pre>
-				</ToolContent>
-			</Tool>
+				</CollapsibleContent>
+			</Collapsible>
 		{/each}
 	</div>
 {:else if item.kind === 'push' && item.unavailable}

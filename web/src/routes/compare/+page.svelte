@@ -8,7 +8,7 @@
 	import { Code, ConnectError } from '@connectrpc/connect';
 	import GavelIcon from '@lucide/svelte/icons/gavel';
 	import TrophyIcon from '@lucide/svelte/icons/trophy';
-	import { Response } from '#lib/components/ai-elements/response/index.js';
+	import Markdown from '#lib/chat/markdown.svelte';
 	import DiffView from '#lib/components/diff-view.svelte';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
@@ -280,7 +280,7 @@
 						{#if reply}
 							<div class="shrink-0 border-b px-3 py-2 text-sm" aria-label="Last reply of {labels[i]}" role="region">
 								<div class={expanded[t.id] ? 'max-h-[50vh] overflow-y-auto' : 'max-h-24 overflow-hidden'}>
-									<Response content={reply} class="h-auto" />
+									<Markdown text={reply} live={!!streaming[t.id]} />
 								</div>
 								{#if reply.length > 280 || reply.split('\n').length > 4}
 									<button class="mt-1 text-xs text-muted-foreground hover:text-foreground" onclick={() => (expanded[t.id] = !expanded[t.id])}>

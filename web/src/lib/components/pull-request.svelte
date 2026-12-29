@@ -8,7 +8,7 @@
 	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import { Response } from '#lib/components/ai-elements/response/index.js';
+	import Markdown from '#lib/chat/markdown.svelte';
 	import ForgeAction from '#lib/components/forge-action.svelte';
 	import { forgeName } from '#lib/forge.js';
 	import IconButton from '#lib/components/icon-button.svelte';
@@ -149,7 +149,7 @@
 				{#if c.diffHunk}<pre class="overflow-x-auto px-2 py-1 font-mono text-muted-foreground">{lastLines(c.diffHunk)}</pre>{/if}
 			</div>
 		{/if}
-		{#if c.body}<Response content={c.body} class="h-auto text-sm" />{/if}
+		{#if c.body}<Markdown text={c.body} class="text-sm" />{/if}
 	</article>
 {/snippet}
 
@@ -232,7 +232,7 @@
 					<Button size="sm" variant="ghost" onclick={() => (editing = false)}>Cancel</Button>
 				</div>
 			{:else if pr.body}
-				<Response content={pr.body} class="h-auto" />
+				<Markdown text={pr.body} class="text-sm" />
 			{:else}
 				<p class="text-xs text-muted-foreground italic">No description.</p>
 			{/if}

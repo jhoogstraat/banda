@@ -3,9 +3,9 @@
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
 	import { Loader } from '#lib/components/ai-elements/loader/index.js';
-	import { Response } from '#lib/components/ai-elements/response/index.js';
-	import ToolInput from '#lib/components/ai-elements/tool/tool-input.svelte';
-	import ToolOutput from '#lib/components/ai-elements/tool/tool-output.svelte';
+	import Code from '#lib/chat/code.svelte';
+	import Markdown from '#lib/chat/markdown.svelte';
+	import Parameters from '#lib/components/parameters.svelte';
 	import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '#lib/components/ui/collapsible/index.js';
 	import { page } from '$app/state';
 	import { api } from '#lib/api.js';
@@ -112,15 +112,20 @@
 			{#each tool.children as child (child.call.id)}<Self tool={child} />{/each}
 			{#if result}
 				<div class="my-1 max-h-72 overflow-auto rounded-md bg-muted/30 px-3 py-2 text-sm">
-					<Response content={result.output} class="h-auto" />
+					<Markdown text={result.output} />
 				</div>
 			{/if}
 		{:else if name in icons}
 			{#if result}{@render output(result.output)}{/if}
 		{:else}
-			<ToolInput input={input(tool)} />
-			{#if result}
-				<ToolOutput output={failed ? undefined : result.output} errorText={failed ? result.output || 'Error' : undefined} />
+			<Parameters input={input(tool)} />
+			{#if result && (failed || result.output)}
+				<h4 class="mt-3 mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{failed ? 'Error' : 'Result'}</h4>
+				{#if failed}
+					<div class="overflow-x-auto rounded-md bg-destructive/10 p-3 text-xs text-destructive">{result.output || 'Error'}</div>
+				{:else}
+					<div class="rounded-md bg-muted/50"><Code code={result.output} name="json" /></div>
+				{/if}
 			{/if}
 		{/if}
 	</CollapsibleContent>

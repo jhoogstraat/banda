@@ -4,8 +4,8 @@
 	import ShieldQuestionIcon from '@lucide/svelte/icons/shield-question';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Loader } from '#lib/components/ai-elements/loader/index.js';
-	import { Response } from '#lib/components/ai-elements/response/index.js';
-	import ToolInput from '#lib/components/ai-elements/tool/tool-input.svelte';
+	import Markdown from '#lib/chat/markdown.svelte';
+	import Parameters from '#lib/components/parameters.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -72,7 +72,7 @@
 
 	{#if plan}
 		<div class="max-h-96 overflow-auto rounded-md bg-muted/30 px-3 py-2">
-			<Response content={text(args.plan) || 'See the plan above.'} class="h-auto" />
+			<Markdown text={text(args.plan) || 'See the plan above.'} />
 		</div>
 	{:else if editing && !item.resolved}
 		{#if field !== 'command'}<p class="font-mono text-xs text-muted-foreground">{rel(args.file_path)}</p>{/if}
@@ -84,7 +84,7 @@
 		<pre class="max-h-72 overflow-auto rounded-md bg-muted/30 py-1 font-mono text-xs leading-5">{#each edits as line, i (i)}<div
 					class="px-3 {line[0] === '+' ? 'bg-diff-add/15 text-diff-add-foreground' : line[0] === '-' ? 'bg-diff-del/15 text-diff-del-foreground' : 'text-muted-foreground'}">{line === '@@' ? '⋯' : line || ' '}</div>{/each}</pre>
 	{:else}
-		<ToolInput input={args} />
+		<Parameters input={args} />
 	{/if}
 
 	{#if item.resolved}
