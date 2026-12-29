@@ -142,7 +142,6 @@ func TestPrepareWithoutRepo(t *testing.T) {
 
 // A folder that already holds files becomes the checkout without losing one.
 func TestCheckoutKeepsFiles(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
 	origin := t.TempDir()
 	git := func(dir string, args ...string) string {
 		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...).CombinedOutput()
@@ -191,8 +190,6 @@ func TestCheckoutKeepsFiles(t *testing.T) {
 // volume (the old owner's agent, before a handoff) is gone after a restart;
 // hooks and other settings stay, and Banda's own helper is set again.
 func TestCheckoutDropsPlantedCredentialConfig(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", "")
 	origin := t.TempDir()
 	run := func(dir string, args ...string) string {
 		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...).CombinedOutput()
