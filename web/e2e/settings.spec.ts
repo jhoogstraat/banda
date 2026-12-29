@@ -157,9 +157,14 @@ test('notifications: the section enables them and turns a kind off in this brows
 	await section.getByRole('button', { name: 'Enable' }).click();
 	await expect(section.getByText('On in this browser.')).toBeVisible();
 
+	// A browser that has just allowed them starts without finishes.
+	const finishes = section.getByRole('checkbox', { name: /My agent finishes/ });
+	await expect(finishes).not.toBeChecked();
+	await finishes.check();
+
 	const t = await alice.create({ prompt: 'e2e' });
 	await expect.poll(shown, { timeout: 90_000 }).toContain('Your agent finished');
-	await section.getByRole('checkbox', { name: /My agent finishes/ }).uncheck();
+	await finishes.uncheck();
 	await t.say('again');
 	// A mention, which still notifies, shows the finished turn has reached the page too.
 	const b = await bob.create({ prompt: 'e2e' });

@@ -4,6 +4,30 @@
 	{"name": "settled threads stay quiet", "prev": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_WORKING"}, {"id": "b", "ownerId": "bob", "title": "Title of b", "status": "STATUS_WORKING"}]}, "next": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_AWAITING_INPUT", "settled": true}, {"id": "b", "ownerId": "bob", "title": "Title of b", "status": "STATUS_WORKING"}]}, "want": []},
 	{"name": "snoozed threads stay quiet", "prev": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_WORKING"}, {"id": "b", "ownerId": "bob", "title": "Title of b", "status": "STATUS_WORKING"}]}, "next": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_ERRORED", "snoozedUntil": "2999-01-01T00:00:00Z"}, {"id": "b", "ownerId": "bob", "title": "Title of b", "status": "STATUS_WORKING"}]}, "want": []},
 	{"name": "a snooze that ended alerts again", "prev": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_WORKING"}, {"id": "b", "ownerId": "bob", "title": "Title of b", "status": "STATUS_WORKING"}]}, "next": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_AWAITING_INPUT", "snoozedUntil": "2001-01-01T00:00:00Z"}, {"id": "b", "ownerId": "bob", "title": "Title of b", "status": "STATUS_WORKING"}]}, "want": [{"href": "/t/a", "title": "Your agent finished", "body": "Title of a", "kind": "done"}]},
+	{
+		"name": "a thread first seen once its turn ended is done too",
+		"prev": {
+			"threads": []
+		},
+		"next": {
+			"threads": [
+				{
+					"id": "a",
+					"ownerId": "bob",
+					"title": "Title of a",
+					"status": "STATUS_AWAITING_INPUT"
+				}
+			]
+		},
+		"want": [
+			{
+				"href": "/t/a",
+				"title": "Your agent finished",
+				"body": "Title of a",
+				"kind": "done"
+			}
+		]
+	},
 	{"name": "still awaiting input is not news", "prev": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_AWAITING_INPUT"}]}, "next": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_AWAITING_INPUT"}]}, "want": []},
 	{"name": "a finished turn with a teammate's request waiting asks only for the request", "prev": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_WORKING", "turnRequests": 0}]}, "next": {"threads": [{"id": "a", "ownerId": "bob", "title": "Title of a", "status": "STATUS_AWAITING_INPUT", "turnRequests": 1}]}, "want": [{"href": "/t/a", "title": "A teammate asks to run your agent", "body": "Title of a", "kind": "asks"}]},
 	{"name": "only new mentions alert", "prev": {"threads": [{"id": "m", "ownerId": "bob", "title": "Title of m", "status": "STATUS_WORKING", "mentioned": true}]}, "next": {"threads": [{"id": "m", "ownerId": "bob", "title": "Title of m", "status": "STATUS_WORKING", "mentioned": true}, {"id": "n", "ownerId": "bob", "title": "Title of n", "status": "STATUS_WORKING", "mentioned": true}]}, "want": [{"href": "/t/n", "title": "You were mentioned in bob's thread", "body": "Title of n", "kind": "mention"}]},
