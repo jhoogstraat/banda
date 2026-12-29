@@ -6,12 +6,10 @@ test('a teammate forks a thread with commits: the fork is theirs, starts from th
 	const bob = as('bob');
 	const src = await as('alice').ready();
 	expect(await src.terminal('git add -A && git commit -qm e2e-commit && echo e2e-committed')).toContain('e2e-committed');
-	const { threads } = await bob.threads.fork({ threadId: src.id, prompt: 'e2e: carry on', tries: [{ model: 'claude-haiku-5-5' }] });
-	const fork = bob.thread(threads[0].id);
-	let info = await fork.get();
-	expect(info.ownerId).toBe(bob.id);
-	expect(info.forkedFrom).toMatchObject({ threadId: src.id, turn: 1, title: (await src.get()).title });
-	info = await fork.waitForStatus(Status.AWAITING_INPUT);
+	const fork = await src.as(bob).fork({ prompt: 'e2e: carry on', tries: [{ model: 'claude-haiku-5-5' }] });
+	const info = await fork.get();
+	expect(info).toMatchObject({ ownerId: bob.id, forkedFrom: { threadId: src.id, turn: 1, title: (await src.get()).title } });
+	await fork.waitForStatus(Status.AWAITING_INPUT);
 	expect((await fork.of('setupStep')).filter((s) => s.id === 'fork' && s.state === SetupState.DONE)).toHaveLength(1);
 	expect(await fork.diff()).toContain('hello1.txt'); // the source's commit
 	expect(await fork.reply()).toContain('with claude-haiku-5-5');
@@ -20,13 +18,12 @@ test('a teammate forks a thread with commits: the fork is theirs, starts from th
 
 test('a race of 2 runs both tries on their models; compare shows them; picking one settles and pauses the other and notes it in both', { tag: '@key' }, async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', tries: [{}, { model: 'claude-sonnet-5-5' }] });
-	const [a, b] = threads.map((t) => alice.thread(t.id));
+	const [a, b] = await alice.race([{}, { model: 'claude-sonnet-5-5' }]);
 	await a.waitForStatus(Status.AWAITING_INPUT);
 	expect(await a.reply()).toContain('with claude-opus-5-5');
 	await b.waitForStatus(Status.AWAITING_INPUT);
 	expect(await b.reply()).toContain('with claude-sonnet-5-5');
-	const { entries } = await alice.threads.raceCompare({ raceId: threads[0].raceId });
+	const { entries } = await alice.threads.raceCompare({ raceId: (await a.get()).raceId });
 	expect(entries).toHaveLength(2);
 	for (const e of entries) {
 		expect(e.turns).toBe(1);

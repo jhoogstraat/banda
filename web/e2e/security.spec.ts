@@ -1,13 +1,11 @@
 // What a sandbox can't reach or take over (round-4 security audit, F1, F2, F4, F6, F7, F9), and the
 // browser-facing defences of open risk 6 (F8). Sandboxes run untrusted code: a malicious repo or a
 // prompt-injected agent. Probes run in the pods, as that code would.
-import { API, expect, getPod, HOST, kexec, kube, kubeIn, NAMESPACE, refused, repo, sql, Status, test, userHash, type Thread } from './fixtures.ts';
+import { API, expect, getPod, HOST, kexec, kube, kubeIn, NAMESPACE, refused, runnerToken, sql, Status, test, userHash, type Thread } from './fixtures.ts';
 
 /** Whether a TCP connection from the pod (in the run's namespace, or ns) to host:port opens within 3 s. */
 const reaches = async (pod: string, host: string, port: number, ns?: string) =>
 	(await kexec(pod, `timeout 3 bash -c '</dev/tcp/${host}/${port}' 2>/dev/null && echo open || echo closed`, ns)).trim() === 'open';
-
-const env = (pod: string, name: string) => kexec(pod, `printf %s "$${name}"`);
 
 /** POST /mcp tools/list as thread id with token: the HTTP status. */
 const mcpStatus = async (api: string, threadId: string, token: string) =>
@@ -22,9 +20,7 @@ const mcpStatus = async (api: string, threadId: string, token: string) =>
 test.describe('network', () => {
 	test('F1, F4: a sandbox reaches the API, the git server and the internet, and nothing else in the cluster or on the host', { tag: '@key' }, async ({ as }) => {
 		const alice = as('alice');
-		const [a, b] = [await alice.create(), await as('bob').create()];
-		await a.waitForStatus(Status.AWAITING_INPUT);
-		await b.waitForStatus(Status.AWAITING_INPUT);
+		const [a, b] = await Promise.all([alice.ready(), as('bob').ready()]);
 		await b.say('start the preview');
 		await expect.poll(() => kexec(b.pod, 'curl -s localhost:5173/'), { timeout: 30_000 }).toContain('e2e-preview-page');
 		const bIP = await kube('get', 'pod', b.pod, '-o', 'jsonpath={.status.podIP}');
@@ -77,9 +73,7 @@ test.describe('egress allowlist', () => {
 		await kubeIn(ns, 'run', 'banda-api', `--image=${process.env.SANDBOX_IMAGE}`, '--image-pull-policy=Never', '--labels=app=banda-api',
 			'--command', '--', 'sh', '-c', 'python3 -m http.server 8788 & exec python3 -m http.server 8787');
 		const alice = as('alice', api);
-		const [a, b] = [await alice.create({ repoUrl: plain }), await alice.create({ repoUrl: plain })];
-		await a.waitForStatus(Status.AWAITING_INPUT);
-		await b.waitForStatus(Status.AWAITING_INPUT);
+		const [a, b] = await Promise.all([alice.ready({ repoUrl: plain }), alice.ready({ repoUrl: plain })]);
 		await b.say('start the preview');
 		await expect.poll(() => kexec(b.pod, 'curl -s localhost:5173/', ns), { timeout: 30_000 }).toContain('e2e-preview-page');
 		await expect.poll(() => kexec('banda-api', 'curl -s -o /dev/null -o /dev/null -w %{http_code} localhost:8787 localhost:8788', ns).catch(() => ''), { timeout: 30_000 }).toBe('200200');
@@ -115,30 +109,20 @@ test.describe('pods', () => {
 		expect(Object.keys(c.resources?.requests ?? {}).sort()).toEqual(['cpu', 'ephemeral-storage', 'memory']);
 		expect(c.env.find((e: { name: string }) => e.name === 'BANDA_RUNNER_TOKEN')).toMatchObject({ valueFrom: { secretKeyRef: {} } });
 		expect(await kexec(name, 'ls /var/run/secrets/kubernetes.io 2>&1 || true')).toContain('No such file');
-		const token = await env(name, 'BANDA_RUNNER_TOKEN');
+		const token = await runnerToken(name);
 		expect(token.length).toBeGreaterThan(20);
 		expect(await kube('get', 'sandbox', name, '-o', 'json')).not.toContain(token);
 		return token;
 	}
 
-	test('F6, F9, F2: thread and login pods have resource limits, no service account token, and their runner token from a Secret', { tag: '@key' }, async ({ as }) => {
+	test('F6, F9, F2: thread and login pods have resource limits, no service account token, and their runner token from a Secret; nothing the database holds works as one', { tag: '@key' }, async ({ as }) => {
 		const alice = as('alice');
-		const t = await alice.create();
-		await t.waitForStatus(Status.AWAITING_INPUT);
-		await checkPod(t.pod);
+		const t = await alice.ready();
+		const token = await checkPod(t.pod);
 		expect(await alice.login()).toContain('Login successful');
-		await checkPod(`login-${userHash(alice.id)}`);
-	});
-});
+		const loginToken = await checkPod(`login-${userHash(alice.id)}`);
 
-test.describe('tokens', () => {
-	test('F2: nothing the database holds for a thread or its owner works as their runner token', { tag: '@key' }, async ({ as }) => {
-		const alice = as('alice');
-		const t = await alice.create();
-		await t.waitForStatus(Status.AWAITING_INPUT);
-		expect(await alice.login()).toContain('Login successful');
-		const token = await env(t.pod, 'BANDA_RUNNER_TOKEN');
-		const loginToken = await env(`login-${userHash(alice.id)}`, 'BANDA_RUNNER_TOKEN');
+		// Nothing the database holds for a thread or its owner works as their runner token.
 		expect(await mcpStatus(API, t.id, token)).toBe(200);
 
 		const values = async (table: string, id: string) =>
@@ -149,23 +133,22 @@ test.describe('tokens', () => {
 		for (const v of stored) expect(await mcpStatus(API, t.id, v), `the stored value ${v.slice(0, 40)}`).toBe(401);
 	});
 
+});
+
+test.describe('runners', () => {
 	/** Runs a second runner in the thread's pod, with its environment (and so its token), for up to 15 s. */
 	const secondRunner = (t: Thread, home = '/tmp/second') => kexec(t.pod, `mkdir -p ${home}; HOME=${home} timeout 15 runner 2>&1; echo exit=$?`);
 
-	test('F2: a second runner with the thread’s token can’t take over a live runner', { tag: '@key' }, async ({ as }) => {
-		const t = await as('alice').create();
-		await t.waitForStatus(Status.AWAITING_INPUT);
+	test('F2: a second runner with the thread’s token can’t take over a live runner, only one that stopped answering', { tag: '@key' }, async ({ as }) => {
+		const t = await as('alice').ready();
 		const out = await secondRunner(t);
 		expect(out).toContain('already_exists');
 		expect(out).not.toContain('exit=124');
 		const info = await t.say('still mine e2e-echo');
 		expect(info.status).toBe(Status.AWAITING_INPUT);
 		expect((await t.prompts()).at(-1)).toContain('still mine');
-	});
 
-	test('F2: a runner that stopped answering is replaced by the next one (a restart the API has not noticed)', async ({ as }) => {
-		const t = await as('alice').create();
-		await t.waitForStatus(Status.AWAITING_INPUT);
+		// One that stopped answering is replaced by the next (a restart the API has not noticed).
 		await kexec(t.pod, 'kill -STOP 1');
 		await kexec(t.pod, 'nohup runner >/tmp/second.log 2>&1 &');
 		await t.say('served by the second e2e-echo');
@@ -191,10 +174,6 @@ test.describe('repository URLs', () => {
 			"https://github.com/e2e/pl'ain.git"
 		])
 			await refused(alice.create({ repoUrl: url }), 'invalid_argument', url);
-		for (const url of ['file:///opt/e2e/plain.git', repo()]) {
-			const t = await alice.create({ repoUrl: url });
-			await t.waitForStatus(Status.AWAITING_INPUT);
-		}
 	});
 });
 

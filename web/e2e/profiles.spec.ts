@@ -1,56 +1,25 @@
 // Agent profiles: the text appended to the agent's system prompt, chosen per thread (the owner's default from
 // Settings unless named), switched mid-thread by the owner, replaced by a repo's .banda/profiles/<name>.md.
 // The fake agent names the first line of the profile text it was started with in its reply.
-import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, menu, pickRepo, refused, repo, Status, test } from './fixtures.ts';
+import { expect, menu, pickRepo, refused, repo, Status, test, Thread } from './fixtures.ts';
+import { builtin } from './profiles.ts';
 
-/** The first line of a built-in profile's text (cmd/runner/profiles). */
-const builtin = (name: string) => readFileSync(new URL(`../../cmd/runner/profiles/${name}.md`, import.meta.url), 'utf8').split('\n')[0];
-
-test('a thread runs with the profile it was created with; the engineer profile adds nothing; unknown profiles are refused', async ({ as }) => {
+test('a thread runs with the profile it was created with, else its owner’s default from Settings; unknown ones are refused, by name or by race', async ({ as }) => {
 	const alice = as('alice');
-	await refused(alice.create({ profile: 'manager' }), 'the profile must be');
-	await refused(alice.threads.createThreads({ repoUrl: repo(), prompt: 'e2e', tries: [{}, {}], profile: 'manager' }), 'the profile must be');
-	const [spec, engineer] = [await alice.create({ profile: 'spec' }), await alice.create()];
-	expect((await spec.get()).profile).toBe('spec');
-	expect((await engineer.get()).profile).toBe('engineer');
-	await spec.waitForStatus(Status.AWAITING_INPUT);
-	expect(await spec.reply()).toBe(`Created hello1.txt with claude-opus-5-5 · high · ${builtin('spec')}`);
-	await engineer.waitForStatus(Status.AWAITING_INPUT);
-	expect(await engineer.reply()).toBe('Created hello1.txt with claude-opus-5-5 · high');
-});
-
-test('new threads that name no profile get the owner’s default from Settings', async ({ as }) => {
-	const alice = as('alice');
-	expect((await alice.settings.getSettings({})).threadDefaults?.profile).toBe('engineer');
-	await refused(alice.defaults({ profile: '' }), 'the profile must be');
+	const profile = async (u = alice) => (await u.settings.getSettings({})).threadDefaults?.profile;
+	const unknown = 'the profile must be';
+	await refused(alice.create({ profile: 'manager' }), unknown);
+	await refused(alice.race([{}, {}], { profile: 'manager' }), unknown);
+	await refused(alice.defaults({ profile: 'manager' }), unknown);
+	expect(await profile()).toBe('engineer'); // which adds nothing: lifecycle.spec.ts
 	await alice.defaults({ profile: 'devops' });
-	expect((await alice.settings.getSettings({})).threadDefaults?.profile).toBe('devops');
-	expect((await as('bob').settings.getSettings({})).threadDefaults?.profile).toBe('engineer');
-	const t = await alice.create();
-	expect((await t.get()).profile).toBe('devops');
-	await t.waitForStatus(Status.AWAITING_INPUT);
-	expect(await t.reply()).toContain(`· ${builtin('devops')}`);
-});
-
-test('the owner switches the profile mid-turn: the turn finishes as it was, the next one runs with the new text, the chat records it; a teammate can’t switch', async ({ as }) => {
-	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.ready();
-	await refused(t.as(bob).update({ profile: 'business' }), 'only the thread owner can do this');
-	await refused(t.update({ profile: 'manager' }), 'the profile must be');
-	await t.send('keep going e2e-hold:profile');
-	await t.holding('profile');
-	await t.update({ profile: 'business' });
-	expect((await t.get()).profile).toBe('business');
-	await t.turn(() => t.release('profile'));
-	expect(await t.reply()).toBe('Created hello2.txt with claude-opus-5-5 · high');
-	await t.say('and again');
-	expect(await t.reply()).toBe(`Created hello3.txt with claude-opus-5-5 · high · ${builtin('business')}`);
-	// The event says only what changed: the profile, not the model and effort.
-	const changes = (await t.of('agentSettings')).map((s) => [s.model, s.effort, s.profile]);
-	expect(changes).toEqual([['', '', 'business']]);
-	expect((await t.events()).find((e) => e.kind.case === 'agentSettings')?.actor).toBe(alice.id);
+	expect([await profile(), await profile(as('bob'))]).toEqual(['devops', 'engineer']);
+	for (const [named, runs] of [['spec', 'spec'], [undefined, 'devops']] as const) {
+		const t = await alice.ready({ profile: named });
+		expect((await t.get()).profile).toBe(runs);
+		expect(await t.reply()).toBe(`Created hello1.txt with claude-opus-5-5 · high · ${builtin(runs)}`);
+	}
 });
 
 test('a repo’s .banda/profiles/<name>.md replaces that built-in’s text, and only that one', async ({ as }) => {
@@ -65,21 +34,15 @@ test('a repo’s .banda/profiles/<name>.md replaces that built-in’s text, and 
 test('sub-threads (people’s and agents’), forks and races keep the profile; read_thread shows it', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const parent = await alice.ready({ profile: 'spec' });
-	const spawned = (await bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e: bob’s sub-thread' })).threads[0];
-	expect(spawned.profile).toBe('spec');
-	expect((await bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e: bob’s business', profile: 'business' })).threads[0].profile).toBe('business');
-	await refused(bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e', profile: 'nobody' }), 'the profile must be');
-	const out = await parent.mcp('create_thread', { prompt: 'e2e: an agent’s sub-thread' });
-	const child = alice.thread(out.match(/thread_id[^a-z0-9]+([a-z0-9]{26})/)![1]);
-	expect((await child.get()).profile).toBe('spec');
-	const engineer = await parent.mcp('create_thread', { prompt: 'e2e: an engineer', profile: 'engineer' });
-	expect((await alice.thread(engineer.match(/thread_id[^a-z0-9]+([a-z0-9]{26})/)![1]).get()).profile).toBe('engineer');
+	const profile = async (t: Thread) => (await t.get()).profile;
+	expect(await profile(await parent.as(bob).spawn())).toBe('spec');
+	await refused(parent.as(bob).spawn({ profile: 'nobody' }), 'the profile must be');
+	const child = await parent.spawns();
+	expect(await profile(child)).toBe('spec');
+	expect(await profile(await parent.spawns({ profile: 'engineer' }))).toBe('engineer');
 	expect(await parent.mcp('read_thread', { thread_id: child.id })).toContain('profile: spec');
-
-	const [fork] = (await bob.threads.fork({ threadId: parent.id })).threads;
-	expect(fork.profile).toBe('spec');
-	const race = (await bob.threads.createThreads({ repoUrl: repo(), prompt: 'e2e', tries: [{}, {}], profile: 'business' })).threads;
-	expect(race.map((r) => r.profile)).toEqual(['business', 'business']);
+	expect(await profile(await parent.as(bob).fork())).toBe('spec');
+	for (const t of await bob.race([{}, {}], { profile: 'business' })) expect(await profile(t)).toBe('business');
 });
 
 /** The Profile chip of the page's composer. */
@@ -121,7 +84,7 @@ test('browser: the new-thread composer’s Profile chip starts at the default fr
 
 test('browser: the spawn dialog’s Profile chip starts at the parent’s and picks the sub-thread’s', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const parent = await alice.ready({ profile: 'spec' });
+	const parent = await alice.seed({ profile: 'spec' });
 	const page = await parent.as(bob).open();
 	await menu(page, /^Spawn a sub-thread/);
 	const dialog = page.getByRole('dialog');

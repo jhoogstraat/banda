@@ -1,13 +1,7 @@
 // A thread's environment over time: push, suspend and resume, settle, delete and recreate.
 import net from 'node:net';
 import { AutoPushState } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { exists, expect, freePort, HOST, kexec, kube, LoginAction, PermissionDecision, PermissionMode, png, refused, repo, sql, Status, test, until, type Api, type Thread } from './fixtures.ts';
-
-test('push reports its result as a notice', async ({ as }) => {
-	const t = await as('alice').ready();
-	await t.user.threads.push({ threadId: t.id });
-	await t.waitForEvent((e) => e.kind.case === 'notice' && e.kind.value.text.startsWith('Push'), 'the push notice', 20_000);
-});
+import { exists, expect, freePort, HOST, kexec, kube, LoginAction, PermissionDecision, PermissionMode, png, refused, repo, sql, Status, test, until, type Thread } from './fixtures.ts';
 
 test('snoozing suspends the environment; a prompt resumes it with the checkout intact, the settings changed while paused and its images', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
@@ -38,8 +32,7 @@ test('a start that can’t succeed (an image that can’t be pulled) ends as err
 	const card = page.getByRole('alert').filter({ hasText: "Can't pull the sandbox image" });
 	await expect(card).toContainText('banda-sandbox:e2e-missing');
 	await expect(card.getByRole('button', { name: 'Retry' })).toBeVisible();
-	const login = alice.login(LoginAction.LOGIN, 90_000);
-	await refused(login, "Can't pull the sandbox image");
+	await refused(alice.login(LoginAction.LOGIN, 90_000), "Can't pull the sandbox image");
 });
 
 test('a login terminal says which step its environment is at: the runner it waits for has started and is connecting', async ({ as, startApi }) => {
@@ -61,18 +54,18 @@ test('a login terminal says which step its environment is at: the runner it wait
 	}
 });
 
-// Parks t and makes starts on api wait for a node that never comes.
-async function unschedulable(t: Thread, api: Api) {
-	await t.snooze();
-	await t.podGone();
-	await api.restart({ SANDBOX_NODE_SELECTOR: 'banda.dev/e2e=nowhere' });
+// Starts on such an API wait for a node that never comes, until the pod is let go anywhere.
+const nowhere = { SANDBOX_NODE_SELECTOR: 'banda.dev/e2e=nowhere' };
+async function schedulable(t: Thread) {
+	await kube('patch', 'sandbox', t.pod, '--type', 'merge', '-p', '{"spec":{"podTemplate":{"spec":{"nodeSelector":null}}}}');
+	await kube('delete', 'pod', t.pod, '--wait=false');
+	await t.waitForStatus(Status.AWAITING_INPUT, 120_000);
 }
 
 test('a start that waits on Kubernetes (no node fits) says why on the thread, the sidebar and the team board, and keeps waiting; once a node fits it starts, and later ones forget the selector', async ({ as, startApi }) => {
-	const api = await startApi();
+	const api = await startApi(nowhere);
 	const [alice, bob] = [as('alice', api), as('bob', api)];
-	const t = await alice.ready();
-	await unschedulable(t, api);
+	const t = await alice.seed({ status: 'suspended' });
 	const page = await t.open();
 	const phone = await alice.page(); // no hover there, so the board shows the reason whole, live
 	await phone.setViewportSize({ width: 390, height: 800 });
@@ -89,12 +82,10 @@ test('a start that waits on Kubernetes (no node fits) says why on the thread, th
 	const opened = await bob.page(); // opens the board mid-start
 	await opened.goto('/team');
 	await expect(opened.getByRole('link').filter({ hasText: why })).toBeVisible();
-	await page.waitForTimeout(6000); // several looks at the pod: still waiting, not errored
+	await page.waitForTimeout(4500); // two more looks at the pod: still waiting, not errored
 	expect((await t.get()).status).toBe(Status.STARTING);
 
-	await kube('patch', 'sandbox', t.pod, '--type', 'merge', '-p', '{"spec":{"podTemplate":{"spec":{"nodeSelector":null}}}}');
-	await kube('delete', 'pod', t.pod, '--wait=false');
-	await t.waitForStatus(Status.AWAITING_INPUT, 120_000);
+	await schedulable(t);
 	await expect(page.getByText(/Waiting for room on a node/)).toHaveCount(0);
 	await expect(opened.getByText(/Waiting for room on a node/)).toHaveCount(0);
 
@@ -107,25 +98,19 @@ test('a start that waits on Kubernetes (no node fits) says why on the thread, th
 });
 
 test('a start without a runner after START_DEADLINE ends errored and a late runner still rescues it; a login terminal gives up the same way', async ({ as, startApi }) => {
-	const api = await startApi({ START_DEADLINE: '1ms' }); // past at the first look, if no runner beat it there
+	const api = await startApi({ ...nowhere, START_DEADLINE: '1ms' });
 	const alice = as('alice', api);
-	const t = await alice.ready();
-	await unschedulable(t, api); // this start has no runner to beat it
+	const t = await alice.seed({ status: 'suspended' });
 	await t.send('wake up');
 	await t.waitForStatus(Status.ERRORED, 30_000);
 	expect((await t.of('statusChanged')).findLast((e) => e.status === Status.ERRORED)?.reason).toMatch(/^The environment didn't start within 1ms: /);
-	await kube('patch', 'sandbox', t.pod, '--type', 'merge', '-p', '{"spec":{"podTemplate":{"spec":{"nodeSelector":null}}}}');
-	await kube('delete', 'pod', t.pod, '--wait=false');
-	await t.waitForStatus(Status.AWAITING_INPUT, 120_000);
-	const login = alice.login(LoginAction.LOGIN, 90_000);
-	await refused(login, "The environment didn't start within 1ms");
+	await schedulable(t);
+	await refused(alice.login(LoginAction.LOGIN, 90_000), "The environment didn't start within 1ms");
 });
 
 test('the start deadline counts from the thread’s start across an API restart, and ends it with Kubernetes’ last reason and Retry', async ({ as, startApi }) => {
-	const api = await startApi({ START_DEADLINE: '30m', IDLE_SWEEP_EVERY: '1s' });
-	const alice = as('alice', api);
-	const t = await alice.ready();
-	await unschedulable(t, api);
+	const api = await startApi({ ...nowhere, START_DEADLINE: '30m', IDLE_SWEEP_EVERY: '1s' });
+	const t = await as('alice', api).seed({ status: 'suspended' });
 	const page = await t.open();
 	await t.send('wake up');
 	await expect(page.locator('[aria-live=polite]').getByText(/Waiting for room on a node/)).toBeVisible({ timeout: 30_000 });
@@ -139,11 +124,17 @@ test('the start deadline counts from the thread’s start across an API restart,
 
 const sandbox = (id: string, field: string) => kube('get', 'sandbox', `t-${id}`, '-o', `jsonpath={.spec.${field}}`);
 
-test('auto-push and settling: commits reach origin; settling schedules deletion, unsettling cancels it; after the delay the owner recreates the environment from the pushed branch', { tag: '@key' }, async ({ as }) => {
-	const [alice, bob] = [as('alice'), as('bob')];
+test('auto-push and settling: commits reach origin; settling schedules deletion, unsettling cancels it; after the delay the owner recreates the environment from the pushed branch', { tag: '@key' }, async ({ as, startApi }) => {
+	const api = await startApi();
+	const alice = as('alice', api);
 	const t = await alice.ready({ prompt: 'e2e: commit a file' });
 	await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 30_000);
 	expect(await t.origin(`log --format=%s ${(await t.get()).branch}`)).toMatch(/^hello 1$/m);
+
+	await test.step('Push by hand reports its result as a notice', async () => {
+		await alice.threads.push({ threadId: t.id });
+		await t.waitForEvent((e) => e.kind.case === 'notice' && e.kind.value.text.startsWith('Push'), 'the push notice', 20_000);
+	});
 
 	await test.step('settling a pushed thread schedules its environment’s deletion; unsettling cancels it', async () => {
 		await t.settle();
@@ -155,13 +146,16 @@ test('auto-push and settling: commits reach origin; settling schedules deletion,
 	});
 
 	await test.step('after the delay the environment and its volume are deleted; the owner recreates it from the pushed branch', async () => {
-		// The run's API deletes settled environments after DELETE_SETTLED_AFTER=20s (deploy/dev.sh).
+		await api.restart({ DELETE_SETTLED_AFTER: '1s' });
+		const page = await t.open();
 		await t.settle();
+		await expect(page.getByText('Environment paused.')).toBeVisible();
 		await until(async () => !(await exists('sandbox', t.pod)), () => 'the settled environment is still there', 120_000);
 		await until(async () => !(await exists('pvc', `home-${t.pod}`)), () => 'its volume is still there', 60_000);
 		// The API goes by its own clock, the controller by the node's: they may disagree by a few seconds.
 		await t.waitFor('to report its environment deleted', (i) => i.environmentDeleted, 30_000);
-		await refused(t.as(bob).wake(), 'only the thread owner can do this');
+		await expect(page.getByText('Environment deleted.')).toBeVisible(); // B18: the open page hears of it
+		await expect(page.getByRole('button', { name: 'Recreate environment' })).toBeVisible();
 		await t.wake();
 		const info = await t.waitForStatus(Status.AWAITING_INPUT);
 		expect(info.environmentDeleted).toBe(false);
@@ -185,14 +179,12 @@ test('a thread that can’t push reports it, and settling it keeps its environme
 	expect(await sandbox(t.id, 'shutdownTime')).toBe('');
 });
 
-const settle = (t: Thread) => t.settle();
-
 test('B2: settling while the last turn’s push is still running waits for it, then schedules the deletion of pushed work', async ({ as }) => {
 	const t = await as('alice').create({ prompt: 'e2e: commit one' });
 	await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 90_000);
 	await t.holdPush();
 	await t.say('commit two');
-	const settling = settle(t);
+	const settling = t.settle();
 	await t.waitForStatus(Status.SUSPENDED);
 	await new Promise((r) => setTimeout(r, 2000)); // the push is held: the environment waits for it
 	expect(await exists('pod', t.pod)).toBe(true);
@@ -209,66 +201,38 @@ test('B2: a commit made in the terminal is pushed when the thread is settled; un
 	for (const t of [committed, dirty]) await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 150_000);
 	await committed.terminal('echo by-hand > by-hand.txt && git add by-hand.txt && git commit -qm by-hand && echo done');
 	await dirty.terminal('echo by-hand > by-hand.txt && echo done');
-	await Promise.all([settle(committed), settle(dirty)]);
+	await Promise.all([committed.settle(), dirty.settle()]);
 	expect(await committed.origin(`log --format=%s ${(await committed.get()).branch}`)).toMatch(/^by-hand$/m);
 	expect(await sandbox(committed.id, 'shutdownTime')).not.toBe('');
 	expect(await sandbox(dirty.id, 'shutdownTime')).toBe('');
 	expect((await sql(`select env_delete_at is null from threads where id = '${dirty.id}'`))).toBe('t');
 });
 
-test('B5: settling a thread whose agent waits for permission denies it with a reason the agent sees, then suspends', async ({ as }) => {
-	const alice = as('alice');
-	const t = await alice.ready({ prompt: 'e2e: permissions' });
-	await t.update({ permissionMode: PermissionMode.ASK });
-	await t.send('e2e-ask please');
-	await t.waitFor('to ask for permission', (i) => i.permissionPending, 30_000);
-	await settle(t);
-	await t.waitForStatus(Status.SUSPENDED);
-	await t.podGone();
-	const resolved = (await t.of('permissionResolved')).at(-1)!;
-	expect(resolved.decision).toBe(PermissionDecision.DENY);
-	expect(resolved.message).toMatch(/settled/);
-	expect(await t.reply()).toMatch(/^Not allowed: .*settled/);
-	expect((await t.get()).permissionPending).toBe(false);
-});
-
-for (const [how, prompt, mode] of [
-	['snoozing', 'e2e-ask please', PermissionMode.ASK],
-	['settling', 'e2e-plan please', PermissionMode.PLAN],
-] as const) {
-	test(`${how} a thread whose agent waits for ${prompt.startsWith('e2e-plan') ? 'plan approval' : 'permission'} denies it, interrupts the turn and suspends`, async ({ as }) => {
-		const alice = as('alice');
-		const t = await alice.create({ prompt: 'e2e: permissions' });
-		await t.waitForStatus(Status.AWAITING_INPUT);
-		await t.update({ permissionMode: mode });
-		await t.send(prompt);
-		await t.waitFor('to ask', (i) => i.permissionPending, 30_000);
-		await (how === 'snoozing' ? t.snooze() : settle(t));
-		await t.waitForStatus(Status.SUSPENDED, 60_000);
+for (const [how, prompt, permissionMode] of [
+	['snoozed', 'e2e-ask please', PermissionMode.ASK],
+	['settled', 'e2e-ask please', PermissionMode.ASK],
+	['settled', 'e2e-plan please', PermissionMode.PLAN],
+	['settled', 'e2e-hold:late e2e-ask please', PermissionMode.ASK] // it asks only afterwards
+] as const)
+	test(`B5: a thread ${how} while its agent works on "${prompt}" denies the request with a reason the agent sees, ends the turn and suspends`, async ({ as }) => {
+		const t = await as('alice').ready({ prompt: 'e2e: permissions', permissionMode });
+		if (prompt.startsWith('e2e-hold')) await t.send(prompt).then(() => t.holding('late'));
+		else await t.asks(prompt);
+		await (how === 'snoozed' ? t.snooze() : t.settle());
+		if (prompt.startsWith('e2e-hold')) await t.release('late');
+		await t.waitForStatus(Status.SUSPENDED);
 		await t.podGone();
 		const resolved = (await t.of('permissionResolved')).at(-1)!;
-		expect(resolved.decision).toBe(PermissionDecision.DENY);
-		expect(resolved.message).toMatch(how === 'snoozing' ? /snoozed/ : /settled/);
+		expect([resolved.decision, resolved.message]).toEqual([PermissionDecision.DENY, expect.stringContaining(how)]);
 		expect((await t.get()).permissionPending).toBe(false);
+		if (prompt === 'e2e-ask please') expect(await t.reply()).toMatch(new RegExp(`^Not allowed: .*${how}`));
 	});
-}
 
-test('settling a working thread whose agent asks afterwards denies the request, interrupts the turn and suspends', async ({ as }) => {
-	const alice = as('alice');
-	const t = await alice.ready({ prompt: 'e2e: permissions' });
-	await t.update({ permissionMode: PermissionMode.ASK });
-	await t.send('e2e-hold:late e2e-ask please');
-	await t.waitForStatus(Status.WORKING);
-	await settle(t);
-	await t.release('late');
-	await t.waitForStatus(Status.SUSPENDED, 60_000);
-	await t.podGone();
-	expect((await t.of('permissionResolved')).at(-1)!.message).toMatch(/settled/);
-});
+/** Makes the thread's last activity two hours old. */
+const unused = (t: Thread) => sql(`UPDATE threads SET updated_at = now() - interval '2 hours' WHERE id = '${t.id}'`, t.user.db);
 
 test('B6: a terminal open during Retry ends; the thread is then idle-suspended with the page open; Reopen wakes it', async ({ as, startApi }) => {
-	test.setTimeout(360_000);
-	const api = await startApi({ IDLE_SUSPEND_AFTER: '90s', IDLE_SWEEP_EVERY: '1s' }); // longer than a start under load
+	const api = await startApi({ IDLE_SUSPEND_AFTER: '1h', IDLE_SWEEP_EVERY: '1s' });
 	const alice = as('alice', api);
 	const t = await alice.create({ repoUrl: repo('setup-fails') });
 	const page = await t.open();
@@ -282,7 +246,9 @@ test('B6: a terminal open during Retry ends; the thread is then idle-suspended w
 	await expect(term).toContainText('before-42');
 	await page.getByRole('button', { name: 'Retry' }).click();
 	await expect(page.getByText('Terminal exited.')).toBeVisible({ timeout: 60_000 });
-	await t.waitForStatus(Status.SUSPENDED, 150_000);
+	await t.waitForStatus(Status.ERRORED);
+	await unused(t);
+	await t.waitForStatus(Status.SUSPENDED);
 	await page.getByRole('button', { name: 'Reopen' }).click();
 	await expect(term).toContainText('work$', { timeout: 90_000 }); // resumed, the shell's prompt
 	await term.click();
@@ -307,25 +273,12 @@ test('B8: a prompt posted while the thread is being suspended wins: the environm
 	await new Promise((r) => setTimeout(r, 2000));
 	await t.podRunning(90_000); // and not suspended by the snooze
 	await t.release('setup');
-	await t.waitForStatus(Status.AWAITING_INPUT);
 	await t.diff('hello2.txt');
-});
-
-test('B18: the deletion of a settled environment reaches an open page: the banner appears without a reload', async ({ as }) => {
-	const alice = as('alice');
-	const t = await alice.create({ prompt: 'e2e: commit a file' });
-	await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 150_000);
-	const page = await t.open();
-	await settle(t);
-	await expect(page.getByText('Environment paused.')).toBeVisible();
-	// DELETE_SETTLED_AFTER=20s on the run's API (deploy/dev.sh).
-	await expect(page.getByText('Environment deleted.')).toBeVisible({ timeout: 120_000 });
-	await expect(page.getByRole('button', { name: 'Recreate environment' })).toBeVisible();
+	await t.waitForStatus(Status.AWAITING_INPUT);
 });
 
 test('an unsettled environment unused for DELETE_IDLE_AFTER with all its work on origin is deleted with its runner token, and the open page shows it; one with uncommitted work stays', async ({ as, startApi }) => {
-	test.setTimeout(360_000);
-	const api = await startApi({ DELETE_IDLE_AFTER: '20s', IDLE_SWEEP_EVERY: '1s' });
+	const api = await startApi({ DELETE_IDLE_AFTER: '1h', IDLE_SWEEP_EVERY: '1s' });
 	const alice = as('alice', api);
 	const [pushed, dirty] = await Promise.all([alice.create({ prompt: 'e2e: commit one' }), alice.create({ prompt: 'e2e: commit one' })]);
 	for (const t of [pushed, dirty]) await t.waitFor('pushed', (i) => i.autoPush === AutoPushState.PUSHED, 150_000);
@@ -334,6 +287,8 @@ test('an unsettled environment unused for DELETE_IDLE_AFTER with all its work on
 	const page = await pushed.open();
 	await Promise.all([pushed.snooze(), dirty.snooze()]);
 	await expect(page.getByText('Environment paused.')).toBeVisible();
+	await Promise.all([pushed, dirty].map((t) => t.podGone())); // the suspend's last events are in
+	await Promise.all([unused(dirty), unused(pushed)]);
 
 	await test.step('the pushed environment is deleted, its volume and token with it; the chat and the open page say so', async () => {
 		await expect(page.getByText('Environment deleted.')).toBeVisible({ timeout: 120_000 });
@@ -345,10 +300,6 @@ test('an unsettled environment unused for DELETE_IDLE_AFTER with all its work on
 	});
 
 	await test.step('the environment with uncommitted work, unused as long, stays', async () => {
-		await until(
-			async () => (await sql(`select updated_at < now() - interval '25 seconds' from threads where id = '${dirty.id}'`, api.db)) === 't',
-			() => 'the unpushed thread is not idle long enough yet'
-		);
 		expect(await exists('sandbox', dirty.pod)).toBe(true);
 		expect(await sandbox(dirty.id, 'shutdownTime')).toBe('');
 		expect(await sql(`select env_delete_at is null from threads where id = '${dirty.id}'`, api.db)).toBe('t');

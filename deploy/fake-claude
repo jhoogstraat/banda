@@ -274,7 +274,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 TS
       printf 'Uploads retry up to five times with exponential backoff.\n' > README
       { git add -A && git commit -qm 'Retry failed uploads with backoff'; } >&2
-      sleep 1; queued
+      queued
       echo "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s\",\"model\":\"$model\"}"
       tool toolu_grep Grep '{"pattern":"fetch\\(","path":"src"}' 'src/upload.ts:6'
       tool toolu_write Write '{"file_path":"src/upload.ts","content":"export async function upload(...)"}' ok
@@ -342,7 +342,7 @@ JSON
     *'"type":"user"'*)
       n=$(( $(ls hello*.txt 2>/dev/null | wc -l) + 1 )); f=hello$n.txt
       [[ $line =~ e2e-file:([A-Za-z0-9_./-]+) ]] && f=${BASH_REMATCH[1]} && mkdir -p "$(dirname "$f")"
-      printf 'hello %s\n%s\n' "$n" "$line" > "$f"; sleep 1
+      printf 'hello %s\n%s\n' "$n" "$line" > "$f"
       case "$line" in *commit*) { git add -A && git commit -qm "hello $n"; } >&2 ;; esac
       # Report the image blocks and inlined text files received, for e2e.
       images=$(grep -o '"type":"image"' <<<"$line" | wc -l | tr -d ' ')

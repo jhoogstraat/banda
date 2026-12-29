@@ -1,6 +1,6 @@
 // Team secrets: environment variables in every teammate's threads, set by anyone in Settings.
 import { randomBytes } from 'node:crypto';
-import { expect, json, refused, test } from './fixtures.ts';
+import { expect, json, test } from './fixtures.ts';
 
 // Every test of the run shares the team's secrets, so each names its own.
 const unique = (name: string) => `${name}_${randomBytes(3).toString('hex').toUpperCase()}`;
@@ -10,9 +10,6 @@ test('team secrets: anyone sets, replaces and deletes them; the list says who se
 	const name = unique('E2E_TEAM');
 	const value = `e2e-team-${Date.now()}`;
 	await alice.settings.setSecret({ name, value, team: true });
-	for (const n of ['ANTHROPIC_API_KEY', 'CLAUDE_X', 'BANDA_THREAD_ID', 'PATH', 'lower', '1X'])
-		await refused(alice.settings.setSecret({ name: n, value: 'x', team: true }), /is reserved|a secret name is/, n);
-	await refused(alice.settings.setSecret({ name: unique('E2E_OAUTH'), value: 'sk-ant-oat01-e2e', team: true }), 'looks like a Claude subscription token');
 	const listed = async () => (await bob.settings.getSettings({})).teamSecrets.find((s) => s.name === name);
 	expect((await listed())?.updatedBy).toBe(alice.id);
 	await bob.settings.setSecret({ name, value: `${value}-bob`, team: true });

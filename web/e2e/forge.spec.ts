@@ -250,6 +250,7 @@ test('the new-thread composer lists my repositories from the forge, filtered as 
 	const api = await startApi({ TEST_FORGE_URL: forge.url });
 	const alice = as('alice', api);
 	forge.tokens = { 'alice-token': 'alice' };
+	forge.gitlabProjects = []; // the fake takes the token as gitlab.com's too, and would list the same names from there
 	await alice.settings.setSecret({ name: 'GIT_TOKEN', value: 'alice-token' });
 	const page = await alice.page();
 	await page.goto('/');

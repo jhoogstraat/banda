@@ -3,11 +3,12 @@
 import { AuthMethod, AutoPushState, LoginState, SetupState } from '../src/lib/gen/banda/v1/banda_pb.js';
 import type { Page } from '@playwright/test';
 import { themes } from '../src/lib/themes.ts';
-import { expect, getPod, json, LoginAction, PermissionMode, refused, test, userHash, type User } from './fixtures.ts';
+import { expect, getPod, json, kube, LoginAction, PermissionMode, refused, test, userHash, type User } from './fixtures.ts';
 
 const loginState = async (u: User) => (await u.settings.getSettings({})).accounts[0]?.loginState;
-test('login environment: logout and login in its terminal update the login state; it mounts only the Claude volume', async ({ as }) => {
-	const alice = as('alice');
+test('login environment: logout and login in its terminal update the login state; it mounts only the Claude volume, and is gone once no terminal used it for LOGIN_IDLE_AFTER', async ({ as, startApi }) => {
+	const api = await startApi();
+	const alice = as('alice', api);
 	expect(await alice.login(LoginAction.LOGOUT)).toContain('logged out');
 	await expect.poll(() => loginState(alice)).toBe(LoginState.LOGGED_OUT);
 	expect(await alice.login()).toContain('Login successful');
@@ -15,15 +16,21 @@ test('login environment: logout and login in its terminal update the login state
 	const pod = await getPod(`login-${userHash(alice.id)}`);
 	expect(pod.spec.containers[0].envFrom).toBeUndefined();
 	expect(pod.spec.volumes.filter((v: object) => 'secret' in v || 'persistentVolumeClaim' in v)).toHaveLength(1);
+
+	await api.restart({ LOGIN_IDLE_AFTER: '1s', IDLE_SWEEP_EVERY: '1s' });
+	await kube('wait', '--for=delete', `pod/login-${userHash(alice.id)}`, '--timeout=90s');
+	expect(await alice.login()).toContain('Login successful'); // it starts again when needed
 });
 
 test('secrets: set, reserved and invalid names and subscription tokens refused, values never returned', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
 	const secret = `e2e-secret-${Date.now()}`;
 	await alice.settings.setSecret({ name: 'E2E_SECRET', value: secret });
-	for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_X', 'BANDA_THREAD_ID', 'PATH', 'lower', '1X'])
-		await refused(alice.settings.setSecret({ name, value: 'x' }), /is reserved|a secret name is/, name);
-	await refused(alice.settings.setSecret({ name: 'E2E_OAUTH', value: 'sk-ant-oat01-e2e' }), 'looks like a Claude subscription token');
+	for (const team of [false, true]) { // every name is in TestCheckSecretName, every token in TestCheckNotOAuth
+		await refused(alice.settings.setSecret({ name: 'ANTHROPIC_API_KEY', value: 'x', team }), 'is reserved');
+		await refused(alice.settings.setSecret({ name: 'lower', value: 'x', team }), 'a secret name is');
+		await refused(alice.settings.setSecret({ name: 'E2E_OAUTH', value: 'sk-ant-oat01-e2e', team }), 'looks like a Claude subscription token');
+	}
 	await refused(alice.settings.setAuthMethod({ harness: 'claude', authMethod: AuthMethod.API_KEY, apiKey: 'sk-ant-ort01-e2e' }), 'looks like a Claude subscription token');
 	const s = await alice.settings.getSettings({});
 	expect(s.secrets.map((x) => x.name)).toContain('E2E_SECRET');
@@ -167,7 +174,7 @@ test('notifications: the section enables them and turns a kind off in this brows
 	await finishes.uncheck();
 	await t.say('again');
 	// A mention, which still notifies, shows the finished turn has reached the page too.
-	const b = await bob.create({ prompt: 'e2e' });
+	const b = await bob.seed();
 	await b.send(`@${alice.id} look`, { mentionedUserIds: [alice.id] });
 	await expect.poll(shown).toContain(`You were mentioned in ${bob.id}'s thread`);
 	expect((await shown()).filter((s) => s === 'Your agent finished')).toHaveLength(1);
@@ -175,15 +182,15 @@ test('notifications: the section enables them and turns a kind off in this brows
 
 test('notifications: one that throws, as on Chrome for Android, doesn’t stop the sidebar', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const t = await alice.ready({ prompt: 'e2e: android' });
+	const t = await alice.seed({ prompt: 'e2e: android' });
 	const page = await alice.page();
 	await stubNotification(page, true);
 	await page.goto('/');
 	await expect(page.getByRole('region', { name: 'Ready' }).getByRole('link', { name: /e2e: android/ })).toBeVisible();
 	// The mention notifies, which throws: the sidebar shows it all the same, and keeps following.
-	const b = await bob.create({ prompt: 'e2e: mentions alice' });
+	const b = await bob.seed({ prompt: 'e2e: mentions alice' });
 	await b.send(`@${alice.id} look`, { mentionedUserIds: [alice.id] });
-	await expect(page.getByRole('region', { name: 'Mentioned' }).getByRole('link', { name: /e2e: mentions alice/ })).toBeVisible({ timeout: 90_000 });
+	await expect(page.getByRole('region', { name: 'Mentioned' }).getByRole('link', { name: /e2e: mentions alice/ })).toBeVisible();
 	await t.update({ title: 'e2e: renamed' });
 	await expect(page.getByRole('region', { name: 'Ready' }).getByRole('link', { name: /e2e: renamed/ })).toBeVisible();
 });
@@ -233,49 +240,39 @@ test('appearance: the theme persists in this browser, is on <html> before the ap
 	expect(await font()).toContain('Schibsted');
 });
 
-test('appearance: the browser bar follows the theme and the mode, with no reload', async ({ as }) => {
-	const page = await as('alice').page();
+test('appearance: dark by default, Light and System persist in this browser; the browser bar follows theme and mode with no reload', async ({ as }) => {
+	const page = await as('alice').page({ colorScheme: 'light' });
 	await page.goto('/settings#appearance');
-	const section = page.getByRole('region', { name: 'Appearance' });
-	const bar = page.locator('meta[name=theme-color]');
+	const [html, bar] = [page.locator('html'), page.locator('meta[name=theme-color]')];
+	const radio = (name: string) => page.getByRole('region', { name: 'Appearance' }).getByRole('radio', { name, exact: true });
+	await expect(radio('Dark')).toBeChecked();
+	await expect(html).toHaveClass(/dark/);
+
 	for (const [name, mode] of [['Dark', 'dark'], ['Light', 'light']] as const) {
-		await section.getByRole('radio', { name, exact: true }).check();
+		await radio(name).check();
 		for (const t of [...themes, ...themes]) {
-			await section.getByRole('radio', { name: t.label, exact: true }).check();
+			await radio(t.label).check();
 			await expect(bar).toHaveAttribute('content', t.colors[mode]);
 		}
 	}
 	await page.reload();
+	await expect(radio('Light')).toBeChecked();
+	await expect(html).not.toHaveClass(/dark/);
 	await expect(bar).toHaveAttribute('content', themes.at(-1)!.colors.light);
-});
 
-test('appearance: a dot that waits for a person is outlined on a light page, where Highlighter\'s yellow barely shows', async ({ as }) => {
-	const page = await as('alice').page({ colorScheme: 'light' });
-	await page.addInitScript(() => localStorage.setItem('mode-watcher-mode', 'light'));
-	await page.goto('/settings#appearance');
-	const ring = await page.evaluate(() => {
-		const dot = document.body.appendChild(document.createElement('span'));
-		dot.className = 'attention-dot';
-		return getComputedStyle(dot).boxShadow;
+	await test.step('a dot that waits for a person is outlined on a light page, where Highlighter’s yellow barely shows', async () => {
+		await radio('Highlighter').check();
+		const ring = await page.evaluate(() => {
+			const dot = document.body.appendChild(document.createElement('span'));
+			dot.className = 'attention-dot';
+			return getComputedStyle(dot).boxShadow;
+		});
+		expect(ring).toMatch(/1px/); // Tailwind's ring: a shadow with 1px of spread
+		expect(ring).not.toMatch(/\/ 0\.3/); // in the foreground, not the faint yellow of the dark page
 	});
-	expect(ring).toMatch(/1px/); // Tailwind's ring: a shadow with 1px of spread
-	expect(ring).not.toMatch(/\/ 0\.3/); // in the foreground, not the faint yellow of the dark page
-});
 
-test('appearance: dark by default; Light and System persist in this browser', async ({ as }) => {
-	const page = await as('alice').page();
-	await page.goto('/settings#appearance');
-	const html = page.locator('html');
-	const section = page.getByRole('region', { name: 'Appearance' });
-	await expect(section.getByRole('radio', { name: 'Dark' })).toBeChecked();
-	await expect(html).toHaveClass(/dark/);
-	await section.getByRole('radio', { name: 'Light', exact: true }).check();
-	await expect(html).not.toHaveClass(/dark/);
-	await page.reload();
-	await expect(section.getByRole('radio', { name: 'Light', exact: true })).toBeChecked();
-	await expect(html).not.toHaveClass(/dark/);
 	await page.emulateMedia({ colorScheme: 'dark' });
-	await section.getByRole('radio', { name: 'System' }).check();
+	await radio('System').check();
 	await expect(html).toHaveClass(/dark/);
 });
 

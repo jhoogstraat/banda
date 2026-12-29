@@ -531,6 +531,9 @@ export class Thread {
 		return until(async () => (await phase()) === 'Running', async () => `pod ${this.pod} to run, is ${(await phase()) || 'absent'}`, timeout);
 	}
 
+	/** How often its container was restarted. Read last: until then a crash loop had the whole test to show. */
+	restarts = async () => Number(await kube('get', 'pod', this.pod, '-o', 'jsonpath={.status.containerStatuses[0].restartCount}'));
+
 	/** Waits until the thread's pod is gone (suspended or deleted). */
 	podGone() {
 		return kube('wait', '--for=delete', `pod/${this.pod}`, '--timeout=90s');

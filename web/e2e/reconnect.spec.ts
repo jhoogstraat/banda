@@ -22,11 +22,8 @@ test('a thread page catches up after losing the API: no duplicates, no gaps, pre
 	const api = await startApi();
 	const [alice, bob] = [as('alice', api), as('bob', api)];
 	const t = await alice.ready();
-	const [alicePage, bobPage] = [await alice.page(), await bob.page()];
-	for (const p of [alicePage, bobPage]) {
-		await p.goto(`/t/${t.id}`);
-		await expect(p.getByText('Created hello1.txt')).toBeVisible();
-	}
+	const [alicePage, bobPage] = [await t.open(), await t.as(bob).open()];
+	for (const p of [alicePage, bobPage]) await expect(p.getByText('Created hello1.txt')).toBeVisible();
 	await expect(here(alicePage, bob)).toBeVisible();
 	await expect(here(bobPage, alice)).toBeVisible();
 
@@ -36,6 +33,7 @@ test('a thread page catches up after losing the API: no duplicates, no gaps, pre
 	await t.turn(() => t.send('e2e: while bob was away'), 180_000);
 	await bobPage.context().setOffline(false);
 	await expect(bobPage.getByText('reconnecting…')).toBeHidden();
+	await expect(bobPage.getByText('e2e: while bob was away').first()).toBeVisible();
 	await expect(bobPage.getByText('Created hello2.txt')).toBeVisible();
 	await expect(here(alicePage, bob)).toBeVisible();
 	await expect(here(bobPage, alice)).toBeVisible();
@@ -49,8 +47,7 @@ test('a thread page catches up after losing the API: no duplicates, no gaps, pre
 test('the sidebar’s inbox and the team board catch up after losing the API', async ({ as, startApi }) => {
 	const api = await startApi();
 	const [alice, bob] = [as('alice', api), as('bob', api)];
-	const t = await alice.ready({ prompt: 'e2e: the first' });
-	await bob.users.me({});
+	const t = await alice.seed({ prompt: 'e2e: the first' });
 	const page = await bob.page();
 	await page.goto('/team');
 	const board = page.locator('section', { has: page.getByRole('heading', { name: alice.id }) });
@@ -59,7 +56,7 @@ test('the sidebar’s inbox and the team board catch up after losing the API', a
 	await page.context().setOffline(true);
 	await api.restart();
 	await expect(page.getByText('reconnecting…')).toBeVisible();
-	await alice.create({ prompt: 'e2e: the second' });
+	await alice.seed({ prompt: 'e2e: the second' });
 	await t.send(`@${bob.id} look`, { mentionedUserIds: [bob.id] });
 	await page.context().setOffline(false);
 	await expect(page.getByText('reconnecting…')).toBeHidden();

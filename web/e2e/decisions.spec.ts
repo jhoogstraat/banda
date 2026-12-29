@@ -1,5 +1,5 @@
 // What needs me: the decisions queue, the honest sidebar sections and the blocked status.
-import { expect, PermissionDecision, PermissionMode, repo, Status, test, type User } from './fixtures.ts';
+import { expect, iphone, PermissionDecision, PermissionMode, Status, test, type User } from './fixtures.ts';
 
 /** The user's sidebar; latest() waits until what they can decide is as wanted: tool names, or "turn" for a turn request. */
 function inbox(u: User) {
@@ -16,7 +16,7 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	const [mine, theirs] = [inbox(alice), inbox(bob)];
 	await mine.latest('');
 
-	await t.send('e2e-ask please');
+	const id = await t.asks('e2e-ask please');
 	await mine.latest('Bash');
 	expect((await t.get()).permissionTools).toEqual(['Bash']);
 	const d = mine.now().decisions[0];
@@ -25,17 +25,14 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 
 	await t.update({ trusted: true });
 	await theirs.latest('Bash');
-	const id = (await t.of('permissionRequested')).at(-1)!.id;
 	await t.as(bob).answer(id, PermissionDecision.ALLOW);
 	await Promise.all([mine.latest(''), theirs.latest('')]);
 	await t.waitForStatus(Status.AWAITING_INPUT);
 
 	await t.update({ permissionMode: PermissionMode.PLAN });
-	await t.send('e2e-plan please');
+	const plan = await t.asks('e2e-plan please');
 	await mine.latest('ExitPlanMode');
-	await new Promise((r) => setTimeout(r, 1000));
-	expect(theirs.asked()).toBe(''); // a plan only the owner approves
-	await alice.threads.permissionAnswer({ threadId: t.id, requestId: (await t.of('permissionRequested')).at(-1)!.id, decision: PermissionDecision.DENY });
+	await t.answer(plan, PermissionDecision.DENY);
 	await mine.latest('');
 	await t.waitForStatus(Status.AWAITING_INPUT);
 
@@ -46,6 +43,9 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	const seq = mine.now().decisions[0].request!.seq;
 	await t.resolve(seq, false);
 	await mine.latest('');
+	const shown = theirs.got.flatMap((r) => r.decisions?.decisions ?? []).map((d) => d.request?.kind.case === 'permissionRequested' && d.request.kind.value.toolName);
+	expect(shown).toContain('Bash');
+	expect(shown).not.toContain('ExitPlanMode'); // a plan only the owner approves
 	mine.stop();
 	theirs.stop();
 });
@@ -124,7 +124,7 @@ test('the Decisions page: requests appear live; y allows, n denies with a note, 
 test('the Decisions page works on a phone: the cards’ own buttons answer', async ({ as }) => {
 	const [alice, bob] = [await as('alice').apiKey(), as('bob')];
 	const t = await alice.ready();
-	const page = await alice.page({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+	const page = await alice.page(iphone);
 	await page.goto('/decisions');
 	await t.as(bob).send('@agent e2e: from bob');
 	const card = page.getByRole('article', { name: 'Decision in e2e', exact: true });
@@ -135,9 +135,12 @@ test('the Decisions page works on a phone: the cards’ own buttons answer', asy
 
 test('the sidebar: a finished thread is Ready, one blocked on me Needs input and waits for me; a race is one row; the title counts them', async ({ as }) => {
 	const alice = as('alice');
-	const [done, blocked] = [await alice.create({ prompt: 'e2e: done' }), await alice.create({ prompt: 'e2e: permissions', permissionMode: PermissionMode.ASK })];
-	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', tries: [{}, {}] });
-	await Promise.all([done, blocked, ...threads.map((t) => alice.thread(t.id))].map((t) => t.waitForStatus(Status.AWAITING_INPUT)));
+	const tries = ['e2e: race (1/2)', 'e2e: race (2/2)'];
+	const [blocked] = await Promise.all([
+		alice.ready({ prompt: 'e2e: permissions', permissionMode: PermissionMode.ASK }),
+		alice.seed({ prompt: 'e2e: done' }),
+		...tries.map((title) => alice.seed({ title, race_id: `race-${alice.id}` }))
+	]);
 	const page = await alice.page();
 	await page.goto('/settings'); // a page that marks nothing read
 	const section = (name: string) => page.getByRole('region', { name });
@@ -152,7 +155,7 @@ test('the sidebar: a finished thread is Ready, one blocked on me Needs input and
 
 	const race = page.getByRole('link', { name: /^e2e: race · 2 tries/ });
 	await expect(race).toBeVisible();
-	await expect(race).toHaveAttribute('href', `/compare?race=${threads[0].raceId}`);
+	await expect(race).toHaveAttribute('href', `/compare?race=race-${alice.id}`);
 	await page.getByRole('button', { name: 'Unfold 2 tries' }).click();
-	for (const t of threads) await expect(page.getByRole('link', { name: new RegExp(t.title.replace(/[()]/g, '\\$&')) })).toBeVisible();
+	for (const title of tries) await expect(page.getByRole('link', { name: title })).toBeVisible();
 });

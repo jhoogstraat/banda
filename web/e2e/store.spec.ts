@@ -1,16 +1,14 @@
 // The store under load: no pool deadlocks, long threads stay fast, no needless events, slow watchers catch up.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { DB, expect, listen, sql, Status, test } from './fixtures.ts';
+import { DB, expect, listen, sql, test } from './fixtures.ts';
 
 // B4: Update's closure once queried the pool while its transaction held a connection and the thread's lock.
 test('with a one-connection pool, approving a teammate’s turn does not deadlock', async ({ as, startApi }) => {
 	const api = await startApi({}, { query: 'pool_max_conns=1' });
 	const [alice, bob] = [await as('alice', api).apiKey(), as('bob', api)];
 	const t = await alice.ready();
-	await t.as(bob).send('@agent go');
-	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
-	const seq = (await t.events()).filter((e) => e.kind.case === 'turnRequest').at(-1)!.seq;
+	const seq = await t.as(bob).request('@agent go');
 	await alice.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }, { timeoutMs: 5000 });
 	expect((await t.get()).turnRequests).toBe(0);
 });
@@ -53,24 +51,13 @@ test('a 20k-event thread: posting, resolving turn requests and forking stay fast
 });
 
 // B14: the runner reports the diff after every turn, and each report was a diffChanged that made every viewer fetch it.
-test('turns that change no file store no diffChanged', async ({ as }) => {
-	const t = await as('alice').create(); // writes hello1.txt
-	await t.waitForStatus(Status.AWAITING_INPUT);
+// It reported a turn's diff after its end, too: whoever read the thread as the turn ended could miss its changes.
+test('a turn’s changes are in the thread’s diff by the time it ends; one that changes no file stores no diffChanged', async ({ as }) => {
+	const t = await as('alice').ready(); // writes hello1.txt
 	await t.say('e2e-noop');
-	await t.say('e2e-noop');
-	await t.say('write another'); // its diff comes after the noops' on the runner's stream
-	await expect.poll(async () => (await t.events()).filter((e) => e.kind.case === 'diffChanged').length).toBe(2);
-	await new Promise((r) => setTimeout(r, 1000));
-	expect((await t.events()).filter((e) => e.kind.case === 'diffChanged')).toHaveLength(2);
-});
-
-// The runner reported a turn's diff after its end: whoever read the thread as the turn ended could miss its changes.
-test('a turn’s changes are in the thread’s diff by the time the turn ends', async ({ as }) => {
-	const t = await as('alice').create(); // writes hello1.txt
-	await t.waitForStatus(Status.AWAITING_INPUT);
 	await t.say('write another');
 	const kinds = (await t.events()).map((e) => e.kind.case).filter((k) => k === 'diffChanged' || k === 'turnEnded');
-	expect(kinds).toEqual(['diffChanged', 'turnEnded', 'diffChanged', 'turnEnded']);
+	expect(kinds).toEqual(['diffChanged', 'turnEnded', 'turnEnded', 'diffChanged', 'turnEnded']);
 });
 
 // B20: a watcher whose buffer overflowed was dropped and reconnected, flickering presence and losing the stream.

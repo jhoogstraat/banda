@@ -11,9 +11,9 @@ import { FakePush, type Device } from './push.ts';
 test.use({ channel: 'chromium' });
 
 /** A fake push service and an API of the test's own that pushes there. */
-async function setup(startApi: (env: Record<string, string>) => Promise<Api>) {
+async function setup(startApi: (env: Record<string, string>) => Promise<Api>, env = {}) {
 	const push = await new FakePush().start();
-	const api = await startApi({ TEST_PUSH_URL: push.url });
+	const api = await startApi({ TEST_PUSH_URL: push.url, ...env });
 	return { push, api };
 }
 
@@ -25,11 +25,6 @@ async function asking(u: User, prompt = 'e2e: push') {
 	await t.update({ permissionMode: PermissionMode.ASK });
 	return t;
 }
-const ask = async (t: Thread) => {
-	await t.send('e2e-ask');
-	await t.waitFor('to ask for permission', (i) => i.permissionPending, 30_000);
-};
-
 test('push: alerts reach a closed browser with the action and the title only, encrypted and signed for', { tag: '@key' }, async ({ startApi, as }) => {
 	const { push, api } = await setup(startApi);
 	const [alice, bob] = [as('alice', api), as('bob', api)];
@@ -49,7 +44,7 @@ test('push: alerts reach a closed browser with the action and the title only, en
 	expect(finished.headers.topic).toMatch(/^[A-Za-z0-9_-]{32}$/);
 
 	await t.update({ permissionMode: PermissionMode.ASK });
-	await ask(t);
+	await t.asks('e2e-ask');
 	await expect.poll(() => titles(push, all)).toContain('Your agent asks to use Bash');
 	expect(push.to(all).at(-1)!.headers.urgency).toBe('high');
 
@@ -66,9 +61,6 @@ test('push: alerts reach a closed browser with the action and the title only, en
 	push.stop();
 });
 
-const answer = async (t: Thread, u: User) =>
-	u.threads.permissionAnswer({ threadId: t.id, requestId: (await t.of('permissionRequested')).at(-1)!.id, decision: PermissionDecision.ALLOW });
-
 test('push: a tab in use elsewhere, or one that went without a word, silences nothing', { tag: '@key' }, async ({ startApi, as }) => {
 	const { push, api } = await setup(startApi);
 	const alice = as('alice', api);
@@ -80,21 +72,20 @@ test('push: a tab in use elsewhere, or one that went without a word, silences no
 	const once = 'Your agent asks to use Bash';
 
 	await alice.threads.reportActive({ tab: laptop.endpoint, path: '/' });
-	await ask(t);
+	const id = await t.asks('e2e-ask');
 	for (const d of [laptop, phone]) await expect.poll(() => titles(push, d)).toEqual([once]);
-	await answer(t, alice);
+	await t.answer(id, PermissionDecision.ALLOW);
 	await t.waitForStatus(Status.AWAITING_INPUT);
 
 	// The browser crashed on the thread's page: it was in use a moment ago, and never said it is gone.
 	await alice.threads.reportActive({ tab: laptop.endpoint, path: `/t/${t.id}` });
-	await ask(t);
+	await t.asks('e2e-ask');
 	for (const d of [laptop, phone]) await expect.poll(() => titles(push, d), { timeout: 15_000 }).toEqual([once, once]);
 	push.stop();
 });
 
-test('push: an alert for the page in use waits a minute, then goes out only if it still waits, untouched', async ({ startApi, as }) => {
-	test.slow();
-	const { push, api } = await setup(startApi);
+test('push: an alert for the page in use waits a while, then goes out only if it still waits, untouched', async ({ startApi, as }) => {
+	const { push, api } = await setup(startApi, { TEST_PUSH_WAIT: '10s' });
 	const alice = as('alice', api);
 	push.signedBy((await alice.users.me({})).pushKey, api.url);
 	const phone = push.device();
@@ -109,18 +100,18 @@ test('push: an alert for the page in use waits a minute, then goes out only if i
 	};
 	await open(left, 'e2e: left');
 	await open(answered, 'e2e: answered');
-	await Promise.all([ask(left), ask(answered)]);
-	await answer(answered, alice);
-	await new Promise((r) => setTimeout(r, 5000));
+	for (const t of [left, answered]) await alice.threads.reportActive({ tab: t.id, path: `/t/${t.id}` }); // again: opening both took a while
+	const [, id] = await Promise.all([left.asks('e2e-ask'), answered.asks('e2e-ask')]);
+	await answered.answer(id, PermissionDecision.ALLOW);
 	expect(push.to(phone)).toEqual([]);
-	await expect.poll(() => push.to(phone).map((p) => p.message.body), { timeout: 75_000 }).toEqual(['e2e: left']);
-	await new Promise((r) => setTimeout(r, 5000));
+	await expect.poll(() => push.to(phone).map((p) => p.message.body)).toEqual(['e2e: left']);
+	await new Promise((r) => setTimeout(r, 2000)); // the other would have come with it
 	expect(push.to(phone).map((p) => p.message.body)).toEqual(['e2e: left']);
 	push.stop();
 });
 
 test('push: a push service that is busy is tried again', async ({ startApi, as }) => {
-	const { push, api } = await setup(startApi);
+	const { push, api } = await setup(startApi, { TEST_PUSH_WAIT: '2s' });
 	const alice = as('alice', api);
 	push.signedBy((await alice.users.me({})).pushKey, api.url);
 	const phone = push.device();
@@ -144,7 +135,7 @@ const phoneCall = (api: Api, token: string, method: string, body: object) =>
 
 test('push: a signed-in phone gets alerts through Expo, until it is signed out or gone', { tag: '@key' }, async ({ startApi, as }) => {
 	const push = await new FakePush().start();
-	const api = await startApi({ TEST_PUSH_URL: push.url, EXPO_PUSH: '1' });
+	const api = await startApi({ TEST_PUSH_URL: push.url, EXPO_PUSH: '1', TEST_PUSH_WAIT: '3s' });
 	const alice = as('alice', api);
 	push.signedBy((await alice.users.me({})).pushKey, api.url);
 	expect((await alice.users.me({})).expoPush).toBe(true);
@@ -179,7 +170,7 @@ test('push: a signed-in phone gets alerts through Expo, until it is signed out o
 	// Busy, then not: tried again.
 	push.tickets[phone] = 503;
 	await t.update({ permissionMode: PermissionMode.ASK });
-	await ask(t);
+	const id = await t.asks('e2e-ask');
 	await expect.poll(() => readFile(api.log, 'utf8')).toContain('503');
 	delete push.tickets[phone];
 	await expect.poll(() => push.phoned.at(-1), { timeout: 25_000 }).toMatchObject({ title: 'Your agent asks to use Bash', priority: 'high' });
@@ -189,13 +180,13 @@ test('push: a signed-in phone gets alerts through Expo, until it is signed out o
 	const busy = async () => (await readFile(api.log, 'utf8')).split('503').length;
 	const seen = await busy();
 	push.tickets[phone] = 503;
-	await answer(t, alice);
+	await t.answer(id, PermissionDecision.ALLOW);
 	await expect.poll(busy, { timeout: 30_000 }).toBeGreaterThan(seen);
 	await alice.users.revokeAppSession({ id: here.id });
 	const bob = as('bob', api);
 	expect((await subscribe((await signInApp(bob, 'the same phone')).token, phone)).status).toBe(200);
 	delete push.tickets[phone];
-	await new Promise((r) => setTimeout(r, 17_000)); // past the retry after 15 s
+	await new Promise((r) => setTimeout(r, 5000)); // past the next retry
 	expect(push.phoned.slice(before)).toEqual([]);
 
 	expect(push.phoned.every((m) => m.to === phone)).toBe(true);
@@ -303,9 +294,10 @@ test('push: a gone subscription is forgotten, a browser changes hands, an unknow
 	push.stop();
 });
 
-test('push: the VAPID key is in a Secret no pod mounts, and only its public half leaves the API', async ({ as }) => {
+test('push: the VAPID key, like the identity keys, is in a Secret no pod mounts, and only its public half leaves the API', async ({ as }) => {
 	expect(await exists('secret', 'banda-push')).toBe(true);
-	expect(await kube('get', 'pods', '-o', 'json')).not.toContain('banda-push');
+	const pods = await kube('get', 'pods', '-o', 'json');
+	for (const secret of ['banda-push', 'banda-identity']) expect(pods).not.toContain(secret); // nor the workload identity keys
 	const der = Buffer.from(await kube('get', 'secret', 'banda-push', '-o', 'jsonpath={.data.vapid\\.der}'), 'base64');
 	const { d, x, y } = createPrivateKey({ key: der, format: 'der', type: 'pkcs8' }).export({ format: 'jwk' });
 	const me = await fetch(`${API}/banda.v1.UserService/Me`, {

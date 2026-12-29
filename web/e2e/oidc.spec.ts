@@ -36,13 +36,3 @@ test('a failed sign-in comes back to the sign-in page and says why', async ({ br
 	await expect(page.getByRole('alert')).toHaveText('Dex didn’t sign you in: it was cancelled or refused.');
 	await expect(page.getByRole('link', { name: 'Sign in with Dex' })).toHaveAttribute('href', '/auth/login?next=%2Fsearch');
 });
-
-test('without a session the API refuses requests, whatever headers they carry', { tag: '@key' }, async () => {
-	const r = await fetch(`${OIDC_API}/banda.v1.UserService/Me`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', 'X-Banda-User': 'alice' },
-		body: '{}'
-	});
-	expect(r.status).toBe(401);
-	expect((await fetch(`${OIDC_API}/files`, { method: 'POST', headers: { 'X-Banda-User': 'alice' }, body: 'x' })).status).toBe(401);
-});

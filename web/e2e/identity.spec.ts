@@ -6,25 +6,10 @@ import { expect, getPod, kexec, OIDC_API, sql, Status, test, until, userHash, ty
 const dir = '/run/banda/id-tokens';
 const issuer = 'https://banda.e2e.example';
 
-type Claims = {
-	iss: string;
-	aud: string;
-	sub: string;
-	iat: number;
-	nbf: number;
-	exp: number;
-	jti: string;
-	email: string;
-	email_verified: boolean;
-	thread: string;
-	repo: string;
-	branch: string;
-};
-
 const b64 = (s: string) => Buffer.from(s, 'base64url');
 
 /** The token's claims, after checking its RS256 signature against the API's published keys. */
-async function verified(api: Api, token: string): Promise<Claims> {
+async function verified(api: Api, token: string) {
 	const [h, p, sig] = token.split('.');
 	const header = JSON.parse(b64(h).toString());
 	const { keys } = (await (await fetch(`${api.url}/.well-known/jwks.json`)).json()) as { keys: (JsonWebKey & { kid: string })[] };
@@ -41,23 +26,6 @@ async function signedIn(u: User, api: Api) {
 	await u.users.me({});
 	await sql(`UPDATE users SET email = '${u.id}@e2e.example' WHERE id = '${u.id}'`, api.db);
 	return u;
-}
-
-// E2E_SCREENSHOTS=1: the Settings section, dark (the default) and light, in the test's output directory.
-// tab: a recipe to show instead of the first; long lines must scroll, not run under the copy button.
-async function shots(u: User, name: string, tab?: string) {
-	if (!process.env.E2E_SCREENSHOTS) return;
-	for (const mode of ['dark', 'light']) {
-		const page = await u.page({ viewport: { width: 1280, height: 2400 } });
-		await page.addInitScript((m) => localStorage.setItem('mode-watcher-mode', m), mode);
-		await page.goto('/settings#workload-identity');
-		const section = page.getByRole('region', { name: 'Workload identity' });
-		await expect(section.getByText('.well-known/jwks.json')).toBeVisible();
-		const recipes = section.getByRole('button', { name: /^Recipes/ }); // folded until asked for
-		if (await recipes.count()) await recipes.click();
-		if (tab) await section.getByRole('tab', { name: tab }).click();
-		await section.screenshot({ path: test.info().outputPath(`${name}-${mode}.png`) });
-	}
 }
 
 const token = (pod: string, file: string) => kexec(pod, `cat ${dir}/${file} 2>/dev/null || true`).then((s) => s.trim());
@@ -103,8 +71,6 @@ test('an audience added in Settings puts a signed token in running threads, refr
 		await expect(section.getByText(`added by ${alice.id}`)).toBeVisible();
 		await expect(section.getByRole('tab', { name: 'OpenBao / Vault' })).toBeVisible();
 		await expect(section.getByRole('tabpanel', { name: 'OpenBao / Vault' })).toContainText(`jwt=@${dir}/vault`); // the recipes carry the real path
-		await shots(alice, 'vault');
-		await shots(alice, 'aws', 'AWS');
 	});
 
 	let first = '';
@@ -130,6 +96,14 @@ test('an audience added in Settings puts a signed token in running threads, refr
 		expect((await verified(api, next)).jti).not.toBe((await verified(api, first)).jti);
 	});
 
+	await test.step('the login environment gets none', async () => {
+		await alice.login();
+		const { spec } = await getPod(`login-${userHash(alice.id)}`);
+		expect(spec.volumes.map((v: { name: string }) => v.name)).not.toContain('id-tokens');
+		expect(spec.containers[0].env.map((e: { name: string }) => e.name)).not.toContain('BANDA_ID_TOKEN_DIR');
+		expect(await kexec(`login-${userHash(alice.id)}`, `ls ${dir} 2>&1 || true`)).toMatch(/No such file/);
+	});
+
 	await test.step('removing the audience in Settings deletes the file', async () => {
 		await page.getByRole('button', { name: 'Remove vault' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Remove audience' }).click();
@@ -146,7 +120,6 @@ test('an http issuer is flagged, and without audiences Settings says it is off a
 	await expect(section.getByText(/^Off: threads get no tokens/)).toBeVisible();
 	await expect(section.getByRole('button', { name: 'sts.amazonaws.com' })).toBeVisible();
 	await expect(section.getByRole('tab')).toHaveCount(0); // no recipes without an audience to fill in
-	await shots(as('alice'), 'off');
 });
 
 test('the recipes hold on a plain http origin: the vault keys are shown, and Settings takes their team secrets', async ({ as, startApi }) => {
@@ -167,18 +140,6 @@ test('the recipes hold on a plain http origin: the vault keys are shown, and Set
 		await alice.settings.setSecret({ name, value: 'x', team: true });
 		await alice.settings.deleteSecret({ name, team: true });
 	}
-});
-
-test('the login environment gets no identity tokens', async ({ as, startApi }) => {
-	const api = await startApi({ PUBLIC_URL: issuer });
-	const alice = await signedIn(as('alice', api), api);
-	await alice.settings.addIdTokenAudience({ audience: 'vault' });
-	await alice.login();
-	const pod = `login-${userHash(alice.id)}`;
-	const spec = (await getPod(pod)).spec;
-	expect(spec.volumes.map((v: { name: string }) => v.name)).not.toContain('id-tokens');
-	expect(spec.containers[0].env.map((e: { name: string }) => e.name)).not.toContain('BANDA_ID_TOKEN_DIR');
-	expect(await kexec(pod, `ls ${dir} 2>&1 || true`)).toMatch(/No such file/);
 });
 
 // That the old pod gets none naming the new owner: TestOldPodGetsNoTokensOfTheNewOwner in internal/api.

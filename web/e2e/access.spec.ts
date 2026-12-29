@@ -2,7 +2,7 @@
 import { ThreadService, SettingsService, UserService, RunnerService, UpdateThreadRequestSchema } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
-import { API, expect, kexec, LoginAction, Mode, OIDC_API, PermissionDecision, PermissionMode, refused, runnerToken, sql, test, userHash, type Thread, type User } from './fixtures.ts';
+import { API, contractHeader, expect, kexec, LoginAction, Mode, OIDC_API, PermissionDecision, PermissionMode, refused, runnerToken, sql, test, userHash, type Thread, type User } from './fixtures.ts';
 
 type Service = typeof ThreadService | typeof UserService | typeof SettingsService;
 
@@ -93,7 +93,8 @@ test('a teammate reads a thread and posts into it; what runs it, its environment
 	expect(wrong).toEqual([]);
 	const changes = { title: 'mine', mode: Mode.CHAT, model: 'claude-haiku-5-5', effort: 'low', profile: 'business', permissionMode: PermissionMode.BYPASS, trusted: true, teamIdentity: true };
 	expect(['threadId', ...Object.keys(changes)].sort(), 'a field nobody tries').toEqual(UpdateThreadRequestSchema.fields.map((f) => f.localName).sort());
-	for (const [field, value] of Object.entries(changes)) await refused(t.as(bob).update({ [field]: value }), OWNER, field);
+	// Without a team identity that is what everyone hears; whose it is to turn on, where there is one: claude-auth.spec.ts.
+	for (const [field, value] of Object.entries(changes)) await refused(t.as(bob).update({ [field]: value }), field === 'teamIdentity' ? 'no team identity' : OWNER, field);
 	const after = await t.get();
 	for (const k of ['ownerId', 'status', 'title', 'model', 'permissionMode', 'trusted', 'allowedTools', 'handoffTo', 'settled', 'environmentDeleted'] as const)
 		expect(after[k], k).toEqual(before[k]);
@@ -112,10 +113,13 @@ test('a teammate reads a thread and posts into it; what runs it, its environment
 test('without a session no RPC answers, whatever headers the request carries', { tag: '@key' }, async () => {
 	const transport = createConnectTransport({
 		baseUrl: OIDC_API,
-		interceptors: [(next) => (req) => (req.header.set('X-Banda-User', 'alice'), next(req))]
+		interceptors: [(next) => (req) => {
+			for (const [k, v] of Object.entries({ 'X-Banda-User': 'alice', ...contractHeader })) req.header.set(k, v);
+			return next(req);
+		}]
 	});
 	for (const service of [ThreadService, UserService, SettingsService])
-		for (const method of Object.keys(service.method)) await refused(call(service, createClient(service, transport), method, {}), 'unauthenticated', `${service.name}.${method}`);
+		for (const method of Object.keys(service.method)) await refused(call(service, createClient(service, transport), method, {}), 'sign in required', `${service.name}.${method}`);
 	expect((await fetch(`${OIDC_API}/files`, { method: 'POST', headers: { 'X-Banda-User': 'alice' }, body: 'x' })).status).toBe(401);
 });
 

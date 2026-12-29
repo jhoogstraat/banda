@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { SettingsService, ThreadService, UserService } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { API, API_LOG, contractHeader, expect, listen, OIDC_API, refused, runnerToken, sql, test, until, type User } from './fixtures.ts';
 import { exchange, pkce, signInApp } from './app.ts';
-import { shot, signIn } from './signin.ts';
+import { signIn } from './signin.ts';
 
 /** What the app calls the API with: its token, and any headers the phone's networking adds. */
 function app(api: string, token: string, headers: Record<string, string> = {}) {
@@ -29,7 +29,6 @@ test('app: signed out, the app’s link goes through sign-in to the question; Co
 	await expect(page.getByRole('heading', { name: 'Sign in to the Banda app on Carol’s iPhone as carol?' })).toBeVisible();
 	await expect(page.getByText('exp://192.168.0.30:8081/--/signin')).toBeVisible();
 	await expect(page.getByRole('navigation')).toHaveCount(0);
-	await shot(page, 'app');
 
 	const [answer] = await Promise.all([page.waitForResponse('**/AppAuthorize'), page.getByRole('button', { name: 'Continue' }).click()]);
 	const url = new URL(((await answer.json()) as { url: string }).url);
@@ -75,7 +74,6 @@ test('app: signed out, the app’s link goes through sign-in to the question; Co
 	await page.goto('/settings#phones');
 	const phones = page.getByRole('region', { name: 'Phones' });
 	await expect(phones.getByText('Carol’s iPhone').first()).toBeVisible();
-	await shot(page, 'phones');
 	await phones.getByRole('button', { name: 'Sign out Carol’s iPhone' }).first().click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
 	await expect.poll(() => inbox.ended()).toContain('unauthenticated');
@@ -144,7 +142,6 @@ test('app: a sign-in goes to the app or a private network, nowhere else; the pag
 	await expect(page.getByRole('alert')).toHaveText("Banda doesn't send sign-ins to that address");
 	await expect(page.getByText('exp://evil.example/--/signin')).toBeVisible();
 	await expect(page.getByText('If someone sent you this link, close the page')).toBeVisible();
-	await shot(page, 'refused');
 	await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(0);
 
 	await page.goto('/app');

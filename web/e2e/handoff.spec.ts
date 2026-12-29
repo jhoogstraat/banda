@@ -5,12 +5,7 @@
 import { expect, repo, Status, test, until, type Thread } from './fixtures.ts';
 
 /** Starts a sub-thread of parent as its agent does (create_thread). */
-async function spawn(parent: Thread, args: object) {
-	const out = await parent.mcp('create_thread', { prompt: 'e2e: build it', ...args });
-	const id = out.match(/thread_id[^a-z0-9]+([a-z0-9]{26})/)?.[1];
-	expect(id, out).toBeTruthy();
-	return parent.user.thread(id!);
-}
+const spawn = (parent: Thread, args: object) => parent.spawns({ prompt: 'e2e: build it', ...args });
 
 /** The messages child's reports posted in parent to wake its agent. */
 const wakes = async (parent: Thread, child: Thread) =>

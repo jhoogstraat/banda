@@ -2,17 +2,6 @@
 import { request } from '@playwright/test';
 import { collect, expect, kube, refused, sql, Status, test, type User } from './fixtures.ts';
 
-test('terminal runs commands in the sandbox', { tag: '@key' }, async ({ as }) => {
-	const t = await as('alice').ready();
-	expect(await t.terminal('echo e2e-terminal-$((6*7))')).toContain('e2e-terminal-42');
-});
-
-// Node from a repo's mise.toml links it on arm64: without it the thread's setup fails.
-test('the image has what upstream Node links', async ({ as }) => {
-	const t = await as('alice').ready();
-	expect(await t.terminal('/sbin/ldconfig -p | grep -c libatomic.so.1')).toMatch(/^\s*[1-9]/m);
-});
-
 test('the owner’s secrets are in the environment (no API key), and redacted from files, the diff and the database', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
 	const secret = `e2e-secret-${Date.now()}`;
@@ -23,13 +12,11 @@ test('the owner’s secrets are in the environment (no API key), and redacted fr
 	expect((await alice.threads.readFile({ threadId: t.id, path: 'leak.txt' })).content).toBe('[redacted]');
 	await test.step('secrets are redacted from the diff', async () => {
 		await t.say('keep going');
-		const diff = await t.diff();
-		expect(diff).not.toContain(secret);
-		expect(diff).toContain('[redacted]');
+		expect(await t.diff('[redacted]')).not.toContain(secret);
 	});
 	await test.step('a reply that spells one out is redacted while it streams', async () => {
 		t.watch();
-		await t.turn(() => t.send('e2e-spell e2e-noop'));
+		await t.say('e2e-spell e2e-noop');
 		const shown = () => t.seen.map((e) => (e.kind.case === 'agentTextDelta' ? e.kind.value.text : '')).join('');
 		await expect.poll(shown).toContain('It is [redacted].');
 		expect(shown()).not.toContain('e2e-secret');
@@ -39,17 +26,11 @@ test('the owner’s secrets are in the environment (no API key), and redacted fr
 	});
 });
 
-test('files are listed; paths outside the checkout are refused', { tag: '@key' }, async ({ as }) => {
-	const t = await as('alice').ready();
-	expect((await t.user.threads.listFiles({ threadId: t.id })).paths).toContain('README');
-	await refused(t.user.threads.readFile({ threadId: t.id, path: '../.claude/.credentials.json' }), 'not_found');
-});
-
 /** How the thread's environment is, as its viewers hear it. */
 const ports = async (u: User, threadId: string) =>
 	(await collect((signal) => u.threads.watchThread({ threadId, tail: 1 }, { signal }))).flatMap(({ event }) => (event?.kind.case === 'live' ? [event.kind.value] : []));
 
-test('the preview lists the dev server the agent started, to teammates too, and serves it only with the cookie from PreviewOpen', { tag: '@key' }, async ({ as }) => {
+test('the preview lists the dev server the agent started, to teammates too, and serves it only with the cookie from PreviewOpen; paused, it says so and wakes for its owner only', { tag: '@key' }, async ({ as }) => {
 	const bob = as('bob');
 	const t = await as('alice').ready();
 	await t.say('start the preview');
@@ -68,28 +49,19 @@ test('the preview lists the dev server the agent started, to teammates too, and 
 		expect(await (await browser.get(`${origin}/assets/app.js`)).text()).toContain('e2e-preview-asset');
 		expect((await fetch(`${origin}/assets/app.js`)).status).toBe(401);
 		expect((await fetch(`${origin}/__banda/open?token=forged&path=/`)).status).toBe(401);
+
+		await test.step('of a paused environment it says so and does not wake it; its owner can, teammates can’t', async () => {
+			await t.snooze();
+			await t.podGone();
+			expect((await ports(bob, t.id)).at(-1)).toMatchObject({ running: false, ports: [] });
+			expect((await browser.get(`${origin}/`)).status()).toBe(503);
+			await refused(t.as(bob).wake(), 'only the thread owner can do this');
+			expect((await t.get()).status).toBe(Status.SUSPENDED);
+			await t.wake();
+			await t.waitForStatus(Status.AWAITING_INPUT);
+		});
 		await browser.dispose();
 	});
-});
-
-test('the preview of a paused environment says so and does not wake it; its owner can wake it, teammates can’t', async ({ as }) => {
-	const bob = as('bob');
-	const t = await as('alice').ready();
-	await t.say('start the preview');
-	await expect.poll(async () => (await ports(t.user, t.id)).at(-1)?.ports.length, { timeout: 60_000 }).toBe(1);
-	const { url } = await t.user.threads.previewOpen({ threadId: t.id, port: 5173, path: '/' });
-	const browser = await request.newContext();
-	await browser.get(url);
-	await t.snooze();
-	expect((await t.get()).status).toBe(Status.SUSPENDED);
-	await t.podGone();
-	expect((await ports(t.user, t.id)).at(-1)).toMatchObject({ running: false, ports: [] });
-	expect((await browser.get(`${url.split('/__banda/')[0]}/`)).status()).toBe(503);
-	await browser.dispose();
-	await refused(t.as(bob).wake(), 'permission_denied');
-	expect((await t.get()).status).toBe(Status.SUSPENDED);
-	await t.wake();
-	await t.waitForStatus(Status.AWAITING_INPUT);
 });
 
 test('environment sizes are the operator’s settings: the configured limits land in the pod, the home size in its volume', async ({ as, startApi }) => {

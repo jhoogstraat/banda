@@ -49,12 +49,11 @@ test('a thread on an API key can’t reach its owner’s subscription login, and
 
 test('a fork gets no teammate’s suggestion from the conversation, and other agents’ posts as data', async ({ as }) => {
 	const alice = as('alice');
-	const [t, other] = await Promise.all([alice.ready(), alice.ready()]);
+	const [t, other] = [await alice.seed(), await alice.ready()];
 	expect(await other.mcp('post_message', { thread_id: t.id, text: 'e2e: words by an agent' })).toContain('Message posted');
 	await t.as(as('bob')).send('@agent e2e: a teammate’s suggestion');
 	await t.send('e2e: plain words by the owner', { mentionsAgent: false });
-	const { threads } = await alice.threads.fork({ threadId: t.id, prompt: 'e2e-echo e2e: carry on' });
-	const fork = alice.thread(threads[0].id);
+	const fork = await t.fork({ prompt: 'e2e-echo e2e: carry on' });
 	await fork.waitForStatus(Status.AWAITING_INPUT);
 	const prompt = (await fork.prompts()).join('\n');
 	expect(prompt).not.toContain('a teammate’s suggestion');
@@ -91,8 +90,7 @@ test('a thread runs on the team’s Console identity: teammates’ turns run, it
 	});
 
 	await test.step('a teammate’s post is a request the owner approves', async () => {
-		await t.as(bob).send('@agent e2e-echo e2e: bob’s turn');
-		const { seq } = await t.waitForEvent((e) => e.kind.case === 'turnRequest', 'the request');
+		const seq = await t.as(bob).request('@agent e2e-echo e2e: bob’s turn');
 		await t.turn(() => t.resolve(seq, true));
 		expect((await t.prompts()).at(-1)).toContain('bob’s turn');
 	});
@@ -107,16 +105,14 @@ test('a thread runs on the team’s Console identity: teammates’ turns run, it
 	});
 
 	await test.step('its sub-thread runs on the team too', async () => {
-		const out = await t.mcp('create_thread', { prompt: 'e2e: a sub-thread' });
-		const child = alice.thread(out.match(/thread_id[^a-z0-9]+([a-z0-9]{26})/)![1]);
+		const child = await t.spawns();
 		await child.waitForStatus(Status.AWAITING_INPUT);
 		expect((await child.get()).teamIdentity).toBe(true);
 		await expectOwnConfig(child.pod, alice);
 	});
 
 	await test.step('turning it off withdraws requests and returns to the owner’s login', async () => {
-		await t.as(bob).send('@agent e2e: one more');
-		await t.waitFor('the request', (i) => i.turnRequests === 1);
+		await t.as(bob).request('@agent e2e: one more');
 		await alice.subscription(); // the thread doesn't run on it
 		expect((await t.get()).turnRequests).toBe(1);
 		await t.update({ teamIdentity: false });
@@ -130,15 +126,14 @@ test('a thread runs on the team’s Console identity: teammates’ turns run, it
 
 test('without a team identity set up a thread can’t turn it on', async ({ as }) => {
 	const alice = as('alice');
-	const t = await alice.create();
+	const t = await alice.seed();
 	expect((await alice.users.me({})).teamIdentity).toBe(false);
 	await refused(t.update({ teamIdentity: true }), /no team identity/);
 });
 
 test('an agent whose thread is on a key can’t start a turn in a thread that still runs on the subscription', async ({ as }) => {
 	const alice = as('alice');
-	const sub = await alice.ready();
-	const t = await alice.ready();
+	const [sub, t] = [await alice.seed(), await alice.ready()];
 	await sql(`UPDATE threads SET env_api_key = true WHERE id = '${t.id}'`);
 	const before = (await sub.of('turnEnded')).length;
 	await t.mcp('post_message', { thread_id: sub.id, text: 'e2e: from the key', mention_agent: true });

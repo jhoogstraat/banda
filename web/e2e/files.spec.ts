@@ -1,14 +1,12 @@
 // Attachments: uploads, how they are served, and how they reach the agent.
-import { API, expect, pickRepo, png, refused, repo, Status, test } from './fixtures.ts';
+import { API, expect, pickRepo, png, refused, Status, test } from './fixtures.ts';
 
 test('attachments: a chat message’s image is folded into the next prompt as an image block, an approved request’s text file is inlined; older pages keep them', async ({ as }) => {
 	const bob = as('bob');
 	const t = await (await as('alice').apiKey()).ready();
 	const bobs = t.as(bob);
 	await bobs.send('nice, carol what do you think?', { attachments: [{ id: await bob.attach('dot.png', 'image/png', png) }] });
-	await bobs.send('@agent one more', { attachments: [{ id: await bob.attach('notes.md', '', '# Notes\nuse ``` fences\n') }] });
-	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
-	const seq = (await t.events()).filter((e) => e.kind.case === 'turnRequest').at(-1)!.seq;
+	const seq = await bobs.request('@agent one more', { attachments: [{ id: await bob.attach('notes.md', '', '# Notes\nuse ``` fences\n') }] });
 	await t.turn(() => t.resolve(seq, true));
 	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 1 text files');
 	expect((await t.of('message')).find((m) => m.attachments.length)?.attachments[0].name).toBe('dot.png');
@@ -16,7 +14,7 @@ test('attachments: a chat message’s image is folded into the next prompt as an
 	expect(events.flatMap((e) => (e.kind.case === 'message' ? e.kind.value.attachments.map((a) => a.name) : []))).toContain('dot.png');
 });
 
-test('files are served as uploaded, sandboxed; binaries, files over 5 MB and other people’s uploads are refused', { tag: '@key' }, async ({ as }) => {
+test('files are served as uploaded, sandboxed; binaries, files over 5 MB, text over 256 KB, more than 5 at once and other people’s uploads are refused', { tag: '@key' }, async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const pngId = await bob.attach('dot.png', 'image/png', png);
 	const txtId = await bob.attach('notes.md', '', '# Notes\nuse ``` fences\n');
@@ -28,8 +26,11 @@ test('files are served as uploaded, sandboxed; binaries, files over 5 MB and oth
 	expect(await (await fetch(`${API}/files/${txtId}`, { headers: { 'X-Banda-User': alice.id } })).text()).toContain('use ``` fences');
 	expect((await alice.upload('blob.bin', 'application/octet-stream', new Uint8Array([0, 1, 2, 98, 105, 110]))).status).toBe(415);
 	expect((await alice.upload('big.png', 'image/png', new Uint8Array(5 * 1024 * 1024 + 1))).status).toBe(413);
-	const t = await alice.create();
+	const t = await alice.seed();
 	await refused(t.send('mine now', { attachments: [{ id: pngId }] }), 'unknown attachment');
+	expect((await alice.upload('long.txt', 'text/plain', 'x'.repeat(256 * 1024 + 1))).status).toBe(413); // it goes into the prompt whole
+	const six = await Promise.all(Array.from({ length: 6 }, () => alice.attach('dot.png', 'image/png', png)));
+	await refused(t.send('too many', { attachments: six.map((id) => ({ id })) }), 'at most 5 files');
 });
 
 test('a new thread’s and a race’s first message take attachments: images wait with the first prompt while the environment starts, text files are inlined', async ({ as }) => {
@@ -40,11 +41,9 @@ test('a new thread’s and a race’s first message take attachments: images wai
 	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 1 text files');
 	expect((await t.of('message'))[0].attachments.map((a) => a.name)).toEqual(['dot.png', 'notes.md']);
 
-	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race these', tries: [{}, {}], attachments: [image] });
-	for (const r of threads) {
-		const tr = alice.thread(r.id);
-		await tr.waitForStatus(Status.AWAITING_INPUT);
-		expect((await tr.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 0 text files');
+	for (const t of await alice.race([{}, {}], { attachments: [image] })) {
+		await t.waitForStatus(Status.AWAITING_INPUT);
+		expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 0 text files');
 	}
 	await refused(bob.create({ attachments: [image] }), 'unknown attachment'); // only the poster’s own uploads
 });

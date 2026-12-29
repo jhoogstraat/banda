@@ -10,7 +10,7 @@ test('threads changing the same file see each other, in the API, chat, prompt, M
 		bob.create({ prompt: 'Bob’s part\ne2e-file:src/shared.ts' }),
 		bob.create({ prompt: 'Bob’s other part\ne2e-file:src/other.ts' })
 	]);
-	await Promise.all([a, b, c].map((t) => t.waitFor('to have its diff', (i) => i.status === Status.AWAITING_INPUT && i.additions > 0)));
+	await Promise.all([a, b, c].map((t) => t.waitForStatus(Status.AWAITING_INPUT)));
 
 	const seen = await a.waitFor('to overlap with b', (t) => t.overlaps.length > 0);
 	expect(seen.overlaps.map((o) => [o.threadId, o.title, o.ownerId, o.paths])).toEqual([[b.id, 'Bob’s part', bob.id, ['src/shared.ts']]]);

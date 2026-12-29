@@ -1,7 +1,6 @@
-// Handing a thread to a teammate (HandoffOffer); handoff.spec.ts is the Specification agent's handoff to an Engineer.
-// Handing a thread to a teammate: the offer and briefing, accepting (the environment restarts as theirs),
+// Handing a thread to a teammate (handoff.spec.ts is the Specification agent's handoff to an Engineer): the offer and briefing, accepting (the environment restarts as theirs),
 // declining, cancelling, and who may do what.
-import { expect, getPod, mcpDirective, refused, Status, test, userHash, type User } from './fixtures.ts';
+import { expect, getPod, mcpDirective, menu, refused, Status, test, userHash, type User } from './fixtures.ts';
 
 /** A teammate who has signed in once, so others can hand them threads. */
 const teammate = async (u: User) => (await u.users.me({}), u);
@@ -58,7 +57,7 @@ test('accepting a handoff makes the thread the teammate’s: the next turns run 
 		expect(env.find((e) => e.name === 'BANDA_SESSION_KEY')?.value).toBe('/handoff-1'); // a new Claude Code session
 		expect(env.find((e) => e.name === 'BANDA_GIT_NAME')?.value).toBe(bob.id); // commits are bob's now (dev auth: name = id)
 		expect(await t.as(bob).terminal('echo secret-$E2E_SECRET')).toContain(`secret-${secret}`);
-		await refused(alice.terminal((signal) => alice.threads.openTerminal({ target: { kind: { case: 'threadId', value: t.id } }, cols: 80, rows: 24, command: 'true' }, { signal })), 'only the thread owner can do this');
+		await refused(t.terminal('true'), 'only the thread owner can do this');
 	});
 
 	await test.step('the thread moves to bob’s list; his posts start turns, alice’s are chat', async () => {
@@ -72,9 +71,7 @@ test('accepting a handoff makes the thread the teammate’s: the next turns run 
 
 test('a handoff can be declined by the recipient and cancelled by the owner; nobody else hands off, accepts or withdraws', async ({ as }) => {
 	const [alice, bob, carol] = [as('alice'), await teammate(as('bob')), await teammate(as('carol'))];
-	const t = await alice.ready();
-	await t.snooze();
-	await t.waitForStatus(Status.SUSPENDED);
+	const t = await alice.seed({ status: 'suspended' });
 
 	await refused(t.as(bob).offer(bob), 'only the thread owner can do this');
 	await refused(t.offer({ id: 'nobody-e2e' }), 'no such teammate');
@@ -106,15 +103,16 @@ test('in the browser: alice hands off from the header, bob accepts from the card
 	const t = await alice.ready({ prompt: 'e2e: hand me over' });
 
 	const page = await t.open();
-	const menu = (p: typeof page) => p.getByRole('button', { name: 'More actions' }).click().then(() => p.getByRole('menuitem', { name: 'Hand off to a teammate' }));
-	await (await menu(page)).click();
+	const handOff = 'Hand off to a teammate';
+	await menu(page, handOff);
 	await page.getByRole('combobox', { name: 'Teammate' }).selectOption(bob.id);
 	await page.getByRole('textbox', { name: 'Note' }).fill('over to you');
 	await page.getByRole('button', { name: 'Hand off', exact: true }).click();
 	const card = page.getByRole('group', { name: `Handoff to ${bob.id}` });
 	await expect(card.getByText('over to you')).toBeVisible();
 	await expect(card.getByText(`Waiting for ${bob.id} to accept`)).toBeVisible();
-	await expect(await menu(page)).toHaveCount(0);
+	await page.getByRole('button', { name: 'More actions' }).click();
+	await expect(page.getByRole('menuitem', { name: handOff })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 
 	const bobs = await bob.page();
@@ -125,7 +123,7 @@ test('in the browser: alice hands off from the header, bob accepts from the card
 	await accept.click();
 	await expect(card.getByText(`${bob.id} accepted`)).toBeVisible();
 	await t.as(bob).waitFor('to be bob’s and idle', (x) => x.ownerId === bob.id && x.status === Status.AWAITING_INPUT);
-	await expect(await menu(bobs)).toBeVisible();
+	await menu(bobs, handOff);
 });
 
 test('an agent offers its own thread through MCP (handoff_thread): the same card, by the agent, with its briefing; the teammate still accepts and the new session gets the briefing', async ({ as }) => {
@@ -148,8 +146,7 @@ test('an agent offers its own thread through MCP (handoff_thread): the same card
 test('a handoff to a teammate on a subscription withdraws the waiting turn requests: only they run the agent now', async ({ as }) => {
 	const [alice, bob, carol] = [await teammate(await as('alice').apiKey()), await teammate(as('bob')), as('carol')];
 	const t = await alice.ready();
-	await t.as(carol).send('@agent e2e: from carol');
-	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
+	await t.as(carol).request('@agent e2e: from carol');
 	await t.turn(() => t.offer(bob));
 	await t.as(bob).takeOver();
 	const info = await t.get();

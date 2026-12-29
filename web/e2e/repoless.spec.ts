@@ -1,6 +1,6 @@
 // Threads without a repository: the agent works in an empty folder that lives only in the thread's volume.
 import { AutoPushState, SetupState } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { expect, kube, menu, refused, repo, sql, Status, test, until, type Thread } from './fixtures.ts';
+import { expect, kube, menu, post, refused, repo, sql, Status, test, until, type Thread } from './fixtures.ts';
 
 const files = async (t: Thread) => (await t.user.threads.listFiles({ threadId: t.id })).paths;
 
@@ -8,7 +8,7 @@ test('a thread without a repository: no branches, setup or pushes; its turn writ
 	const alice = as('alice');
 	const word = `quokka${Date.now()}`;
 	const t = await alice.create({ repoUrl: '', baseBranch: 'main', prompt: `e2e: write a file ${word}` });
-	let info = await t.waitForStatus(Status.AWAITING_INPUT);
+	const info = await t.waitForStatus(Status.AWAITING_INPUT);
 	expect([info.repoUrl, info.branch, info.baseBranch, await t.diff()]).toEqual(['', '', '', '']);
 	expect(await files(t)).toEqual(['hello1.txt']);
 	expect(await t.terminal('pwd; test -e .git || echo no-git')).toMatch(/\/home\/banda\/work\s+no-git/);
@@ -27,7 +27,7 @@ test('a thread without a repository: no branches, setup or pushes; its turn writ
 	});
 
 	await test.step('a prompt resumes it with its files', async () => {
-		info = await t.say('e2e: and another');
+		await t.say('e2e: and another');
 		expect(await files(t)).toEqual(['hello1.txt', 'hello2.txt']);
 		expect(await t.diff()).toBe('');
 		expect(await t.of('autoPush')).toHaveLength(0); // no push lines in the chat
@@ -38,8 +38,7 @@ test('a fork of a thread without a repository carries the conversation, not the 
 	const bob = as('bob');
 	const src = await as('alice').ready({ repoUrl: '', prompt: 'e2e: the source’s ask' });
 	await src.say('e2e: one more');
-	const { threads } = await bob.threads.fork({ threadId: src.id, prompt: 'e2e-echo carry on' });
-	const fork = bob.thread(threads[0].id);
+	const fork = await src.as(bob).fork({ prompt: 'e2e-echo carry on' });
 	const info = await fork.waitForStatus(Status.AWAITING_INPUT);
 	expect([info.repoUrl, info.branch, info.forkedFrom?.threadId]).toEqual(['', '', src.id]);
 	const prompt = (await fork.prompts())[0];
@@ -52,15 +51,12 @@ test('a fork of a thread without a repository carries the conversation, not the 
 test('sub-threads of a thread without a repository have none either, from MCP and from a teammate; a race needs no repository', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const parent = await alice.ready({ repoUrl: '' });
-	const out = await parent.mcp('create_thread', { prompt: 'e2e: a sub-thread' });
-	const child = alice.thread(out.match(/thread_id[^a-z0-9]+([a-z0-9]{26})/)![1]);
+	const child = await parent.spawns();
 	const info = await child.waitForStatus(Status.AWAITING_INPUT);
 	expect([info.parentId, info.repoUrl, info.branch, info.baseBranch]).toEqual([parent.id, '', '', '']);
 	expect(await files(child)).toEqual(['hello1.txt']);
-	const { threads: [thread] } = await bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e: bob’s sub-thread' });
-	expect([thread?.repoUrl, thread?.branch]).toEqual(['', '']);
-	const { threads } = await alice.threads.createThreads({ repoUrl: '', prompt: 'e2e: race', tries: [{}, { model: 'claude-sonnet-5-5' }] });
-	expect(threads.map((t) => [t.repoUrl, t.branch])).toEqual([['', ''], ['', '']]);
+	const tries = await alice.race([{}, { model: 'claude-sonnet-5-5' }], { repoUrl: '' });
+	for (const t of [await parent.as(bob).spawn(), ...tries]) expect(await t.get()).toMatchObject({ repoUrl: '', branch: '' });
 });
 
 test('browser: a thread started with “No repository” shows its files, no diff or push, and has a project of its own in the sidebar', async ({ as }) => {
@@ -81,13 +77,11 @@ test('browser: a thread started with “No repository” shows its files, no dif
 	await expect(pane.getByRole('button', { name: 'hello1.txt', exact: true })).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'Diff' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Push the branch to origin' })).toHaveCount(0);
-	const composer = page.getByPlaceholder('Ask the agent…');
-	await composer.fill('e2e: another file');
-	await composer.press('Enter');
+	await post(page, 'e2e: another file');
 	await expect(pane.getByRole('button', { name: 'hello2.txt', exact: true })).toBeVisible({ timeout: 90_000 }); // listed once the turn ends
 
 	await test.step('the sidebar’s project filter files it under “No repository”, apart from a thread with one', async () => {
-		await (await alice.create({ repoUrl: repo(), prompt: 'e2e: with a repository' })).waitForStatus(Status.AWAITING_INPUT);
+		await alice.seed({ prompt: 'e2e: with a repository' });
 		const sidebar = page.getByRole('region', { name: 'Ready' });
 		await expect(sidebar.getByRole('link', { name: /e2e: with a repository/ })).toBeVisible();
 		await page.getByRole('button', { name: 'Filter by project' }).click();
@@ -115,8 +109,7 @@ test('the owner adds a repository: the files the agent wrote stay, as changes in
 	expect((await t.of('repoAdded')).map((r) => [r.repoUrl, r.baseBranch])).toEqual([[repo(), 'main']]);
 	expect((await t.events()).find((e) => e.kind.case === 'repoAdded')?.actor).toBe(alice.id);
 	expect((await t.of('notice')).map((n) => n.text).join('\n')).toContain('The files that were already in the folder are kept');
-	const diff = await t.diff('+++ b/hello1.txt');
-	expect(diff).toMatch(/--- a\/README\n\+\+\+ b\/README\n[^]*-Hello World!/);
+	expect(await t.diff('+++ b/hello1.txt')).toMatch(/--- a\/README\n\+\+\+ b\/README\n[^]*-Hello World!/);
 	expect(await t.terminal('git status --porcelain; git branch --show-current')).toMatch(/M README[^]*\?\? hello1\.txt[^]*banda\//);
 	await page.getByRole('button', { name: 'Toggle right pane' }).click();
 	await expect(page.getByRole('tab', { name: 'Diff' })).toBeVisible();
@@ -167,6 +160,7 @@ test('a repository whose checkout failed is removed from the “…” menu: bac
 	await expect(page.getByRole('alert').filter({ hasText: 'Setup failed: Check out' })).toBeVisible();
 	await menu(page, 'Change the repository');
 	await expect(page.getByLabel('Base branch')).toHaveValue('no-such-branch');
+	expect(await t.restarts(), 'a failed checkout is no crash loop').toBe(0);
 	await page.getByRole('button', { name: 'Remove the repository' }).click();
 	await expect(page.getByText(/removed the repository/)).toBeVisible();
 	const info = await t.waitFor('to be ready without a repository', (i) => i.repoUrl === '' && i.status === Status.AWAITING_INPUT);

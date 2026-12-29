@@ -2,9 +2,6 @@
 // prompt into its turn, is interrupted, crashes or loses the API.
 import { expect, refused, repo, sql, Status, test, until, type Thread } from './fixtures.ts';
 
-const said = (text: string) => (e: { kind: { case?: string; value?: unknown } }) =>
-	e.kind.case === 'agentText' && (e.kind.value as { text: string }).text === text;
-const holding = (t: Thread, name: string) => t.waitForEvent(said(`Holding ${name}`), `the held turn ${name}`, 120_000); // a pod may take a while
 const notices = async (t: Thread) => (await t.of('notice')).map((n) => n.text).join('\n');
 const turnsEnded = (t: Thread, n: number) =>
 	until(async () => (await t.of('turnEnded')).length >= n, () => `${n} turns to end in ${t.id}`, 120_000);
@@ -14,6 +11,7 @@ test('B1(b): a teammate’s note posted while the thread starts reaches the agen
 	const t = await alice.create({ repoUrl: repo('setup-hold'), prompt: 'first e2e-echo' });
 	await t.podRunning();
 	await t.as(bob).send('TEAMMATE-NOTE use postgres');
+	expect((await t.get()).status).toBe(Status.STARTING); // while its setup runs
 	await t.release('setup');
 	await t.waitForStatus(Status.AWAITING_INPUT);
 	await t.say('@agent second e2e-echo');
@@ -47,11 +45,11 @@ test('B21: concurrent owner prompts reach the agent in the order they were poste
 
 test('B3: a prompt folded into the running turn ends with it, and a model change then applies', async ({ as }) => {
 	const t = await as('alice').create({ prompt: 'e2e-hold:h e2e-fold' });
-	await holding(t, 'h');
+	await t.holding('h');
 	await t.send('folded e2e-echo');
 	await t.update({ model: 'claude-sonnet-5-5' });
 	await t.release('h');
-	await t.waitForEvent(said('Folded a message into this turn'), 'the folded prompt');
+	await t.waitForEvent((e) => e.kind.case === 'agentText' && e.kind.value.text === 'Folded a message into this turn', 'the folded prompt');
 	await t.waitForStatus(Status.AWAITING_INPUT, 30_000);
 	expect(await t.of('turnEnded')).toHaveLength(1);
 	expect(await t.prompts()).toEqual(['folded e2e-echo']);
@@ -61,10 +59,10 @@ test('B3: a prompt folded into the running turn ends with it, and a model change
 
 test('B13: an interrupt ends only the running turn; the prompt queued behind it runs and ends', async ({ as }) => {
 	const t = await as('alice').create({ prompt: 'e2e-hold:one' });
-	await holding(t, 'one');
+	await t.holding('one');
 	await t.send('e2e-hold:two');
 	await t.interrupt();
-	await holding(t, 'two');
+	await t.holding('two');
 	expect((await t.get()).status).toBe(Status.WORKING);
 	await t.release('two');
 	await t.waitForStatus(Status.AWAITING_INPUT);
@@ -74,10 +72,9 @@ test('B13: an interrupt ends only the running turn; the prompt queued behind it 
 test('B9: an API restart mid-turn tells the chat and the parent that the turn and the prompt queued behind it were lost', async ({ as, startApi }) => {
 	const api = await startApi();
 	const alice = as('alice', api);
-	const parent = await alice.ready();
-	const { threads: [thread] } = await alice.threads.createThreads({ parentId: parent.id, prompt: 'e2e-hold:forever' });
-	const t = alice.thread(thread!.id);
-	await holding(t, 'forever');
+	const parent = await alice.seed();
+	const t = await parent.spawn({ prompt: 'e2e-hold:forever' });
+	await t.holding('forever');
 	await t.send('queued behind');
 	await api.restart();
 	await t.waitForStatus(Status.AWAITING_INPUT, 180_000);
@@ -92,7 +89,7 @@ test('B9: an API restart mid-turn tells the chat and the parent that the turn an
 
 test('B9: a CLI crash mid-turn tells the chat its turn and the prompt queued behind it were lost; the thread recovers', async ({ as }) => {
 	const t = await as('alice').create({ prompt: 'e2e-hold:h' });
-	await holding(t, 'h');
+	await t.holding('h');
 	await t.send('e2e-crash:c');
 	await t.send('queued behind the crash');
 	await t.release('h');
@@ -103,13 +100,13 @@ test('B9: a CLI crash mid-turn tells the chat its turn and the prompt queued beh
 	expect((await t.of('statusChanged')).find((e) => e.status === Status.ERRORED)?.reason).toMatch(/^Lost the environment: its runner disconnected/);
 	await t.say('after the crash');
 	expect(await t.reply()).toContain('Created hello');
+	expect(await t.restarts(), 'the crash, and no other').toBe(1);
 });
 
 test('B14: a blank first prompt is refused; an agent’s post leaves no read state for its pseudo-user', async ({ as }) => {
 	const alice = as('alice');
 	await refused(alice.create({ prompt: '   ' }), 'prompt is required');
-	const [a, b] = [await alice.create(), await alice.create()];
-	await a.waitForStatus(Status.AWAITING_INPUT);
+	const [a, b] = [await alice.ready(), await alice.seed()];
 	expect(await a.mcp('post_message', { thread_id: b.id, text: 'from thread a' })).toContain('Message posted');
 	expect((await b.of('message')).map((m) => m.text)).toContain('from thread a');
 	expect(await sql(`select count(*) from thread_views where user_id like 'agent:%' and thread_id = '${b.id}'`)).toBe('0');
