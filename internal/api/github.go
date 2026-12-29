@@ -264,6 +264,8 @@ func (k *tokenKeeper) fresh(ctx context.Context, a refresher, host, user string)
 	if c.tok.Access == "" || c.tok.Expiry.IsZero() || time.Until(c.tok.Expiry) > refreshBefore {
 		return c.tok, nil
 	}
+	ctx, cancel := finish(ctx)
+	defer cancel()
 	fresh, err := a.Refresh(ctx, c.tok.Refresh)
 	if errors.Is(err, forge.ErrRevoked) {
 		c.tok = forge.UserToken{} // its access token is no use either
@@ -277,6 +279,13 @@ func (k *tokenKeeper) fresh(ctx context.Context, a refresher, host, user string)
 	}
 	c.unsaved = false
 	return fresh, nil
+}
+
+// finish is ctx for work that must not stop halfway because the browser went
+// away: spending a code or a refresh token, which work once, and saving what
+// came back. It ends after a minute.
+func finish(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 }
 
 // put keeps a new connection's token, saved first.
@@ -705,7 +714,9 @@ func (s *Service) GitHubHandler(httpUser func(*http.Request) string) http.Handle
 			back(w, r, "github", "denied", "github")
 			return
 		}
-		if err := s.connect(r.Context(), httpUser(r), host, q.Get("code"), q.Get("state")); err != nil {
+		ctx, cancel := finish(r.Context())
+		defer cancel()
+		if err := s.connect(ctx, httpUser(r), host, q.Get("code"), q.Get("state")); err != nil {
 			slog.Error("connect github", "user", httpUser(r), "err", err)
 			back(w, r, "github", "failed", "github")
 			return
@@ -730,7 +741,9 @@ func (s *Service) GitHubHandler(httpUser func(*http.Request) string) http.Handle
 		}
 		org := extra[0]
 		replaces, _ := strconv.ParseInt(extra[1], 10, 64) // signed by this API
-		outcome, err := s.createApp(r.Context(), u, host, org, replaces, q.Get("code"))
+		ctx, cancel := finish(r.Context())
+		defer cancel()
+		outcome, err := s.createApp(ctx, u, host, org, replaces, q.Get("code"))
 		if err != nil {
 			slog.Error("create github app", "user", u, "err", err)
 		}

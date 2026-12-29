@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Each grant asks for its one scope with PKCE, and a token with more than
@@ -127,5 +128,30 @@ func TestGitLabAppEmptyScopeAndOwner(t *testing.T) {
 	}
 	if _, err := a.Owner(context.Background(), "other"); err == nil {
 		t.Error("owner of a refused token")
+	}
+}
+
+// A token endpoint that never answers gives up: the user's other calls and
+// the pull request poller wait for this one.
+func TestTokenEndpointHangs(t *testing.T) {
+	done := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-done }))
+	defer srv.Close()
+	defer close(done)
+	httpTimeout = 20 * time.Millisecond
+	defer func() { httpTimeout = 30 * time.Second }()
+	gl := &GitLabApp{Host: "gitlab.com", base: srv.URL}
+	gh := &App{Host: "github.com", base: srv.URL}
+	for name, call := range map[string]func(context.Context) error{
+		"github refresh":  func(ctx context.Context) error { _, err := gh.Refresh(ctx, "r"); return err },
+		"github exchange": func(ctx context.Context) error { _, err := gh.Exchange(ctx, "", "c", "v"); return err },
+		"gitlab refresh":  func(ctx context.Context) error { _, err := gl.Refresh(ctx, "r"); return err },
+		"gitlab exchange": func(ctx context.Context) error { _, err := gl.Exchange(ctx, "", "api", "c", "v"); return err },
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if err := call(ctx); err == nil || ctx.Err() != nil {
+			t.Errorf("%s waited for the caller's patience: %v", name, err)
+		}
+		cancel()
 	}
 }

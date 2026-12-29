@@ -532,6 +532,8 @@ func (s *Service) GitLabHandler(httpUser func(*http.Request) string) http.Handle
 		http.Redirect(w, r, a.AuthorizeURL(redirect, forge.GitLabAPIScope, state, s.gh.verifier(state)), http.StatusFound)
 	})
 	mux.HandleFunc("GET /gitlab/callback", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := finish(r.Context())
+		defer cancel()
 		q, u := r.URL.Query(), httpUser(r)
 		state := q.Get("state")
 		_, host, apiExtra, first := s.gh.checkState(state, "gitlab-api", u)
@@ -543,13 +545,13 @@ func (s *Service) GitLabHandler(httpUser func(*http.Request) string) http.Handle
 		}
 		if q.Get("error") != "" { // access_denied: they cancelled
 			if second {
-				s.dropPending(r.Context(), extra[0])
+				s.dropPending(ctx, extra[0])
 			}
 			back(w, r, "denied")
 			return
 		}
 		if first {
-			next, err := s.gitLabFirstGrant(r.Context(), u, host, q.Get("code"), state, apiExtra[0])
+			next, err := s.gitLabFirstGrant(ctx, u, host, q.Get("code"), state, apiExtra[0])
 			if err != nil {
 				slog.Error("connect gitlab", "user", u, "err", err)
 				back(w, r, "failed")
@@ -558,7 +560,7 @@ func (s *Service) GitLabHandler(httpUser func(*http.Request) string) http.Handle
 			http.Redirect(w, r, next, http.StatusFound)
 			return
 		}
-		err := s.gitLabSecondGrant(r.Context(), u, gitHost, extra[0], q.Get("code"), state)
+		err := s.gitLabSecondGrant(ctx, u, gitHost, extra[0], q.Get("code"), state)
 		var other *otherAccount
 		if errors.As(err, &other) {
 			back(w, r, "account", "login", other.login)
@@ -683,16 +685,29 @@ func (s *Service) gitLabSecondGrant(ctx context.Context, userID, host, nonce, co
 	if err := s.revokeGitLab(ctx, a, userID); err != nil { // an earlier connection's
 		slog.Info("revoke replaced gitlab grants", "user", userID, "err", err)
 	}
-	if err := s.gl.api.put(ctx, userID, host, p.tok); err == nil {
-		err = s.gl.git.put(ctx, userID, host, gitTok)
+	if err := s.gl.keep(ctx, a, userID, p.tok, gitTok); err != nil {
+		s.forgetGitLab(ctx, userID, host)
+		return err
 	}
-	if err == nil {
-		err = s.store.PutForgeConnection(ctx, store.ForgeConnection{UserID: userID, Host: host, Forge: forge.GitLab, Login: u.Username,
-			ForgeID: u.ID, AvatarURL: u.AvatarURL})
-	}
+	err = s.store.PutForgeConnection(ctx, store.ForgeConnection{UserID: userID, Host: host, Forge: forge.GitLab, Login: u.Username,
+		ForgeID: u.ID, AvatarURL: u.AvatarURL})
 	if err != nil {
 		revoke()
-		s.forgetGitLab(context.WithoutCancel(ctx), userID, host)
+		s.forgetGitLab(ctx, userID, host)
+	}
+	return err
+}
+
+// keep saves both grants' tokens, or neither: if either can't be saved, both
+// are revoked on GitLab and the caller forgets the connection.
+func (g *gitLabs) keep(ctx context.Context, a *forge.GitLabApp, userID string, api, git forge.UserToken) error {
+	err := g.api.put(ctx, userID, a.Host, api)
+	if err == nil {
+		err = g.git.put(ctx, userID, a.Host, git)
+	}
+	if err != nil {
+		a.Revoke(ctx, api.Refresh)
+		a.Revoke(ctx, git.Refresh)
 	}
 	return err
 }

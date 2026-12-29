@@ -404,9 +404,18 @@ func (a *App) AuthorizeURL(redirect, state, verifier string) string {
 	return a.oauth(redirect).AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
 }
 
+// httpTimeout ends a request to a forge that doesn't answer.
+var httpTimeout = 30 * time.Second
+
+// withTimeout makes oauth2 use a client with a timeout, which its default has
+// not: a hanging token endpoint would hold the user's lock for good.
+func withTimeout(ctx context.Context) context.Context {
+	return context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: httpTimeout})
+}
+
 // Exchange turns the code from the OAuth flow into the user's token.
 func (a *App) Exchange(ctx context.Context, redirect, code, verifier string) (UserToken, error) {
-	t, err := a.oauth(redirect).Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	t, err := a.oauth(redirect).Exchange(withTimeout(ctx), code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return UserToken{}, err
 	}
@@ -421,7 +430,7 @@ var ErrRevoked = errors.New("GitHub no longer accepts this connection")
 // anything else (the app's own credentials refused, rate limits, outages)
 // leaves the connection as it is.
 func (a *App) Refresh(ctx context.Context, refresh string) (UserToken, error) {
-	t, err := a.oauth("").TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
+	t, err := a.oauth("").TokenSource(withTimeout(ctx), &oauth2.Token{RefreshToken: refresh}).Token()
 	var re *oauth2.RetrieveError
 	errors.As(err, &re)
 	switch {

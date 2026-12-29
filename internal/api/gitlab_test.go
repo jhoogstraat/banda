@@ -204,3 +204,35 @@ func TestGitLabPendingSwept(t *testing.T) {
 		t.Errorf("the flow's own pending grant: %v %v %+v", ok, found, p)
 	}
 }
+
+// Both grants or neither: when the second one's tokens can't be saved, that
+// is an error (not "Connected"), and both are revoked on GitLab.
+func TestGitLabKeepsBothGrantsOrNeither(t *testing.T) {
+	var revoked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		revoked = append(revoked, r.Form.Get("token"))
+	}))
+	defer srv.Close()
+	a, err := forge.Config{TestURL: srv.URL}.GitLabApp(map[string][]byte{"application-id": []byte("c"), "secret": []byte("s")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, failing := range map[string]string{"the api grant": "access-token", "the git grant": "git-access-token"} {
+		revoked = nil
+		g := newGitLabs(nil)
+		g.api = &tokenKeeper{conns: map[string]*userConn{}, save: func(_ context.Context, _, _ string, data map[string][]byte) error {
+			if _, ok := data[failing]; ok {
+				return errors.New("kubernetes is down")
+			}
+			return nil
+		}}
+		g.git = prefixed(g.api, gitPrefix)
+		if err := g.keep(context.Background(), a, "alice", forge.UserToken{Access: "api-a", Refresh: "api-r"}, forge.UserToken{Access: "git-a", Refresh: "git-r"}); err == nil {
+			t.Errorf("%s couldn't be saved, and nobody heard", name)
+		}
+		if !slices.Equal(revoked, []string{"api-r", "git-r"}) {
+			t.Errorf("%s couldn't be saved: revoked %v", name, revoked)
+		}
+	}
+}

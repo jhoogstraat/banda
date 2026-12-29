@@ -87,7 +87,7 @@ func (a *GitLabApp) AuthorizeURL(redirect, scope, state, verifier string) string
 // Exchange turns the code from the OAuth flow into the user's token, which
 // must have exactly the scope asked for: a token for git must not do more.
 func (a *GitLabApp) Exchange(ctx context.Context, redirect, scope, code, verifier string) (UserToken, error) {
-	t, err := a.oauth(redirect, scope).Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	t, err := a.oauth(redirect, scope).Exchange(withTimeout(ctx), code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return UserToken{}, err
 	}
@@ -102,7 +102,7 @@ func (a *GitLabApp) Exchange(ctx context.Context, redirect, scope, code, verifie
 // the grant (invalid_grant) is ErrRevoked: refused client credentials, rate
 // limits and outages keep the stored pair, as App.Refresh does.
 func (a *GitLabApp) Refresh(ctx context.Context, refresh string) (UserToken, error) {
-	t, err := a.oauth("", "").TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
+	t, err := a.oauth("", "").TokenSource(withTimeout(ctx), &oauth2.Token{RefreshToken: refresh}).Token()
 	var re *oauth2.RetrieveError
 	errors.As(err, &re)
 	switch {

@@ -193,7 +193,7 @@ test('not connected, and the app not installed: each says what to do, with the b
 	const info = await u.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
 	page = await open(alice, `/t/${u.id}`);
 	await expect(page.getByRole('link', { name: 'Install the GitHub App' })).toHaveAttribute('href', `${forge.url}/apps/banda-e2e/installations/new`);
-	expect((await u.of('autoPush')).at(-1)?.detail).toContain("the team's GitHub App isn't installed for e2e/plain: install it at");
+	await expect.poll(async () => (await u.of('autoPush')).at(-1)?.detail).toContain("the team's GitHub App isn't installed for e2e/plain: install it at");
 	expect(info.autoPush).toBe(AutoPushState.UNAVAILABLE);
 
 	// Installed: the next push goes through.

@@ -247,7 +247,7 @@ test('no application, then not connected: each says what to do, with the button 
 	// No application on gitlab.com: the push line says to set one up.
 	const t = await bob.create({ repoUrl, prompt: 'e2e: commit' });
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
-	expect((await t.of('autoPush')).at(-1)?.detail).toContain('set up GitLab for gitlab.com in Settings');
+	await expect.poll(async () => (await t.of('autoPush')).at(-1)?.detail).toContain('set up GitLab for gitlab.com in Settings');
 	let page = await open(bob, `/t/${t.id}`);
 	await expect(page.getByRole('link', { name: 'Set up GitLab' })).toHaveAttribute('href', '/settings#gitlab-app');
 	if (process.env.E2E_SCREENSHOTS) await shootThread(page, 'gitlab-thread-no-app');
@@ -256,7 +256,7 @@ test('no application, then not connected: each says what to do, with the button 
 	await setUp(alice);
 	const u = await bob.create({ repoUrl, prompt: 'e2e: commit' });
 	await u.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
-	expect((await u.of('autoPush')).at(-1)?.detail).toContain('connect GitLab in Settings, so Banda can push as you');
+	await expect.poll(async () => (await u.of('autoPush')).at(-1)?.detail).toContain('connect GitLab in Settings, so Banda can push as you');
 	expect(await refused(bob.threads.pullRequestCreate({ threadId: u.id, title: 'x' }))).toContain('Connect GitLab in Settings to do this on gitlab.com');
 	expect(await credentialFill(u.pod)).toContain('Banda: connect GitLab in Settings');
 	page = await open(bob, `/t/${u.id}`);
@@ -346,7 +346,7 @@ test('revoked on GitLab with nothing polling: a thread’s next push says to rec
 	expect(await credentialFill(t.pod)).toContain('Banda: reconnect GitLab in Settings');
 	await t.turn(() => t.send('e2e: commit'));
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
-	expect((await t.of('autoPush')).at(-1)?.detail).toContain('reconnect GitLab');
+	await expect.poll(async () => (await t.of('autoPush')).at(-1)?.detail).toContain('reconnect GitLab');
 	const page = await open(alice, `/t/${t.id}`);
 	await expect(page.getByRole('link', { name: 'Reconnect GitLab' }).first()).toBeVisible();
 	await expect(page.getByText('Access denied')).toHaveCount(0);
@@ -490,7 +490,7 @@ test('a refresh refused for the application’s credentials, a rate limit or an 
 	forge.gitlabRefreshFails = 'invalid_client';
 	const t = await alice.create({ repoUrl, prompt: 'e2e: commit' });
 	await t.waitFor('unpushable', (i) => i.autoPush === AutoPushState.UNAVAILABLE);
-	expect((await t.of('autoPush')).at(-1)?.detail).toContain('the team\'s GitLab application for gitlab.com needs attention');
+	await expect.poll(async () => (await t.of('autoPush')).at(-1)?.detail).toContain('the team\'s GitLab application for gitlab.com needs attention');
 	expect(await credentialFill(t.pod)).toContain('needs attention, so your connection can\'t be renewed: see GitLab in Settings');
 	let host = (await alice.settings.getGitLab({})).hosts[0];
 	expect(host.app?.needsAttention).toBe(true);

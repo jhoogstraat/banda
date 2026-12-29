@@ -274,3 +274,18 @@ func TestBackTo(t *testing.T) {
 		}
 	}
 }
+
+// A page closed while its call refreshes the token doesn't lose the new pair:
+// the refresh token is spent by then, so losing it would end the connection.
+func TestRefreshOutlivesCaller(t *testing.T) {
+	a, refreshes := fakeGitHub(t)
+	stored := encodeUserToken(forge.UserToken{Access: "ghu_1", Refresh: "ghr_1", Expiry: time.Now().Add(time.Minute)})
+	fail := false
+	k := memKeeper(stored, &fail)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond) // the fake takes 20 ms
+	defer cancel()
+	k.token(ctx, a, "alice")
+	if tok, err := k.token(context.Background(), a, "alice"); tok != "ghu_2" || err != nil || *refreshes != 1 || string(stored["refresh-token"]) != "ghr_2" {
+		t.Errorf("after a caller left mid-refresh: %q %v, %d refreshes, saved %s", tok, err, *refreshes, stored["refresh-token"])
+	}
+}
