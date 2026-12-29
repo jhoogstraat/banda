@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -141,14 +140,7 @@ func (s *Service) waitRunner(ctx context.Context, key string, waiting func(strin
 		}
 		if time.Now().After(next) {
 			next = time.Now().Add(s.StartPoll)
-			var why string
-			var failed bool
-			var err error
-			if u, login := strings.CutPrefix(key, loginPrefix); login {
-				why, failed, err = s.sandboxes.WaitingLogin(ctx, u)
-			} else {
-				why, failed, err = s.sandboxes.Waiting(ctx, key, true)
-			}
+			why, failed, err := s.sandboxes.Waiting(ctx, key, true)
 			if err != nil {
 				return err
 			}

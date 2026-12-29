@@ -98,12 +98,12 @@ func main() {
 	api.GitLabAppSecret = env("TEST_GITLAB_APP_SECRET", api.GitLabAppSecret)
 	api.PushTestURL = strings.TrimRight(os.Getenv("TEST_PUSH_URL"), "/")
 
-	keys, err := sb.IdentityKeys(ctx, identity.FirstKey)
+	keys, err := sb.Keys(ctx, "identity", identity.FirstKey)
 	if err == nil {
 		svc.Identity, err = identity.New(svc.PublicURL, keys)
 	}
 	check("workload identity keys (Secret banda-identity)", err)
-	vapid, err := sb.PushKeys(ctx, api.FirstVAPIDKey)
+	vapid, err := sb.Keys(ctx, "push", api.FirstVAPIDKey)
 	if err == nil {
 		svc.WebPush, err = api.NewVAPID(vapid, svc.PublicURL)
 	}

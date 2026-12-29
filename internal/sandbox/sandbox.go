@@ -44,10 +44,28 @@ const (
 	IDTokenDir = "/run/banda/id-tokens"
 )
 
+// LoginPrefix starts the key of a user's login environment; a thread's key is
+// its id, which never contains a colon.
+const LoginPrefix = "login:"
+
+// Name is what the environment with this key is called in Kubernetes: its
+// Sandbox and its pod.
+func Name(key string) string {
+	if owner, login := strings.CutPrefix(key, LoginPrefix); login {
+		return "login-" + hash(owner)
+	}
+	return "t-" + key
+}
+
 // keyClaudeDir is the Claude Code config dir of a thread that doesn't run on
 // its owner's subscription (an API key, the team's identity): on the thread's
 // home volume, so it shares nothing and runs on any node its volume can.
 func keyClaudeDir(owner string) string { return home + "/.claude-key/" + hash(owner) }
+
+func hash(owner string) string {
+	sum := sha256.Sum256([]byte(owner))
+	return hex.EncodeToString(sum[:8])
+}
 
 type Config struct {
 	Context   string // of the kubeconfig; empty is its current one
@@ -156,12 +174,12 @@ func (c *Client) Ensure(ctx context.Context, t store.Thread, token, authMethod s
 		claude, err = c.ensureClaudeVolume(ctx, t.OwnerID)
 	}
 	if err == nil {
-		err = c.putToken(ctx, "t-"+t.ID, token)
+		err = c.putToken(ctx, Name(t.ID), token)
 	}
 	if err != nil {
 		return err
 	}
-	return c.start(ctx, c.sandbox("t-"+t.ID, claude, t, authMethod, secrets, git))
+	return c.start(ctx, c.threadSandbox(t, claude, authMethod, secrets, git))
 }
 
 // EnsureLogin gives the user's login environment a freshly started pod, with
@@ -172,7 +190,7 @@ func (c *Client) EnsureLogin(ctx context.Context, owner string, newToken func() 
 	if err != nil {
 		return err
 	}
-	name := "login-" + hash(owner)
+	name := Name(LoginPrefix + owner)
 	pod, err := c.kube.CoreV1().Pods(c.cfg.Namespace).Get(ctx, name, metav1.GetOptions{})
 	if err == nil && pod.DeletionTimestamp == nil && time.Since(pod.CreationTimestamp.Time) < time.Minute {
 		return nil
@@ -191,16 +209,11 @@ func (c *Client) EnsureLogin(ctx context.Context, owner string, newToken func() 
 // pod reads; neither the Sandbox nor the database holds it. start makes the
 // Sandbox own it, so it goes with the Sandbox.
 func (c *Client) putToken(ctx context.Context, sandbox, token string) error {
-	return c.patchSecret(ctx, sandbox+"-token", "runner-token", map[string][]byte{"BANDA_RUNNER_TOKEN": []byte(token)})
-}
-
-func tokenEnv(sandbox string) corev1.EnvVar {
-	return corev1.EnvVar{Name: "BANDA_RUNNER_TOKEN", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-		LocalObjectReference: corev1.LocalObjectReference{Name: sandbox + "-token"}, Key: "BANDA_RUNNER_TOKEN"}}}
+	return c.PutSecret(ctx, sandbox+"-token", "runner-token", map[string][]byte{"BANDA_RUNNER_TOKEN": []byte(token)})
 }
 
 // limits bound what one sandbox takes from the node its neighbours share.
-// Requests stay small: most environments idle between turns. ParseSizes
+// Requests stay small: most environments idle between turns. AtLeast
 // keeps the limits at or above them.
 // ponytail: one size for every thread; pids need the kubelet's podPidsLimit (deploy/kind.yaml).
 func limits(cpu, memory, disk resource.Quantity) corev1.ResourceRequirements {
@@ -343,18 +356,13 @@ func ParseStorageClass(s string) (string, error) {
 func (c *Client) AllowEgress(ctx context.Context, cidrs []netip.Prefix) error {
 	policies := c.kube.NetworkingV1().NetworkPolicies(c.cfg.Namespace)
 	if len(cidrs) == 0 { // never apply it empty: a rule without destinations allows them all
-		err := policies.Delete(ctx, egressPolicyName, metav1.DeleteOptions{})
-		if apierrors.IsNotFound(err) {
-			return nil
-		}
-		return err
+		return ignoreNotFound(policies.Delete(ctx, egressPolicyName, metav1.DeleteOptions{}))
 	}
 	body, err := json.Marshal(egressPolicy(cidrs))
 	if err != nil {
 		return err
 	}
-	force := true
-	_, err = policies.Patch(ctx, egressPolicyName, types.ApplyPatchType, body, metav1.PatchOptions{FieldManager: "banda-api", Force: &force})
+	_, err = policies.Patch(ctx, egressPolicyName, types.ApplyPatchType, body, metav1.PatchOptions{FieldManager: "banda-api", Force: new(true)})
 	return err
 }
 
@@ -376,39 +384,24 @@ func egressPolicy(cidrs []netip.Prefix) *networkingv1.NetworkPolicy {
 	}
 }
 
-func hash(owner string) string {
-	sum := sha256.Sum256([]byte(owner))
-	return hex.EncodeToString(sum[:8])
-}
+// The Secrets thread pods load as environment variables: the user's own, the
+// Anthropic API key of one in API key mode, and the team's.
+func EnvSecret(owner string) string  { return "banda-env-" + hash(owner) }
+func AuthSecret(owner string) string { return "banda-auth-" + hash(owner) }
 
-func envSecret(owner string) string  { return "banda-env-" + hash(owner) }
-func authSecret(owner string) string { return "banda-auth-" + hash(owner) }
-
-const teamSecret = "banda-env-team" // hashes are hex, so no user's
-
-// SetSecret sets the user's environment variable; a nil value removes it.
-func (c *Client) SetSecret(ctx context.Context, owner, name string, value []byte) error {
-	return c.patchSecret(ctx, envSecret(owner), "user-secret", map[string][]byte{name: value})
-}
-
-// SetTeamSecret sets an environment variable of every thread; a nil value removes it.
-func (c *Client) SetTeamSecret(ctx context.Context, name string, value []byte) error {
-	return c.patchSecret(ctx, teamSecret, "team-secret", map[string][]byte{name: value})
-}
+const TeamSecret = "banda-env-team" // hashes are hex, so no user's
 
 // Env is the value the owner's thread pods get for the environment variable
 // name, with their precedence: banda-git < the team's < the owner's. Empty if
 // none sets it. Needs get on Secrets.
 func (c *Client) Env(ctx context.Context, owner, name string) (string, error) {
 	var value string
-	for _, s := range []string{"banda-git", teamSecret, envSecret(owner)} {
-		sec, err := c.kube.CoreV1().Secrets(c.cfg.Namespace).Get(ctx, s, metav1.GetOptions{})
-		if apierrors.IsNotFound(err) {
-			continue
-		} else if err != nil {
+	for _, s := range []string{"banda-git", TeamSecret, EnvSecret(owner)} {
+		data, err := c.Secret(ctx, s)
+		if err != nil {
 			return "", err
 		}
-		if v, ok := sec.Data[name]; ok {
+		if v, ok := data[name]; ok {
 			value = string(v)
 		}
 	}
@@ -432,27 +425,9 @@ func (c *Client) Secret(ctx context.Context, name string) (map[string][]byte, er
 	return sec.Data, nil
 }
 
-// PutSecret merges data into the Secret name (see patchSecret).
+// PutSecret merges data into a Secret, creating it if needed with the label
+// banda.dev/<label>. Nil values remove keys.
 func (c *Client) PutSecret(ctx context.Context, name, label string, data map[string][]byte) error {
-	return c.patchSecret(ctx, name, label, data)
-}
-
-// DeleteSecret deletes a Secret; one already gone is fine.
-func (c *Client) DeleteSecret(ctx context.Context, name string) error {
-	err := c.kube.CoreV1().Secrets(c.cfg.Namespace).Delete(ctx, name, metav1.DeleteOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil
-	}
-	return err
-}
-
-func (c *Client) SetAPIKey(ctx context.Context, owner, key string) error {
-	return c.patchSecret(ctx, authSecret(owner), "user-secret", map[string][]byte{"ANTHROPIC_API_KEY": []byte(key)})
-}
-
-// patchSecret merges data into a Secret, creating it if needed with the
-// label banda.dev/<label>. Nil values remove keys.
-func (c *Client) patchSecret(ctx context.Context, name, label string, data map[string][]byte) error {
 	secrets := c.kube.CoreV1().Secrets(c.cfg.Namespace)
 	patch, err := json.Marshal(map[string]any{"data": data})
 	if err != nil {
@@ -466,14 +441,48 @@ func (c *Client) patchSecret(ctx context.Context, name, label string, data map[s
 	if len(data) == 0 {
 		return nil
 	}
-	_, err = secrets.Create(ctx, &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"banda.dev/" + label: "true"}},
-		Data:       data,
-	}, metav1.CreateOptions{})
+	_, err = secrets.Create(ctx, labelled(name, label, data), metav1.CreateOptions{})
 	if apierrors.IsAlreadyExists(err) { // a concurrent first write won
 		_, err = secrets.Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{})
 	}
 	return err
+}
+
+func labelled(name, label string, data map[string][]byte) *corev1.Secret {
+	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"banda.dev/" + label: "true"}}, Data: data}
+}
+
+// DeleteSecret deletes a Secret; one already gone is fine.
+func (c *Client) DeleteSecret(ctx context.Context, name string) error {
+	return ignoreNotFound(c.kube.CoreV1().Secrets(c.cfg.Namespace).Delete(ctx, name, metav1.DeleteOptions{}))
+}
+
+func ignoreNotFound(err error) error {
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// Keys returns the API's own keys from the Secret banda-<name>, creating it
+// with first's if there is none yet: "identity" has the workload identity
+// signing keys (internal/identity), "push" the web push VAPID key
+// (internal/api/webpush.go), where a new one would invalidate every browser's
+// subscription. No pod mounts them. Not through Helm, whose template would
+// replace them.
+func (c *Client) Keys(ctx context.Context, name string, first func() (map[string][]byte, error)) (map[string][]byte, error) {
+	data, err := c.Secret(ctx, "banda-"+name)
+	if data != nil || err != nil {
+		return data, err
+	}
+	if data, err = first(); err != nil {
+		return nil, err
+	}
+	_, err = c.kube.CoreV1().Secrets(c.cfg.Namespace).Create(ctx, labelled("banda-"+name, name, data), metav1.CreateOptions{})
+	if apierrors.IsAlreadyExists(err) { // another API created it first
+		return c.Secret(ctx, "banda-"+name)
+	}
+	return data, err
 }
 
 // claudeVolume is the volume a pod keeps Claude Code's config on. The zero
@@ -527,13 +536,9 @@ func pvcSpec(size resource.Quantity) corev1.PersistentVolumeClaimSpec {
 	}
 }
 
-// Suspend deletes the thread's pod and keeps its volumes.
-func (c *Client) Suspend(ctx context.Context, threadID string) error {
-	return c.suspend(ctx, "t-"+threadID)
-}
-
-func (c *Client) SuspendLogin(ctx context.Context, owner string) error {
-	return c.suspend(ctx, "login-"+hash(owner))
+// Suspend deletes the environment's pod and keeps its volumes.
+func (c *Client) Suspend(ctx context.Context, key string) error {
+	return c.patchSpec(ctx, key, map[string]any{"operatingMode": sbv1.SandboxOperatingModeSuspended})
 }
 
 // ScheduleDelete makes the controller delete the thread's Sandbox, and with
@@ -544,31 +549,24 @@ func (c *Client) ScheduleDelete(ctx context.Context, threadID string, at *time.T
 	if at != nil {
 		spec = map[string]any{"shutdownTime": at.UTC().Format(time.RFC3339), "shutdownPolicy": sbv1.ShutdownPolicyDelete}
 	}
+	return ignoreNotFound(c.patchSpec(ctx, threadID, spec))
+}
+
+func (c *Client) patchSpec(ctx context.Context, key string, spec map[string]any) error {
 	patch, err := json.Marshal(map[string]any{"spec": spec})
-	if err != nil {
-		return err
-	}
-	_, err = c.sbx.AgentsV1beta1().Sandboxes(c.cfg.Namespace).Patch(ctx, "t-"+threadID, types.MergePatchType, patch, metav1.PatchOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil
+	if err == nil {
+		_, err = c.sbx.AgentsV1beta1().Sandboxes(c.cfg.Namespace).Patch(ctx, Name(key), types.MergePatchType, patch, metav1.PatchOptions{})
 	}
 	return err
 }
 
-func (c *Client) suspend(ctx context.Context, name string) error {
-	_, err := c.sbx.AgentsV1beta1().Sandboxes(c.cfg.Namespace).Patch(ctx, name, types.MergePatchType,
-		[]byte(`{"spec":{"operatingMode":"Suspended"}}`), metav1.PatchOptions{})
-	return err
-}
-
-func (c *Client) sandbox(name string, claude claudeVolume, t store.Thread, authMethod string, secrets []string, git store.GitIdentity) *sbv1.Sandbox {
+// threadSandbox runs the runner on a thread: its checkout on the home volume,
+// claude, and the team's and the owner's secrets in the environment.
+func (c *Client) threadSandbox(t store.Thread, claude claudeVolume, authMethod string, secrets []string, git store.GitIdentity) *sbv1.Sandbox {
 	gitName, gitEmail := git.Commits()
 	env := map[string]string{
-		"HOME":                         home,
-		"CLAUDE_CONFIG_DIR":            claudeDir,
 		"CLAUDE_CODE_PROJECT_DIR_NAME": t.ID, // keeps each thread's transcripts apart in the shared dir
 		"BANDA_THREAD_ID":              t.ID,
-		"BANDA_API_URL":                c.cfg.APIURL,
 		"BANDA_REPO_URL":               t.RepoURL,
 		"BANDA_BASE_BRANCH":            t.BaseBranch,
 		"BANDA_BRANCH":                 t.Branch,
@@ -583,9 +581,6 @@ func (c *Client) sandbox(name string, claude claudeVolume, t store.Thread, authM
 		// Named after the owner: the runner deletes any other owner's, which a handoff leaves behind.
 		"BANDA_KEY_CLAUDE_DIR": keyClaudeDir(t.OwnerID),
 	}
-	if claude.claim == "" {
-		env["CLAUDE_CONFIG_DIR"] = keyClaudeDir(t.OwnerID)
-	}
 	if t.Handoffs > 0 { // a new owner's session: the old one's transcript is on the old owner's volume
 		env["BANDA_SESSION_KEY"] = fmt.Sprintf("/handoff-%d", t.Handoffs)
 	}
@@ -598,168 +593,99 @@ func (c *Client) sandbox(name string, claude claudeVolume, t store.Thread, authM
 			env["ANTHROPIC_WORKSPACE_ID"] = c.cfg.Team.WorkspaceID
 		}
 	}
-	vars := []corev1.EnvVar{tokenEnv(name)}
-	for k, v := range env {
-		vars = append(vars, corev1.EnvVar{Name: k, Value: v})
-	}
-	optional := true
-	from := func(secret string) corev1.EnvFromSource {
-		return corev1.EnvFromSource{SecretRef: &corev1.SecretEnvSource{LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Optional: &optional}}
-	}
+	size := c.cfg.Sizes
+	sb := c.sandbox(t.ID, t.OwnerID, claude, map[string]string{"banda.dev/thread": t.ID, "banda.dev/sandbox": "thread"},
+		env, limits(size.CPU, size.Memory, size.Scratch))
+	sb.Spec.VolumeClaimTemplates = []sbv1.PersistentVolumeClaimTemplate{{
+		EmbeddedObjectMetadata: sbv1.EmbeddedObjectMetadata{Name: "home"}, Spec: pvcSpec(size.Home)}}
+	pod := &sb.Spec.PodTemplate.Spec
+	pod.TopologySpreadConstraints = spread
+	mount(pod, "id-tokens", IDTokenDir, idTokenVolume)
 	// For a key in several sources Kubernetes takes the last: the user's own
 	// variables (GIT_TOKEN for private repos, say) beat the team's, which beat
 	// the admin-made "banda-git".
-	envFrom := []corev1.EnvFromSource{from("banda-git"), from(teamSecret), from(envSecret(t.OwnerID))}
+	from := []string{"banda-git", TeamSecret, EnvSecret(t.OwnerID)}
 	if authMethod == "api_key" { // overrides the subscription login, so only when chosen
-		envFrom = append(envFrom, from(authSecret(t.OwnerID)))
+		from = append(from, AuthSecret(t.OwnerID))
 	}
-	uid := int64(1000)
-	grace := int64(90)                                                                   // the runner stops claude gracefully; killing it mid token refresh logs the user out
-	labels := map[string]string{"banda.dev/thread": t.ID, "banda.dev/sandbox": "thread"} // see deploy/helm/banda/templates/policies.yaml
-	no := false                                                                          // runners never call the Kubernetes API
-
-	sb := &sbv1.Sandbox{
-		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels},
-		Spec: sbv1.SandboxSpec{
-			SandboxBlueprint: sbv1.SandboxBlueprint{
-				PodTemplate: sbv1.PodTemplate{
-					ObjectMeta: sbv1.PodMetadata{Labels: labels},
-					Spec: corev1.PodSpec{
-						SecurityContext:               &corev1.PodSecurityContext{RunAsUser: &uid, RunAsGroup: &uid, FSGroup: &uid},
-						TerminationGracePeriodSeconds: &grace,
-						AutomountServiceAccountToken:  &no,
-						TopologySpreadConstraints:     spread,
-						NodeSelector:                  c.cfg.NodeSelector,
-						Volumes:                       []corev1.Volume{idTokenVolume},
-						Containers: []corev1.Container{{
-							Name:            "runner",
-							Image:           c.cfg.Image,
-							ImagePullPolicy: corev1.PullIfNotPresent,
-							Env:             vars,
-							EnvFrom:         envFrom,
-							Resources:       limits(c.cfg.Sizes.CPU, c.cfg.Sizes.Memory, c.cfg.Sizes.Scratch),
-							VolumeMounts:    []corev1.VolumeMount{{Name: "home", MountPath: home}, {Name: "id-tokens", MountPath: IDTokenDir}},
-						}},
-					},
-				},
-				VolumeClaimTemplates: []sbv1.PersistentVolumeClaimTemplate{{
-					EmbeddedObjectMetadata: sbv1.EmbeddedObjectMetadata{Name: "home"},
-					Spec:                   pvcSpec(c.cfg.Sizes.Home),
-				}},
-			},
-			OperatingMode: sbv1.SandboxOperatingModeRunning,
-		},
+	for _, secret := range from {
+		pod.Containers[0].EnvFrom = append(pod.Containers[0].EnvFrom, corev1.EnvFromSource{SecretRef: &corev1.SecretEnvSource{
+			LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Optional: new(true)}})
 	}
-	claude.mount(t.OwnerID, labels, &sb.Spec.PodTemplate.Spec)
 	return sb
 }
 
 // loginSandbox runs the runner in login mode: no checkout, no claude session,
 // no secrets. It mounts only the user's Claude config volume.
 func (c *Client) loginSandbox(owner string, claude claudeVolume) *sbv1.Sandbox {
-	uid := int64(1000)
-	grace := int64(90)
-	no := false
-	name := "login-" + hash(owner)
-	labels := map[string]string{"banda.dev/login": hash(owner), "banda.dev/sandbox": "login"}
-	sb := &sbv1.Sandbox{
+	size := c.cfg.Sizes
+	sb := c.sandbox(LoginPrefix+owner, owner, claude, map[string]string{"banda.dev/login": hash(owner), "banda.dev/sandbox": "login"},
+		map[string]string{"BANDA_LOGIN_USER_ID": owner}, limits(size.LoginCPU, size.LoginMemory, size.LoginScratch))
+	pod := &sb.Spec.PodTemplate.Spec
+	pod.Volumes = append(pod.Volumes, corev1.Volume{Name: "home", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}})
+	return sb
+}
+
+// sandbox is what every environment has in common: the runner with its token,
+// a home (whose volume the caller adds) and the owner's Claude volume, if it
+// may have that. The chart's policies.yaml selects its pods by labels.
+func (c *Client) sandbox(key, owner string, claude claudeVolume, labels, env map[string]string, resources corev1.ResourceRequirements) *sbv1.Sandbox {
+	name := Name(key)
+	vars := []corev1.EnvVar{
+		{Name: "HOME", Value: home},
+		{Name: "BANDA_API_URL", Value: c.cfg.APIURL},
+		{Name: "BANDA_RUNNER_TOKEN", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+			LocalObjectReference: corev1.LocalObjectReference{Name: name + "-token"}, Key: "BANDA_RUNNER_TOKEN"}}},
+	}
+	for k, v := range env {
+		vars = append(vars, corev1.EnvVar{Name: k, Value: v})
+	}
+	pod := corev1.PodSpec{
+		SecurityContext:               &corev1.PodSecurityContext{RunAsUser: new(int64(1000)), RunAsGroup: new(int64(1000)), FSGroup: new(int64(1000))},
+		TerminationGracePeriodSeconds: new(int64(90)), // the runner stops claude gracefully; killing it mid token refresh logs the user out
+		AutomountServiceAccountToken:  new(false),     // runners never call the Kubernetes API
+		NodeSelector:                  c.cfg.NodeSelector,
+		Containers: []corev1.Container{{
+			Name:            "runner",
+			Image:           c.cfg.Image,
+			ImagePullPolicy: corev1.PullIfNotPresent,
+			Resources:       resources,
+			VolumeMounts:    []corev1.VolumeMount{{Name: "home", MountPath: home}},
+		}},
+	}
+	configDir := keyClaudeDir(owner)
+	if claude.claim != "" {
+		configDir = claudeDir
+		labels[userLabel] = hash(owner)
+		mount(&pod, "claude", claudeDir, corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: claude.claim}})
+		if !claude.anyNode {
+			pod.Affinity = sameNode(owner)
+		}
+	}
+	pod.Containers[0].Env = append(vars, corev1.EnvVar{Name: "CLAUDE_CONFIG_DIR", Value: configDir})
+	return &sbv1.Sandbox{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels},
 		Spec: sbv1.SandboxSpec{
-			SandboxBlueprint: sbv1.SandboxBlueprint{
-				PodTemplate: sbv1.PodTemplate{
-					ObjectMeta: sbv1.PodMetadata{Labels: labels},
-					Spec: corev1.PodSpec{
-						SecurityContext:               &corev1.PodSecurityContext{RunAsUser: &uid, RunAsGroup: &uid, FSGroup: &uid},
-						TerminationGracePeriodSeconds: &grace,
-						AutomountServiceAccountToken:  &no,
-						NodeSelector:                  c.cfg.NodeSelector,
-						Volumes:                       []corev1.Volume{{Name: "home", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}},
-						Containers: []corev1.Container{{
-							Name:            "runner",
-							Image:           c.cfg.Image,
-							ImagePullPolicy: corev1.PullIfNotPresent,
-							Env: []corev1.EnvVar{
-								{Name: "HOME", Value: home},
-								{Name: "CLAUDE_CONFIG_DIR", Value: claudeDir},
-								{Name: "BANDA_API_URL", Value: c.cfg.APIURL},
-								{Name: "BANDA_LOGIN_USER_ID", Value: owner},
-								tokenEnv(name),
-							},
-							Resources:    limits(c.cfg.Sizes.LoginCPU, c.cfg.Sizes.LoginMemory, c.cfg.Sizes.LoginScratch),
-							VolumeMounts: []corev1.VolumeMount{{Name: "home", MountPath: home}},
-						}},
-					},
-				},
-			},
-			OperatingMode: sbv1.SandboxOperatingModeRunning,
+			SandboxBlueprint: sbv1.SandboxBlueprint{PodTemplate: sbv1.PodTemplate{ObjectMeta: sbv1.PodMetadata{Labels: labels}, Spec: pod}},
+			OperatingMode:    sbv1.SandboxOperatingModeRunning,
 		},
 	}
-	claude.mount(owner, labels, &sb.Spec.PodTemplate.Spec)
-	return sb
+}
+
+// mount gives the pod a volume and its runner the mount of it.
+func mount(pod *corev1.PodSpec, name, path string, from corev1.VolumeSource) {
+	pod.Volumes = append(pod.Volumes, corev1.Volume{Name: name, VolumeSource: from})
+	pod.Containers[0].VolumeMounts = append(pod.Containers[0].VolumeMounts, corev1.VolumeMount{Name: name, MountPath: path})
 }
 
 // idTokenVolume keeps identity tokens in memory: never on the thread's
 // volume, gone with the pod.
-var idTokenVolume = corev1.Volume{Name: "id-tokens", VolumeSource: corev1.VolumeSource{
-	EmptyDir: &corev1.EmptyDirVolumeSource{Medium: corev1.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}}
-
-// identitySecret holds the workload identity signing keys (internal/identity)
-// and pushSecret the web push VAPID key (internal/api/webpush.go): only the
-// API reads them, no pod mounts them.
-const identitySecret, pushSecret = "banda-identity", "banda-push"
-
-// IdentityKeys returns the signing keys, creating the Secret with first's
-// if there is none yet. Not through Helm, whose template would replace them.
-func (c *Client) IdentityKeys(ctx context.Context, first func() (map[string][]byte, error)) (map[string][]byte, error) {
-	return c.apiKeys(ctx, identitySecret, "banda.dev/identity", first)
-}
-
-// PushKeys is IdentityKeys for the VAPID key. A new one would invalidate
-// every browser's subscription.
-func (c *Client) PushKeys(ctx context.Context, first func() (map[string][]byte, error)) (map[string][]byte, error) {
-	return c.apiKeys(ctx, pushSecret, "banda.dev/push", first)
-}
-
-func (c *Client) apiKeys(ctx context.Context, name, label string, first func() (map[string][]byte, error)) (map[string][]byte, error) {
-	secrets := c.kube.CoreV1().Secrets(c.cfg.Namespace)
-	sec, err := secrets.Get(ctx, name, metav1.GetOptions{})
-	if err == nil {
-		return sec.Data, nil
-	} else if !apierrors.IsNotFound(err) {
-		return nil, err
-	}
-	data, err := first()
-	if err != nil {
-		return nil, err
-	}
-	_, err = secrets.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name,
-		Labels: map[string]string{label: "true"}}, Data: data}, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) { // another API created it first
-		return c.apiKeys(ctx, name, label, first)
-	}
-	return data, err
-}
+var idTokenVolume = corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{
+	Medium: corev1.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}
 
 // userLabel marks the pods that mount a user's Claude volume with their
 // hash, for sameNode.
 const userLabel = "banda.dev/user"
-
-// mount puts Claude Code's config into a pod: the owner's Claude volume over
-// claudeDir and, if only one node can mount that, the pod next to the others
-// that do. Without a volume there is nothing to mount.
-func (v claudeVolume) mount(owner string, labels map[string]string, pod *corev1.PodSpec) {
-	if v.claim == "" {
-		return
-	}
-	labels[userLabel] = hash(owner)
-	pod.Volumes = append(pod.Volumes, corev1.Volume{Name: "claude", VolumeSource: corev1.VolumeSource{
-		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: v.claim}}})
-	runner := &pod.Containers[0]
-	runner.VolumeMounts = append(runner.VolumeMounts, corev1.VolumeMount{Name: "claude", MountPath: claudeDir})
-	if !v.anyNode {
-		pod.Affinity = sameNode(owner)
-	}
-}
 
 // sameNode schedules a pod onto the node where the owner's other pods with
 // their Claude volume run, so they can all mount it although it is
@@ -787,33 +713,21 @@ var spread = []corev1.TopologySpreadConstraint{{
 	LabelSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"banda.dev/sandbox": "thread"}},
 }}
 
-// Waiting says what a starting thread environment's pod waits on, in
-// Banda's words with Kubernetes' message, and whether it can't start by
-// itself (failed). Empty when Kubernetes reports nothing in the way: no pod
-// yet, pulling the image, creating the container, the runner connecting.
-// With steps, those say which of them it is at (podStep), for a terminal
-// someone waits in; the thread lists show only what's in the way.
-func (c *Client) Waiting(ctx context.Context, threadID string, steps bool) (why string, failed bool, err error) {
-	return c.waiting(ctx, "t-"+threadID, steps)
-}
-
-// WaitingLogin is Waiting for the owner's login environment, with steps.
-func (c *Client) WaitingLogin(ctx context.Context, owner string) (string, bool, error) {
-	return c.waiting(ctx, "login-"+hash(owner), true)
-}
-
-func (c *Client) waiting(ctx context.Context, name string, steps bool) (string, bool, error) {
-	pod, err := c.kube.CoreV1().Pods(c.cfg.Namespace).Get(ctx, name, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return "", false, nil
-	} else if err != nil {
-		return "", false, err
+// Waiting says what a starting environment's pod waits on, in Banda's words
+// with Kubernetes' message, and whether it can't start by itself (failed).
+// Empty when Kubernetes reports nothing in the way: no pod yet, pulling the
+// image, creating the container, the runner connecting. With steps, those say
+// which of them it is at (podStep), for a terminal someone waits in; the
+// thread lists show only what's in the way.
+func (c *Client) Waiting(ctx context.Context, key string, steps bool) (why string, failed bool, err error) {
+	pod, err := c.kube.CoreV1().Pods(c.cfg.Namespace).Get(ctx, Name(key), metav1.GetOptions{})
+	if err != nil {
+		return "", false, ignoreNotFound(err)
 	}
 	if pod.DeletionTimestamp != nil { // the one before, on its way out
 		return "", false, nil
 	}
-	why, failed := podWaiting(pod)
-	if why != "" || !steps {
+	if why, failed = podWaiting(pod); why != "" || !steps {
 		return why, failed, nil
 	}
 	return podStep(pod, func() []corev1.Event {
@@ -832,15 +746,11 @@ func (c *Client) waiting(ctx context.Context, name string, steps bool) (string, 
 // there), the kubelet mounting its volumes, pulling its image, the runner
 // connecting. Empty for the moments in between: creating the container.
 func podStep(p *corev1.Pod, events func() []corev1.Event) string {
-	cond := func(t corev1.PodConditionType) *corev1.PodCondition {
-		for i := range p.Status.Conditions {
-			if p.Status.Conditions[i].Type == t {
-				return &p.Status.Conditions[i]
-			}
-		}
-		return nil
+	conds := map[corev1.PodConditionType]corev1.ConditionStatus{}
+	for _, c := range p.Status.Conditions {
+		conds[c.Type] = c.Status
 	}
-	if c := cond(corev1.PodScheduled); c == nil || c.Status != corev1.ConditionTrue {
+	if conds[corev1.PodScheduled] != corev1.ConditionTrue {
 		return "Waiting for a node and the environment's volumes"
 	}
 	for _, s := range p.Status.ContainerStatuses {
@@ -856,7 +766,7 @@ func podStep(p *corev1.Pod, events func() []corev1.Event) string {
 	if pulling && !pulled {
 		return fmt.Sprintf("Pulling the image onto node %s: once per node and release, the first start there takes longest", p.Spec.NodeName)
 	}
-	if c := cond(corev1.PodReadyToStartContainers); c != nil && c.Status != corev1.ConditionTrue {
+	if ready := conds[corev1.PodReadyToStartContainers]; ready != "" && ready != corev1.ConditionTrue { // none before Kubernetes 1.29
 		return fmt.Sprintf("Mounting the environment's volumes on node %s", p.Spec.NodeName)
 	}
 	return ""

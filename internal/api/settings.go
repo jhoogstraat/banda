@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/internal/sandbox"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
@@ -110,7 +111,7 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 		return nil, connect.NewError(connect.CodeInvalidArgument, "an API key is required")
 	}
 	if key != "" {
-		if err := s.sandboxes.SetAPIKey(ctx, u, key); err != nil {
+		if err := s.sandboxes.PutSecret(ctx, sandbox.AuthSecret(u), "user-secret", map[string][]byte{"ANTHROPIC_API_KEY": []byte(key)}); err != nil {
 			return nil, err
 		}
 	}
@@ -161,13 +162,13 @@ func (s *Service) SetSecret(ctx context.Context, req *bandav1.SetSecretRequest) 
 			return nil, err
 		}
 		defer s.tokensChanged("")
-		return &emptypb.Empty{}, s.sandboxes.SetTeamSecret(ctx, req.Name, value)
+		return &emptypb.Empty{}, s.sandboxes.PutSecret(ctx, sandbox.TeamSecret, "team-secret", map[string][]byte{req.Name: value})
 	}
 	if err := s.store.PutSecret(ctx, u, req.Name); err != nil {
 		return nil, err
 	}
 	defer s.tokensChanged(u)
-	return &emptypb.Empty{}, s.sandboxes.SetSecret(ctx, u, req.Name, value)
+	return &emptypb.Empty{}, s.sandboxes.PutSecret(ctx, sandbox.EnvSecret(u), "user-secret", map[string][]byte{req.Name: value})
 }
 
 // DeleteSecret removes the value first, so environments keep redacting it until it is gone.
@@ -178,13 +179,13 @@ func (s *Service) DeleteSecret(ctx context.Context, req *bandav1.DeleteSecretReq
 	u := user(ctx)
 	if req.Team {
 		defer s.tokensChanged("")
-		if err := s.sandboxes.SetTeamSecret(ctx, req.Name, nil); err != nil {
+		if err := s.sandboxes.PutSecret(ctx, sandbox.TeamSecret, "team-secret", map[string][]byte{req.Name: nil}); err != nil {
 			return nil, err
 		}
 		return &emptypb.Empty{}, s.store.DeleteTeamSecret(ctx, req.Name)
 	}
 	defer s.tokensChanged(u)
-	if err := s.sandboxes.SetSecret(ctx, u, req.Name, nil); err != nil {
+	if err := s.sandboxes.PutSecret(ctx, sandbox.EnvSecret(u), "user-secret", map[string][]byte{req.Name: nil}); err != nil {
 		return nil, err
 	}
 	return &emptypb.Empty{}, s.store.DeleteSecret(ctx, u, req.Name)
@@ -220,9 +221,7 @@ func (s *Service) SetGitIdentity(ctx context.Context, req *bandav1.SetGitIdentit
 
 // loginKey is how a user's login runner is keyed in runners and terminals,
 // next to thread ids (which never contain a colon).
-func loginKey(userID string) string { return loginPrefix + userID }
-
-const loginPrefix = "login:"
+func loginKey(userID string) string { return sandbox.LoginPrefix + userID }
 
 // startLogin starts or resumes the user's login environment.
 func (s *Service) startLogin(ctx context.Context, u string) error {
@@ -248,13 +247,13 @@ func (s *Service) suspendIdleLogins(ctx context.Context) {
 	var idle []string
 	s.mu.Lock()
 	for key := range s.runners {
-		if u, ok := strings.CutPrefix(key, loginPrefix); ok && s.terminals[key] == nil && time.Since(s.loginLastUsed[u]) > s.LoginIdle {
+		if u, ok := strings.CutPrefix(key, sandbox.LoginPrefix); ok && s.terminals[key] == nil && time.Since(s.loginLastUsed[u]) > s.LoginIdle {
 			idle = append(idle, u)
 		}
 	}
 	s.mu.Unlock()
 	for _, u := range idle {
-		if err := s.sandboxes.SuspendLogin(ctx, u); err != nil {
+		if err := s.sandboxes.Suspend(ctx, loginKey(u)); err != nil {
 			slog.Error("suspend login environment", "user", u, "err", err)
 		}
 	}

@@ -209,7 +209,7 @@ func (s *Service) idTokensChanged() {
 		defer s.mu.Unlock()
 		s.idTokensDue = false
 		for key, r := range s.runners {
-			if !strings.HasPrefix(key, loginPrefix) {
+			if !strings.HasPrefix(key, sandbox.LoginPrefix) {
 				go r.send(msg) // may wait for a slow runner; not under mu
 			}
 		}
