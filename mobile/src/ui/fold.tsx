@@ -33,8 +33,8 @@ export function FoldLine({ open, onToggle, disabled, style, children, ...props }
 const opened = new Set<string>();
 
 type Props = {
-	/** What VoiceOver says of the line. */
-	label: string;
+	/** What VoiceOver says of the line, if not its words. */
+	label?: string;
 	head: ReactNode | ((open: boolean) => ReactNode);
 	/** Remembers by this that it is open: a list drops the rows that are far away. */
 	id?: string;

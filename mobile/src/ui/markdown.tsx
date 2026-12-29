@@ -129,7 +129,7 @@ const Block = memo(function Block({ token, ...how }: How & { token: Token }) {
 		case 'details': {
 			const [head] = (t.tokens as Tokens.Generic[]).filter((x) => x.tag === 'summary');
 			return (
-				<Fold label="Details" head={<Text kind={kind} weight="600" fill>{head ? inline(head.tokens) : 'Details'}</Text>}>
+				<Fold head={<Text kind={kind} weight="600" fill>{head ? inline(head.tokens) : 'Details'}</Text>}>
 					<Column gap={space.m}><Blocks {...how} tokens={t.tokens!.filter((x) => x !== head)} /></Column>
 				</Fold>
 			);
