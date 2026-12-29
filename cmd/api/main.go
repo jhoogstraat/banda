@@ -143,6 +143,14 @@ func main() {
 	if svc.SuspendPause, err = time.ParseDuration(env("TEST_SUSPEND_PAUSE", "0s")); err != nil {
 		log.Fatalf("TEST_SUSPEND_PAUSE: %v", err)
 	}
+	// Tests only: how long web push waits, for a page in use and before a retry (internal/api/push.go).
+	if v := os.Getenv("TEST_PUSH_WAIT"); v != "" {
+		wait, err := time.ParseDuration(v)
+		if err != nil {
+			log.Fatalf("TEST_PUSH_WAIT: %v", err)
+		}
+		api.PushWait(wait)
+	}
 	// Tests only: how often server streams send a keepalive (default 25s).
 	if v := os.Getenv("TEST_KEEPALIVE_EVERY"); v != "" {
 		if svc.Keepalive, err = time.ParseDuration(v); err != nil || svc.Keepalive <= 0 {

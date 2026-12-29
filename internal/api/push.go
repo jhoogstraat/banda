@@ -25,12 +25,16 @@ import (
 // encrypted to the browser: never prompts, agent text, tool inputs or diffs.
 // The phone app is one more device, reached through Expo instead (expopush.go).
 
-// activeFor is how long a ReportActive counts. Tabs report every 15 s while used.
-const activeFor = time.Minute
+var (
+	// activeFor is how long a ReportActive counts. Tabs report every 15 s while used.
+	activeFor = time.Minute
+	// pushRetries are the waits before trying a push again that its service
+	// didn't take for now.
+	pushRetries = []time.Duration{2 * time.Second, 15 * time.Second, time.Minute}
+)
 
-// pushRetries are the waits before trying a push again that its service
-// didn't take for now.
-var pushRetries = []time.Duration{2 * time.Second, 15 * time.Second, time.Minute}
+// PushWait makes every wait of web push d. Only for tests; call it before serving.
+func PushWait(d time.Duration) { activeFor, pushRetries = d, []time.Duration{d, d, d} }
 
 var alertKinds = []string{"asks", "done", "mention", "login"}
 
