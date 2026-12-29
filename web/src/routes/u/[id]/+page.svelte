@@ -8,27 +8,18 @@
 	import Button from '#lib/ui/button.svelte';
 	import { api } from '#lib/api.js';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { boardGroup, threads, userName, watchTeam } from '#lib/threads.svelte.js';
+	import { boardGroup, threads, userName, teamBoard } from '#lib/threads.svelte.js';
 	import { type BoardGroups, titleOf } from '#lib/projects.js';
 
 	// A person's page: who they are, whether they're here, their threads grouped as on the team board. The recent,
-	// unsettled ones come live from watchTeam (status, presence); the rest (settled, or quiet for a week) from one
+	// unsettled ones come live from teamBoard (status, presence); the rest (settled, or quiet for a week) from one
 	// ListThreads, folded.
 	const id = $derived(page.params.id ?? '');
 	const me = $derived(threads.me?.id ?? '');
 	const user = $derived(id === me ? threads.me : threads.users.find((u) => u.id === id));
 	const name = $derived(id === me ? 'You' : userName(id));
 
-	let board = $state<Thread[]>();
-	let offline = $state(false);
-	$effect(() => {
-		const ctrl = new AbortController();
-		watchTeam(ctrl.signal, (list) => {
-			if (list) board = list;
-			offline = !list;
-		});
-		return () => ctrl.abort();
-	});
+	const board = teamBoard();
 
 	let all = $state<Thread[]>([]);
 	let olderFailed = $state(false);
@@ -42,19 +33,19 @@
 
 	const groups = $derived.by(() => {
 		const g: BoardGroups = { needs: [], working: [], done: [], older: [] };
-		for (const t of board ?? []) if (t.ownerId === id) g[boardGroup(t)].push(t);
+		for (const t of board.list ?? []) if (t.ownerId === id) g[boardGroup(t)].push(t);
 		return g;
 	});
-	const live = $derived(new Set(board?.map((t) => t.id)));
-	const rest = $derived(board ? all.filter((t) => !live.has(t.id)) : []);
+	const live = $derived(new Set(board.list?.map((t) => t.id)));
+	const rest = $derived(board.list ? all.filter((t) => !live.has(t.id)) : []);
 	// ponytail: presence is the board's (threads active this week); someone reading an older thread isn't seen.
-	const here = $derived(board?.find((t) => t.presentUserIds.includes(id)));
+	const here = $derived(board.list?.find((t) => t.presentUserIds.includes(id)));
 </script>
 
 <div class="flex min-w-0 flex-1 flex-col">
 	<PageHeader>
 		<h1 class="text-sm font-medium">{name}</h1>
-		{#if offline}<span class="text-xs text-muted-foreground">reconnecting…</span>{/if}
+		{#if board.offline}<span class="text-xs text-muted-foreground">reconnecting…</span>{/if}
 	</PageHeader>
 	{#if threads.me && !user}
 		<LoadState title="Person not found" description="Nobody on the team has this id, or the link is wrong." />
@@ -75,7 +66,7 @@
 					</div>
 					{#if id === me}<Button variant="outline" size="sm" href="/settings"><SettingsIcon /> Settings</Button>{/if}
 				</div>
-				{#if board}
+				{#if board.list}
 					<ThreadGroup name={id === me ? 'Needs you' : 'Needs them'} list={groups.needs} />
 					<ThreadGroup name="Working" list={groups.working} />
 					<ThreadGroup name="Done recently" list={groups.done} />

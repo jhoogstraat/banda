@@ -3,29 +3,18 @@
 	import ThreadGroup from '#lib/components/thread-group.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import ProjectFilter from '#lib/components/project-filter.svelte';
-	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { boardCounts, boardPeople, projectOf, projectsOf } from '#lib/projects.js';
-	import { threads, userName, watchTeam } from '#lib/threads.svelte.js';
+	import { threads, userName, teamBoard } from '#lib/threads.svelte.js';
 	import Chevron from '#lib/ui/chevron.svelte';
 	import Brief from '#lib/components/brief.svelte';
 
 	// Everyone's recent, unsettled threads, live.
-	let board = $state<Thread[]>([]);
-	let offline = $state(false);
-	let loaded = $state(false);
-
-	$effect(() => {
-		const ctrl = new AbortController();
-		watchTeam(ctrl.signal, (list) => {
-			if (list) [board, loaded] = [list, true];
-			offline = !list;
-		});
-		return () => ctrl.abort();
-	});
+	const board = teamBoard();
+	const list = $derived(board.list ?? []);
 
 	const me = $derived(threads.me?.id ?? '');
-	const projects = $derived(projectsOf(board));
-	const shown = $derived(board.filter((t) => !threads.project || projectOf(t) === threads.project));
+	const projects = $derived(projectsOf(list));
+	const shown = $derived(list.filter((t) => !threads.project || projectOf(t) === threads.project));
 
 	const people = $derived(boardPeople(shown, threads.users, me, threads.now));
 	let everyone = $state(false);
@@ -39,7 +28,7 @@
 <div class="flex min-w-0 flex-1 flex-col">
 	<PageHeader>
 		<h1 class="text-sm font-medium">Team</h1>
-		{#if offline}<span class="text-xs text-muted-foreground">reconnecting…</span>{/if}
+		{#if board.offline}<span class="text-xs text-muted-foreground">reconnecting…</span>{/if}
 		<div class="ml-auto flex items-center gap-1">
 			{#if quiet}
 				<button
@@ -77,7 +66,7 @@
 							onclick={() => (open[p.id] = !unfolded)}
 						></button>
 					</h2>
-					{#if !loaded}
+					{#if !board.list}
 						<div class="space-y-2" aria-hidden="true" data-testid="board-skeleton">
 							{#each [0, 1] as i (i)}<div class="animate-pulse rounded-md bg-muted h-16"></div>{/each}
 						</div>

@@ -7,7 +7,6 @@ import { boardGroup as groupAt, nameOf, projectName, projectOf, projectsOf, wait
 import { show } from './show';
 import { keepOpen } from './stream';
 
-
 // `search` and `project` (a repo URL, or noRepo) filter the sidebar's threads.
 export const threads = $state({
 	list: [] as Thread[],
@@ -210,17 +209,20 @@ export const visible = (f: Family): Thread[] =>
 // The sidebar's threads top to bottom, for j/k.
 export const sidebarOrder = () => [threads.mentioned.filter(matches), ...Object.values(sidebarSections()).flat().map(visible)].flat();
 
-// Keeps a team board live: `on` gets everyone's recent, unsettled threads with who is in them whenever one
-// changes, and undefined while reconnecting.
-export function watchTeam(signal: AbortSignal, on: (threads?: Thread[]) => void) {
-	let list: Thread[] = [];
-	return keepOpen(
-		signal,
-		async (signal) => {
-			for await (const res of api.watchThreads({ team: true }, { signal })) on((list = merge(list, res)));
-		},
-		() => on(undefined)
-	);
+// The team board, live while the component calling this is mounted: everyone's recent, unsettled threads with
+// who is in them; no list until it came, `offline` while reconnecting.
+export function teamBoard() {
+	const board = $state<{ list?: Thread[]; offline: boolean }>({ offline: false });
+	$effect(() => {
+		const ctrl = new AbortController();
+		let list: Thread[] = [];
+		const watch = async (signal: AbortSignal) => {
+			for await (const res of api.watchThreads({ team: true }, { signal })) Object.assign(board, { list: (list = merge(list, res)), offline: false });
+		};
+		keepOpen(ctrl.signal, watch, () => (board.offline = true));
+		return () => ctrl.abort();
+	});
+	return board;
 }
 
 export const boardGroup = (t: Thread) => groupAt(t, threads.now);
