@@ -123,6 +123,9 @@ function changeTool(chat: Chat, id: string, by: (t: Tool) => Partial<Tool>) {
 	change(chat, 'steps', (i) => !!(steps = changeCall(i.steps, id, by)), () => ({ steps }));
 }
 
+/** Whether the agent may have changed files: a thread without a repository has no diff to say so, only the end of a turn. */
+export const filesChanged = ({ kind }: Event, repoUrl?: string) => kind.case === 'diffChanged' || (kind.case === 'turnEnded' && !repoUrl);
+
 export function apply(chat: Chat, e: Event) {
 	const k = e.kind;
 	const agent = e.actor === 'agent';

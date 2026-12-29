@@ -18,11 +18,11 @@ test('a teammate forks a thread with commits: the fork is theirs, starts from th
 
 test('a race of 2 runs both tries on their models; compare shows them, and what each turn cost; picking one settles and pauses the other and notes it in both', { tag: '@key' }, async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
-	const [a, b] = await alice.race([{}, { model: 'claude-sonnet-5-5' }]);
+	const [a, b] = await alice.race([{}, { model: 'claude-sonnet-5-6' }]);
 	await a.waitForStatus(Status.AWAITING_INPUT);
-	expect(await a.reply()).toContain('with claude-opus-5-5');
+	expect(await a.reply()).toContain('with claude-opus-5-6');
 	await b.waitForStatus(Status.AWAITING_INPUT);
-	expect(await b.reply()).toContain('with claude-sonnet-5-5');
+	expect(await b.reply()).toContain('with claude-sonnet-5-6');
 	await test.step('claude reports its session’s total: each turn shows its own cost, also after a resume, and a try costs what its turns did', async () => {
 		await a.say('e2e-cost:0.02');
 		await a.snooze();

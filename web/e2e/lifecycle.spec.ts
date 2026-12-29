@@ -13,7 +13,7 @@ test('a first turn: the home page starts a sandbox, the agent’s work and reply
 	await page.getByPlaceholder('Describe the task.').fill('e2e: from the browser');
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/t\/[a-z0-9]{26}$/);
-	await expect(page.getByText('Created hello1.txt with claude-opus-5-5 · high')).toBeVisible({ timeout: 90_000 });
+	await expect(page.getByText('Created hello1.txt with claude-opus-5-6 · high')).toBeVisible({ timeout: 90_000 });
 	const t = alice.thread(page.url().split('/t/')[1]);
 	await t.waitForStatus(Status.AWAITING_INPUT);
 
@@ -65,17 +65,17 @@ test('the owner switches model, effort and profile mid-turn: the turn finishes a
 	await refused(t.update({ profile: 'manager' }), 'the profile must be');
 	await t.send('keep going e2e-hold:settings');
 	await t.holding('settings');
-	await t.update({ model: 'claude-sonnet-5-5', effort: 'medium' });
+	await t.update({ model: 'claude-sonnet-5-6', effort: 'medium' });
 	await t.update({ profile: 'business' });
 	const info = await t.get();
-	expect([info.model, info.effort, info.profile]).toEqual(['claude-sonnet-5-5', 'medium', 'business']);
+	expect([info.model, info.effort, info.profile]).toEqual(['claude-sonnet-5-6', 'medium', 'business']);
 	await t.turn(() => t.release('settings'));
-	expect(await t.reply()).toBe('Created hello2.txt with claude-opus-5-5 · high');
+	expect(await t.reply()).toBe('Created hello2.txt with claude-opus-5-6 · high');
 	await t.say('and again');
-	expect(await t.reply()).toBe(`Created hello3.txt with claude-sonnet-5-5 · medium · ${builtin('business')}`);
+	expect(await t.reply()).toBe(`Created hello3.txt with claude-sonnet-5-6 · medium · ${builtin('business')}`);
 	const changes = (await t.events()).filter((e) => e.kind.case === 'agentSettings');
 	expect(changes.map((e) => [e.actor, e.kind.value])).toMatchObject([
-		[alice.id, { model: 'claude-sonnet-5-5', effort: 'medium', profile: '' }],
+		[alice.id, { model: 'claude-sonnet-5-6', effort: 'medium', profile: '' }],
 		[alice.id, { model: '', effort: '', profile: 'business' }]
 	]);
 });

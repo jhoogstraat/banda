@@ -90,7 +90,7 @@ github.com and gitlab.com are known. `FORGE_HOSTS` names others: `FORGE_HOSTS=gi
 
 - **A port** other than the scheme's default makes it another server: name it with the port (`git.corp.example:8443=gitlab`). A repository URL with a port matches only that, so no token goes to another server on the same host.
 - **https** is needed, with a name that both the API and the sandboxes resolve.
-- **A private certificate authority** has to be trusted on both sides: set `SSL_CERT_FILE` on the API, and build a `SANDBOX_IMAGE` on Banda's with the authority added (`update-ca-certificates`).
+- **A private certificate authority** has to be trusted on both sides: set `SSL_CERT_FILE` on the API, and build a `SANDBOX_IMAGE` on Banda's with the authority added (`update-ca-certificates`). Claude Code refuses one whose certificate isn't marked as an authority (`CA:TRUE`).
 - **A private address** also has to be in `SANDBOX_EGRESS_ALLOW`, or git in the sandboxes can't reach it.
 
 `PULL_REQUEST_POLL` (default `30s`) is how often the API asks for a pull request someone has open; others ten times less often.

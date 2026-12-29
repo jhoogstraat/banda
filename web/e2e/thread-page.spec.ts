@@ -12,7 +12,7 @@ test('a turn streams in: the working agent, its running tool call, then the fold
 	await expect(page.getByRole('button', { name: /wait for stream/ })).toBeVisible();
 
 	await t.release('stream');
-	await expect(page.getByText('Created hello1.txt with claude-opus-5-5 · high')).toBeVisible();
+	await expect(page.getByText('Created hello1.txt with claude-opus-5-6 · high')).toBeVisible();
 	await expect(page.getByText(/Turn finished in \d+\.\ds · \$0\.01/)).toBeVisible();
 	await expect(page.getByText('Agent is working…')).toBeHidden();
 	const tools = page.getByRole('button', { name: /^Used 9 tools/ });
@@ -285,17 +285,17 @@ test('the model chip switches the model; a switch that fails to save goes back t
 	const alice = as('alice');
 	const t = await alice.seed();
 	const page = await t.open();
-	await page.getByRole('button', { name: 'Model: claude-opus-5-5' }).click();
-	await page.getByRole('menuitemradio', { name: 'claude-sonnet-5-5' }).click();
-	await expect(page.getByText(`${alice.id} switched to claude-sonnet-5-5 · high`)).toBeVisible();
-	expect((await t.get()).model).toBe('claude-sonnet-5-5');
+	await page.getByRole('button', { name: 'Model: claude-opus-5-6' }).click();
+	await page.getByRole('menuitemradio', { name: 'claude-sonnet-5-6' }).click();
+	await expect(page.getByText(`${alice.id} switched to claude-sonnet-5-6 · high`)).toBeVisible();
+	expect((await t.get()).model).toBe('claude-sonnet-5-6');
 
 	await page.route('**/banda.v1.ThreadService/UpdateThread', (route) => route.abort());
-	await page.getByRole('button', { name: 'Model: claude-sonnet-5-5' }).click();
+	await page.getByRole('button', { name: 'Model: claude-sonnet-5-6' }).click();
 	await page.getByRole('menuitemradio', { name: 'claude-haiku-5-5' }).click();
 	await expect(page.getByRole('alert')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Model: claude-sonnet-5-5' })).toBeVisible();
-	expect((await t.get()).model).toBe('claude-sonnet-5-5');
+	await expect(page.getByRole('button', { name: 'Model: claude-sonnet-5-6' })).toBeVisible();
+	expect((await t.get()).model).toBe('claude-sonnet-5-6');
 });
 
 test('settle and snooze from the header’s menu; the sidebar files the thread under Settled, then Snoozed', async ({ as }) => {
@@ -350,7 +350,7 @@ test('a thread page whose first loads fail (the thread, who is signed in) shows 
 	await page.goto(`/t/${t.id}`);
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	await expect(page.getByRole('heading', { name: (await t.get()).title })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Model: claude-opus-5-5' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Model: claude-opus-5-6' })).toBeVisible();
 	expect(failed).toBeGreaterThan(0);
 });
 

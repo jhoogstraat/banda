@@ -18,7 +18,7 @@ test('a thread runs with the profile it was created with, else its owner’s def
 	for (const [named, runs] of [['spec', 'spec'], [undefined, 'devops']] as const) {
 		const t = await alice.ready({ profile: named });
 		expect((await t.get()).profile).toBe(runs);
-		expect(await t.reply()).toBe(`Created hello1.txt with claude-opus-5-5 · high · ${builtin(runs)}`);
+		expect(await t.reply()).toBe(`Created hello1.txt with claude-opus-5-6 · high · ${builtin(runs)}`);
 	}
 });
 

@@ -55,7 +55,7 @@ test('sub-threads of a thread without a repository have none either, from MCP an
 	const info = await child.waitForStatus(Status.AWAITING_INPUT);
 	expect([info.parentId, info.repoUrl, info.branch, info.baseBranch]).toEqual([parent.id, '', '', '']);
 	expect(await files(child)).toEqual(['hello1.txt']);
-	const tries = await alice.race([{}, { model: 'claude-sonnet-5-5' }], { repoUrl: '' });
+	const tries = await alice.race([{}, { model: 'claude-sonnet-5-6' }], { repoUrl: '' });
 	for (const t of [await parent.as(bob).spawn(), ...tries]) expect(await t.get()).toMatchObject({ repoUrl: '', branch: '' });
 });
 

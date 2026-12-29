@@ -173,13 +173,10 @@ func (c *Client) Ensure(ctx context.Context, t store.Thread, token, authMethod s
 	if authMethod == "subscription" {
 		claude, err = c.ensureClaudeVolume(ctx, t.OwnerID)
 	}
-	if err == nil {
-		err = c.putToken(ctx, Name(t.ID), token)
-	}
 	if err != nil {
 		return err
 	}
-	return c.start(ctx, c.threadSandbox(t, claude, authMethod, secrets, owner))
+	return c.start(ctx, c.threadSandbox(t, claude, authMethod, secrets, owner), token)
 }
 
 // EnsureLogin gives the user's login environment a freshly started pod, with
@@ -190,26 +187,39 @@ func (c *Client) EnsureLogin(ctx context.Context, owner string, newToken func() 
 	if err != nil {
 		return err
 	}
-	name := Name(LoginPrefix + owner)
-	pod, err := c.kube.CoreV1().Pods(c.cfg.Namespace).Get(ctx, name, metav1.GetOptions{})
+	pod, err := c.kube.CoreV1().Pods(c.cfg.Namespace).Get(ctx, Name(LoginPrefix+owner), metav1.GetOptions{})
 	if err == nil && pod.DeletionTimestamp == nil && time.Since(pod.CreationTimestamp.Time) < time.Minute {
 		return nil
 	}
 	token, err := newToken()
-	if err == nil {
-		err = c.putToken(ctx, name, token)
-	}
 	if err != nil {
 		return err
 	}
-	return c.start(ctx, c.loginSandbox(owner, claude))
+	return c.start(ctx, c.loginSandbox(owner, claude), token)
 }
 
 // putToken keeps a sandbox's runner token in a Secret of its own, which its
 // pod reads; neither the Sandbox nor the database holds it. start makes the
 // Sandbox own it, so it goes with the Sandbox.
-func (c *Client) putToken(ctx context.Context, sandbox, token string) error {
-	return c.PutSecret(ctx, sandbox+"-token", "runner-token", map[string][]byte{"BANDA_RUNNER_TOKEN": []byte(token)})
+//
+// Each token has a key of its own and is the only one there: a pod that is
+// being replaced restarts its runner once the API hangs up on it, and with the
+// same key it came back with the new pod's token.
+func (c *Client) putToken(ctx context.Context, sb *sbv1.Sandbox, token string) error {
+	name, key := sb.Name+"-token", hash(token)
+	runner := &sb.Spec.PodTemplate.Spec.Containers[0]
+	runner.Env = append(runner.Env, corev1.EnvVar{Name: "BANDA_RUNNER_TOKEN", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
+		LocalObjectReference: corev1.LocalObjectReference{Name: name}, Key: key}}})
+	data := map[string][]byte{key: []byte(token)}
+	patch, err := json.Marshal([]map[string]any{{"op": "add", "path": "/data", "value": data}})
+	if err != nil {
+		return err
+	}
+	secrets := c.kube.CoreV1().Secrets(c.cfg.Namespace)
+	if _, err = secrets.Patch(ctx, name, types.JSONPatchType, patch, metav1.PatchOptions{}); apierrors.IsNotFound(err) {
+		_, err = secrets.Create(ctx, labelled(name, "runner-token", data), metav1.CreateOptions{})
+	}
+	return err
 }
 
 // limits bound what one sandbox takes from the node its neighbours share.
@@ -237,7 +247,10 @@ func limits(cpu, memory, disk resource.Quantity) corev1.ResourceRequirements {
 // A JSON patch, since a merge patch would keep what the new template leaves
 // out: the affinity of a thread that left its owner's Claude volume, or a
 // node label SANDBOX_NODE_SELECTOR no longer names.
-func (c *Client) start(ctx context.Context, sb *sbv1.Sandbox) error {
+func (c *Client) start(ctx context.Context, sb *sbv1.Sandbox, token string) error {
+	if err := c.putToken(ctx, sb, token); err != nil {
+		return err
+	}
 	sandboxes := c.sbx.AgentsV1beta1().Sandboxes(c.cfg.Namespace)
 	created, err := sandboxes.Create(ctx, sb, metav1.CreateOptions{})
 	if err == nil {
@@ -626,16 +639,13 @@ func (c *Client) loginSandbox(owner string, claude claudeVolume) *sbv1.Sandbox {
 	return sb
 }
 
-// sandbox is what every environment has in common: the runner with its token,
-// a home (whose volume the caller adds) and the owner's Claude volume, if it
+// sandbox is what every environment has in common: the runner, a home (whose volume the caller adds) and the owner's Claude volume, if it
 // may have that. The chart's policies.yaml selects its pods by labels.
 func (c *Client) sandbox(key, owner string, claude claudeVolume, labels, env map[string]string, resources corev1.ResourceRequirements) *sbv1.Sandbox {
 	name := Name(key)
 	vars := []corev1.EnvVar{
 		{Name: "HOME", Value: home},
 		{Name: "BANDA_API_URL", Value: c.cfg.APIURL},
-		{Name: "BANDA_RUNNER_TOKEN", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
-			LocalObjectReference: corev1.LocalObjectReference{Name: name + "-token"}, Key: "BANDA_RUNNER_TOKEN"}}},
 	}
 	for k, v := range env {
 		vars = append(vars, corev1.EnvVar{Name: k, Value: v})

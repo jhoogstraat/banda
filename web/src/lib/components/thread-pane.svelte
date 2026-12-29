@@ -42,7 +42,7 @@
 		port?: number;
 		posted: (Comment & { by: string })[];
 		onsend: (summary: string) => Promise<boolean>;
-		// Bumped when the thread hears its diff changed.
+		// Bumped when the thread hears its files changed.
 		diffVersion?: number;
 		// Bumped when the thread hears its pull request changed.
 		prVersion?: number;
@@ -101,7 +101,7 @@
 	<!-- These mount when their tab is first opened, and then stay alive: hidden, not removed. -->
 	{#if opened.files}
 		<div role="tabpanel" id="pane-files" aria-labelledby="pane-tab-files" class="min-h-0 flex-1 overflow-auto" hidden={tab !== 'files'}>
-			<FileBrowser {threadId} version={noRepo ? String(thread?.status) : String(diffVersion)} />
+			<FileBrowser {threadId} version="{thread?.status}:{diffVersion}" />
 		</div>
 	{/if}
 	{#if opened.browser}

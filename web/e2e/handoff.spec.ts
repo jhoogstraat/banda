@@ -20,14 +20,14 @@ test('a Specification thread hands its spec to an Engineer sub-thread with wake_
 	let child!: Thread;
 	await parent.turn(async () => (child = await spawn(parent, { profile: 'engineer', wake_parent: true })), 180_000);
 	expect((await child.get()).profile).toBe('engineer');
-	expect(await child.reply()).toBe('Created hello1.txt with claude-opus-5-5 · high'); // the engineer's profile adds no text
+	expect(await child.reply()).toBe('Created hello1.txt with claude-opus-5-6 · high'); // the engineer's profile adds no text
 	expect(await wakes(parent, child)).toEqual([
-		expect.objectContaining({ mentionsAgent: true, text: expect.stringContaining('finished] Created hello1.txt with claude-opus-5-5 · high\nYou started') })
+		expect.objectContaining({ mentionsAgent: true, text: expect.stringContaining('finished] Created hello1.txt with claude-opus-5-6 · high\nYou started') })
 	]);
 	// The report still shows as the lineage line, before the request.
 	expect((await parent.of('lineageUpdate')).filter((u) => u.threadId === child.id).map((u) => u.status)).toEqual([Status.STARTING, Status.AWAITING_INPUT]);
 	expect(await parent.diff()).toContain(asked(child));
-	expect(await parent.diff()).toContain(`finished] Created hello1.txt with claude-opus-5-5`);
+	expect(await parent.diff()).toContain(`finished] Created hello1.txt with claude-opus-5-6`);
 	expect(await parent.diff()).toContain(readIt(child));
 });
 

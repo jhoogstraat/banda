@@ -93,7 +93,7 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	err = s.store.Tx(ctx, func(tx *store.Store) error {
 		for i, try := range tries {
 			next := t
-			next.Model, next.Effort = cmp.Or(try.Model, t.Model, owner.DefaultModel, "claude-opus-5-5"), cmp.Or(try.Effort, t.Effort, owner.DefaultEffort, "high")
+			next.Model, next.Effort = cmp.Or(try.Model, t.Model, owner.DefaultModel, "claude-opus-5-6"), cmp.Or(try.Effort, t.Effort, owner.DefaultEffort, "high")
 			if len(tries) > 1 {
 				next.Title += fmt.Sprintf(" (%d/%d)", i+1, len(tries))
 			}

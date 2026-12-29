@@ -292,16 +292,16 @@ test('menus and dialogs work by keyboard alone', async ({ as }) => {
 	const chip = page.getByRole('button', { name: /^Model:/ });
 	await chip.press('Enter');
 	const item = (name: string) => page.getByRole('menuitemradio', { name });
-	await expect(item('claude-opus-5-5')).toBeFocused(); // the one that is picked
-	await expect(item('claude-opus-5-5')).toHaveAttribute('aria-checked', 'true');
+	await expect(item('claude-opus-5-6')).toBeFocused(); // the one that is picked
+	await expect(item('claude-opus-5-6')).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('ArrowDown');
-	await expect(item('claude-sonnet-5-5')).toBeFocused();
+	await expect(item('claude-sonnet-5-6')).toBeFocused();
 	await page.keyboard.press('End');
 	await expect(item('claude-haiku-5-5')).toBeFocused();
 	await page.keyboard.press('ArrowDown');
-	await expect(item('claude-opus-5-5')).toBeFocused();
+	await expect(item('claude-opus-5-6')).toBeFocused();
 	await page.keyboard.type('claude-s');
-	await expect(item('claude-sonnet-5-5')).toBeFocused();
+	await expect(item('claude-sonnet-5-6')).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('menu')).toHaveCount(0);
 	await expect(chip).toBeFocused();

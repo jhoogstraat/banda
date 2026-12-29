@@ -258,7 +258,9 @@ func startClaude(ctx context.Context, s settings, session string) (*claudeProc, 
 		"--include-partial-messages",
 		// Permission prompts come to the runner as control requests (permissions.go). The API sets
 		// the thread's mode once the runner is ready; bypass must be allowed for it to be one.
-		"--permission-mode", "default", "--permission-prompt-tool", "stdio", "--allow-dangerously-skip-permissions"}
+		"--permission-mode", "default", "--permission-prompt-tool", "stdio", "--allow-dangerously-skip-permissions",
+		// They start turns that no prompt asked for, as background tasks do (below).
+		"--disallowedTools", "Monitor,ScheduleWakeup,CronCreate,CronDelete,CronList"}
 	if s.model != "" {
 		args = append(args, "--model", s.model)
 	}
@@ -291,7 +293,8 @@ func startClaude(ctx context.Context, s settings, session string) (*claudeProc, 
 	sid := cmp.Or(session, s.session, sessionID(threadID+os.Getenv("BANDA_SESSION_KEY")))
 	resume := hasTranscript(sid)
 	if resume {
-		args = append(args, "--resume", sid)
+		// Without the flag claude refuses a session begun on another of the owner's accounts or keys.
+		args = append(args, "--resume", sid, "--allow-account-switch")
 	} else {
 		args = append(args, "--session-id", sid)
 	}
@@ -300,8 +303,9 @@ func startClaude(ctx context.Context, s settings, session string) (*claudeProc, 
 	// Subagents and Bash default to the background otherwise: one then ends after its
 	// turn and starts a turn of its own, which no prompt asked for and an idle suspend
 	// cuts short. See docs/research/claude-headless.md, Turns.
-	// -p offers no TodoWrite; this offers the task tools, the plan (docs/research/claude-headless.md, Tools).
-	cmd.Env = append(os.Environ(), "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "CLAUDE_CODE_ENABLE_TODO_TOOLS=1")
+	// -p offers no TodoWrite; TODO_TOOLS offers the task tools, the plan (docs/research/claude-headless.md, Tools).
+	// With tool search the model would have to look for those and for Banda's own.
+	cmd.Env = append(os.Environ(), "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1", "CLAUDE_CODE_ENABLE_TODO_TOOLS=1", "ENABLE_TOOL_SEARCH=false")
 	cmd.Dir = work
 	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()

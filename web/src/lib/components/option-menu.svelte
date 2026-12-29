@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import Chip from '#lib/chat/chip.svelte';
+	import { choices } from '#lib/options.js';
 	import MenuItem from '#lib/ui/menu-item.svelte';
 	import Menu from '#lib/ui/menu.svelte';
 
 	// A composer toolbar chip that picks one of a few values (model, effort). An option is its value, or [value, text].
 	let { value = $bindable(), options, icon: Icon, label }: { value: string; options: readonly (string | readonly [string, string])[]; icon: Component; label: string } = $props();
-	const lines = $derived(options.map((o) => (typeof o === 'string' ? ([o, o] as const) : o)));
+	const lines = $derived(choices(options, value));
 	const shown = $derived(lines.find(([v]) => v === value)?.[1] ?? value);
 </script>
 

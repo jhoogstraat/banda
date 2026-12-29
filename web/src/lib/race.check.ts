@@ -6,12 +6,12 @@ import { RaceEntrySchema, ThreadSchema } from './gen/banda/v1/banda_pb.js';
 import { diffStats, differences, isPicked, judgePrompt, races, seconds, tryLabels, watchTries } from './race.ts';
 import { keepOpen } from './stream.ts';
 
-const thread = (id: string, raceId = '', settled = false) => create(ThreadSchema, { id, raceId, settled, model: 'claude-opus-5-5', effort: id === 'c' ? 'low' : 'high' });
+const thread = (id: string, raceId = '', settled = false) => create(ThreadSchema, { id, raceId, settled, model: 'claude-opus-5-6', effort: id === 'c' ? 'low' : 'high' });
 assert.deepEqual(races([thread('a', 'x'), thread('b', 'y'), thread('c', 'x')]).map((r) => r.map((t) => t.id)), [['a', 'c'], ['b']]);
 
 const diff = (line: string) => `diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+${line}\n`;
 const entries = [['a', diff('new')], ['b', diff('other')], ['c', '']].map(([id, diff]) => create(RaceEntrySchema, { thread: thread(id), diff, reply: `I am ${id}` }));
-assert.deepEqual(tryLabels(entries), ['opus-5-5 · high #1', 'opus-5-5 · high #2', 'opus-5-5 · low']);
+assert.deepEqual(tryLabels(entries), ['opus-5-6 · high #1', 'opus-5-6 · high #2', 'opus-5-6 · low']);
 
 const files = entries.map((e) => parseDiff(e.diff));
 assert.deepEqual(diffStats(files[0]), { files: 1, add: 1, del: 1 });

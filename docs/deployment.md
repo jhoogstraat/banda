@@ -84,6 +84,7 @@ Settings, generated secrets, volumes and everyone's threads stay, and the API mi
 
 - **Environments start again on the new sandbox image**: running ones as soon as the API is back, paused ones when they are next used.
 - **That image has Node 26** where 1.1.0's had 20, **and no `corepack`**. A repo or setup script that needs another Node, or pnpm or yarn, names it in its mise config.
+- **Claude Code is 2.1.358 and new threads start on Opus 5.6.** Threads and saved defaults that name 5.5 keep it. On a Claude Enterprise plan an admin has to turn the 5.6 models on first.
 - **Open browser tabs** load the new version by themselves.
 - **A turn's cost is its own now.** 1.1.0 showed what the session had cost so far, and turns from before the upgrade keep that number. The first turn after it can show $0.00.
 - **The phone app has to be published with the server**: the old one doesn't understand the new server. Run `mise run mobile-publish` from the release's checkout ([development](development.md#the-phone-app)); phones load it at the next start of the app.

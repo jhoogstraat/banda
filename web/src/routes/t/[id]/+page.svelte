@@ -30,7 +30,7 @@
 	import { repoFixable } from '#lib/chat-text.js';
 	import { message, reviewText } from '#lib/compose.js';
 	import type { Comment } from '#lib/diff.js';
-	import { apply, itemAt, newChat, older, typingNow, type ItemOf } from '#lib/events.js';
+	import { apply, filesChanged, itemAt, newChat, older, typingNow, type ItemOf } from '#lib/events.js';
 	import { Status, type Attachment, type Event, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { phone } from '#lib/phone.js';
 	import { undo } from '#lib/projects.js';
@@ -200,7 +200,7 @@
 			autoOpened = true;
 			show('browser', k.value.port);
 		}
-		if (k.case === 'diffChanged' && news) diffVersion++;
+		if (news && filesChanged(event, thread?.repoUrl)) diffVersion++;
 		if (k.case === 'lineageUpdate') lineage++;
 		if (k.case === 'pullRequestChanged') prVersion++;
 		if (k.case === 'statusChanged') reason = k.value.reason;

@@ -4,7 +4,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { useFocusEffect } from 'expo-router';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
-import { apply, itemAt, newChat, older, type Chat, type Item } from '@web/events.ts';
+import { apply, filesChanged, itemAt, newChat, older, type Chat, type Item } from '@web/events.ts';
 import { type Live, Mode, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { repoFixable } from '@web/chat-text.ts';
 import { retryText } from '@web/compose.ts';
@@ -129,7 +129,7 @@ export class OpenThread {
 						if (event.seq) this.markRead();
 						const kind = event.kind;
 						if (kind.case === 'live') state.set({ live: kind.value });
-						if (kind.case === 'diffChanged' && state.get().live) state.set({ diff: state.get().diff + 1 }); // not by the replay: what loads it gets the current one
+						if (filesChanged(event, state.get().thread?.repoUrl) && state.get().live) state.set({ diff: state.get().diff + 1 }); // not by the replay: what loads it gets the current one
 						if (kind.case === 'lineageUpdate') state.set({ lineage: state.get().lineage + 1 });
 						if (kind.case === 'pullRequestChanged') state.set({ pull: state.get().pull + 1 });
 						if (kind.case === 'statusChanged') state.set({ reason: kind.value.reason });
