@@ -160,7 +160,7 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   activity?: TeamActivity | undefined;
 
   /**
-   * Users with the thread open right now. Set by TeamWatch only.
+   * Users with the thread open right now. On the team's board only.
    *
    * @generated from field: repeated string present_user_ids = 21;
    */
@@ -227,7 +227,8 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
 
   /**
    * Other recent, unsettled threads on the same repository and base branch
-   * whose diffs change some of the same files. Set by GetThread and TeamWatch.
+   * whose diffs change some of the same files. Set by GetThread and on the
+   * team's board.
    *
    * @generated from field: repeated banda.v1.Overlap overlaps = 32;
    */
@@ -295,12 +296,19 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   teamIdentity: boolean;
 
   /**
-   * While starting: what Kubernetes says its pod waits on, as EnvWaiting. In
-   * ListThreads, InboxWatch and TeamWatch; never stored.
+   * While starting: what its pod waits on, as Live.waiting.
    *
    * @generated from field: string env_waiting = 40;
    */
   envWaiting: string;
+
+  /**
+   * Someone else's thread that mentions the caller, who hasn't answered, or
+   * that is offered to them.
+   *
+   * @generated from field: bool mentioned = 44;
+   */
+  mentioned: boolean;
 };
 
 /**
@@ -539,12 +547,13 @@ export declare type Event = Message$1<"banda.v1.Event"> & {
     case: "turnRequestResolved";
   } | {
     /**
-     * Ephemeral (seq 0): who is watching the thread.
+     * Ephemeral (seq 0): what goes on in the thread now. WatchThread sends it
+     * after the replay, then whenever it changes.
      *
-     * @generated from field: banda.v1.PresenceChanged presence_changed = 22;
+     * @generated from field: banda.v1.Live live = 54;
      */
-    value: PresenceChanged;
-    case: "presenceChanged";
+    value: Live;
+    case: "live";
   } | {
     /**
      * @generated from field: google.protobuf.Empty typing = 23;
@@ -643,7 +652,7 @@ export declare type Event = Message$1<"banda.v1.Event"> & {
     case: "handoffResolved";
   } | {
     /**
-     * A port started listening in the environment (see PreviewWatch); the
+     * A port started listening in the environment (see Live); the
      * ports already listening when a runner connects aren't announced.
      *
      * @generated from field: banda.v1.PreviewPort port_opened = 40;
@@ -704,16 +713,6 @@ export declare type Event = Message$1<"banda.v1.Event"> & {
      */
     value: SlashCommands;
     case: "slashCommands";
-  } | {
-    /**
-     * Ephemeral (seq 0), every few seconds while the environment is starting
-     * and Kubernetes says why its pod isn't up: unschedulable, an image
-     * pull that fails and is retried. A status change ends it.
-     *
-     * @generated from field: banda.v1.EnvWaiting env_waiting = 53;
-     */
-    value: EnvWaiting;
-    case: "envWaiting";
   } | { case: undefined; value?: undefined };
 };
 
@@ -724,23 +723,45 @@ export declare type Event = Message$1<"banda.v1.Event"> & {
 export declare const EventSchema: GenMessage<Event>;
 
 /**
- * @generated from message banda.v1.EnvWaiting
+ * @generated from message banda.v1.Live
  */
-export declare type EnvWaiting = Message$1<"banda.v1.EnvWaiting"> & {
+export declare type Live = Message$1<"banda.v1.Live"> & {
   /**
-   * In Banda's words with Kubernetes' message, e.g. "Waiting for room on a
-   * node: 0/1 nodes are available: …". Empty: nothing in the way any more.
+   * Every user with at least one open WatchThread stream, sorted.
    *
-   * @generated from field: string reason = 1;
+   * @generated from field: repeated string present_user_ids = 1;
    */
-  reason: string;
+  presentUserIds: string[];
+
+  /**
+   * A runner is connected; without one there are no ports.
+   *
+   * @generated from field: bool running = 2;
+   */
+  running: boolean;
+
+  /**
+   * The TCP ports listening in the environment.
+   *
+   * @generated from field: repeated banda.v1.PreviewPort ports = 3;
+   */
+  ports: PreviewPort[];
+
+  /**
+   * While starting: why the pod isn't up (unschedulable, an image pull that
+   * fails and is retried), in Banda's words with Kubernetes' message, e.g.
+   * "Waiting for room on a node: 0/1 nodes are available: …".
+   *
+   * @generated from field: string waiting = 4;
+   */
+  waiting: string;
 };
 
 /**
- * Describes the message banda.v1.EnvWaiting.
- * Use `create(EnvWaitingSchema)` to create a new message.
+ * Describes the message banda.v1.Live.
+ * Use `create(LiveSchema)` to create a new message.
  */
-export declare const EnvWaitingSchema: GenMessage<EnvWaiting>;
+export declare const LiveSchema: GenMessage<Live>;
 
 /**
  * @generated from message banda.v1.SlashCommands
@@ -1371,27 +1392,6 @@ export declare type SetupStep = Message$1<"banda.v1.SetupStep"> & {
 export declare const SetupStepSchema: GenMessage<SetupStep>;
 
 /**
- * Sent whenever someone starts watching the thread or the last tab of a user
- * stops.
- *
- * @generated from message banda.v1.PresenceChanged
- */
-export declare type PresenceChanged = Message$1<"banda.v1.PresenceChanged"> & {
-  /**
-   * Every user with at least one open WatchThread stream, sorted.
-   *
-   * @generated from field: repeated string user_ids = 1;
-   */
-  userIds: string[];
-};
-
-/**
- * Describes the message banda.v1.PresenceChanged.
- * Use `create(PresenceChangedSchema)` to create a new message.
- */
-export declare const PresenceChangedSchema: GenMessage<PresenceChanged>;
-
-/**
  * @generated from message banda.v1.CreateThreadsRequest
  */
 export declare type CreateThreadsRequest = Message$1<"banda.v1.CreateThreadsRequest"> & {
@@ -1927,30 +1927,6 @@ export declare type ReadFileResponse = Message$1<"banda.v1.ReadFileResponse"> & 
 export declare const ReadFileResponseSchema: GenMessage<ReadFileResponse>;
 
 /**
- * @generated from message banda.v1.PreviewWatchResponse
- */
-export declare type PreviewWatchResponse = Message$1<"banda.v1.PreviewWatchResponse"> & {
-  /**
-   * A runner is connected; without one there are no ports. Always set, except
-   * in a keepalive.
-   *
-   * @generated from field: optional bool running = 1;
-   */
-  running?: boolean | undefined;
-
-  /**
-   * @generated from field: repeated banda.v1.PreviewPort ports = 2;
-   */
-  ports: PreviewPort[];
-};
-
-/**
- * Describes the message banda.v1.PreviewWatchResponse.
- * Use `create(PreviewWatchResponseSchema)` to create a new message.
- */
-export declare const PreviewWatchResponseSchema: GenMessage<PreviewWatchResponse>;
-
-/**
  * @generated from message banda.v1.PreviewPort
  */
 export declare type PreviewPort = Message$1<"banda.v1.PreviewPort"> & {
@@ -2054,22 +2030,6 @@ export declare type MeResponse = Message$1<"banda.v1.MeResponse"> & {
  * Use `create(MeResponseSchema)` to create a new message.
  */
 export declare const MeResponseSchema: GenMessage<MeResponse>;
-
-/**
- * @generated from message banda.v1.ListUsersResponse
- */
-export declare type ListUsersResponse = Message$1<"banda.v1.ListUsersResponse"> & {
-  /**
-   * @generated from field: repeated banda.v1.User users = 1;
-   */
-  users: User[];
-};
-
-/**
- * Describes the message banda.v1.ListUsersResponse.
- * Use `create(ListUsersResponseSchema)` to create a new message.
- */
-export declare const ListUsersResponseSchema: GenMessage<ListUsersResponse>;
 
 /**
  * @generated from message banda.v1.AppAuthorizeRequest
@@ -2411,25 +2371,6 @@ export declare type TeamActivity = Message$1<"banda.v1.TeamActivity"> & {
 export declare const TeamActivitySchema: GenMessage<TeamActivity>;
 
 /**
- * @generated from message banda.v1.TeamWatchResponse
- */
-export declare type TeamWatchResponse = Message$1<"banda.v1.TeamWatchResponse"> & {
-  /**
-   * Threads updated in the last 7 days, not settled by their owners, most
-   * recently updated first. Without diffs. Always set, except in a keepalive.
-   *
-   * @generated from field: banda.v1.ThreadList board = 1;
-   */
-  board?: ThreadList | undefined;
-};
-
-/**
- * Describes the message banda.v1.TeamWatchResponse.
- * Use `create(TeamWatchResponseSchema)` to create a new message.
- */
-export declare const TeamWatchResponseSchema: GenMessage<TeamWatchResponse>;
-
-/**
  * @generated from message banda.v1.BriefResponse
  */
 export declare type BriefResponse = Message$1<"banda.v1.BriefResponse"> & {
@@ -2537,44 +2478,100 @@ export declare type BriefSeenRequest = Message$1<"banda.v1.BriefSeenRequest"> & 
 export declare const BriefSeenRequestSchema: GenMessage<BriefSeenRequest>;
 
 /**
- * @generated from message banda.v1.InboxWatchResponse
+ * @generated from message banda.v1.WatchThreadsRequest
  */
-export declare type InboxWatchResponse = Message$1<"banda.v1.InboxWatchResponse"> & {
+export declare type WatchThreadsRequest = Message$1<"banda.v1.WatchThreadsRequest"> & {
   /**
-   * The caller's, as ListThreads returns them.
+   * The team's board: everyone's threads that were updated in the last 7 days
+   * and that their owners haven't settled. Else the caller's sidebar: their
+   * own threads and those they are mentioned in (Thread.mentioned).
    *
-   * @generated from field: repeated banda.v1.Thread threads = 1;
+   * @generated from field: bool team = 1;
+   */
+  team: boolean;
+};
+
+/**
+ * Describes the message banda.v1.WatchThreadsRequest.
+ * Use `create(WatchThreadsRequestSchema)` to create a new message.
+ */
+export declare const WatchThreadsRequestSchema: GenMessage<WatchThreadsRequest>;
+
+/**
+ * What changed since the last message. Nothing set: a keepalive.
+ *
+ * @generated from message banda.v1.WatchThreadsResponse
+ */
+export declare type WatchThreadsResponse = Message$1<"banda.v1.WatchThreadsResponse"> & {
+  /**
+   * The first message of a stream: `threads` is the whole list and replaces
+   * the one the client has.
+   *
+   * @generated from field: bool all = 1;
+   */
+  all: boolean;
+
+  /**
+   * New in the list, or changed. In no order that lasts: the list is sorted
+   * by updated_at, newest first.
+   *
+   * @generated from field: repeated banda.v1.Thread threads = 2;
    */
   threads: Thread[];
 
   /**
-   * Other users' threads in which the caller is mentioned and hasn't answered.
+   * Ids of threads that are no longer in the list.
    *
-   * @generated from field: repeated banda.v1.Thread mentioned = 2;
+   * @generated from field: repeated string gone = 3;
    */
-  mentioned: Thread[];
+  gone: string[];
 
   /**
-   * What the caller can decide now, oldest first.
+   * What the caller can decide now, all of it.
    *
-   * @generated from field: repeated banda.v1.Decision decisions = 3;
+   * @generated from field: banda.v1.Decisions decisions = 4;
    */
-  decisions: Decision[];
+  decisions?: Decisions | undefined;
 
   /**
    * The caller signs in to Claude with their subscription and an environment
-   * reported them logged out. Always set, except in a keepalive.
+   * reported them logged out.
    *
-   * @generated from field: optional bool login_needed = 4;
+   * @generated from field: optional bool login_needed = 5;
    */
   loginNeeded?: boolean | undefined;
+
+  /**
+   * Everyone.
+   *
+   * @generated from field: repeated banda.v1.User users = 6;
+   */
+  users: User[];
 };
 
 /**
- * Describes the message banda.v1.InboxWatchResponse.
- * Use `create(InboxWatchResponseSchema)` to create a new message.
+ * Describes the message banda.v1.WatchThreadsResponse.
+ * Use `create(WatchThreadsResponseSchema)` to create a new message.
  */
-export declare const InboxWatchResponseSchema: GenMessage<InboxWatchResponse>;
+export declare const WatchThreadsResponseSchema: GenMessage<WatchThreadsResponse>;
+
+/**
+ * Oldest first.
+ *
+ * @generated from message banda.v1.Decisions
+ */
+export declare type Decisions = Message$1<"banda.v1.Decisions"> & {
+  /**
+   * @generated from field: repeated banda.v1.Decision decisions = 1;
+   */
+  decisions: Decision[];
+};
+
+/**
+ * Describes the message banda.v1.Decisions.
+ * Use `create(DecisionsSchema)` to create a new message.
+ */
+export declare const DecisionsSchema: GenMessage<Decisions>;
 
 /**
  * A pending permission request the caller may answer (their thread, or a
@@ -2585,8 +2582,6 @@ export declare const InboxWatchResponseSchema: GenMessage<InboxWatchResponse>;
  */
 export declare type Decision = Message$1<"banda.v1.Decision"> & {
   /**
-   * Without its diff.
-   *
    * @generated from field: banda.v1.Thread thread = 1;
    */
   thread?: Thread | undefined;
@@ -3325,7 +3320,7 @@ export declare type TerminalOutput = Message$1<"banda.v1.TerminalOutput"> & {
 
   /**
    * From the API, before any data: the environment is still starting, and why
-   * (see EnvWaiting). If it can't start, the stream ends with that error.
+   * (see Live.waiting). If it can't start, the stream ends with that error.
    *
    * @generated from field: string waiting = 3;
    */
@@ -6174,17 +6169,6 @@ export declare const ThreadService: GenService<{
     output: typeof ReadFileResponseSchema;
   },
   /**
-   * The TCP ports listening in the thread's environment (everyone): the
-   * current state, then every change. Never wakes a paused environment.
-   *
-   * @generated from rpc banda.v1.ThreadService.PreviewWatch
-   */
-  previewWatch: {
-    methodKind: "server_streaming";
-    input: typeof ThreadRefSchema;
-    output: typeof PreviewWatchResponseSchema;
-  },
-  /**
    * A URL on the preview origin that shows what listens on `port`, through
    * the runner. Opening it signs the browser in to the preview origin.
    *
@@ -6196,15 +6180,15 @@ export declare const ThreadService: GenService<{
     output: typeof PreviewOpenResponseSchema;
   },
   /**
-   * The caller's sidebar: sent at once, then again whenever one of its
-   * threads changes or the caller is mentioned somewhere new.
+   * The caller's sidebar, or the team's board: the whole list first, then
+   * what changes in it.
    *
-   * @generated from rpc banda.v1.ThreadService.InboxWatch
+   * @generated from rpc banda.v1.ThreadService.WatchThreads
    */
-  inboxWatch: {
+  watchThreads: {
     methodKind: "server_streaming";
-    input: typeof EmptySchema;
-    output: typeof InboxWatchResponseSchema;
+    input: typeof WatchThreadsRequestSchema;
+    output: typeof WatchThreadsResponseSchema;
   },
   /**
    * Web push (internal/api/push.go): the caller's alerts reach this browser's
@@ -6260,18 +6244,6 @@ export declare const ThreadService: GenService<{
     methodKind: "unary";
     input: typeof ThreadRefSchema;
     output: typeof EmptySchema;
-  },
-  /**
-   * Everyone's recent threads that their owners haven't settled, with their
-   * last activity and who is looking at them: sent at once, then again
-   * (coalesced) whenever one changes.
-   *
-   * @generated from rpc banda.v1.ThreadService.TeamWatch
-   */
-  teamWatch: {
-    methodKind: "server_streaming";
-    input: typeof EmptySchema;
-    output: typeof TeamWatchResponseSchema;
   },
   /**
    * What happened since the caller last saw the brief (BriefSeen), or in the
@@ -6521,14 +6493,6 @@ export declare const UserService: GenService<{
     methodKind: "unary";
     input: typeof EmptySchema;
     output: typeof MeResponseSchema;
-  },
-  /**
-   * @generated from rpc banda.v1.UserService.ListUsers
-   */
-  listUsers: {
-    methodKind: "unary";
-    input: typeof EmptySchema;
-    output: typeof ListUsersResponseSchema;
   },
   /**
    * Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks

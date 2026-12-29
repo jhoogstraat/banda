@@ -5,9 +5,13 @@ import (
 	"crypto/subtle"
 	"errors"
 	"log/slog"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"github.com/jhoogstraat/banda/internal/store"
 )
@@ -53,6 +57,53 @@ func Errors() connect.ServerInterceptor {
 			return publicError(ctx, spec.Procedure, next(ctx, spec, stream))
 		}
 	}
+}
+
+// Keepalives sends an empty message on every server stream that said nothing
+// for s.Keepalive. It wraps the handler alone, so it goes last.
+func (s *Service) Keepalives(next connect.ServerFunc) connect.ServerFunc {
+	return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+		if spec.StreamType != connect.StreamTypeServer {
+			return next(ctx, spec, stream)
+		}
+		empty, err := protoregistry.GlobalTypes.FindMessageByName(spec.Schema.(protoreflect.MethodDescriptor).Output().FullName())
+		if err != nil {
+			return err
+		}
+		k := &keptAlive{ServerStream: stream, every: s.Keepalive}
+		k.timer = time.AfterFunc(k.every, func() { k.Send(empty.New().Interface()) })
+		defer k.stop()
+		return next(ctx, spec, k)
+	}
+}
+
+// keptAlive is a server stream that a timer sends on too, one at a time.
+type keptAlive struct {
+	connect.ServerStream
+	every time.Duration
+	timer *time.Timer
+	mu    sync.Mutex
+	over  bool
+}
+
+func (k *keptAlive) Send(msg any) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.over { // the timer fired as the handler returned
+		return nil
+	}
+	err := k.ServerStream.Send(msg)
+	if err == nil {
+		k.timer.Reset(k.every)
+	}
+	return err
+}
+
+func (k *keptAlive) stop() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.over = true
+	k.timer.Stop()
 }
 
 // internalErrors counts the errors clients saw as CodeInternal (/metrics).

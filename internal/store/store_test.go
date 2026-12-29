@@ -107,7 +107,7 @@ func TestThreadRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(got)
-	listed, err := s.List(ctx, "alice", "bob")
+	listed, err := s.List(ctx, "alice", "carol")
 	if err != nil || len(listed) != 1 {
 		t.Fatalf("%d listed, %v", len(listed), err)
 	}

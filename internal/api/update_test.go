@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -224,42 +223,6 @@ func TestListThreads(t *testing.T) {
 		slices.Sort(ids)
 		if got := strings.Join(ids, " "); got != want {
 			t.Errorf("%v lists %q, want %q", req, got, want)
-		}
-	}
-}
-
-// A message with nothing set is a keepalive, so a list that is empty has to
-// say something, or clients never hear of it.
-func TestEmptyListsAreNoKeepalives(t *testing.T) {
-	s := testService(t, nil)
-	s.Keepalive = 100 * time.Millisecond
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	c := client(t, s, "alice")
-	inbox, err := c.InboxWatch(ctx, &emptypb.Empty{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	board, err := c.TeamWatch(ctx, &emptypb.Empty{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	put(t, s, store.Thread{ID: "t", State: thread.State{Status: thread.Suspended}})
-	ports, err := c.PreviewWatch(ctx, &bandav1.ThreadRef{ThreadId: "t"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range 2 { // the state, then a keepalive
-		in, err1 := inbox.Receive()
-		team, err2 := board.Receive()
-		port, err3 := ports.Receive()
-		if err1 != nil || err2 != nil || err3 != nil {
-			t.Fatal(err1, err2, err3)
-		}
-		for what, m := range map[string]proto.Message{"inbox": in, "board": team, "ports": port} {
-			if empty := proto.Size(m) == 0; empty != (i == 1) {
-				t.Errorf("message %d of the %s: %v", i, what, m)
-			}
 		}
 	}
 }

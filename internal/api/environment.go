@@ -299,7 +299,7 @@ func (s *Service) reportDeleted(ctx context.Context, id string) {
 
 // watchStart looks at a starting thread's pod every StartPoll until the
 // runner connects or the thread leaves starting: viewers get what
-// Kubernetes says it waits on (EnvWaiting, ephemeral like the agent's
+// Kubernetes says it waits on (Live.waiting, ephemeral like the agent's
 // retries), and a start that can't succeed by itself ends as errored with
 // that reason (see sandbox.Waiting), as does one without a runner
 // StartDeadline after it began, by the store's clock so an API restart
@@ -331,6 +331,7 @@ func (s *Service) watchStarting(ctx context.Context, id string, l *live) {
 			done := l.started.Equal(since) // else it started again since: look again
 			if done {
 				l.started, l.waiting = time.Time{}, ""
+				s.touch(id)
 			}
 			s.mu.Unlock()
 			if done {
@@ -361,26 +362,13 @@ func (s *Service) watchStarting(ctx context.Context, id string, l *live) {
 	}
 }
 
-// showWaiting tells viewers what a starting thread waits on: its page every
-// time, for those who just came, and the lists when that changed.
+// showWaiting shows what a starting thread waits on.
 func (s *Service) showWaiting(id, why string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	l := s.liveLocked(id)
-	changed := l.waiting != why
-	l.waiting = why
-	if changed {
-		for w := range l.watchers {
-			w.dirty.wake()
-		}
-		for w := range s.inbox {
-			if w.team || w.ids[id] {
-				w.wake()
-			}
-		}
-	}
-	if changed || why != "" {
-		s.broadcastLocked(id, []*bandav1.Event{ephemeral(id, "system", &bandav1.EnvWaiting{Reason: why})})
+	if l := s.liveLocked(id); l.waiting != why {
+		l.waiting = why
+		s.touch(id)
 	}
 }
 

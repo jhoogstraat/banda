@@ -91,6 +91,7 @@ type Thread struct {
 	Unread       bool                        `store:"view"`
 	ParentTitle  string                      `store:"view"`
 	ForkTitle    string                      `store:"view"` // of ForkedFrom
+	Mentioned    bool                        `store:"view"` // see Inbox
 	PullRequest  *bandav1.PullRequestSummary `store:"view"`
 }
 
@@ -341,10 +342,10 @@ func (s *Store) Diff(ctx context.Context, id string) (string, error) {
 }
 
 // Team returns everyone's threads updated after since that their owners
-// haven't settled, with viewerID's view.
-func (s *Store) Team(ctx context.Context, viewerID string, since time.Time) ([]Thread, error) {
-	return s.listWithView(ctx, `t.updated_at > $2 AND NOT EXISTS (SELECT 1 FROM thread_views o
-		WHERE o.thread_id = t.id AND o.user_id = t.owner_id AND o.settled_at IS NOT NULL)`, viewerID, since)
+// haven't settled, with viewerID's view; with ids, only those of them.
+func (s *Store) Team(ctx context.Context, viewerID string, since time.Time, ids []string) ([]Thread, error) {
+	return s.listWithView(ctx, `t.updated_at > $2 AND ($3::text[] IS NULL OR t.id = ANY($3)) AND NOT EXISTS (SELECT 1 FROM thread_views o
+		WHERE o.thread_id = t.id AND o.user_id = t.owner_id AND o.settled_at IS NOT NULL)`, viewerID, since, ids)
 }
 
 // Compared returns the threads of a race and the given threads, with
@@ -470,11 +471,12 @@ func (s *Store) Pushed(ctx context.Context, id string) (bool, error) {
 	return ok, err
 }
 
-// ListMentioned returns other users' threads in which the viewer has an
-// unanswered mention, or that are offered to them.
-func (s *Store) ListMentioned(ctx context.Context, viewerID string) ([]Thread, error) {
-	return s.listWithView(ctx, `t.owner_id <> $1 AND (t.handoff_to = $1 OR EXISTS (SELECT 1 FROM mentions m
-		WHERE m.thread_id = t.id AND m.user_id = $1 AND m.answered_at IS NULL))`, viewerID)
+// Inbox returns the viewer's threads, and others' in which they have an
+// unanswered mention or that are offered to them (Mentioned); with ids, only
+// those of them.
+func (s *Store) Inbox(ctx context.Context, viewerID string, ids []string) ([]Thread, error) {
+	return s.listWithView(ctx, `($2::text[] IS NULL OR t.id = ANY($2)) AND (t.owner_id = $1 OR t.handoff_to = $1
+		OR t.id IN (SELECT m.thread_id FROM mentions m WHERE m.user_id = $1 AND m.answered_at IS NULL))`, viewerID, ids)
 }
 
 // Threads returns the given threads with viewerID's view.
@@ -502,6 +504,7 @@ func (s *Store) listWithView(ctx context.Context, where, viewerID string, args .
 		v.snoozed_until, v.settled_at IS NOT NULL AS settled, t.last_seq > coalesce(v.seen_seq, 0) AS unread,
 		coalesce((SELECT p.title FROM threads p WHERE p.id = t.parent_id), '') AS parent_title,
 		coalesce((SELECT f.title FROM threads f WHERE f.id = t.forked_from), '') AS fork_title,
+		t.owner_id <> $1 AND (t.handoff_to = $1 OR t.id IN (SELECT m.thread_id FROM mentions m WHERE m.user_id = $1 AND m.answered_at IS NULL)) AS mentioned,
 		(SELECT pr.data->'summary' FROM pull_requests pr WHERE pr.thread_id = t.id) AS pull_request
 		FROM threads t LEFT JOIN thread_views v ON v.thread_id = t.id AND v.user_id = $1
 		WHERE `+where+` ORDER BY t.updated_at DESC`, append([]any{viewerID}, args...)...)

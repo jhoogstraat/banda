@@ -69,12 +69,10 @@ const (
 	ThreadServiceListFilesProcedure = "/banda.v1.ThreadService/ListFiles"
 	// ThreadServiceReadFileProcedure is the procedure name of the ThreadService's ReadFile RPC.
 	ThreadServiceReadFileProcedure = "/banda.v1.ThreadService/ReadFile"
-	// ThreadServicePreviewWatchProcedure is the procedure name of the ThreadService's PreviewWatch RPC.
-	ThreadServicePreviewWatchProcedure = "/banda.v1.ThreadService/PreviewWatch"
 	// ThreadServicePreviewOpenProcedure is the procedure name of the ThreadService's PreviewOpen RPC.
 	ThreadServicePreviewOpenProcedure = "/banda.v1.ThreadService/PreviewOpen"
-	// ThreadServiceInboxWatchProcedure is the procedure name of the ThreadService's InboxWatch RPC.
-	ThreadServiceInboxWatchProcedure = "/banda.v1.ThreadService/InboxWatch"
+	// ThreadServiceWatchThreadsProcedure is the procedure name of the ThreadService's WatchThreads RPC.
+	ThreadServiceWatchThreadsProcedure = "/banda.v1.ThreadService/WatchThreads"
 	// ThreadServicePushSubscribeProcedure is the procedure name of the ThreadService's PushSubscribe
 	// RPC.
 	ThreadServicePushSubscribeProcedure = "/banda.v1.ThreadService/PushSubscribe"
@@ -87,8 +85,6 @@ const (
 	ThreadServiceReportActiveProcedure = "/banda.v1.ThreadService/ReportActive"
 	// ThreadServiceSendTypingProcedure is the procedure name of the ThreadService's SendTyping RPC.
 	ThreadServiceSendTypingProcedure = "/banda.v1.ThreadService/SendTyping"
-	// ThreadServiceTeamWatchProcedure is the procedure name of the ThreadService's TeamWatch RPC.
-	ThreadServiceTeamWatchProcedure = "/banda.v1.ThreadService/TeamWatch"
 	// ThreadServiceBriefProcedure is the procedure name of the ThreadService's Brief RPC.
 	ThreadServiceBriefProcedure = "/banda.v1.ThreadService/Brief"
 	// ThreadServiceBriefSeenProcedure is the procedure name of the ThreadService's BriefSeen RPC.
@@ -147,8 +143,6 @@ const (
 	ThreadServiceAddRepositoryProcedure = "/banda.v1.ThreadService/AddRepository"
 	// UserServiceMeProcedure is the procedure name of the UserService's Me RPC.
 	UserServiceMeProcedure = "/banda.v1.UserService/Me"
-	// UserServiceListUsersProcedure is the procedure name of the UserService's ListUsers RPC.
-	UserServiceListUsersProcedure = "/banda.v1.UserService/ListUsers"
 	// UserServiceAppAuthorizeProcedure is the procedure name of the UserService's AppAuthorize RPC.
 	UserServiceAppAuthorizeProcedure = "/banda.v1.UserService/AppAuthorize"
 	// UserServiceListAppSessionsProcedure is the procedure name of the UserService's ListAppSessions
@@ -332,13 +326,6 @@ var (
 			Procedure:  ThreadServiceReadFileProcedure,
 		}
 	})
-	threadServicePreviewWatchSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeServer,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("PreviewWatch"),
-			Procedure:  ThreadServicePreviewWatchProcedure,
-		}
-	})
 	threadServicePreviewOpenSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -346,11 +333,11 @@ var (
 			Procedure:  ThreadServicePreviewOpenProcedure,
 		}
 	})
-	threadServiceInboxWatchSpec = sync.OnceValue(func() connect.Spec {
+	threadServiceWatchThreadsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeServer,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("InboxWatch"),
-			Procedure:  ThreadServiceInboxWatchProcedure,
+			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("WatchThreads"),
+			Procedure:  ThreadServiceWatchThreadsProcedure,
 		}
 	})
 	threadServicePushSubscribeSpec = sync.OnceValue(func() connect.Spec {
@@ -386,13 +373,6 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("SendTyping"),
 			Procedure:  ThreadServiceSendTypingProcedure,
-		}
-	})
-	threadServiceTeamWatchSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeServer,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("ThreadService").Methods().ByName("TeamWatch"),
-			Procedure:  ThreadServiceTeamWatchProcedure,
 		}
 	})
 	threadServiceBriefSpec = sync.OnceValue(func() connect.Spec {
@@ -584,15 +564,12 @@ type ThreadServiceClient interface {
 	// running environment. Fails while it is not running.
 	ListFiles(context.Context, *v1.ThreadRef) (*v1.ListFilesResponse, error)
 	ReadFile(context.Context, *v1.ReadFileRequest) (*v1.ReadFileResponse, error)
-	// The TCP ports listening in the thread's environment (everyone): the
-	// current state, then every change. Never wakes a paused environment.
-	PreviewWatch(context.Context, *v1.ThreadRef) (ThreadServicePreviewWatchClientStream, error)
 	// A URL on the preview origin that shows what listens on `port`, through
 	// the runner. Opening it signs the browser in to the preview origin.
 	PreviewOpen(context.Context, *v1.PreviewOpenRequest) (*v1.PreviewOpenResponse, error)
-	// The caller's sidebar: sent at once, then again whenever one of its
-	// threads changes or the caller is mentioned somewhere new.
-	InboxWatch(context.Context, *emptypb.Empty) (ThreadServiceInboxWatchClientStream, error)
+	// The caller's sidebar, or the team's board: the whole list first, then
+	// what changes in it.
+	WatchThreads(context.Context, *v1.WatchThreadsRequest) (ThreadServiceWatchThreadsClientStream, error)
 	// Web push (internal/api/push.go): the caller's alerts reach this browser's
 	// subscription, whether Banda is open on it or not. Subscribe again on every
 	// load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
@@ -609,10 +586,6 @@ type ThreadServiceClient interface {
 	// The composer calls it every few seconds while typing; clients forget it
 	// after a few seconds.
 	SendTyping(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
-	// Everyone's recent threads that their owners haven't settled, with their
-	// last activity and who is looking at them: sent at once, then again
-	// (coalesced) whenever one changes.
-	TeamWatch(context.Context, *emptypb.Empty) (ThreadServiceTeamWatchClientStream, error)
 	// What happened since the caller last saw the brief (BriefSeen), or in the
 	// last day.
 	Brief(context.Context, *emptypb.Empty) (*v1.BriefResponse, error)
@@ -731,15 +704,15 @@ func (s ThreadServiceOpenTerminalClientStream) Close() error {
 	return s.stream.Close()
 }
 
-// ThreadServicePreviewWatchClientStream is the client stream for the ThreadService's PreviewWatch
+// ThreadServiceWatchThreadsClientStream is the client stream for the ThreadService's WatchThreads
 // RPC.
-type ThreadServicePreviewWatchClientStream struct {
+type ThreadServiceWatchThreadsClientStream struct {
 	stream connect.ClientStream
 }
 
 // Receive returns the next response message from the server.
-func (s ThreadServicePreviewWatchClientStream) Receive() (*v1.PreviewWatchResponse, error) {
-	var res v1.PreviewWatchResponse
+func (s ThreadServiceWatchThreadsClientStream) Receive() (*v1.WatchThreadsResponse, error) {
+	var res v1.WatchThreadsResponse
 	if err := s.stream.Receive(&res); err != nil {
 		return nil, err
 	}
@@ -748,47 +721,7 @@ func (s ThreadServicePreviewWatchClientStream) Receive() (*v1.PreviewWatchRespon
 
 // Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
 // stream abandoned before io.EOF.
-func (s ThreadServicePreviewWatchClientStream) Close() error {
-	return s.stream.Close()
-}
-
-// ThreadServiceInboxWatchClientStream is the client stream for the ThreadService's InboxWatch RPC.
-type ThreadServiceInboxWatchClientStream struct {
-	stream connect.ClientStream
-}
-
-// Receive returns the next response message from the server.
-func (s ThreadServiceInboxWatchClientStream) Receive() (*v1.InboxWatchResponse, error) {
-	var res v1.InboxWatchResponse
-	if err := s.stream.Receive(&res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
-// stream abandoned before io.EOF.
-func (s ThreadServiceInboxWatchClientStream) Close() error {
-	return s.stream.Close()
-}
-
-// ThreadServiceTeamWatchClientStream is the client stream for the ThreadService's TeamWatch RPC.
-type ThreadServiceTeamWatchClientStream struct {
-	stream connect.ClientStream
-}
-
-// Receive returns the next response message from the server.
-func (s ThreadServiceTeamWatchClientStream) Receive() (*v1.TeamWatchResponse, error) {
-	var res v1.TeamWatchResponse
-	if err := s.stream.Receive(&res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
-// stream abandoned before io.EOF.
-func (s ThreadServiceTeamWatchClientStream) Close() error {
+func (s ThreadServiceWatchThreadsClientStream) Close() error {
 	return s.stream.Close()
 }
 
@@ -832,15 +765,12 @@ type ThreadServiceHandler interface {
 	// running environment. Fails while it is not running.
 	ListFiles(context.Context, *v1.ThreadRef) (*v1.ListFilesResponse, error)
 	ReadFile(context.Context, *v1.ReadFileRequest) (*v1.ReadFileResponse, error)
-	// The TCP ports listening in the thread's environment (everyone): the
-	// current state, then every change. Never wakes a paused environment.
-	PreviewWatch(context.Context, *v1.ThreadRef, ThreadServicePreviewWatchServerStream) error
 	// A URL on the preview origin that shows what listens on `port`, through
 	// the runner. Opening it signs the browser in to the preview origin.
 	PreviewOpen(context.Context, *v1.PreviewOpenRequest) (*v1.PreviewOpenResponse, error)
-	// The caller's sidebar: sent at once, then again whenever one of its
-	// threads changes or the caller is mentioned somewhere new.
-	InboxWatch(context.Context, *emptypb.Empty, ThreadServiceInboxWatchServerStream) error
+	// The caller's sidebar, or the team's board: the whole list first, then
+	// what changes in it.
+	WatchThreads(context.Context, *v1.WatchThreadsRequest, ThreadServiceWatchThreadsServerStream) error
 	// Web push (internal/api/push.go): the caller's alerts reach this browser's
 	// subscription, whether Banda is open on it or not. Subscribe again on every
 	// load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
@@ -857,10 +787,6 @@ type ThreadServiceHandler interface {
 	// The composer calls it every few seconds while typing; clients forget it
 	// after a few seconds.
 	SendTyping(context.Context, *v1.ThreadRef) (*emptypb.Empty, error)
-	// Everyone's recent threads that their owners haven't settled, with their
-	// last activity and who is looking at them: sent at once, then again
-	// (coalesced) whenever one changes.
-	TeamWatch(context.Context, *emptypb.Empty, ThreadServiceTeamWatchServerStream) error
 	// What happened since the caller last saw the brief (BriefSeen), or in the
 	// last day.
 	Brief(context.Context, *emptypb.Empty) (*v1.BriefResponse, error)
@@ -954,15 +880,13 @@ func RegisterThreadServiceHandler(server *connect.Server, svc ThreadServiceHandl
 		connect.Method{Spec: threadServiceWriteTerminalSpec(), Handler: adapter.writeTerminal},
 		connect.Method{Spec: threadServiceListFilesSpec(), Handler: adapter.listFiles},
 		connect.Method{Spec: threadServiceReadFileSpec(), Handler: adapter.readFile},
-		connect.Method{Spec: threadServicePreviewWatchSpec(), Handler: adapter.previewWatch},
 		connect.Method{Spec: threadServicePreviewOpenSpec(), Handler: adapter.previewOpen},
-		connect.Method{Spec: threadServiceInboxWatchSpec(), Handler: adapter.inboxWatch},
+		connect.Method{Spec: threadServiceWatchThreadsSpec(), Handler: adapter.watchThreads},
 		connect.Method{Spec: threadServicePushSubscribeSpec(), Handler: adapter.pushSubscribe},
 		connect.Method{Spec: threadServicePushUnsubscribeSpec(), Handler: adapter.pushUnsubscribe},
 		connect.Method{Spec: threadServicePushTestSpec(), Handler: adapter.pushTest},
 		connect.Method{Spec: threadServiceReportActiveSpec(), Handler: adapter.reportActive},
 		connect.Method{Spec: threadServiceSendTypingSpec(), Handler: adapter.sendTyping},
-		connect.Method{Spec: threadServiceTeamWatchSpec(), Handler: adapter.teamWatch},
 		connect.Method{Spec: threadServiceBriefSpec(), Handler: adapter.brief},
 		connect.Method{Spec: threadServiceBriefSeenSpec(), Handler: adapter.briefSeen},
 		connect.Method{Spec: threadServicePermissionAnswerSpec(), Handler: adapter.permissionAnswer},
@@ -1019,49 +943,19 @@ func (s ThreadServiceOpenTerminalServerStream) Send(res *v1.TerminalOutput) erro
 	return s.stream.Send(res)
 }
 
-// ThreadServicePreviewWatchServerStream is the server stream for the ThreadService's PreviewWatch
+// ThreadServiceWatchThreadsServerStream is the server stream for the ThreadService's WatchThreads
 // RPC.
-type ThreadServicePreviewWatchServerStream struct {
+type ThreadServiceWatchThreadsServerStream struct {
 	stream connect.ServerStream
 }
 
 // SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s ThreadServicePreviewWatchServerStream) SendHeaders() error {
+func (s ThreadServiceWatchThreadsServerStream) SendHeaders() error {
 	return s.stream.SendHeaders()
 }
 
 // Send sends a response message to the client.
-func (s ThreadServicePreviewWatchServerStream) Send(res *v1.PreviewWatchResponse) error {
-	return s.stream.Send(res)
-}
-
-// ThreadServiceInboxWatchServerStream is the server stream for the ThreadService's InboxWatch RPC.
-type ThreadServiceInboxWatchServerStream struct {
-	stream connect.ServerStream
-}
-
-// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s ThreadServiceInboxWatchServerStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a response message to the client.
-func (s ThreadServiceInboxWatchServerStream) Send(res *v1.InboxWatchResponse) error {
-	return s.stream.Send(res)
-}
-
-// ThreadServiceTeamWatchServerStream is the server stream for the ThreadService's TeamWatch RPC.
-type ThreadServiceTeamWatchServerStream struct {
-	stream connect.ServerStream
-}
-
-// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s ThreadServiceTeamWatchServerStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a response message to the client.
-func (s ThreadServiceTeamWatchServerStream) Send(res *v1.TeamWatchResponse) error {
+func (s ThreadServiceWatchThreadsServerStream) Send(res *v1.WatchThreadsResponse) error {
 	return s.stream.Send(res)
 }
 
@@ -1140,16 +1034,12 @@ func (UnimplementedThreadServiceHandler) ReadFile(context.Context, *v1.ReadFileR
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.ReadFile is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) PreviewWatch(context.Context, *v1.ThreadRef, ThreadServicePreviewWatchServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PreviewWatch is not implemented")
-}
-
 func (UnimplementedThreadServiceHandler) PreviewOpen(context.Context, *v1.PreviewOpenRequest) (*v1.PreviewOpenResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.PreviewOpen is not implemented")
 }
 
-func (UnimplementedThreadServiceHandler) InboxWatch(context.Context, *emptypb.Empty, ThreadServiceInboxWatchServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.InboxWatch is not implemented")
+func (UnimplementedThreadServiceHandler) WatchThreads(context.Context, *v1.WatchThreadsRequest, ThreadServiceWatchThreadsServerStream) error {
+	return connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.WatchThreads is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) PushSubscribe(context.Context, *v1.PushSubscribeRequest) (*emptypb.Empty, error) {
@@ -1170,10 +1060,6 @@ func (UnimplementedThreadServiceHandler) ReportActive(context.Context, *v1.Repor
 
 func (UnimplementedThreadServiceHandler) SendTyping(context.Context, *v1.ThreadRef) (*emptypb.Empty, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.SendTyping is not implemented")
-}
-
-func (UnimplementedThreadServiceHandler) TeamWatch(context.Context, *emptypb.Empty, ThreadServiceTeamWatchServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "banda.v1.ThreadService.TeamWatch is not implemented")
 }
 
 func (UnimplementedThreadServiceHandler) Brief(context.Context, *emptypb.Empty) (*v1.BriefResponse, error) {
@@ -1408,14 +1294,6 @@ func (c *threadServiceClient) ReadFile(ctx context.Context, req *v1.ReadFileRequ
 	return &res, nil
 }
 
-func (c *threadServiceClient) PreviewWatch(ctx context.Context, req *v1.ThreadRef) (ThreadServicePreviewWatchClientStream, error) {
-	stream, err := c.client.CallServerStream(ctx, threadServicePreviewWatchSpec(), req)
-	if err != nil {
-		return ThreadServicePreviewWatchClientStream{}, err
-	}
-	return ThreadServicePreviewWatchClientStream{stream: stream}, nil
-}
-
 func (c *threadServiceClient) PreviewOpen(ctx context.Context, req *v1.PreviewOpenRequest) (*v1.PreviewOpenResponse, error) {
 	var res v1.PreviewOpenResponse
 	if err := c.client.CallUnary(ctx, threadServicePreviewOpenSpec(), req, &res); err != nil {
@@ -1424,12 +1302,12 @@ func (c *threadServiceClient) PreviewOpen(ctx context.Context, req *v1.PreviewOp
 	return &res, nil
 }
 
-func (c *threadServiceClient) InboxWatch(ctx context.Context, req *emptypb.Empty) (ThreadServiceInboxWatchClientStream, error) {
-	stream, err := c.client.CallServerStream(ctx, threadServiceInboxWatchSpec(), req)
+func (c *threadServiceClient) WatchThreads(ctx context.Context, req *v1.WatchThreadsRequest) (ThreadServiceWatchThreadsClientStream, error) {
+	stream, err := c.client.CallServerStream(ctx, threadServiceWatchThreadsSpec(), req)
 	if err != nil {
-		return ThreadServiceInboxWatchClientStream{}, err
+		return ThreadServiceWatchThreadsClientStream{}, err
 	}
-	return ThreadServiceInboxWatchClientStream{stream: stream}, nil
+	return ThreadServiceWatchThreadsClientStream{stream: stream}, nil
 }
 
 func (c *threadServiceClient) PushSubscribe(ctx context.Context, req *v1.PushSubscribeRequest) (*emptypb.Empty, error) {
@@ -1470,14 +1348,6 @@ func (c *threadServiceClient) SendTyping(ctx context.Context, req *v1.ThreadRef)
 		return nil, err
 	}
 	return &res, nil
-}
-
-func (c *threadServiceClient) TeamWatch(ctx context.Context, req *emptypb.Empty) (ThreadServiceTeamWatchClientStream, error) {
-	stream, err := c.client.CallServerStream(ctx, threadServiceTeamWatchSpec(), req)
-	if err != nil {
-		return ThreadServiceTeamWatchClientStream{}, err
-	}
-	return ThreadServiceTeamWatchClientStream{stream: stream}, nil
 }
 
 func (c *threadServiceClient) Brief(ctx context.Context, req *emptypb.Empty) (*v1.BriefResponse, error) {
@@ -1858,14 +1728,6 @@ func (h threadServiceHandler) readFile(ctx context.Context, _ connect.Spec, stre
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) previewWatch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ThreadRef
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	return h.svc.PreviewWatch(ctx, &req, ThreadServicePreviewWatchServerStream{stream: stream})
-}
-
 func (h threadServiceHandler) previewOpen(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
 	var req v1.PreviewOpenRequest
 	if err := stream.Receive(&req); err != nil {
@@ -1878,12 +1740,12 @@ func (h threadServiceHandler) previewOpen(ctx context.Context, _ connect.Spec, s
 	return stream.Send(res)
 }
 
-func (h threadServiceHandler) inboxWatch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
+func (h threadServiceHandler) watchThreads(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.WatchThreadsRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	return h.svc.InboxWatch(ctx, &req, ThreadServiceInboxWatchServerStream{stream: stream})
+	return h.svc.WatchThreads(ctx, &req, ThreadServiceWatchThreadsServerStream{stream: stream})
 }
 
 func (h threadServiceHandler) pushSubscribe(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -1944,14 +1806,6 @@ func (h threadServiceHandler) sendTyping(ctx context.Context, _ connect.Spec, st
 		return err
 	}
 	return stream.Send(res)
-}
-
-func (h threadServiceHandler) teamWatch(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	return h.svc.TeamWatch(ctx, &req, ThreadServiceTeamWatchServerStream{stream: stream})
 }
 
 func (h threadServiceHandler) brief(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -2214,13 +2068,6 @@ var (
 			Procedure:  UserServiceMeProcedure,
 		}
 	})
-	userServiceListUsersSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_banda_v1_banda_proto.Services().ByName("UserService").Methods().ByName("ListUsers"),
-			Procedure:  UserServiceListUsersProcedure,
-		}
-	})
 	userServiceAppAuthorizeSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -2247,7 +2094,6 @@ var (
 // UserServiceClient is a client for the banda.v1.UserService service.
 type UserServiceClient interface {
 	Me(context.Context, *emptypb.Empty) (*v1.MeResponse, error)
-	ListUsers(context.Context, *emptypb.Empty) (*v1.ListUsersResponse, error)
 	// Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks
 	// where the app wants its answer and returns that address with a one-time
 	// code, which the app trades with its PKCE verifier at POST /auth/app/token.
@@ -2269,7 +2115,6 @@ func NewUserServiceClient(client *connect.Client) UserServiceClient {
 // UserServiceHandler is an implementation of the banda.v1.UserService service.
 type UserServiceHandler interface {
 	Me(context.Context, *emptypb.Empty) (*v1.MeResponse, error)
-	ListUsers(context.Context, *emptypb.Empty) (*v1.ListUsersResponse, error)
 	// Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks
 	// where the app wants its answer and returns that address with a one-time
 	// code, which the app trades with its PKCE verifier at POST /auth/app/token.
@@ -2287,7 +2132,6 @@ func RegisterUserServiceHandler(server *connect.Server, svc UserServiceHandler) 
 	adapter := userServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: userServiceMeSpec(), Handler: adapter.me},
-		connect.Method{Spec: userServiceListUsersSpec(), Handler: adapter.listUsers},
 		connect.Method{Spec: userServiceAppAuthorizeSpec(), Handler: adapter.appAuthorize},
 		connect.Method{Spec: userServiceListAppSessionsSpec(), Handler: adapter.listAppSessions},
 		connect.Method{Spec: userServiceRevokeAppSessionSpec(), Handler: adapter.revokeAppSession},
@@ -2299,10 +2143,6 @@ type UnimplementedUserServiceHandler struct{}
 
 func (UnimplementedUserServiceHandler) Me(context.Context, *emptypb.Empty) (*v1.MeResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.UserService.Me is not implemented")
-}
-
-func (UnimplementedUserServiceHandler) ListUsers(context.Context, *emptypb.Empty) (*v1.ListUsersResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "banda.v1.UserService.ListUsers is not implemented")
 }
 
 func (UnimplementedUserServiceHandler) AppAuthorize(context.Context, *v1.AppAuthorizeRequest) (*v1.AppAuthorizeResponse, error) {
@@ -2324,14 +2164,6 @@ type userServiceClient struct {
 func (c *userServiceClient) Me(ctx context.Context, req *emptypb.Empty) (*v1.MeResponse, error) {
 	var res v1.MeResponse
 	if err := c.client.CallUnary(ctx, userServiceMeSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *userServiceClient) ListUsers(ctx context.Context, req *emptypb.Empty) (*v1.ListUsersResponse, error) {
-	var res v1.ListUsersResponse
-	if err := c.client.CallUnary(ctx, userServiceListUsersSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -2369,18 +2201,6 @@ func (h userServiceHandler) me(ctx context.Context, _ connect.Spec, stream conne
 		return err
 	}
 	res, err := h.svc.Me(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h userServiceHandler) listUsers(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req emptypb.Empty
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.ListUsers(ctx, &req)
 	if err != nil {
 		return err
 	}

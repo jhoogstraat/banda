@@ -6,7 +6,7 @@
 //   u.ready(req)          a thread after its first turn; u.create(req) doesn't wait
 //   u.seed({ status, prompt, … })   a finished thread that nobody runs, in no time: for what only looks at threads
 //   u.race(tries, req)    threads started together
-//   u.login(action)       the login terminal's output; u.inbox(), u.team(): the live lists (see listen)
+//   u.login(action)       the login terminal's output; u.inbox(), u.team(): the live lists (see list)
 //   u.subscription(), u.apiKey(), u.defaults(d)   how their Claude Code and new threads run
 //   t.as(u)               the thread as someone else: who calls is always the thread's own user
 //   t.say(text)           send, then wait for a turn to end; t.send(text) only posts, asking the agent if it says @agent
@@ -49,6 +49,7 @@ import {
 	type Event,
 	type Thread as ThreadInfo
 } from '../src/lib/gen/banda/v1/banda_pb.js';
+import { merge } from '../src/lib/inbox.ts';
 import { freePort } from './ports.ts';
 
 export { expect, freePort, LoginAction, Mode, PermissionDecision, PermissionMode, Status };
@@ -245,8 +246,25 @@ function newUser(id: string, browser: () => Promise<Browser>, api = API, db = DB
 		/** The settings of their new threads that name none. */
 		defaults: (d: MessageInitShape<typeof ThreadDefaultsSchema>) => user.settings.updateMe({ threadDefaults: d }),
 		/** Their live lists: what the sidebar shows, and the team board. */
-		inbox: () => listen((signal) => user.threads.inboxWatch({}, { signal })),
-		team: () => listen((signal) => user.threads.teamWatch({}, { signal })),
+		inbox: () => user.list(false),
+		team: () => user.list(true),
+		list(team: boolean) {
+			const l = listen((signal) => user.threads.watchThreads({ team }, { signal }));
+			/** The list as a page has it: what the stream sent so far, put together. */
+			const now = () => ({
+				threads: l.got.reduce(merge, [] as ThreadInfo[]),
+				decisions: l.got.findLast((r) => r.decisions)?.decisions?.decisions ?? []
+			});
+			return {
+				...l,
+				now,
+				/** Waits until the list, once it came, is as wanted. */
+				async until(ok: (l: ReturnType<typeof now>) => unknown, what: string, timeout = 30_000) {
+					await l.until((r) => r.all, `the first list, for ${what}`, timeout);
+					await until(async () => ok(now()) || undefined, () => `${what}: ${json(now()).slice(0, 2000)}`, timeout);
+				}
+			};
+		},
 		/** Runs a login or logout in the login environment and returns the terminal's output. */
 		login: (action = LoginAction.LOGIN, timeout?: number) =>
 			user.terminal((signal) => user.threads.openTerminal({ target: { kind: { case: 'login', value: action } }, cols: 80, rows: 24 }, { signal }), timeout),

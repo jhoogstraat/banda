@@ -71,43 +71,43 @@ func (s *Service) watchPush(ctx context.Context, u string) {
 	s.pushWatchers[u] = true
 	ctx = WithUser(context.WithoutCancel(ctx), u)
 	go func() {
-		var prev *bandav1.InboxWatchResponse
+		names, login := map[string]string{}, false
+		var threads map[string]*bandav1.Thread // the list so far; nil until the first
 		for {
-			w := &inboxWatcher{user: u, poke: make(chan struct{}, 1)}
-			err := follow(ctx, s, w, inboxDelay, func() (*bandav1.InboxWatchResponse, []*bandav1.Thread, error) {
-				return s.inboxSnapshot(ctx)
-			}, func(res *bandav1.InboxWatchResponse) error {
-				if res.LoginNeeded == nil { // a keepalive
-					return nil
+			err := s.follow(ctx, &list{user: u}, func(res *bandav1.WatchThreadsResponse) error {
+				addNames(names, res)
+				if threads != nil {
+					s.pushAlerts(ctx, u, alerts(threads, login, res, nameIn(names), time.Now()))
 				}
-				if prev != nil {
-					s.pushAlerts(ctx, u, alerts(prev, res, s.nameOf(ctx), time.Now()))
+				if res.All {
+					threads = map[string]*bandav1.Thread{}
 				}
-				prev = res
+				for _, t := range res.Threads {
+					threads[t.Id] = t
+				}
+				for _, id := range res.Gone {
+					delete(threads, id)
+				}
+				if res.LoginNeeded != nil {
+					login = *res.LoginNeeded
+				}
 				return nil
-			}, &bandav1.InboxWatchResponse{})
+			})
 			slog.Error("push watcher", "user", u, "err", err) // the database is away: try again, alerts since then still come
 			time.Sleep(time.Second)
 		}
 	}()
 }
 
-// nameOf names users as the web client does, looking them up once at most.
-func (s *Service) nameOf(ctx context.Context) func(string) string {
-	var names map[string]string
-	return func(id string) string {
-		if names == nil {
-			names = map[string]string{}
-			users, _ := s.store.Users(ctx)
-			for _, u := range users {
-				names[u.ID] = u.Name
-			}
-		}
-		if n := names[id]; n != "" {
-			return n
-		}
-		return id
+func addNames(names map[string]string, res *bandav1.WatchThreadsResponse) {
+	for _, u := range res.GetUsers() {
+		names[u.Id] = u.Name
 	}
+}
+
+// nameIn names users as the web client does.
+func nameIn(names map[string]string) func(string) string {
+	return func(id string) string { return or(names[id], id) }
 }
 
 // pushAlerts sends each alert to the user's devices that want its kind,
@@ -131,10 +131,12 @@ func (s *Service) pushHeld(ctx context.Context, u string, m pushMessage) {
 	if s.onPage(u, m.Href) {
 		return
 	}
-	res, _, err := s.inboxSnapshot(ctx)
+	names := map[string]string{}
+	res, err := s.news(ctx, &list{user: u, all: true})
+	addNames(names, res)
 	if err != nil {
 		slog.Error("held push", "user", u, "err", err) // sent all the same: rather one too many
-	} else if !slices.ContainsFunc(alerts(&bandav1.InboxWatchResponse{}, res, s.nameOf(ctx), time.Now()),
+	} else if !slices.ContainsFunc(alerts(nil, false, res, nameIn(names), time.Now()),
 		func(o pushMessage) bool { return o.Href == m.Href && o.Title == m.Title }) {
 		return
 	}

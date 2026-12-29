@@ -37,9 +37,6 @@ type live struct {
 	parked string
 	// noTokens is why its owner gets no identity tokens, as the chat was told (pushIdTokens).
 	noTokens string
-	// preview is closed when the runner comes or goes, or reports other ports
-	// (see PreviewWatch).
-	preview  chan struct{}
 	terminal time.Time // when a login environment last had a terminal
 }
 
@@ -184,7 +181,7 @@ func (s *Service) attach(id string, old, c *conn) bool {
 		return false
 	}
 	l.conn = c
-	l.previewChanged()
+	s.touch(id)
 	if old != nil {
 		go old.close()
 	}
@@ -205,16 +202,8 @@ func (s *Service) detach(id string, c *conn) bool {
 	}
 	l.conn = nil
 	l.waiting = ""
-	l.previewChanged()
+	s.touch(id)
 	return true
-}
-
-// previewChanged wakes the thread's PreviewWatch streams. Callers hold Service.mu.
-func (l *live) previewChanged() {
-	if l.preview != nil {
-		close(l.preview)
-		l.preview = nil
-	}
 }
 
 // runners are the connected runners, by thread id; login environments' too, by their loginKey.
@@ -248,18 +237,16 @@ type threadWatcher struct {
 	user   string
 	events chan *bandav1.Event
 	behind signal // an event didn't fit into events
-	dirty  signal // the thread may have changed, for this user
+	dirty  signal // the thread, or what goes on in it, may have changed
 }
 
-// watch subscribes to a thread's events as user. Everyone, the new watcher
-// included, then gets the current presence.
+// watch subscribes user to a thread's events, and shows them there.
 func (s *Service) watch(id, user string) *threadWatcher {
 	w := &threadWatcher{user, make(chan *bandav1.Event, s.WatchBuffer), make(signal, 1), make(signal, 1)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.liveLocked(id).watchers[w] = struct{}{}
-	s.broadcastLocked(id, []*bandav1.Event{s.presence(id)})
-	s.presenceChanged()
+	s.touch(id)
 	return w
 }
 
@@ -267,11 +254,7 @@ func (s *Service) unwatch(id string, w *threadWatcher) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.liveLocked(id).watchers, w)
-	if slices.Contains(s.present(id), w.user) {
-		return // another tab of the same user is still here
-	}
-	s.broadcastLocked(id, []*bandav1.Event{s.presence(id)})
-	s.presenceChanged()
+	s.touch(id)
 }
 
 // present are the users with the thread open, sorted. Callers hold mu.
@@ -285,22 +268,24 @@ func (s *Service) present(id string) []string {
 	return slices.Sorted(maps.Keys(users))
 }
 
-// presence is the ephemeral PresenceChanged event for a thread. Callers hold mu.
-func (s *Service) presence(id string) *bandav1.Event {
-	return ephemeral(id, "system", &bandav1.PresenceChanged{UserIds: s.present(id)})
+// goingOn is what goes on in the thread now, for those who have it open.
+func (s *Service) goingOn(id string) *bandav1.Live {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.liveLocked(id)
+	now := &bandav1.Live{PresentUserIds: s.present(id), Running: l.conn != nil, Waiting: l.waiting}
+	if l.conn != nil {
+		now.Ports = l.conn.ports
+	}
+	return now
 }
 
 // broadcast fans events out. A watcher that cannot keep up misses them and
 // catches up from the store.
 // ponytail: in-memory fan-out, single API replica; Postgres LISTEN/NOTIFY for more.
-func (s *Service) broadcast(id string, events []*bandav1.Event) {
+func (s *Service) broadcast(id string, events ...*bandav1.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.inboxChanged(id, events)
-	s.broadcastLocked(id, events)
-}
-
-func (s *Service) broadcastLocked(id string, events []*bandav1.Event) {
 	l := s.lives[id]
 	if l == nil {
 		return

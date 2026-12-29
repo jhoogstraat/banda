@@ -79,9 +79,8 @@ func (s *Service) SendMessage(ctx context.Context, req *bandav1.SendMessageReque
 		if err := s.store.MarkRead(ctx, by, id); err != nil { // posting means having read it
 			slog.Error("mark read", "thread", id, "err", err)
 		}
-		s.pokeInbox(by)
 	}
-	s.pokeInbox(m.MentionedUserIds...)
+	s.touched(id, append(m.MentionedUserIds, by)...)
 	return &emptypb.Empty{}, nil
 }
 

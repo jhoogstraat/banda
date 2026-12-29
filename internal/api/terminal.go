@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -83,18 +82,12 @@ func (s *Service) terminal(ctx context.Context, key string, open *bandav1.Termin
 		return errNotRunning
 	}
 
-	tick := time.NewTicker(s.Keepalive)
-	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-r.done: // the terminal died with the runner
 			return nil
-		case <-tick.C:
-			if err := send(&bandav1.TerminalOutput{}); err != nil {
-				return err
-			}
 		case o, ok := <-ch:
 			if !ok {
 				return nil

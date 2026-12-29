@@ -50,8 +50,8 @@ type Service struct {
 	// WatchBuffer is how many events a WatchThread stream may lag behind
 	// before it catches up from the store.
 	WatchBuffer int
-	// Keepalive is how often a server stream sends a keepalive, which clients
-	// skip: ingress controllers cut streams quiet for longer than their read
+	// Keepalive is how long a server stream may be quiet before it sends an
+	// empty message, which clients skip (access.go): ingress controllers cut streams quiet for longer than their read
 	// timeout (60 s for ingress-nginx).
 	Keepalive time.Duration
 	// Identity signs thread pods' workload identity tokens (identity.go),
@@ -70,7 +70,8 @@ type Service struct {
 	mu sync.Mutex
 	// lives holds what runs, by thread id, or loginKey for login environments.
 	lives map[string]*live
-	inbox map[*inboxWatcher]struct{}
+	lists map[*list]struct{}
+	met   map[string]bool // who opened a list since the start: a newcomer is news to everyone
 	// pushWatchers: the users whose inbox push.go watches; active: which of
 	// their tabs are in use, on which path (ReportActive).
 	pushWatchers map[string]bool
@@ -96,7 +97,8 @@ func New(st *store.Store, sb *sandbox.Client) *Service {
 		store:        st,
 		sandboxes:    sb,
 		lives:        map[string]*live{},
-		inbox:        map[*inboxWatcher]struct{}{},
+		lists:        map[*list]struct{}{},
+		met:          map[string]bool{},
 		pushWatchers: map[string]bool{},
 		active:       map[string]map[string]activity{},
 		apps:         appSessions{codes: map[string]appCode{}, streams: map[*appStream]struct{}{}},
@@ -151,6 +153,7 @@ func toProto(t store.Thread) *bandav1.Thread {
 		BaseBranch:  t.BaseBranch,
 		Settled:     t.Settled,
 		Unread:      t.Unread,
+		Mentioned:   t.Mentioned,
 		ParentId:    t.ParentID,
 		ParentTitle: t.ParentTitle,
 

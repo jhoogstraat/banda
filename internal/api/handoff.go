@@ -49,9 +49,6 @@ func (s *Service) offer(ctx context.Context, id, by, actor, to, note string) err
 		}
 		return nil
 	})
-	if err == nil {
-		s.pokeInbox(to)
-	}
 	return err
 }
 
@@ -68,9 +65,7 @@ func briefingRequest(names map[string]string, from, to, note string) string {
 
 func (s *Service) HandoffAnswer(ctx context.Context, req *bandav1.HandoffAnswerRequest) (*emptypb.Empty, error) {
 	by := user(ctx)
-	var before store.Thread
 	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
-		before = *c.Thread
 		offers, err := c.tx.LatestOf(ctx, c.ID, math.MaxInt64, 1, "handoffOffered")
 		if err != nil {
 			return err
@@ -93,7 +88,6 @@ func (s *Service) HandoffAnswer(ctx context.Context, req *bandav1.HandoffAnswerR
 	if req.Accept {
 		s.park(ctx, req.ThreadId, "") // the old owner's snooze or settle
 	}
-	s.pokeInbox(before.OwnerID, before.HandoffTo)
 	return &emptypb.Empty{}, nil
 }
 

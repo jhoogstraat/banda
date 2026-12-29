@@ -10,13 +10,14 @@
 	import Tabs from '#lib/ui/tabs.svelte';
 	import { api } from '#lib/api.js';
 	import type { Comment } from '#lib/diff.js';
-	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import type { Live, Thread } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// A thread's right pane. pending, focus, ask, posted and onsend are the Diff tab's review (see DiffView).
 	let {
 		threadId,
 		thread,
 		owner,
+		live,
 		open = $bindable(),
 		tab = $bindable(),
 		pending = $bindable(),
@@ -31,6 +32,7 @@
 		threadId: string;
 		thread?: Thread;
 		owner: boolean;
+		live?: Live;
 		open?: boolean;
 		tab: string;
 		pending: Comment[];
@@ -102,7 +104,7 @@
 	{/if}
 	{#if opened.browser}
 		<div role="tabpanel" id="pane-browser" aria-labelledby="pane-tab-browser" class="min-h-0 flex-1" hidden={tab !== 'browser'}>
-			<Browser {threadId} status={thread?.status} {owner} bind:want={port} />
+			<Browser {threadId} {live} status={thread?.status} {owner} bind:want={port} />
 		</div>
 	{/if}
 	{#if opened.terminal}

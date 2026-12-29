@@ -10,16 +10,15 @@
 	import Select from '#lib/ui/select.svelte';
 	import { api, why } from '#lib/api.js';
 	import { pickPort } from '#lib/preview.js';
-	import { keepOpen } from '#lib/stream.js';
-	import { Status, type PreviewPort } from '#lib/gen/banda/v1/banda_pb.js';
+	import { Status, type Live } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// The app running in the thread's environment, framed from the preview origin (see internal/api/preview.go).
 	// Like Files it never wakes a paused environment; the owner can.
 	// want: a port to show once it listens (a chat link asked for it).
-	let { threadId, status, owner, want = $bindable() }: { threadId: string; status?: Status; owner: boolean; want?: number } = $props();
+	let { threadId, live, status, owner, want = $bindable() }: { threadId: string; live?: Live; status?: Status; owner: boolean; want?: number } = $props();
 
-	let running = $state<boolean>();
-	let ports = $state<PreviewPort[]>([]);
+	const running = $derived(live?.running);
+	const ports = $derived(live?.ports ?? []);
 	let port = $state<number>();
 	let path = $state('/');
 	let src = $state('');
@@ -27,19 +26,7 @@
 	let waking = $state(false);
 
 	$effect(() => {
-		const ctrl = new AbortController();
-		keepOpen(ctrl.signal, async (signal) => {
-			try {
-				for await (const res of api.previewWatch({ threadId }, { signal })) {
-					if (res.running === undefined) continue; // a keepalive
-					[running, ports, error] = [res.running, res.ports, ''];
-					if (!ports.some((p) => p.port === port)) port = pickPort(ports);
-				}
-			} catch (e) {
-				if (!signal.aborted) error = why(e);
-			}
-		});
-		return () => ctrl.abort();
+		if (!ports.some((p) => p.port === port)) port = pickPort(ports);
 	});
 
 	async function wake() {

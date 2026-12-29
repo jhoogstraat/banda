@@ -22,11 +22,11 @@ export const Live = () => (
 function Environment() {
 	const { id, state } = useOpen();
 	const owner = useOwner();
-	const { status, deleted, branch, waiting, empty } = useStore(state, ({ thread: t, waiting, ready, rows }) => ({
+	const { status, deleted, branch, waiting, empty } = useStore(state, ({ thread: t, live, ready, rows }) => ({
 		status: t?.status,
 		deleted: t?.environmentDeleted,
 		branch: t?.branch,
-		waiting,
+		waiting: live?.waiting,
 		empty: ready && !rows.length
 	}));
 	const { busy, error, run } = useCall();
@@ -67,8 +67,8 @@ function Environment() {
 /** One line that is always there, so the chat doesn't jump when the agent starts and stops. */
 function Now() {
 	const { me, name } = usePeople();
-	const { working, asked, retry, writing, present } = useStore(useOpen().state, (s) => ({ working: s.thread?.status === Status.WORKING, asked: s.thread?.permissionPending, retry: s.retry, writing: !!s.streaming, present: s.present }));
-	const here = present.filter((id) => id !== me?.id).map(name);
+	const { working, asked, retry, writing, present } = useStore(useOpen().state, (s) => ({ working: s.thread?.status === Status.WORKING, asked: s.thread?.permissionPending, retry: s.retry, writing: !!s.streaming, present: s.live?.presentUserIds }));
+	const here = (present ?? []).filter((id) => id !== me?.id).map(name);
 	return (
 		<Row style={styles.now}>
 			<View style={styles.fill} accessibilityLiveRegion="polite">

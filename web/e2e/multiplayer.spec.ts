@@ -1,5 +1,5 @@
 // Teammates in a thread: presence, chat mode, the inbox and team board, turn requests, trust and reviews.
-import type { TeamWatchResponse } from '../src/lib/gen/banda/v1/banda_pb.js';
+import type { Thread as ThreadInfo } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { expect, Mode, png, refused, repo, Status, test, until, type Thread } from './fixtures.ts';
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -13,13 +13,13 @@ test('watchers see who is here and who is typing, and nothing of it is stored', 
 	const carols = t.as(carol);
 	bobs.watch();
 	carols.watch();
-	await bobs.waitForEvent((e) => e.kind.case === 'presenceChanged' && `${e.kind.value.userIds}` === `${bob.id},${carol.id}`, 'bob and carol present');
+	await bobs.waitForEvent((e) => e.kind.case === 'live' && `${e.kind.value.presentUserIds}` === `${bob.id},${carol.id}`, 'bob and carol present');
 	await carol.threads.sendTyping({ threadId: t.id });
 	await bobs.waitForEvent((e) => e.kind.case === 'typing' && e.actor === carol.id, 'carol typing');
 	bobs.seen.splice(0);
 	carols.unwatch();
-	await bobs.waitForEvent((e) => e.kind.case === 'presenceChanged' && `${e.kind.value.userIds}` === bob.id, 'only bob present');
-	expect((await t.events()).filter((e) => e.kind.case === 'presenceChanged' || e.kind.case === 'typing')).toEqual([]);
+	await bobs.waitForEvent((e) => e.kind.case === 'live' && `${e.kind.value.presentUserIds}` === bob.id, 'only bob present');
+	expect((await t.events()).filter((e) => e.kind.case === 'live' || e.kind.case === 'typing')).toEqual([]);
 });
 
 test('a teammate’s post switches to chat mode; only the owner ends it; the chat records who switched and why', async ({ as }) => {
@@ -45,9 +45,9 @@ test('the inbox stream pushes a new mention live; a teammate’s post makes the 
 	await t.read();
 	expect((await t.get()).unread).toBe(false);
 	const inbox = carol.inbox();
-	await inbox.until(() => true, 'carol’s first inbox snapshot');
+	await inbox.until(() => true, 'carol’s first list');
 	await t.as(bob).send(`@${carol.id} over to you`, { mentionedUserIds: [carol.id] });
-	await inbox.until((m) => m.mentioned.some((x) => x.id === t.id), 'the mention in carol’s inbox');
+	await inbox.until((m) => m.threads.some((x) => x.id === t.id && x.mentioned), 'the mention in carol’s inbox');
 	inbox.stop();
 	expect((await t.get()).unread).toBe(true);
 });
@@ -57,11 +57,52 @@ test('bob’s new thread shows up live on carol’s team board, then its error',
 	const board = carol.team();
 	await board.until(() => true, 'carol’s first board');
 	const t = await bob.create({ repoUrl: repo('setup-fails'), prompt: 'e2e: bob on the board' });
-	const activity = (text: string) => (m: TeamWatchResponse) =>
-		m.board?.threads.find((x) => x.id === t.id)?.activity?.text.startsWith(text);
+	const activity = (text: string) => (m: { threads: ThreadInfo[] }) => m.threads.find((x) => x.id === t.id)?.activity?.text.startsWith(text);
 	await board.until(activity('e2e: bob on the board'), 'bob’s thread on the board', 10_000);
 	await board.until(activity('errored: Setup failed'), 'bob’s error on the board', 90_000);
 	board.stop();
+});
+
+test('after a busy while every live list is what a fresh one is: nothing stale, nothing missing', { tag: '@key' }, async ({ as, startApi }) => {
+	// Without its full read every keepalive, which would repair a change it didn't send.
+	const api = await startApi({ TEST_KEEPALIVE_EVERY: '10m' });
+	const [alice, bob, carol] = [await as('alice', api).apiKey(), as('bob', api), as('carol', api)];
+	const people = [alice, bob, carol];
+	const [t, u, v, w] = await Promise.all([alice.ready(), alice.seed({ prompt: 'e2e: u' }), bob.seed({ prompt: 'e2e: v' }), bob.seed({ prompt: 'e2e: w' })]);
+	const lists = people.flatMap((p) => [false, true].map((team) => ({ team, p, live: p.list(team) })));
+	await Promise.all(lists.map((l) => l.live.until(() => true, 'its first list')));
+
+	await Promise.all([
+		t.say('e2e: more work'),
+		(async () => {
+			await u.as(bob).send(`@${carol.id} look`, { mentionedUserIds: [carol.id] });
+			await u.as(carol).read();
+			await u.settle(true);
+			await u.settle(false);
+			await u.update({ title: 'Another name' });
+			await u.update({ trusted: true });
+		})(),
+		(async () => {
+			await v.offer(carol, 'yours?');
+			await v.as(carol).decline();
+			await v.settle(true);
+			await w.as(alice).send('e2e: hello');
+			await w.snooze();
+		})()
+	]);
+	const child = await t.fork();
+	await child.waitForStatus(Status.AWAITING_INPUT);
+	t.as(carol).watch();
+	await t.as(bob).request('e2e: from bob');
+
+	for (const { team, p, live } of lists)
+		await expect(async () => {
+			const fresh = p.list(team);
+			await fresh.until(() => true, 'a fresh list');
+			fresh.stop();
+			expect(live.now(), `${p.id}'s ${team ? 'board' : 'sidebar'}`).toEqual(fresh.now());
+		}).toPass({ timeout: 15_000 });
+	lists.forEach((l) => l.live.stop());
 });
 
 test('on a subscription only the owner runs the agent: a teammate’s @agent post never reaches it by itself, their chat does, and there is no trust', { tag: '@key' }, async ({ as }) => {

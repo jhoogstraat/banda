@@ -178,7 +178,7 @@ func (u asUser) RoundTrip(r *http.Request) (*http.Response, error) {
 func client(t *testing.T, s *Service, user string) bandav1connect.ThreadServiceClient {
 	t.Helper()
 	s.Browser = DevAuth
-	server := connect.NewServer(s.Auth, Errors())
+	server := connect.NewServer(s.Auth, Errors(), s.Keepalives)
 	bandav1connect.RegisterThreadServiceHandler(server, s)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)

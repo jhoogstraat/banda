@@ -257,7 +257,7 @@ test('a thread still loading shows no empty thread, and the team no empty person
 	release();
 	await expect(page.getByRole('heading', { name: 'Loading slowly' })).toBeVisible();
 
-	await page.route('**/TeamWatch', async () => {}); // never answers
+	await page.route('**/WatchThreads', async () => {}); // never answers
 	await page.goto('/team');
 	await expect(page.getByRole('button', { name: 'You', exact: true })).toBeVisible();
 	await expect(page.getByText('Nothing this week.')).toHaveCount(0);

@@ -104,8 +104,8 @@ for (let i = 0; i < 20000; i++) {
 if (performance.now() - t0 > 1000) throw new Error('20k tool calls took over a second');
 
 const m = count();
-apply(chat, ev({ case: 'presenceChanged', value: { userIds: ['alice', 'bob'] } }, 0n));
-if (chat.present.join() !== 'alice,bob' || count() !== m) throw new Error('presence should replace the present set, not add items');
+apply(chat, ev({ case: 'live', value: { presentUserIds: ['alice', 'bob'] } }, 0n));
+if (chat.live?.presentUserIds.join() !== 'alice,bob' || count() !== m) throw new Error('who is here should replace who was, not add items');
 apply(chat, { ...ev({ case: 'typing', value: {} }, 0n), actor: 'bob' });
 apply(chat, { ...ev({ case: 'typing', value: {} }, 0n), actor: 'carol' });
 if (typingNow(chat, Date.now()).join() !== 'bob,carol' || count() !== m) throw new Error('typing should be tracked per person');
@@ -157,15 +157,6 @@ if (count() !== pushes) throw new Error('a thread should say once that origin ca
 	if (c.retry?.attempt !== 2 || c.items.length) throw new Error('a retry should be kept, without an item, through others typing');
 	apply(c, { ...ev({ case: 'agentTextDelta', value: { text: 'x' } }, 0n), actor: 'agent' } as Event);
 	if (c.retry) throw new Error('output should clear the retry');
-}
-
-// What a starting environment waits on shows until the status changes; it starts no item.
-{
-	const c = newChat();
-	apply(c, { ...ev({ case: 'envWaiting', value: { reason: 'Waiting for room on a node: 0/1 nodes are available' } }, 0n), actor: 'system' } as Event);
-	if (!c.waiting.startsWith('Waiting for room') || c.items.length) throw new Error('a start should show what it waits on, without an item');
-	apply(c, ev({ case: 'statusChanged', value: { status: Status.AWAITING_INPUT } }, 1n));
-	if (c.waiting) throw new Error('a status change should clear what the start waited on');
 }
 
 // Paging: a tail plus older pages prepended one by one gives the same chat as the full replay,

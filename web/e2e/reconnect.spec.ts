@@ -79,9 +79,7 @@ test('quiet streams get keepalives, and the pages ignore them', async ({ as, sta
 	};
 	await Promise.all([
 		keepalive('WatchThread', (signal) => alice.threads.watchThread({ threadId: t.id }, { signal }), (m) => !m.event && !m.thread),
-		keepalive('InboxWatch', (signal) => alice.threads.inboxWatch({}, { signal }), (m) => m.loginNeeded === undefined),
-		keepalive('TeamWatch', (signal) => alice.threads.teamWatch({}, { signal }), (m) => !m.board),
-		keepalive('PreviewWatch', (signal) => alice.threads.previewWatch({ threadId: t.id }, { signal }), (m) => m.running === undefined),
+		...[false, true].map((team) => keepalive('WatchThreads', (signal) => alice.threads.watchThreads({ team }, { signal }), (m) => !m.all && !m.threads.length)),
 		keepalive('OpenTerminal', (signal) => alice.threads.openTerminal({ target: { kind: { case: 'threadId', value: t.id } }, cols: 80, rows: 24, command: 'sleep 60' }, { signal }),
 			(m) => !m.data.length && !m.exited)
 	]);

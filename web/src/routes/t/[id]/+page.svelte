@@ -35,7 +35,7 @@
 	import { phone } from '#lib/phone.js';
 	import { ui, visited } from '#lib/shortcuts.svelte.js';
 	import { keepOpen } from '#lib/stream.js';
-	import { meet, threads, userName } from '#lib/threads.svelte.js';
+	import { threads, userName } from '#lib/threads.svelte.js';
 
 	// The layout re-creates this page for every thread, so the id never changes.
 	const id = page.params.id!;
@@ -62,8 +62,7 @@
 	let tab = $state('diff');
 	let previewPort = $state<number>();
 	let autoOpened = false;
-	// The replay is over: the first presence event follows it (the server sends it on joining), and has at least me.
-	const live = $derived(chat.present.length > 0);
+	const live = $derived(!!chat.live); // the replay is over
 	let asked = $state<Asked>(); // the dialog that is open
 	// Bumped when the diff changed, for the Diff and Files tabs. Not by the replay: they load what is current.
 	let diffVersion = $state(0);
@@ -87,7 +86,7 @@
 	// Ticks so typing expires; `others` drops the viewer from presence and typing.
 	let now = $state(Date.now());
 	const others = (ids: string[]) => ids.filter((u) => u !== threads.me?.id);
-	const here = $derived(others(chat.present));
+	const here = $derived(others(chat.live?.presentUserIds ?? []));
 	const typing = $derived(others(typingNow(chat, now)).map(userName));
 	// The composer reports typing at most every 2.5 s; posting resets it.
 	let typedAt = 0;
@@ -188,12 +187,11 @@
 	}
 
 	function hear(event: Event) {
-		const news = latest.present.length > 0;
+		const news = !!latest.live;
 		apply(latest, event);
 		showing ??= setTimeout(showChat, news ? 16 : 50);
 		if (event.context) return;
 		if (event.seq) markRead();
-		meet([event.actor]);
 		const k = event.kind;
 		// On phones the pane covers the chat: only the link in the chat opens it there.
 		if (k.case === 'portOpened' && news && !autoOpened && !paneOpen && !phone.current) {
@@ -378,10 +376,10 @@
 
 			{#if chat.streaming}<Markdown text={chat.streaming} live class="font-prose text-sm" />{/if}
 			{#if thread?.status === Status.STARTING}
-				<!-- What Kubernetes says the start waits on (ephemeral, see EnvWaiting); a start that can't succeed turns errored. -->
+				<!-- What Kubernetes says the start waits on (Live.waiting); a start that can't succeed turns errored. -->
 				<div class="flex items-start gap-2 text-sm text-muted-foreground" aria-live="polite">
 					<LoaderIcon class="size-4 shrink-0 animate-spin mt-0.5" />
-					<span class="min-w-0">Starting environment…{#if chat.waiting}<span class="block text-xs break-words">{chat.waiting}</span>{/if}</span>
+					<span class="min-w-0">Starting environment…{#if chat.live?.waiting}<span class="block text-xs break-words">{chat.live.waiting}</span>{/if}</span>
 				</div>
 			{:else if thread?.status === Status.SUSPENDED && thread.environmentDeleted}
 				<div class="flex items-center gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
@@ -405,7 +403,7 @@
 </div>
 
 {#if !missing && !failed}
-	<ThreadPane threadId={id} {thread} {owner} bind:open={paneOpen} bind:tab bind:pending bind:focus bind:ask={toAgent} bind:port={previewPort} {posted} {diffVersion} {prVersion} onsend={sendReview} />
+	<ThreadPane threadId={id} {thread} {owner} live={chat.live} bind:open={paneOpen} bind:tab bind:pending bind:focus bind:ask={toAgent} bind:port={previewPort} {posted} {diffVersion} {prVersion} onsend={sendReview} />
 {/if}
 
 {#if asked === 'login'}

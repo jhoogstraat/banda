@@ -1,18 +1,11 @@
 // What needs me: the decisions queue, the honest sidebar sections and the blocked status.
-import { type InboxWatchResponse } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { expect, PermissionDecision, PermissionMode, repo, Status, test, until, type User } from './fixtures.ts';
 
-/** The decisions in an inbox snapshot: tool names, or "turn" for a turn request. */
-const asked = (r: InboxWatchResponse) =>
-	r.decisions.map((d) => (d.request?.kind.case === 'permissionRequested' ? d.request.kind.value.toolName : 'turn')).join(',');
-
-/** The user's inbox stream; latest() waits until its newest snapshot is as wanted. */
+/** The user's sidebar; latest() waits until what they can decide is as wanted: tool names, or "turn" for a turn request. */
 function inbox(u: User) {
 	const l = u.inbox();
-	const last = () => l.got.filter((r) => r.loginNeeded !== undefined).at(-1);
-	const latest = (want: string, timeout = 30_000) =>
-		until(async () => (last() && asked(last()!) === want) || undefined, () => `${u.id}'s decisions "${want}", got "${last() && asked(last()!)}"`, timeout);
-	return { ...l, last, latest };
+	const asked = () => l.now().decisions.map((d) => (d.request?.kind.case === 'permissionRequested' ? d.request.kind.value.toolName : 'turn')).join(',');
+	return { ...l, asked, latest: (want: string) => l.until(() => asked() === want, `${u.id}'s decisions to be "${want}"`) };
 }
 
 test('the inbox lists what I can decide: my agent’s permission requests and plans, teammates’ turn requests; trusted teammates get the permission requests, never the plan', async ({ as, startApi }) => {
@@ -26,7 +19,7 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	await t.send('e2e-ask please');
 	await mine.latest('Bash');
 	expect((await t.get()).permissionTools).toEqual(['Bash']);
-	const d = mine.last()!.decisions[0];
+	const d = mine.now().decisions[0];
 	expect([d.thread?.id, d.thread?.title]).toEqual([t.id, (await t.get()).title]);
 	await theirs.latest('');
 
@@ -41,7 +34,7 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	await t.send('e2e-plan please');
 	await mine.latest('ExitPlanMode');
 	await new Promise((r) => setTimeout(r, 1000));
-	expect(asked(theirs.last()!)).toBe(''); // a plan only the owner approves
+	expect(theirs.asked()).toBe(''); // a plan only the owner approves
 	await alice.threads.permissionAnswer({ threadId: t.id, requestId: (await t.of('permissionRequested')).at(-1)!.id, decision: PermissionDecision.DENY });
 	await mine.latest('');
 	await t.waitForStatus(Status.AWAITING_INPUT);
@@ -50,7 +43,7 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	await t.as(bob).send('@agent e2e: from bob');
 	await mine.latest('turn');
 	await theirs.latest('');
-	const seq = mine.last()!.decisions[0].request!.seq;
+	const seq = mine.now().decisions[0].request!.seq;
 	await t.resolve(seq, false);
 	await mine.latest('');
 	mine.stop();

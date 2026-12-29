@@ -18,13 +18,7 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 	defer s.unwatch(req.ThreadId, w)
 
 	// Subscribe before replaying so nothing falls in between; skip duplicates.
-	shown, err := s.GetThread(ctx, &bandav1.ThreadRef{ThreadId: req.ThreadId})
-	if err == nil {
-		err = stream.Send(&bandav1.WatchThreadResponse{Thread: shown})
-	}
-	if err != nil {
-		return err
-	}
+	var shown *bandav1.Thread
 	show := func() error {
 		t, err := s.GetThread(ctx, &bandav1.ThreadRef{ThreadId: req.ThreadId})
 		if err != nil || proto.Equal(t, shown) {
@@ -33,8 +27,21 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 		shown = t
 		return stream.Send(&bandav1.WatchThreadResponse{Thread: t})
 	}
+	if err := show(); err != nil {
+		return err
+	}
+	var now *bandav1.Live
+	showLive := func() error {
+		l := s.goingOn(req.ThreadId)
+		if proto.Equal(l, now) {
+			return nil
+		}
+		now = l
+		return stream.Send(&bandav1.WatchThreadResponse{Event: ephemeral(req.ThreadId, "system", l)})
+	}
 	last := req.AfterSeq
 	var stored []*bandav1.Event
+	var err error
 	if last == 0 && req.Tail > 0 {
 		stored, err = s.store.Before(ctx, req.ThreadId, math.MaxInt64, int(req.Tail))
 		if err == nil && len(stored) > 0 && stored[0].Seq > 1 {
@@ -86,21 +93,22 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 		}
 		return stream.Send(&bandav1.WatchThreadResponse{Event: slim(e)})
 	}
-	tick := time.NewTicker(s.Keepalive)
-	defer tick.Stop()
+	if err := showLive(); err != nil {
+		return err
+	}
+	repair := time.NewTicker(s.Keepalive)
+	defer repair.Stop()
 	var due <-chan time.Time // when to look at the thread again
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-tick.C:
-			if err := stream.Send(&bandav1.WatchThreadResponse{}); err != nil {
-				return err
-			}
-			if err := show(); err != nil { // what no wake told, e.g. an overlap that went away
-				return err
-			}
+		case <-repair.C: // what no wake told, e.g. an overlap that went away
+			w.dirty.wake()
 		case <-w.dirty:
+			if err := showLive(); err != nil {
+				return err
+			}
 			if due == nil {
 				due = time.After(threadDelay)
 			}
@@ -135,7 +143,7 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 const threadDelay = 200 * time.Millisecond
 
 func (s *Service) SendTyping(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
-	s.broadcast(req.ThreadId, []*bandav1.Event{{ThreadId: req.ThreadId, Time: timestamppb.Now(), Actor: user(ctx),
-		Kind: &bandav1.Event_Typing{Typing: &emptypb.Empty{}}}})
+	s.broadcast(req.ThreadId, &bandav1.Event{ThreadId: req.ThreadId, Time: timestamppb.Now(), Actor: user(ctx),
+		Kind: &bandav1.Event_Typing{Typing: &emptypb.Empty{}}})
 	return &emptypb.Empty{}, nil
 }

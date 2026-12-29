@@ -169,12 +169,12 @@ func (s *Service) received(ctx context.Context, id string, r *conn, msg *bandav1
 			if err := s.store.SetLogin(ctx, owner, k.Harness, k.LoggedIn); err != nil {
 				slog.Error("store login status", "user", owner, "err", err)
 			}
-			s.pokeInbox(owner) // a login needed is in their inbox
+			s.touchAll(owner) // a login needed is in their inbox
 		}
 		return
 	}
 	if e := msg.GetEvent(); e.GetAgentTextDelta() != nil || e.GetAgentRetrying() != nil {
-		s.broadcast(id, []*bandav1.Event{{ThreadId: id, Actor: "agent", Time: timestamppb.Now(), Kind: e.Kind}})
+		s.broadcast(id, &bandav1.Event{ThreadId: id, Actor: "agent", Time: timestamppb.Now(), Kind: e.Kind})
 		return
 	}
 	stored := false // whether the change was made
@@ -215,7 +215,7 @@ func (s *Service) received(ctx context.Context, id string, r *conn, msg *bandav1
 	}
 	e := msg.GetEvent()
 	if msg.GetLoginStatus() != nil {
-		s.pokeInbox(t.OwnerID)
+		s.touchAll(t.OwnerID)
 	}
 	if msg.GetDiff() != nil {
 		s.noticeOverlaps(ctx, id)
@@ -347,7 +347,7 @@ func (s *Service) setPorts(id string, r *conn, ports []*bandav1.PreviewPort) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r.ports = ports
-	s.liveLocked(id).previewChanged()
+	s.touch(id)
 }
 
 func agentSettings(t *store.Thread) *bandav1.AgentSettings {

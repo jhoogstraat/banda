@@ -1,8 +1,8 @@
 // Run: node src/lib/inbox.check.ts
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { alerts, asking, asks, families, raceTitle, sectionOf, size, type Inbox } from './inbox.ts';
+import { alerts, asking, asks, families, raceTitle, merge, sectionOf, size } from './inbox.ts';
 import { fromJson, type JsonValue } from '@bufbuild/protobuf';
-import { InboxWatchResponseSchema, Status, type Thread } from './gen/banda/v1/banda_pb.js';
+import { WatchThreadsResponseSchema, Status, type Thread } from './gen/banda/v1/banda_pb.js';
 import { waitingFor } from './projects.ts';
 import cases from './alerts.cases.json' with { type: 'json' };
 
@@ -15,9 +15,18 @@ const eq = (got: unknown, want: unknown, msg: string) => {
 
 // The cases internal/api/alerts.go runs too.
 for (const c of cases) {
-	const read = (j: object) => fromJson(InboxWatchResponseSchema, j as JsonValue);
-	eq(alerts(read(c.prev), read(c.next)), c.want, c.name);
+	const read = (j: object) => fromJson(WatchThreadsResponseSchema, j as JsonValue);
+	const prev = read(c.prev);
+	eq(alerts(prev.threads, !!prev.loginNeeded, read(c.next)), c.want, c.name);
 }
+
+const at = (id: string, ms: number) => t(id, Status.WORKING, { updatedAt: timestampFromMs(ms) });
+const list = [at('b', 2), at('a', 1)];
+const merged = (res: object) => merge(list, { all: false, threads: [], gone: [], ...res }).map((t) => t.id);
+eq(merged({ threads: [at('a', 3), at('c', 1)] }), ['a', 'b', 'c'], 'what changed replaces what was, latest first');
+eq(merged({ gone: ['b'] }), ['a'], 'what left the list goes');
+eq(merged({ all: true, threads: [at('c', 1)] }), ['c'], 'the whole list replaces it');
+eq(merge(list, { all: false, threads: [], gone: [] }) === list, true, 'a keepalive changes nothing');
 
 const old = timestampFromMs(now - 4 * 24 * 3600_000);
 eq(sectionOf(t('r', Status.AWAITING_INPUT)), 'ready', 'a finished thread is ready');

@@ -30,7 +30,7 @@ func (s *Service) SetView(ctx context.Context, req *bandav1.SetViewRequest) (*em
 	if err != nil {
 		return nil, err
 	}
-	s.pokeInbox(by)
+	s.touched(id, by)
 	if t.CheckOwner(by) != nil || req.SnoozedUntil == nil && req.Settled == nil {
 		return &emptypb.Empty{}, nil
 	}

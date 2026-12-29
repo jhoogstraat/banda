@@ -15,10 +15,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"google.golang.org/protobuf/proto"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
 )
 
 // The preview shows what listens on a port in a thread's environment, on its
@@ -62,47 +60,6 @@ func (s *Service) PreviewOpen(ctx context.Context, req *bandav1.PreviewOpenReque
 		"path":  {localPath(req.Path)},
 	}
 	return &bandav1.PreviewOpenResponse{Url: s.previewOrigin(ctx) + "/__banda/open?" + q.Encode()}, nil
-}
-
-// PreviewWatch streams the thread's ports, like Files without waking a
-// paused environment.
-func (s *Service) PreviewWatch(ctx context.Context, req *bandav1.ThreadRef, stream bandav1connect.ThreadServicePreviewWatchServerStream) error {
-	id := req.ThreadId
-	if err := s.previewable(ctx, id); err != nil {
-		return err
-	}
-	tick := time.NewTicker(s.Keepalive)
-	defer tick.Stop()
-	var last *bandav1.PreviewWatchResponse
-	for {
-		s.mu.Lock()
-		l := s.liveLocked(id)
-		r := l.conn
-		res := &bandav1.PreviewWatchResponse{Running: proto.Bool(r != nil)}
-		if r != nil {
-			res.Ports = r.ports
-		}
-		if l.preview == nil {
-			l.preview = make(chan struct{})
-		}
-		changed := l.preview
-		s.mu.Unlock()
-		if last == nil || !proto.Equal(res, last) {
-			if err := stream.Send(res); err != nil {
-				return err
-			}
-			last = res
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-tick.C: // then the ports again, sent only if they changed
-			if err := stream.Send(&bandav1.PreviewWatchResponse{}); err != nil {
-				return err
-			}
-		case <-changed:
-		}
-	}
 }
 
 func (s *Service) previewable(ctx context.Context, id string) error {

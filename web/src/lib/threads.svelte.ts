@@ -2,7 +2,7 @@ import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { api, userApi } from './api';
 import { type Decision, type Thread, type User } from './gen/banda/v1/banda_pb.js';
-import { alerts, families, sectionOf, type Alert, type AlertKind, type Family, type Inbox } from './inbox';
+import { alerts, families, merge, sectionOf, type Alert, type AlertKind, type Family } from './inbox';
 import { boardGroup as groupAt, nameOf, projectName, projectOf, projectsOf, waitingFor } from './projects';
 import { show } from './show';
 import { keepOpen } from './stream';
@@ -12,7 +12,7 @@ import { keepOpen } from './stream';
 export const threads = $state({
 	list: [] as Thread[],
 	mentioned: [] as Thread[],
-	// What I can decide now (InboxWatch), oldest first.
+	// What I can decide now, oldest first.
 	decisions: [] as Decision[],
 	loginNeeded: false,
 	users: [] as User[],
@@ -35,21 +35,12 @@ export const threads = $state({
 // The API's VAPID key (Me): push subscriptions are made with it.
 let pushKey: Uint8Array | undefined;
 
-// Who is here; the threads come from watchInbox.
-export async function loadPeople() {
-	const [{ users }, { user, teamIdentity, pushKey: key }] = await Promise.all([userApi.listUsers({}), userApi.me({})]);
-	Object.assign(threads, { users, me: user, teamIdentity });
+// Who I am; everything else comes from watchInbox.
+export async function loadMe() {
+	const { user, teamIdentity, pushKey: key } = await userApi.me({});
+	Object.assign(threads, { me: user, teamIdentity });
 	pushKey = key.length ? key : undefined;
 	subscribePush();
-}
-
-// Someone who signed in for the first time since the people were loaded: their threads and posts need a name.
-const met = new Set<string>();
-export function meet(ids: string[]) {
-	const strangers = ids.filter((id) => !/^(agent|system)/.test(id) && !met.has(id) && !threads.users.some((u) => u.id === id));
-	if (!strangers.length || !threads.users.length) return;
-	strangers.forEach((id) => met.add(id)); // asked for once: who left Banda has no name to find
-	loadPeople().catch(() => strangers.forEach((id) => met.delete(id)));
 }
 
 // The thread on screen counts as read: the page marks it read as events arrive.
@@ -64,22 +55,23 @@ export const attention = () =>
 // "Waiting for you · Bash" while the thread waits on a person's answer (see waitingFor).
 export const waiting = (t: Thread) => waitingFor(t, threads.me?.id, userName);
 
-// Keeps the sidebar live: InboxWatch sends it whenever it changes. Reconnects
-// keep the last snapshot, so what changed while offline still notifies.
+// Keeps the sidebar live. Reconnects keep the list, so what changed while offline still notifies.
 export function watchInbox(signal: AbortSignal) {
-	let prev: Inbox | undefined;
+	let list: Thread[] | undefined;
 	let heard = Date.now();
 	keepOpen(signal, async (signal) => {
-		for await (const res of api.inboxWatch({}, { signal })) {
+		for await (const res of api.watchThreads({}, { signal })) {
 			const asleep = Date.now() - heard > 60_000;
 			heard = Date.now();
-			if (res.loginNeeded === undefined) continue; // a keepalive
-			const was = prev;
-			prev = res;
-			Object.assign(threads, { list: res.threads, mentioned: res.mentioned, decisions: res.decisions, loginNeeded: res.loginNeeded });
-			meet(res.mentioned.map((t) => t.ownerId));
+			if (res.users.length) threads.users = res.users;
 			// A page that slept (a phone's, in the background) doesn't repeat on waking what was pushed meanwhile.
-			if (was && !(asleep && threads.pushEndpoint)) alerts(was, res, userName).forEach(notify);
+			const news = list && !(asleep && threads.pushEndpoint) ? alerts(list, threads.loginNeeded, res, userName) : [];
+			const next = merge(list ?? [], res);
+			if (next !== list) Object.assign(threads, { list: next.filter((t) => !t.mentioned), mentioned: next.filter((t) => t.mentioned) });
+			list = next;
+			if (res.decisions) threads.decisions = res.decisions.decisions;
+			threads.loginNeeded = res.loginNeeded ?? threads.loginNeeded;
+			news.forEach(notify);
 		}
 	});
 }
@@ -218,19 +210,17 @@ export const visible = (f: Family): Thread[] =>
 // The sidebar's threads top to bottom, for j/k.
 export const sidebarOrder = () => [threads.mentioned.filter(matches), ...Object.values(sidebarSections()).flat().map(visible)].flat();
 
-// Keeps a team board live: `on` gets each TeamWatch snapshot (everyone's recent, unsettled threads with who is in
-// them), and undefined while reconnecting.
-export const watchTeam = (signal: AbortSignal, on: (threads?: Thread[]) => void) =>
-	keepOpen(
+// Keeps a team board live: `on` gets everyone's recent, unsettled threads with who is in them whenever one
+// changes, and undefined while reconnecting.
+export function watchTeam(signal: AbortSignal, on: (threads?: Thread[]) => void) {
+	let list: Thread[] = [];
+	return keepOpen(
 		signal,
 		async (signal) => {
-			for await (const res of api.teamWatch({}, { signal })) {
-				if (!res.board) continue; // a keepalive
-				meet(res.board.threads.map((t) => t.ownerId));
-				on(res.board.threads);
-			}
+			for await (const res of api.watchThreads({ team: true }, { signal })) on((list = merge(list, res)));
 		},
 		() => on(undefined)
 	);
+}
 
 export const boardGroup = (t: Thread) => groupAt(t, threads.now);

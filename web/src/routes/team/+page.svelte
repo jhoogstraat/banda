@@ -9,7 +9,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Brief from '#lib/components/brief.svelte';
 
-	// Everyone's recent, unsettled threads, live from TeamWatch.
+	// Everyone's recent, unsettled threads, live.
 	let board = $state<Thread[]>([]);
 	let offline = $state(false);
 	let loaded = $state(false);

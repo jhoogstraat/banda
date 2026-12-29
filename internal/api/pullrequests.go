@@ -237,14 +237,8 @@ func (s *Service) storePullRequest(ctx context.Context, t store.Thread, old, cur
 	if old != nil && equalIgnoringFetch(old, cur) {
 		return nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.broadcastLocked(t.ID, []*bandav1.Event{ephemeral(t.ID, "system", &bandav1.PullRequestChanged{PullRequest: cur.Summary})})
-	for w := range s.inbox { // lists show the summary
-		if w.team || w.ids[t.ID] {
-			w.wake()
-		}
-	}
+	s.broadcast(t.ID, ephemeral(t.ID, "system", &bandav1.PullRequestChanged{PullRequest: cur.Summary}))
+	s.touched(t.ID) // lists show the summary
 	return nil
 }
 

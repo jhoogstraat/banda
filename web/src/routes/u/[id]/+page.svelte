@@ -12,7 +12,7 @@
 	import { type BoardGroups, titleOf } from '#lib/projects.js';
 
 	// A person's page: who they are, whether they're here, their threads grouped as on the team board. The recent,
-	// unsettled ones come live from TeamWatch (status, presence); the rest (settled, or quiet for a week) from one
+	// unsettled ones come live from watchTeam (status, presence); the rest (settled, or quiet for a week) from one
 	// ListThreads, folded.
 	const id = $derived(page.params.id ?? '');
 	const me = $derived(threads.me?.id ?? '');

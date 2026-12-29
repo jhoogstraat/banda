@@ -47,15 +47,12 @@ service ThreadService {
   // running environment. Fails while it is not running.
   rpc ListFiles(ThreadRef) returns (ListFilesResponse);
   rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
-  // The TCP ports listening in the thread's environment (everyone): the
-  // current state, then every change. Never wakes a paused environment.
-  rpc PreviewWatch(ThreadRef) returns (stream PreviewWatchResponse);
   // A URL on the preview origin that shows what listens on `port`, through
   // the runner. Opening it signs the browser in to the preview origin.
   rpc PreviewOpen(PreviewOpenRequest) returns (PreviewOpenResponse);
-  // The caller's sidebar: sent at once, then again whenever one of its
-  // threads changes or the caller is mentioned somewhere new.
-  rpc InboxWatch(google.protobuf.Empty) returns (stream InboxWatchResponse);
+  // The caller's sidebar, or the team's board: the whole list first, then
+  // what changes in it.
+  rpc WatchThreads(WatchThreadsRequest) returns (stream WatchThreadsResponse);
   // Web push (internal/api/push.go): the caller's alerts reach this browser's
   // subscription, whether Banda is open on it or not. Subscribe again on every
   // load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
@@ -72,10 +69,6 @@ service ThreadService {
   // The composer calls it every few seconds while typing; clients forget it
   // after a few seconds.
   rpc SendTyping(ThreadRef) returns (google.protobuf.Empty);
-  // Everyone's recent threads that their owners haven't settled, with their
-  // last activity and who is looking at them: sent at once, then again
-  // (coalesced) whenever one changes.
-  rpc TeamWatch(google.protobuf.Empty) returns (stream TeamWatchResponse);
   // What happened since the caller last saw the brief (BriefSeen), or in the
   // last day.
   rpc Brief(google.protobuf.Empty) returns (BriefResponse);
@@ -149,7 +142,6 @@ service ThreadService {
 
 service UserService {
   rpc Me(google.protobuf.Empty) returns (MeResponse);
-  rpc ListUsers(google.protobuf.Empty) returns (ListUsersResponse);
   // Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks
   // where the app wants its answer and returns that address with a one-time
   // code, which the app trades with its PKCE verifier at POST /auth/app/token.
@@ -269,7 +261,7 @@ message Thread {
   // The thread has events the caller hasn't seen (see SetView).
   bool unread = 16;
   TeamActivity activity = 20;
-  // Users with the thread open right now. Set by TeamWatch only.
+  // Users with the thread open right now. On the team's board only.
   repeated string present_user_ids = 21;
   // Where the thread's work lives, as the runner last reported it.
   AutoPushState auto_push = 22;
@@ -287,7 +279,8 @@ message Thread {
   string pull_request_url = 30;
   string profile = 31;
   // Other recent, unsettled threads on the same repository and base branch
-  // whose diffs change some of the same files. Set by GetThread and TeamWatch.
+  // whose diffs change some of the same files. Set by GetThread and on the
+  // team's board.
   repeated Overlap overlaps = 32;
   // The tools the pending permission requests are for, sorted ("ExitPlanMode"
   // for a plan).
@@ -311,9 +304,11 @@ message Thread {
   bool teammate_turns = 39;
   // Runs Claude Code on the team's Console identity, not the owner's login.
   bool team_identity = 41;
-  // While starting: what Kubernetes says its pod waits on, as EnvWaiting. In
-  // ListThreads, InboxWatch and TeamWatch; never stored.
+  // While starting: what its pod waits on, as Live.waiting.
   string env_waiting = 40;
+  // Someone else's thread that mentions the caller, who hasn't answered, or
+  // that is offered to them.
+  bool mentioned = 44;
 }
 
 // See Thread.overlaps.
@@ -367,6 +362,7 @@ message User {
 }
 
 message Event {
+  reserved 22, 53; // of Banda 1.1.0
   string thread_id = 1;
   // Order within the thread. 0 for ephemeral events that are not stored.
   int64 seq = 2;
@@ -395,8 +391,9 @@ message Event {
     SetupStep setup_step = 21;
     TurnRequest turn_request = 24;
     TurnRequestResolved turn_request_resolved = 25;
-    // Ephemeral (seq 0): who is watching the thread.
-    PresenceChanged presence_changed = 22;
+    // Ephemeral (seq 0): what goes on in the thread now. WatchThread sends it
+    // after the replay, then whenever it changes.
+    Live live = 54;
     google.protobuf.Empty typing = 23;
     // The owner changed the model or effort (both set), the profile (set
     // when it changed) or both; actor is the owner.
@@ -421,7 +418,7 @@ message Event {
     // The offer at offer_seq was accepted or declined (actor: the recipient)
     // or cancelled (actor: the owner).
     HandoffResolved handoff_resolved = 39;
-    // A port started listening in the environment (see PreviewWatch); the
+    // A port started listening in the environment (see Live); the
     // ports already listening when a runner connects aren't announced.
     PreviewPort port_opened = 40;
     // The pull request was opened or linked, or changed notably (checks
@@ -443,17 +440,20 @@ message Event {
     // user's commands and skills), sent at each start. Not part of the chat;
     // the latest is offered in the owner's composer.
     SlashCommands slash_commands = 52;
-    // Ephemeral (seq 0), every few seconds while the environment is starting
-    // and Kubernetes says why its pod isn't up: unschedulable, an image
-    // pull that fails and is retried. A status change ends it.
-    EnvWaiting env_waiting = 53;
   }
 }
 
-message EnvWaiting {
-  // In Banda's words with Kubernetes' message, e.g. "Waiting for room on a
-  // node: 0/1 nodes are available: …". Empty: nothing in the way any more.
-  string reason = 1;
+message Live {
+  // Every user with at least one open WatchThread stream, sorted.
+  repeated string present_user_ids = 1;
+  // A runner is connected; without one there are no ports.
+  bool running = 2;
+  // The TCP ports listening in the environment.
+  repeated PreviewPort ports = 3;
+  // While starting: why the pod isn't up (unschedulable, an image pull that
+  // fails and is retried), in Banda's words with Kubernetes' message, e.g.
+  // "Waiting for room on a node: 0/1 nodes are available: …".
+  string waiting = 4;
 }
 
 message SlashCommands {
@@ -626,13 +626,6 @@ message SetupStep {
   string output = 4;
 }
 
-// Sent whenever someone starts watching the thread or the last tab of a user
-// stops.
-message PresenceChanged {
-  // Every user with at least one open WatchThread stream, sorted.
-  repeated string user_ids = 1;
-}
-
 enum SetupState {
   SETUP_STATE_UNSPECIFIED = 0;
   SETUP_STATE_RUNNING = 1;
@@ -799,13 +792,6 @@ message ReadFileResponse {
   bool truncated = 3;
 }
 
-message PreviewWatchResponse {
-  // A runner is connected; without one there are no ports. Always set, except
-  // in a keepalive.
-  optional bool running = 1;
-  repeated PreviewPort ports = 2;
-}
-
 message PreviewPort {
   uint32 port = 1;
   // What listens, e.g. "vite", "next" or "http.server". May be empty.
@@ -832,10 +818,6 @@ message MeResponse {
   bytes push_key = 3;
   // PushSubscribe takes the phone app's Expo push token (EXPO_PUSH=1).
   bool expo_push = 4;
-}
-
-message ListUsersResponse {
-  repeated User users = 1;
 }
 
 message AppAuthorizeRequest {
@@ -946,12 +928,6 @@ message TeamActivity {
   google.protobuf.Timestamp time = 3;
 }
 
-message TeamWatchResponse {
-  // Threads updated in the last 7 days, not settled by their owners, most
-  // recently updated first. Without diffs. Always set, except in a keepalive.
-  ThreadList board = 1;
-}
-
 message BriefResponse {
   google.protobuf.Timestamp since = 1;
   // Pass to BriefSeen once the brief was seen.
@@ -981,23 +957,44 @@ message BriefSeenRequest {
   google.protobuf.Timestamp until = 1;
 }
 
-message InboxWatchResponse {
-  // The caller's, as ListThreads returns them.
-  repeated Thread threads = 1;
-  // Other users' threads in which the caller is mentioned and hasn't answered.
-  repeated Thread mentioned = 2;
-  // What the caller can decide now, oldest first.
-  repeated Decision decisions = 3;
+message WatchThreadsRequest {
+  // The team's board: everyone's threads that were updated in the last 7 days
+  // and that their owners haven't settled. Else the caller's sidebar: their
+  // own threads and those they are mentioned in (Thread.mentioned).
+  bool team = 1;
+}
+
+// What changed since the last message. Nothing set: a keepalive.
+message WatchThreadsResponse {
+  // The first message of a stream: `threads` is the whole list and replaces
+  // the one the client has.
+  bool all = 1;
+  // New in the list, or changed. In no order that lasts: the list is sorted
+  // by updated_at, newest first.
+  repeated Thread threads = 2;
+  // Ids of threads that are no longer in the list.
+  repeated string gone = 3;
+
+  // The rest is the sidebar's, each set when it changed.
+
+  // What the caller can decide now, all of it.
+  Decisions decisions = 4;
   // The caller signs in to Claude with their subscription and an environment
-  // reported them logged out. Always set, except in a keepalive.
-  optional bool login_needed = 4;
+  // reported them logged out.
+  optional bool login_needed = 5;
+  // Everyone.
+  repeated User users = 6;
+}
+
+// Oldest first.
+message Decisions {
+  repeated Decision decisions = 1;
 }
 
 // A pending permission request the caller may answer (their thread, or a
 // thread that trusts teammates; plans only the owner), or a teammate's turn
 // request in the caller's thread.
 message Decision {
-  // Without its diff.
   Thread thread = 1;
   // The PermissionRequested or TurnRequest event.
   Event request = 2;
@@ -1197,7 +1194,7 @@ message TerminalOutput {
   bytes data = 1;
   bool exited = 2;
   // From the API, before any data: the environment is still starting, and why
-  // (see EnvWaiting). If it can't start, the stream ends with that error.
+  // (see Live.waiting). If it can't start, the stream ends with that error.
   string waiting = 3;
 }
 
@@ -1216,6 +1213,7 @@ message FileResponse {
 
 // API -> runner.
 message ConnectResponse {
+  reserved 6, 16; // of Banda 1.1.0
   // Set if the API waits for an answer: to a ping (pong), a Push before a
   // suspend (pushed) and a FileRequest (file_response).
   string request_id = 17;

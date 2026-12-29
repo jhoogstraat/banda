@@ -13,7 +13,7 @@ import { useCall } from './use-call';
  * and can be woken, that it starts and what that waits on, or `error`.
  */
 export function EnvironmentState({ open, thread, error: failure, retry }: { open: OpenThread; thread: Thread; error?: string; retry?: () => void }) {
-	const { waiting, reason } = useStore(open.state, ({ waiting, reason }) => ({ waiting, reason }));
+	const { waiting, reason } = useStore(open.state, ({ live, reason }) => ({ waiting: live?.waiting ?? '', reason }));
 	const error = failure && failure[0].toUpperCase() + failure.slice(1); // the runner's sentences start small
 	const { busy, error: failed, run } = useCall();
 	const id = { threadId: thread.id };

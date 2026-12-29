@@ -64,7 +64,8 @@ func (s *Service) change(ctx context.Context, id string, fn func(c *change) erro
 	if c.token != "" {
 		s.detach(id, c.conn) // its pod is replaced
 	}
-	s.broadcast(id, events)
+	s.broadcast(id, events...)
+	s.changed(t, events)
 	for _, msg := range c.tells {
 		if c.conn != nil && c.conn.send(msg) && msg.GetPrompt() != nil && !c.conn.ready {
 			c.conn.queued++

@@ -7,6 +7,7 @@ import {
 	type Event,
 	type HandoffOffered,
 	type HandoffResolved,
+	type Live,
 	type Message,
 	type PermissionRequested,
 	type PermissionResolved,
@@ -74,14 +75,13 @@ export type Chat = {
 	streaming: string;
 	// Claude Code is retrying a failed request, until the agent's next output.
 	retry?: AgentRetrying;
-	// What a starting environment waits on (EnvWaiting), until the thread's status changes.
-	waiting: string;
-	// Who watches the thread, and when each person last typed (Date.now()), until they post.
-	present: string[];
+	// Who watches the thread, and how its environment is. Not set until the first replay is over: it follows that.
+	live?: Live;
+	// When each person last typed (Date.now()), until they post.
 	typing: Record<string, number>;
 };
 
-export const newChat = (): Chat => ({ items: [], plan: [], commands: [], oldest: 0n, seq: 0n, events: [], diffAhead: false, streaming: '', waiting: '', present: [], typing: {} });
+export const newChat = (): Chat => ({ items: [], plan: [], commands: [], oldest: 0n, seq: 0n, events: [], diffAhead: false, streaming: '', typing: {} });
 
 // People who typed in the last `ms`, oldest first.
 export const typingNow = (chat: Pick<Chat, 'typing'>, now: number, ms = 5000) =>
@@ -216,14 +216,8 @@ export function apply(chat: Chat, e: Event) {
 			else chat.items = replaced(chat.items, chat.items.length - 1, { ...last, steps: replaced(last.steps, was < 0 ? last.steps.length : was, k.value) });
 			break;
 		}
-		case 'statusChanged':
-			chat.waiting = '';
-			break;
-		case 'envWaiting':
-			chat.waiting = k.value.reason;
-			break;
-		case 'presenceChanged':
-			chat.present = k.value.userIds;
+		case 'live':
+			chat.live = k.value;
 			break;
 		case 'typing':
 			chat.typing = { ...chat.typing, [e.actor]: Date.now() };

@@ -45,7 +45,9 @@ test('files are listed; paths outside the checkout are refused', { tag: '@key' }
 	await refused(t.user.threads.readFile({ threadId: t.id, path: '../.claude/.credentials.json' }), 'not_found');
 });
 
-const ports = (u: User, threadId: string) => collect((signal) => u.threads.previewWatch({ threadId }, { signal })).then((r) => r.filter((p) => p.running !== undefined));
+/** How the thread's environment is, as its viewers hear it. */
+const ports = async (u: User, threadId: string) =>
+	(await collect((signal) => u.threads.watchThread({ threadId, tail: 1 }, { signal }))).flatMap(({ event }) => (event?.kind.case === 'live' ? [event.kind.value] : []));
 
 test('the preview lists the dev server the agent started, to teammates too, and serves it only with the cookie from PreviewOpen', { tag: '@key' }, async ({ as }) => {
 	const bob = as('bob');

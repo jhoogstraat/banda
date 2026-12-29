@@ -1,7 +1,13 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { Status, type Thread } from './gen/banda/v1/banda_pb.js';
+import { Status, type Thread, type WatchThreadsResponse } from './gen/banda/v1/banda_pb.js';
 
-export type Inbox = { threads: Thread[]; mentioned: Thread[]; loginNeeded?: boolean };
+/** `list` with what WatchThreads sent since, latest first. The same list when that was nothing. */
+export function merge(list: Thread[], { all, threads, gone }: Pick<WatchThreadsResponse, 'all' | 'threads' | 'gone'>): Thread[] {
+	if (!all && !threads.length && !gone.length) return list;
+	const old = new Set([...gone, ...threads.map((t) => t.id)]);
+	const at = (t: Thread) => (t.updatedAt ? timestampMs(t.updatedAt) : 0);
+	return [...threads, ...(all ? [] : list.filter((t) => !old.has(t.id)))].sort((a, b) => at(b) - at(a));
+}
 
 // A finished thread stays in Ready this long, or while it is unread; then it sinks to Earlier.
 export const readyFor = 3 * 24 * 3600_000;
@@ -77,16 +83,20 @@ export const alertKinds: [AlertKind, string, string][] = [
 ];
 export type Alert = { href: string; title: string; body: string; kind: AlertKind };
 
-// What deserves a notification between two inbox snapshots, for my threads unless snoozed or settled: a new
-// teammate turn request, the agent asking for permission or a plan approval, a turn finished, a failure; also a
-// new mention and a login needed. internal/api/alerts.go is its copy for push: both run alerts.cases.json.
-export function alerts(prev: Inbox, next: Inbox, name: (id: string) => string = (id) => id): Alert[] {
-	const was = new Map(prev.threads.map((t) => [t.id, t]));
+// What deserves a notification when `next` (WatchThreads) follows the list `prev`: for my threads unless snoozed or
+// settled a new teammate turn request, the agent asking for permission or a plan approval, a turn finished, a failure;
+// also a new mention and a login needed. internal/api/alerts.go is its copy for push: both run alerts.cases.json.
+export function alerts(prev: Thread[], login: boolean, next: Pick<WatchThreadsResponse, 'threads' | 'loginNeeded'>, name: (id: string) => string = (id) => id): Alert[] {
+	const was = new Map(prev.map((t) => [t.id, t]));
 	const out: Alert[] = [];
 	const push = (t: Thread, title: string, kind: AlertKind) => out.push({ href: `/t/${t.id}`, title, body: t.title, kind });
 	for (const t of next.threads) {
-		if (['snoozed', 'settled'].includes(sectionOf(t))) continue;
 		const p = was.get(t.id);
+		if (t.mentioned) {
+			if (!p?.mentioned) push(t, t.handoffTo ? `${name(t.ownerId)} hands you a thread` : `You were mentioned in ${name(t.ownerId)}'s thread`, 'mention');
+			continue;
+		}
+		if (['snoozed', 'settled'].includes(sectionOf(t))) continue;
 		if (t.turnRequests > (p?.turnRequests ?? 0)) push(t, 'A teammate asks to run your agent', 'asks');
 		const fresh = t.permissionTools.filter((n) => !p?.permissionTools.includes(n));
 		if (fresh.includes('ExitPlanMode')) push(t, 'Your agent has a plan for you to approve', 'asks');
@@ -96,11 +106,7 @@ export function alerts(prev: Inbox, next: Inbox, name: (id: string) => string = 
 		if (t.status === Status.AWAITING_INPUT && !t.turnRequests) push(t, 'Your agent finished', 'done');
 		if (t.status === Status.ERRORED) push(t, 'Your thread failed', 'asks');
 	}
-	const mentioned = new Set(prev.mentioned.map((t) => t.id));
-	for (const t of next.mentioned) {
-		if (!mentioned.has(t.id)) push(t, t.handoffTo ? `${name(t.ownerId)} hands you a thread` : `You were mentioned in ${name(t.ownerId)}'s thread`, 'mention');
-	}
-	if (next.loginNeeded && !prev.loginNeeded)
+	if (next.loginNeeded && !login)
 		out.push({ href: '/settings', title: 'Log in to Claude', body: 'Your agents can’t run until you log in again.', kind: 'login' });
 	return out;
 }

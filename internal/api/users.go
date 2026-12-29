@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 
 	"google.golang.org/protobuf/types/known/emptypb"
 
@@ -13,16 +14,12 @@ func (s *Service) Me(ctx context.Context, _ *emptypb.Empty) (*bandav1.MeResponse
 	if err := s.store.EnsureUser(ctx, id); err != nil {
 		return nil, err
 	}
-	users, err := s.store.Users(ctx)
+	users, err := s.users(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, u := range users {
-		if u.ID == id {
-			return &bandav1.MeResponse{User: &bandav1.User{Id: u.ID, Name: u.Name, Email: u.Email}, TeamIdentity: s.TeamIdentity, PushKey: s.pushKey(), ExpoPush: s.ExpoPush}, nil
-		}
-	}
-	return &bandav1.MeResponse{User: &bandav1.User{Id: id, Name: id}, PushKey: s.pushKey(), ExpoPush: s.ExpoPush}, nil
+	i := slices.IndexFunc(users, func(u *bandav1.User) bool { return u.Id == id })
+	return &bandav1.MeResponse{User: users[i], TeamIdentity: s.TeamIdentity, PushKey: s.pushKey(), ExpoPush: s.ExpoPush}, nil
 }
 
 func (s *Service) pushKey() []byte {
@@ -32,16 +29,14 @@ func (s *Service) pushKey() []byte {
 	return s.WebPush.Public
 }
 
-func (s *Service) ListUsers(ctx context.Context, _ *emptypb.Empty) (*bandav1.ListUsersResponse, error) {
+// users is everyone, as clients see them.
+func (s *Service) users(ctx context.Context) ([]*bandav1.User, error) {
 	users, err := s.store.Users(ctx)
-	if err != nil {
-		return nil, err
+	out := make([]*bandav1.User, len(users))
+	for i, u := range users {
+		out[i] = &bandav1.User{Id: u.ID, Name: u.Name, Email: u.Email}
 	}
-	res := &bandav1.ListUsersResponse{}
-	for _, u := range users {
-		res.Users = append(res.Users, &bandav1.User{Id: u.ID, Name: u.Name, Email: u.Email})
-	}
-	return res, nil
+	return out, err
 }
 
 func (s *Service) names(ctx context.Context) map[string]string { return names(ctx, s.store) }

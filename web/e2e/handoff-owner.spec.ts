@@ -8,8 +8,10 @@ const teammate = async (u: User) => (await u.users.me({}), u);
 
 /** The threads under Mentioned in someone's sidebar now. */
 const mentioned = async (u: User) => {
-	for await (const r of u.threads.inboxWatch({}, { signal: AbortSignal.timeout(10_000) })) return r.mentioned.map((t) => t.id);
-	throw new Error('InboxWatch ended without a snapshot');
+	const l = u.inbox();
+	await l.until(() => true, 'the sidebar');
+	l.stop();
+	return l.now().threads.filter((t) => t.mentioned).map((t) => t.id);
 };
 
 test('accepting a handoff makes the thread the teammate’s: the next turns run with their Claude volume and secrets, in a session that gets the conversation and the briefing', async ({ as }) => {

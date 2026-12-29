@@ -5,7 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
 import { apply, itemAt, newChat, older, type Chat, type Item } from '@web/events.ts';
-import { Mode, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { type Live, Mode, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { repoFixable } from '@web/chat-text.ts';
 import { retryText } from '@web/compose.ts';
 import { inbox } from './inbox';
@@ -29,15 +29,12 @@ export type ThreadState = {
 	commands: SlashCommand[];
 	/** "Anthropic is overloaded · retrying 3/10", or ''. */
 	retry: string;
-	/** What a starting environment waits on. */
-	waiting: string;
-	present: string[];
 	typing: Record<string, number>;
 	/** The oldest loaded event's seq; history starts at 1. */
 	oldest: bigint;
 	loadingOlder: boolean;
-	/** The replay is over: from here on, events are news. */
-	live: boolean;
+	/** Who is here and how the environment is. Set once the replay is over: from here on, events are news. */
+	live?: Live;
 	/** `rows` shows the whole replay: the chat can open where it should. */
 	ready: boolean;
 	offline: boolean;
@@ -79,8 +76,8 @@ export class OpenThread {
 		const known = [...inbox.get().list, ...inbox.get().mentioned].find((t) => t.id === id);
 		this.state = createStore<ThreadState>({
 			thread: known, // the list's copy shows the header at once; the stream sends the rest
-			rows: [], streaming: '', plan: [], commands: [], retry: '', waiting: '', present: [], typing: {},
-			oldest: 0n, loadingOlder: false, live: false, ready: false, offline: false, missing: false, loadError: '', error: '', reason: '', diff: 0, lineage: 0, pull: 0
+			rows: [], streaming: '', plan: [], commands: [], retry: '', typing: {},
+			oldest: 0n, loadingOlder: false, ready: false, offline: false, missing: false, loadError: '', error: '', reason: '', diff: 0, lineage: 0, pull: 0
 		});
 	}
 
@@ -97,7 +94,7 @@ export class OpenThread {
 				this.seen = 0; // marked once, on opening
 			}
 			this.state.set({
-				ready: s.live,
+				ready: !!s.live,
 				newFrom,
 				oldest: c.oldest,
 				rows: c.items,
@@ -105,8 +102,6 @@ export class OpenThread {
 				plan: c.plan,
 				commands: c.commands,
 				retry: retryText(c.retry),
-				waiting: c.waiting,
-				present: c.present,
 				typing: c.typing
 			});
 		}, this.state.get().live ? 50 : 150);
@@ -132,7 +127,7 @@ export class OpenThread {
 						if (event.context) continue;
 						if (event.seq) this.markRead();
 						const kind = event.kind;
-						if (kind.case === 'presenceChanged') state.set({ live: true });
+						if (kind.case === 'live') state.set({ live: kind.value });
 						if (kind.case === 'diffChanged' && state.get().live) state.set({ diff: state.get().diff + 1 }); // not by the replay: what loads it gets the current one
 						if (kind.case === 'lineageUpdate') state.set({ lineage: state.get().lineage + 1 });
 						if (kind.case === 'pullRequestChanged') state.set({ pull: state.get().pull + 1 });

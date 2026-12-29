@@ -126,7 +126,7 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	}
 	var wg sync.WaitGroup
 	for i, t := range started {
-		s.broadcast(t.ID, events[i])
+		s.changed(t, events[i])
 		wg.Go(func() { s.provision(ctx, t.ID, tokens[i]) })
 	}
 	wg.Wait()
@@ -291,9 +291,6 @@ func (s *Service) UpdateThread(ctx context.Context, req *bandav1.UpdateThreadReq
 	if err != nil {
 		return nil, err
 	}
-	if req.Trusted != nil || req.TeamIdentity != nil {
-		s.wakeInboxes()
-	}
 	return &emptypb.Empty{}, nil
 }
 
@@ -335,22 +332,6 @@ func (c *change) setTeamIdentity(on bool) error {
 		c.Suspend()
 	}
 	return c.withdrawTurns()
-}
-
-// wakeInboxes refreshes every inbox and open thread: trust or a login
-// changed, so pending permission requests became teammates' decisions or
-// stopped being theirs.
-func (s *Service) wakeInboxes() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for w := range s.inbox {
-		w.wake()
-	}
-	for _, l := range s.lives {
-		for w := range l.watchers {
-			w.dirty.wake()
-		}
-	}
 }
 
 func (s *Service) Interrupt(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {

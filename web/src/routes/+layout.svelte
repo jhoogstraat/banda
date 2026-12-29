@@ -8,7 +8,7 @@
 	import Sidebar from '#lib/components/sidebar.svelte';
 	import Tooltips from '#lib/ui/tooltips.svelte';
 	import { onkeydown, ui } from '#lib/shortcuts.svelte.js';
-	import { attention, loadPeople, reportActivity, reportPage, threads, watchInbox } from '#lib/threads.svelte.js';
+	import { attention, loadMe, reportActivity, reportPage, threads, watchInbox } from '#lib/threads.svelte.js';
 	import { afterNavigate } from '$app/navigation';
 	import { barColor, showLook } from '#lib/look.svelte.js';
 	import type { LayoutProps } from './$types';
@@ -23,7 +23,7 @@
 		const ctrl = new AbortController();
 		// Until it loads, the app doesn't know who is signed in (and so who owns what): retry.
 		let retry: ReturnType<typeof setTimeout>;
-		const load = () => loadPeople().catch(() => (retry = setTimeout(load, 2000)));
+		const load = () => loadMe().catch(() => (retry = setTimeout(load, 2000)));
 		load();
 		watchInbox(ctrl.signal);
 		reportActivity(ctrl.signal);

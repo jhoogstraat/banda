@@ -128,7 +128,7 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 				go s.rest(context.WithoutCancel(ctx), t.ID)
 			}
 		}
-		s.wakeInboxes()
+		s.touchAll("")
 		return &emptypb.Empty{}, nil
 	}
 	for _, t := range threads {
@@ -139,7 +139,7 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 			return nil, err
 		}
 	}
-	s.wakeInboxes()
+	s.touchAll("")
 	return &emptypb.Empty{}, nil
 }
 

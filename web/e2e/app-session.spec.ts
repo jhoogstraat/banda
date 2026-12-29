@@ -70,8 +70,8 @@ test('app: signed out, the app’s link goes through sign-in to the question; Co
 	}
 
 	// Settings lists the phone; signing it out ends the token and its open stream.
-	const inbox = listen((signal) => phone.threads.inboxWatch({}, { signal }));
-	await inbox.until(() => true, 'the first snapshot');
+	const inbox = listen((signal) => phone.threads.watchThreads({}, { signal }));
+	await inbox.until(() => true, 'the first list');
 	await page.goto('/settings#phones');
 	const phones = page.getByRole('region', { name: 'Phones' });
 	await expect(phones.getByText('Carol’s iPhone').first()).toBeVisible();
@@ -174,8 +174,8 @@ test('app: a session is its owner’s to end; ending or expiring cuts its stream
 	expect((await bob.users.listAppSessions({})).sessions).toEqual([]);
 	await refused(bob.users.revokeAppSession({ id: one.id }), 'not_found');
 
-	const streams = [a, b].map((p) => listen((signal) => p.threads.teamWatch({}, { signal })));
-	for (const s of streams) await s.until(() => true, 'the first snapshot');
+	const streams = [a, b].map((p) => listen((signal) => p.threads.watchThreads({ team: true }, { signal })));
+	for (const s of streams) await s.until(() => true, 'the first list');
 	await a.users.revokeAppSession({ id: one.id }); // the app signs itself out, and hears that it worked
 	await expect.poll(() => streams[0].ended()).toContain('unauthenticated');
 	await refused(a.users.me({}), 'unauthenticated');
@@ -184,8 +184,8 @@ test('app: a session is its owner’s to end; ending or expiring cuts its stream
 
 	// Expiry, brought forward: a stream opened before it ends with it, and the row goes with the next sweep.
 	await sql(`update app_sessions set expires_at = now() + interval '5 seconds' where id = '${two.id}'`);
-	const last = listen((signal) => b.threads.inboxWatch({}, { signal }));
-	await last.until(() => true, 'the first snapshot');
+	const last = listen((signal) => b.threads.watchThreads({}, { signal }));
+	await last.until(() => true, 'the first list');
 	await expect.poll(() => last.ended(), { timeout: 15_000 }).toContain('unauthenticated');
 	await refused(b.users.me({}), 'unauthenticated');
 	await expect.poll(() => sql(`select count(*) from app_sessions where user_id = '${alice.id}'`)).toBe('0');
