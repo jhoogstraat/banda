@@ -127,7 +127,7 @@ test('B7: a thread or race created in ask mode asks before its first tool runs, 
 	expect((await t.get()).permissionMode).toBe(PermissionMode.ASK);
 	await t.waitFor('to ask for permission', (i) => i.permissionPending);
 	expect(await permitted(t)).toBe(0);
-	const { threads } = await alice.threads.race({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', permissionMode: PermissionMode.PLAN, tries: [{}, {}] });
+	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', permissionMode: PermissionMode.PLAN, tries: [{}, {}] });
 	expect(threads.map((r) => r.permissionMode)).toEqual([PermissionMode.PLAN, PermissionMode.PLAN]);
 });
 

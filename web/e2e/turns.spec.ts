@@ -78,7 +78,7 @@ test('B9: an API restart mid-turn tells the chat and the parent that the turn an
 	const alice = as('alice', api);
 	const parent = await alice.create();
 	await parent.waitForStatus(Status.AWAITING_INPUT);
-	const { thread } = await alice.threads.spawnThread({ parentId: parent.id, prompt: 'e2e-hold:forever' });
+	const { threads: [thread] } = await alice.threads.createThreads({ parentId: parent.id, prompt: 'e2e-hold:forever' });
 	const t = alice.thread(thread!.id);
 	await holding(t, 'forever');
 	await t.send('queued behind');

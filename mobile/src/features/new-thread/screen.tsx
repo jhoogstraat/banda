@@ -48,18 +48,18 @@ export function NewThreadScreen() {
 			haptic.failed();
 			return setError('Choose a repository first.');
 		}
-		const shared = {
+		const req = {
 			repoUrl: c.repoUrl === noRepo ? '' : c.repoUrl,
 			baseBranch: c.baseBranch,
 			prompt: text,
+			tries: raceTries(c.tries, c.model, c.effort),
 			permissionMode: permissionModes[c.permissions] ?? PermissionMode.BYPASS,
 			profile: profileName(c.profile),
 			attachments: files.map((f) => f.sent!)
 		};
 		submit(
 			async () => {
-				const race = raceTries(c.tries, c.model, c.effort);
-				const threads = race.length > 1 ? (await api.race({ ...shared, tries: race })).threads : [(await api.createThread({ ...shared, model: c.model, effort: c.effort })).thread!];
+				const { threads } = await api.createThreads(req);
 				remember(c);
 				if (box.get().text === text) box.set({ text: '', files: [] }); // else the page was closed, and the next task begun
 				return threads;

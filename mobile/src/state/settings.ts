@@ -1,6 +1,8 @@
+import { useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { errorText, settingsApi } from '@/api/client';
 import { sameSession } from '@/api/session';
-import { createStore } from './store';
+import { createStore, useStore } from './store';
 import type { GetGitHubResponse, GetGitLabResponse, GetSettingsResponse, GetWorkloadIdentityResponse } from '@web/gen/banda/v1/banda_pb.js';
 
 // My settings and the forges, shared by the settings pages, so a change on one shows on the others.
@@ -19,6 +21,12 @@ export async function loadSettings() {
 	} catch (e) {
 		if (n === loads) settings.set({ error: errorText(e) });
 	}
+}
+
+/** My settings, asked afresh whenever a page of them opens. */
+export function useSettings() {
+	useFocusEffect(useCallback(() => void loadSettings(), []));
+	return useStore(settings, (s) => s);
 }
 
 /** Loads one of these into its store, unless someone else signed in meanwhile. */

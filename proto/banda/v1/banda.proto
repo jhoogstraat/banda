@@ -2,60 +2,55 @@ syntax = "proto3";
 
 package banda.v1;
 
+import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
 
-// ThreadService is the API the web client talks to.
-// Its server streams, and SettingsService's, send a keepalive every 25 s so
-// proxies with read timeouts don't cut a quiet stream; clients skip them.
+// ThreadService is the API the clients talk to.
+// Its server streams send a keepalive every 25 s so proxies with read
+// timeouts don't cut a quiet stream; clients skip them.
 service ThreadService {
-  rpc CreateThread(CreateThreadRequest) returns (CreateThreadResponse);
-  rpc ListThreads(ListThreadsRequest) returns (ListThreadsResponse);
-  rpc GetThread(GetThreadRequest) returns (GetThreadResponse);
-  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
-  rpc Interrupt(InterruptRequest) returns (InterruptResponse);
-  rpc SetMode(SetModeRequest) returns (SetModeResponse);
-  // Changes the agent's model, effort and profile (owner only). A running
-  // agent restarts with them once its turns have ended; a paused one starts
-  // with them.
-  rpc SetAgentSettings(SetAgentSettingsRequest) returns (SetAgentSettingsResponse);
-  rpc Retry(RetryRequest) returns (RetryResponse);
+  // Starts a thread, or one per try (a race), all on the same prompt. With
+  // parent_id they are sub-threads, owned by the caller.
+  rpc CreateThreads(CreateThreadsRequest) returns (ThreadList);
+  rpc ListThreads(ListThreadsRequest) returns (ThreadList);
+  rpc GetThread(ThreadRef) returns (Thread);
+  rpc SendMessage(SendMessageRequest) returns (google.protobuf.Empty);
+  rpc Interrupt(ThreadRef) returns (google.protobuf.Empty);
+  rpc SetMode(SetModeRequest) returns (google.protobuf.Empty);
+  // Owner only. A running agent restarts with them once its turns have
+  // ended; a paused one starts with them.
+  rpc SetAgentSettings(SetAgentSettingsRequest) returns (google.protobuf.Empty);
+  rpc Retry(ThreadRef) returns (google.protobuf.Empty);
   // Owner only: runs a teammate's turn request as their turn, or drops it.
-  rpc ApproveTurn(ApproveTurnRequest) returns (ApproveTurnResponse);
-  rpc DeclineTurn(DeclineTurnRequest) returns (DeclineTurnResponse);
+  rpc ResolveTurn(ResolveTurnRequest) returns (google.protobuf.Empty);
   // Owner only: whether teammates can start turns without approval.
-  rpc Trust(TrustRequest) returns (TrustResponse);
-  rpc SetTeamIdentity(SetTeamIdentityRequest) returns (SetTeamIdentityResponse);
-  // A sub-thread of parent_id, owned by the caller. It starts from the
-  // parent's branch if that was pushed, else from the parent's base branch.
-  rpc SpawnThread(SpawnThreadRequest) returns (SpawnThreadResponse);
+  rpc Trust(TrustRequest) returns (google.protobuf.Empty);
+  rpc SetTeamIdentity(SetTeamIdentityRequest) returns (google.protobuf.Empty);
   // The sub-threads of a thread, most recently active first.
-  rpc LineageChildren(LineageChildrenRequest) returns (LineageChildrenResponse);
+  rpc LineageChildren(ThreadRef) returns (ThreadList);
   // Replays stored events with seq > after_seq (or the last `tail`), then
   // streams live events. Large payloads are cut (Event.truncated).
   rpc WatchThread(WatchThreadRequest) returns (stream WatchThreadResponse);
   // Older stored events, for paging back from a tail, or one event in full.
   rpc History(HistoryRequest) returns (HistoryResponse);
-  // Other users' threads in which the caller is mentioned and hasn't answered.
-  rpc ListMentioned(ListMentionedRequest) returns (ListMentionedResponse);
-  // Per-viewer snooze; an unset `until` clears it. The owner snoozing also
-  // suspends the environment.
-  rpc Snooze(SnoozeRequest) returns (SnoozeResponse);
-  // Per-viewer settle. The owner settling also suspends the environment.
-  rpc Settle(SettleRequest) returns (SettleResponse);
+  // Per viewer; an unset `until` clears it. The owner snoozing also suspends
+  // the environment.
+  rpc Snooze(SnoozeRequest) returns (google.protobuf.Empty);
+  // Per viewer. The owner settling also suspends the environment.
+  rpc Settle(SettleRequest) returns (google.protobuf.Empty);
   // Pushes the thread branch to origin (owner only). The result arrives as a
   // notice event.
-  rpc Push(PushRequest) returns (PushResponse);
+  rpc Push(ThreadRef) returns (google.protobuf.Empty);
   // Provisions a fresh environment for a thread whose settled environment was
   // deleted, from its pushed branch (owner only).
-  rpc EnvironmentRecreate(EnvironmentRecreateRequest) returns (EnvironmentRecreateResponse);
-  // A terminal in the thread's environment (owner only). Output streams until
-  // the process exits; opening again replaces the previous terminal.
-  rpc OpenTerminal(OpenTerminalRequest) returns (stream OpenTerminalResponse);
-  rpc WriteTerminal(WriteTerminalRequest) returns (WriteTerminalResponse);
-  rpc ResizeTerminal(ResizeTerminalRequest) returns (ResizeTerminalResponse);
+  rpc EnvironmentRecreate(ThreadRef) returns (google.protobuf.Empty);
+  // Output streams until the process exits; opening again replaces the
+  // target's previous terminal.
+  rpc OpenTerminal(OpenTerminalRequest) returns (stream TerminalOutput);
+  rpc WriteTerminal(WriteTerminalRequest) returns (google.protobuf.Empty);
   // The tracked and unignored files of the thread's checkout, read from the
   // running environment. Fails while it is not running.
-  rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  rpc ListFiles(ThreadRef) returns (ListFilesResponse);
   rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
   // The TCP ports listening in the thread's environment (everyone): the
   // current state, then every change. Never wakes a paused environment,
@@ -66,187 +61,170 @@ service ThreadService {
   rpc PreviewOpen(PreviewOpenRequest) returns (PreviewOpenResponse);
   // The caller's sidebar: sent at once, then again whenever one of its
   // threads changes or the caller is mentioned somewhere new.
-  rpc InboxWatch(InboxWatchRequest) returns (stream InboxWatchResponse);
+  rpc InboxWatch(google.protobuf.Empty) returns (stream InboxWatchResponse);
   // Marks the thread read for the caller, up to its latest event.
-  rpc InboxMarkRead(InboxMarkReadRequest) returns (InboxMarkReadResponse);
+  rpc InboxMarkRead(ThreadRef) returns (google.protobuf.Empty);
   // Web push (internal/api/push.go): the caller's alerts reach this browser's
   // subscription, whether Banda is open on it or not. Subscribe again on every
   // load: it refreshes the kinds (AlertKind in web/src/lib/inbox.ts) and
   // keeps the subscription from being pruned after 30 days unseen.
   // The phone app subscribes with its Expo push token, if Me.expo_push.
-  rpc PushSubscribe(PushSubscribeRequest) returns (PushSubscribeResponse);
-  rpc PushUnsubscribe(PushUnsubscribeRequest) returns (PushUnsubscribeResponse);
+  rpc PushSubscribe(PushSubscribeRequest) returns (google.protobuf.Empty);
+  rpc PushUnsubscribe(PushEndpoint) returns (google.protobuf.Empty);
   // Sends a test notification to one of the caller's subscriptions.
-  rpc PushTest(PushTestRequest) returns (PushTestResponse);
+  rpc PushTest(PushEndpoint) returns (google.protobuf.Empty);
   // Someone is using a Banda tab, on path; an empty path: no longer.
   // Forgotten after a minute without another report. Alerts for the page in
   // use are pushed only if they still wait a minute later, untouched.
-  rpc ReportActive(ReportActiveRequest) returns (ReportActiveResponse);
-  // Tells the thread's watchers that the caller is typing. The composer calls
-  // it every few seconds while typing; clients forget it after a few seconds.
-  rpc SendTyping(TypingRequest) returns (TypingResponse);
+  rpc ReportActive(ReportActiveRequest) returns (google.protobuf.Empty);
+  // The composer calls it every few seconds while typing; clients forget it
+  // after a few seconds.
+  rpc SendTyping(ThreadRef) returns (google.protobuf.Empty);
   // Everyone's recent threads that their owners haven't settled, with their
   // last activity and who is looking at them: sent at once, then again
   // (coalesced) whenever one changes.
-  rpc TeamWatch(TeamWatchRequest) returns (stream TeamWatchResponse);
+  rpc TeamWatch(google.protobuf.Empty) returns (stream TeamWatchResponse);
   // What happened since the caller last saw the brief (BriefSeen), or in the
-  // last day: teammates' finished turns, sub-threads, settled threads, and
-  // what waits for the caller now.
-  rpc Brief(BriefRequest) returns (BriefResponse);
-  // Marks the brief seen up to its `until`.
-  rpc BriefSeen(BriefSeenRequest) returns (BriefSeenResponse);
+  // last day.
+  rpc Brief(google.protobuf.Empty) returns (BriefResponse);
+  rpc BriefSeen(BriefSeenRequest) returns (google.protobuf.Empty);
   // Answers the agent's pending permission request: the owner, or anyone in
   // a trusted thread. Approving a plan (ExitPlanMode) is for the owner only
   // and switches the thread to `mode`.
-  rpc PermissionAnswer(PermissionAnswerRequest) returns (PermissionAnswerResponse);
-  // Sets which tool calls the agent must ask for (owner only). Applies to the
-  // running agent at once.
-  rpc PermissionSetMode(PermissionSetModeRequest) returns (PermissionSetModeResponse);
+  rpc PermissionAnswer(PermissionAnswerRequest) returns (google.protobuf.Empty);
+  // Owner only. Applies to the running agent at once.
+  rpc PermissionSetMode(PermissionSetModeRequest) returns (google.protobuf.Empty);
   // Votes for answers to the agent's pending question (AskUserQuestion):
   // anyone, shown on the card for whoever answers. A new vote replaces the
   // caller's last one.
-  rpc PermissionVote(PermissionVoteRequest) returns (PermissionVoteResponse);
+  rpc PermissionVote(PermissionVoteRequest) returns (google.protobuf.Empty);
   // Removes a tool or rule from the thread's "always allow" list: the owner,
   // or anyone in a trusted thread.
-  rpc PermissionRevoke(PermissionRevokeRequest) returns (PermissionRevokeResponse);
+  rpc PermissionRevoke(PermissionRevokeRequest) returns (google.protobuf.Empty);
   // Starts threads (one per try) from another thread's current changes and
   // conversation, owned by the caller. Anyone who can see a thread can fork it.
-  rpc Fork(ForkRequest) returns (ForkResponse);
-  // Starts sibling threads with the same prompt, one per try.
-  rpc Race(RaceRequest) returns (RaceResponse);
+  rpc Fork(ForkRequest) returns (ThreadList);
   // Status, cost, time, latest reply and diff of threads, side by side.
   // NotFound when there are none.
   rpc RaceCompare(RaceCompareRequest) returns (RaceCompareResponse);
-  // Everyone's most recent races, newest first: the threads of each, without
-  // diffs.
-  rpc RaceList(RaceListRequest) returns (RaceListResponse);
+  // Everyone's most recent races, newest first: the threads of each, grouped
+  // by race_id and without diffs.
+  rpc RaceList(google.protobuf.Empty) returns (ThreadList);
   // Keeps one thread of a race (owner only): settles its siblings for the
   // caller and notes the pick in each.
-  rpc RacePick(RacePickRequest) returns (RacePickResponse);
+  rpc RacePick(ThreadRef) returns (google.protobuf.Empty);
   // Full-text search over every thread's messages, review comments, agent
   // text and tool calls, best matches first.
   rpc Search(SearchRequest) returns (SearchResponse);
   // Offers the thread to a teammate (owner only). If the agent is idle, it
   // first writes a briefing for them, as the owner's last turn. The next
   // turns run on the recipient's subscription once they accept.
-  rpc HandoffOffer(HandoffOfferRequest) returns (HandoffOfferResponse);
+  rpc HandoffOffer(HandoffOfferRequest) returns (google.protobuf.Empty);
   // Takes the offered thread (the recipient only): its environment restarts
   // with the recipient's Claude login and secrets, in a new Claude Code
   // session that gets the conversation so far. Refused while the agent works.
-  rpc HandoffAccept(HandoffAcceptRequest) returns (HandoffAcceptResponse);
+  rpc HandoffAccept(ThreadRef) returns (google.protobuf.Empty);
   // Withdraws the pending offer: declined by the recipient, or cancelled by
   // the owner.
-  rpc HandoffDecline(HandoffDeclineRequest) returns (HandoffDeclineResponse);
+  rpc HandoffDecline(ThreadRef) returns (google.protobuf.Empty);
 
   // The thread's pull request (GitLab: merge request) as last fetched from
   // its forge with the owner's token, for everyone; refresh fetches it now.
   rpc PullRequestGet(PullRequestGetRequest) returns (PullRequestGetResponse);
   // Opens a pull request for the thread's pushed branch against its base
   // (owner only, with the owner's token).
-  rpc PullRequestCreate(PullRequestCreateRequest) returns (PullRequestCreateResponse);
+  rpc PullRequestCreate(PullRequestCreateRequest) returns (PullRequest);
   // Links an existing pull request: by number, or the open one whose head is
   // the thread's branch (owner only).
-  rpc PullRequestLink(PullRequestLinkRequest) returns (PullRequestLinkResponse);
+  rpc PullRequestLink(PullRequestLinkRequest) returns (PullRequest);
   // Edits the title or description, marks it draft or ready, requests
   // reviewers (owner only).
-  rpc PullRequestUpdate(PullRequestUpdateRequest) returns (PullRequestUpdateResponse);
-  // Merges it (owner only).
-  rpc PullRequestMerge(PullRequestMergeRequest) returns (PullRequestMergeResponse);
+  rpc PullRequestUpdate(PullRequestUpdateRequest) returns (PullRequest);
+  // Owner only.
+  rpc PullRequestMerge(PullRequestMergeRequest) returns (PullRequest);
   // Comments on it, or replies to a review comment, with the caller's own
   // token (refused without one).
-  rpc PullRequestComment(PullRequestCommentRequest) returns (PullRequestCommentResponse);
+  rpc PullRequestComment(PullRequestCommentRequest) returns (PullRequest);
   // The caller's repositories on the forges they have a token for, for the
   // new-thread composer.
   rpc ListForgeRepos(ListForgeReposRequest) returns (ListForgeReposResponse);
   // Who may be asked for a review and which labels exist on the thread's
   // repository, from its forge with the owner's token (owner only).
-  rpc PullRequestChoices(PullRequestChoicesRequest) returns (PullRequestChoicesResponse);
+  rpc PullRequestChoices(ThreadRef) returns (PullRequestChoicesResponse);
   // Resolves or reopens a review thread, with the caller's own token
   // (refused without one).
-  rpc PullRequestResolve(PullRequestResolveRequest) returns (PullRequestResolveResponse);
+  rpc PullRequestResolve(PullRequestResolveRequest) returns (PullRequest);
   // Gives a thread without a repository one (owner only, not while the agent
   // works): the environment restarts with the folder as a checkout of the
   // thread branch, its files kept as uncommitted changes. Until a checkout of
   // it succeeded, the repository can be changed, or removed (empty repo_url).
-  rpc AddRepository(AddRepositoryRequest) returns (AddRepositoryResponse);
-  // Gives the thread a title of the owner's choosing.
-  rpc RenameThread(RenameThreadRequest) returns (RenameThreadResponse);
+  rpc AddRepository(AddRepositoryRequest) returns (google.protobuf.Empty);
+  // Owner only.
+  rpc RenameThread(RenameThreadRequest) returns (google.protobuf.Empty);
 }
 
 service UserService {
-  rpc Me(MeRequest) returns (MeResponse);
-  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  rpc Me(google.protobuf.Empty) returns (MeResponse);
+  rpc ListUsers(google.protobuf.Empty) returns (ListUsersResponse);
   // Signs the phone app in as the caller (docs/mobile.md, "Sign-in"): checks
   // where the app wants its answer and returns that address with a one-time
   // code, which the app trades with its PKCE verifier at POST /auth/app/token.
   // Only a browser's session may, after the person confirmed it on /app.
   rpc AppAuthorize(AppAuthorizeRequest) returns (AppAuthorizeResponse);
   // The phones the caller is signed in on, newest first.
-  rpc ListAppSessions(ListAppSessionsRequest) returns (ListAppSessionsResponse);
+  rpc ListAppSessions(google.protobuf.Empty) returns (ListAppSessionsResponse);
   // Signs one of the caller's phones out: its token, open streams and push
   // subscription end at once. The app signs itself out with it too.
-  rpc RevokeAppSession(RevokeAppSessionRequest) returns (RevokeAppSessionResponse);
+  rpc RevokeAppSession(RevokeAppSessionRequest) returns (google.protobuf.Empty);
 }
 
 // SettingsService is the caller's own harness accounts and secrets, and the
 // team's secrets. Secret and API key values are write-only: no RPC ever
 // returns them.
 service SettingsService {
-  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+  rpc GetSettings(google.protobuf.Empty) returns (GetSettingsResponse);
   // Chooses how a harness signs in. Applies to environments started
   // afterwards. An API key, when given, replaces the stored one.
-  rpc SetAuthMethod(SetAuthMethodRequest) returns (SetAuthMethodResponse);
-  // Creates or replaces a secret, passed to all the caller's environments as
-  // an environment variable. Reserved names (harness credentials) are refused.
-  rpc SetSecret(SetSecretRequest) returns (SetSecretResponse);
-  rpc DeleteSecret(DeleteSecretRequest) returns (DeleteSecretResponse);
-  // The profile of the caller's new threads that don't name one.
-  rpc SetDefaultProfile(SetDefaultProfileRequest) returns (SetDefaultProfileResponse);
-  // Team secrets go to every environment of every user, before their own
-  // secrets, so a user's secret of the same name wins. Anyone signed in lists,
-  // sets, replaces and deletes them; the same names are refused.
-  rpc ListTeamSecrets(ListTeamSecretsRequest) returns (ListTeamSecretsResponse);
-  rpc SetTeamSecret(SetTeamSecretRequest) returns (SetTeamSecretResponse);
-  rpc DeleteTeamSecret(DeleteTeamSecretRequest) returns (DeleteTeamSecretResponse);
-  // A terminal in the caller's login environment: a small pod that mounts
-  // only the caller's harness config volume, started on demand. It runs the
-  // harness's login or logout command. Output streams until it exits.
-  rpc OpenLoginTerminal(OpenLoginTerminalRequest) returns (stream OpenTerminalResponse);
-  rpc WriteLoginTerminal(WriteLoginTerminalRequest) returns (WriteTerminalResponse);
-  rpc ResizeLoginTerminal(ResizeLoginTerminalRequest) returns (ResizeTerminalResponse);
+  rpc SetAuthMethod(SetAuthMethodRequest) returns (google.protobuf.Empty);
+  // Creates or replaces a secret, passed as an environment variable to all the
+  // caller's environments, or with `team` to everyone's, where a user's own of
+  // the same name wins. Anyone signed in may change the team's. Reserved names
+  // (harness credentials) are refused.
+  rpc SetSecret(SetSecretRequest) returns (google.protobuf.Empty);
+  rpc DeleteSecret(DeleteSecretRequest) returns (google.protobuf.Empty);
   // The name and email of commits in the caller's environments; empty ones
   // fall back to their sign-in's. Applies to environments started afterwards.
-  rpc SetGitIdentity(SetGitIdentityRequest) returns (SetGitIdentityResponse);
+  rpc SetGitIdentity(SetGitIdentityRequest) returns (google.protobuf.Empty);
   // What the caller's new threads start with when they don't say.
-  rpc SetThreadDefaults(SetThreadDefaultsRequest) returns (SetThreadDefaultsResponse);
+  rpc SetThreadDefaults(ThreadDefaults) returns (google.protobuf.Empty);
   // Workload identity: Banda as an OIDC issuer of short-lived tokens naming
   // each thread's owner, for the audiences the team adds (none: off). Anyone
   // signed in lists, adds and removes audiences; running threads get the
   // change within seconds.
-  rpc GetWorkloadIdentity(GetWorkloadIdentityRequest) returns (GetWorkloadIdentityResponse);
-  rpc AddIdTokenAudience(AddIdTokenAudienceRequest) returns (AddIdTokenAudienceResponse);
-  rpc RemoveIdTokenAudience(RemoveIdTokenAudienceRequest) returns (RemoveIdTokenAudienceResponse);
+  rpc GetWorkloadIdentity(google.protobuf.Empty) returns (GetWorkloadIdentityResponse);
+  rpc AddIdTokenAudience(AudienceRef) returns (google.protobuf.Empty);
+  rpc RemoveIdTokenAudience(AudienceRef) returns (google.protobuf.Empty);
   // GitHub: the team's GitHub App (one per Banda, set up by anyone signed in)
   // and the caller's connection to it. Its keys and tokens stay in the API.
-  rpc GetGitHub(GetGitHubRequest) returns (GetGitHubResponse);
+  rpc GetGitHub(google.protobuf.Empty) returns (GetGitHubResponse);
   // A manifest for the browser to post to the forge, which creates the app and
   // returns to /github/app; see internal/api/github.go.
   rpc GitHubAppManifest(GitHubAppManifestRequest) returns (GitHubAppManifestResponse);
   // The accounts the app is installed on (asks the forge, cached for a minute).
   rpc ListGitHubInstallations(ListGitHubInstallationsRequest) returns (ListGitHubInstallationsResponse);
   // Banda forgets the app; it stays on the forge, where its owner deletes it.
-  rpc RemoveGitHubApp(RemoveGitHubAppRequest) returns (RemoveGitHubAppResponse);
+  rpc RemoveGitHubApp(google.protobuf.Empty) returns (google.protobuf.Empty);
   // Revokes the caller's connection at the forge and forgets it.
-  rpc DisconnectGitHub(DisconnectGitHubRequest) returns (DisconnectGitHubResponse);
+  rpc DisconnectGitHub(google.protobuf.Empty) returns (google.protobuf.Empty);
   // GitLab: the team's OAuth application per GitLab host (made by hand on
   // GitLab, its ID and secret pasted here) and the caller's connections.
-  rpc GetGitLab(GetGitLabRequest) returns (GetGitLabResponse);
+  rpc GetGitLab(google.protobuf.Empty) returns (GetGitLabResponse);
   // Verifies the application's ID and secret with GitLab and keeps them.
-  rpc SetGitLabApp(SetGitLabAppRequest) returns (SetGitLabAppResponse);
+  rpc SetGitLabApp(SetGitLabAppRequest) returns (google.protobuf.Empty);
   // Banda forgets the application and everyone's connections through it.
-  rpc RemoveGitLabApp(RemoveGitLabAppRequest) returns (RemoveGitLabAppResponse);
+  rpc RemoveGitLabApp(RemoveGitLabAppRequest) returns (google.protobuf.Empty);
   // Revokes both of the caller's grants on the host at GitLab and forgets them.
-  rpc DisconnectGitLab(DisconnectGitLabRequest) returns (DisconnectGitLabResponse);
+  rpc DisconnectGitLab(DisconnectGitLabRequest) returns (google.protobuf.Empty);
 }
 
 // RunnerService is dialed by the runner inside each sandbox pod, so the API
@@ -254,15 +232,24 @@ service SettingsService {
 service RunnerService {
   rpc Connect(stream ConnectRequest) returns (stream ConnectResponse);
   // The changes a fork starts from, applied once after the first checkout.
-  rpc ForkPatch(ForkPatchRequest) returns (ForkPatchResponse);
+  rpc ForkPatch(RunnerAuth) returns (ForkPatchResponse);
   // Identity tokens for the thread's owner, one per audience of the team's.
   // Only for a connected thread runner; fetched again on IdTokensChanged.
-  rpc IdTokens(IdTokensRequest) returns (IdTokensResponse);
+  rpc IdTokens(RunnerAuth) returns (IdTokensResponse);
   // A short-lived credential for git, for the thread's own repository only:
   // the GitHub App's installation token, as the owner may use it, or on GitLab
   // the owner's git-only OAuth token. Refused with
   // a reason a person can act on.
-  rpc GitCredential(GitCredentialRequest) returns (GitCredentialResponse);
+  rpc GitCredential(RunnerAuth) returns (GitCredentialResponse);
+}
+
+// The request of every RPC that needs no more than the thread.
+message ThreadRef {
+  string thread_id = 1;
+}
+
+message ThreadList {
+  repeated Thread threads = 1;
 }
 
 enum Status {
@@ -304,11 +291,10 @@ message Thread {
   bool settled = 15;
   // Teammate turn requests waiting for the owner's approval.
   int32 turn_requests = 18;
-  // Teammates start turns without the owner's approval.
   bool trusted = 19;
   // The thread has events the caller hasn't seen (see InboxMarkRead).
   bool unread = 16;
-  // The latest thing that happened, for passers-by. Set in lists only.
+  // Set in lists only.
   TeamActivity activity = 20;
   // Users with the thread open right now. Set by TeamWatch only.
   repeated string present_user_ids = 21;
@@ -318,18 +304,14 @@ message Thread {
   // origin (see EnvironmentRecreate).
   bool environment_deleted = 23;
   PermissionMode permission_mode = 24;
-  // The agent waits for an answer to a permission request.
   bool permission_pending = 25;
-  // Set if the thread was forked from another one.
   ForkOrigin forked_from = 28;
-  // Shared by the threads started together by one Race or Fork.
+  // Shared by the threads started together (CreateThreads, Fork).
   string race_id = 29;
-  // The thread this one was spawned from, if any.
   string parent_id = 26;
   string parent_title = 27;
   // A GitHub pull request for the branch, once it is pushed.
   string pull_request_url = 30;
-  // Who the agent works with, see AgentSettings.
   string profile = 31;
   // Other recent, unsettled threads on the same repository and base branch
   // whose diffs change some of the same files. Set by GetThread and TeamWatch.
@@ -343,7 +325,6 @@ message Thread {
   // The teammate the owner offered the thread to, until they accept or
   // decline (see HandoffOffer).
   string handoff_to = 35;
-  // The linked pull request (GitLab: merge request), as last fetched.
   PullRequestSummary pull_request = 36;
   // The forge of the repository: "github", "gitlab", or empty when Banda
   // doesn't know it (see FORGE_HOSTS).
@@ -358,18 +339,17 @@ message Thread {
   // Runs Claude Code on the team's Console identity, not the owner's login.
   bool team_identity = 41;
   // While starting: what Kubernetes says its pod waits on, as EnvWaiting. In
-  // ListThreads, ListMentioned and TeamWatch; never stored.
+  // ListThreads, InboxWatch and TeamWatch; never stored.
   string env_waiting = 40;
 }
 
-// Another thread that changes some of the same files (see Thread.overlaps).
+// See Thread.overlaps.
 message Overlap {
   string thread_id = 1;
   string title = 2;
   string owner_id = 3;
   // Not set in an Event.
   Status status = 4;
-  // The files both diffs change, sorted.
   repeated string paths = 5;
 }
 
@@ -435,15 +415,14 @@ message Event {
     TurnEnded turn_ended = 16;
     StatusChanged status_changed = 17;
     ModeChanged mode_changed = 18;
-    DiffChanged diff_changed = 19;
+    google.protobuf.Empty diff_changed = 19;
     Notice notice = 20;
     SetupStep setup_step = 21;
     TurnRequest turn_request = 24;
     TurnRequestResolved turn_request_resolved = 25;
     // Ephemeral (seq 0): who is watching the thread.
     PresenceChanged presence_changed = 22;
-    // Ephemeral (seq 0): the actor is typing in the composer.
-    Typing typing = 23;
+    google.protobuf.Empty typing = 23;
     // The owner changed the model or effort (both set), the profile (set
     // when it changed) or both; actor is the owner.
     AgentSettings agent_settings = 26;
@@ -461,7 +440,6 @@ message Event {
     // them than it was told before.
     Overlap overlap = 35;
     PermissionVoted permission_voted = 36;
-    // Someone removed an "always allow" tool or rule.
     PermissionRevoked permission_revoked = 37;
     // The owner offered the thread to a teammate; actor is the owner.
     HandoffOffered handoff_offered = 38;
@@ -478,7 +456,6 @@ message Event {
     // The owner (actor) gave the thread without a repository one, changed it
     // before its first checkout, or removed it (repo_url empty).
     RepoAdded repo_added = 42;
-    // The owner (actor) renamed the thread.
     ThreadRenamed thread_renamed = 43;
     // The agent's task list changed (TaskCreate, TaskUpdate): the whole list.
     // Not part of the chat; the latest is the plan pinned above the composer.
@@ -564,7 +541,6 @@ message Message {
   bool proposal = 7;
 }
 
-// A comment on a line range of the diff.
 message ReviewComment {
   string path = 1;
   // Line numbers in the branch's version of the file, or in the base version
@@ -614,7 +590,6 @@ message AgentText {
   string text = 1;
 }
 
-// Ephemeral streaming chunk of the agent text that is being written.
 message AgentTextDelta {
   string text = 1;
 }
@@ -660,8 +635,6 @@ message ModeChanged {
   string reason = 2;
 }
 
-message DiffChanged {}
-
 // Something the user needs to know or do, e.g. log in to Claude Code.
 message Notice {
   string text = 1;
@@ -685,14 +658,6 @@ message PresenceChanged {
   repeated string user_ids = 1;
 }
 
-message Typing {}
-
-message TypingRequest {
-  string thread_id = 1;
-}
-
-message TypingResponse {}
-
 enum SetupState {
   SETUP_STATE_UNSPECIFIED = 0;
   SETUP_STATE_RUNNING = 1;
@@ -702,24 +667,22 @@ enum SetupState {
   SETUP_STATE_SKIPPED = 4;
 }
 
-message CreateThreadRequest {
-  // Empty: no repository (base_branch is ignored).
+message CreateThreadsRequest {
+  // Empty: no repository (base_branch is ignored), or the parent's.
   string repo_url = 1;
+  // Empty: main, or the parent's branch if that was pushed, else its base.
   string base_branch = 2;
-  string model = 3;
-  string effort = 4;
-  string prompt = 5;
-  // Unspecified: bypass.
-  PermissionMode permission_mode = 6;
-  // Empty: the owner's default profile.
-  string profile = 7;
+  string prompt = 3;
+  // At most 4; none: one with the default (or the parent's) model and effort.
+  repeated RaceTry tries = 4;
+  // Unspecified: bypass. A sub-thread's is its parent's.
+  PermissionMode permission_mode = 5;
+  // Empty: the caller's default profile, or the parent's.
+  string profile = 6;
   // Files uploaded with POST /files, as for Message: the first message's and
   // the first prompt's.
-  repeated Attachment attachments = 8;
-}
-
-message CreateThreadResponse {
-  Thread thread = 1;
+  repeated Attachment attachments = 7;
+  string parent_id = 8;
 }
 
 message ListThreadsRequest {
@@ -727,39 +690,16 @@ message ListThreadsRequest {
   string owner_id = 1;
 }
 
-message ListThreadsResponse {
-  repeated Thread threads = 1;
-}
-
-message GetThreadRequest {
-  string thread_id = 1;
-}
-
-message GetThreadResponse {
-  Thread thread = 1;
-}
-
 message SendMessageRequest {
   string thread_id = 1;
   Message message = 2;
 }
-
-message SendMessageResponse {}
-
-message InterruptRequest {
-  string thread_id = 1;
-}
-
-message InterruptResponse {}
 
 message SetModeRequest {
   string thread_id = 1;
   Mode mode = 2;
 }
 
-message SetModeResponse {}
-
-// The agent's model, effort and profile.
 message AgentSettings {
   string model = 1;
   string effort = 2;
@@ -776,44 +716,23 @@ message SetAgentSettingsRequest {
   string profile = 4;
 }
 
-message SetAgentSettingsResponse {}
-
-message RetryRequest {
-  string thread_id = 1;
-}
-
-message RetryResponse {}
-
-message ApproveTurnRequest {
-  string thread_id = 1;
-  // Seq of the TurnRequest event.
-  int64 request_seq = 2;
-}
-
-message ApproveTurnResponse {}
-
-message DeclineTurnRequest {
+message ResolveTurnRequest {
   string thread_id = 1;
   int64 request_seq = 2;
-  // Optional, shown to the requester.
-  string note = 3;
+  bool approve = 3;
+  // Optional, with a decline: shown to the requester.
+  string note = 4;
 }
-
-message DeclineTurnResponse {}
 
 message TrustRequest {
   string thread_id = 1;
   bool trusted = 2;
 }
 
-message TrustResponse {}
-
 message SetTeamIdentityRequest {
   string thread_id = 1;
   bool on = 2;
 }
-
-message SetTeamIdentityResponse {}
 
 message HandoffOfferRequest {
   string thread_id = 1;
@@ -822,76 +741,15 @@ message HandoffOfferRequest {
   string note = 3;
 }
 
-message HandoffOfferResponse {}
-
-message HandoffAcceptRequest {
-  string thread_id = 1;
-}
-
-message HandoffAcceptResponse {}
-
-message HandoffDeclineRequest {
-  string thread_id = 1;
-}
-
-message HandoffDeclineResponse {}
-
-message SpawnThreadRequest {
-  string parent_id = 1;
-  string prompt = 2;
-  // Defaults: see SpawnThread; repo, model and effort are the parent's.
-  string base_branch = 3;
-  string model = 4;
-  string effort = 5;
-  // Empty: the parent's.
-  string profile = 6;
-  // As CreateThreadRequest's: the first message's and the first prompt's.
-  repeated Attachment attachments = 7;
-}
-
-message SpawnThreadResponse {
-  Thread thread = 1;
-}
-
-message LineageChildrenRequest {
-  string thread_id = 1;
-}
-
-message LineageChildrenResponse {
-  repeated Thread threads = 1;
-}
-
-message ListMentionedRequest {}
-
-message ListMentionedResponse {
-  repeated Thread threads = 1;
-}
-
 message SnoozeRequest {
   string thread_id = 1;
   google.protobuf.Timestamp until = 2;
 }
 
-message SnoozeResponse {}
-
 message SettleRequest {
   string thread_id = 1;
   bool settled = 2;
 }
-
-message SettleResponse {}
-
-message PushRequest {
-  string thread_id = 1;
-}
-
-message PushResponse {}
-
-message EnvironmentRecreateRequest {
-  string thread_id = 1;
-}
-
-message EnvironmentRecreateResponse {}
 
 enum AutoPushState {
   // Nothing reported yet.
@@ -915,40 +773,28 @@ message AutoPush {
   bool branch_pushed = 3;
 }
 
+message TerminalTarget {
+  oneof kind {
+    // The thread's environment (owner only).
+    string thread_id = 1;
+    // The caller's login environment: a small pod that mounts only their
+    // harness config volume, started on demand. It runs the harness's login or
+    // logout command and nothing else.
+    LoginAction login = 2;
+  }
+}
+
 message OpenTerminalRequest {
-  string thread_id = 1;
+  TerminalTarget target = 1;
   uint32 cols = 2;
   uint32 rows = 3;
-  // Empty runs a login shell.
+  // In a thread's environment; empty runs a login shell.
   string command = 4;
 }
 
-message OpenTerminalResponse {
-  // Empty and not exited: a keepalive.
-  bytes data = 1;
-  bool exited = 2;
-  // Before any data: the environment is still starting, and why (see
-  // EnvWaiting). If it can't start, the stream ends with that error.
-  string waiting = 3;
-}
-
 message WriteTerminalRequest {
-  string thread_id = 1;
-  bytes data = 2;
-}
-
-message WriteTerminalResponse {}
-
-message ResizeTerminalRequest {
-  string thread_id = 1;
-  uint32 cols = 2;
-  uint32 rows = 3;
-}
-
-message ResizeTerminalResponse {}
-
-message ListFilesRequest {
-  string thread_id = 1;
+  TerminalTarget target = 1;
+  TerminalInput input = 2;
 }
 
 message ListFilesResponse {
@@ -1001,8 +847,6 @@ message PreviewOpenResponse {
   string url = 1;
 }
 
-message MeRequest {}
-
 message MeResponse {
   User user = 1;
   // This Banda has a team Console identity threads can run on.
@@ -1014,8 +858,6 @@ message MeResponse {
   bool expo_push = 4;
 }
 
-message ListUsersRequest {}
-
 message ListUsersResponse {
   repeated User users = 1;
 }
@@ -1026,7 +868,6 @@ message AppAuthorizeRequest {
   // banda://signin, exp://<loopback or private address>[:port]/--/signin, or
   // one of the API's APP_REDIRECTS.
   string redirect = 2;
-  // The phone's name, for the list of sessions.
   string device = 3;
 }
 
@@ -1045,8 +886,6 @@ message AppSession {
   bool current = 5;
 }
 
-message ListAppSessionsRequest {}
-
 message ListAppSessionsResponse {
   repeated AppSession sessions = 1;
 }
@@ -1054,8 +893,6 @@ message ListAppSessionsResponse {
 message RevokeAppSessionRequest {
   string id = 1;
 }
-
-message RevokeAppSessionResponse {}
 
 enum AuthMethod {
   AUTH_METHOD_UNSPECIFIED = 0;
@@ -1068,7 +905,6 @@ enum AuthMethod {
 
 enum LoginState {
   LOGIN_STATE_UNSPECIFIED = 0;
-  // Never checked.
   LOGIN_STATE_UNKNOWN = 1;
   LOGIN_STATE_LOGGED_IN = 2;
   LOGIN_STATE_LOGGED_OUT = 3;
@@ -1092,13 +928,10 @@ message SecretInfo {
   string updated_by = 3;
 }
 
-message GetSettingsRequest {}
-
 message GetSettingsResponse {
   repeated HarnessAccount accounts = 1;
   repeated SecretInfo secrets = 2;
-  // The profile of new threads that don't name one.
-  string default_profile = 3;
+  repeated SecretInfo team_secrets = 3;
   GitIdentity git_identity = 4;
   ThreadDefaults thread_defaults = 5;
 }
@@ -1110,47 +943,17 @@ message SetAuthMethodRequest {
   string api_key = 3;
 }
 
-message SetAuthMethodResponse {}
-
 message SetSecretRequest {
   // An environment variable name: [A-Z_][A-Z0-9_]*.
   string name = 1;
   string value = 2;
+  bool team = 3;
 }
-
-message SetSecretResponse {}
 
 message DeleteSecretRequest {
   string name = 1;
+  bool team = 2;
 }
-
-message DeleteSecretResponse {}
-
-message SetDefaultProfileRequest {
-  string profile = 1;
-}
-
-message SetDefaultProfileResponse {}
-
-message ListTeamSecretsRequest {}
-
-message ListTeamSecretsResponse {
-  repeated SecretInfo secrets = 1;
-}
-
-message SetTeamSecretRequest {
-  // An environment variable name: [A-Z_][A-Z0-9_]*.
-  string name = 1;
-  string value = 2;
-}
-
-message SetTeamSecretResponse {}
-
-message DeleteTeamSecretRequest {
-  string name = 1;
-}
-
-message DeleteTeamSecretResponse {}
 
 enum LoginAction {
   LOGIN_ACTION_UNSPECIFIED = 0;
@@ -1158,25 +961,7 @@ enum LoginAction {
   LOGIN_ACTION_LOGOUT = 2;
 }
 
-message OpenLoginTerminalRequest {
-  string harness = 1;
-  LoginAction action = 2;
-  uint32 cols = 3;
-  uint32 rows = 4;
-}
-
-message WriteLoginTerminalRequest {
-  string harness = 1;
-  bytes data = 2;
-}
-
-message ResizeLoginTerminalRequest {
-  string harness = 1;
-  uint32 cols = 2;
-  uint32 rows = 3;
-}
-
-// A one-line summary of a thread's latest notable event.
+// A thread's latest notable event.
 message TeamActivity {
   // User id, "agent" or "system", as in Event.
   string actor = 1;
@@ -1185,8 +970,6 @@ message TeamActivity {
   google.protobuf.Timestamp time = 3;
 }
 
-message TeamWatchRequest {}
-
 message TeamWatchResponse {
   // Threads updated in the last 7 days, not settled by their owners, most
   // recently updated first. Without diffs.
@@ -1194,8 +977,6 @@ message TeamWatchResponse {
   // Nothing else is set: skip it.
   bool keepalive = 2;
 }
-
-message BriefRequest {}
 
 message BriefResponse {
   google.protobuf.Timestamp since = 1;
@@ -1226,13 +1007,10 @@ message BriefSeenRequest {
   google.protobuf.Timestamp until = 1;
 }
 
-message BriefSeenResponse {}
-
-message InboxWatchRequest {}
-
 message InboxWatchResponse {
-  // As ListThreads and ListMentioned return them.
+  // The caller's, as ListThreads returns them.
   repeated Thread threads = 1;
+  // Other users' threads in which the caller is mentioned and hasn't answered.
   repeated Thread mentioned = 2;
   // What the caller can decide now, oldest first.
   repeated Decision decisions = 3;
@@ -1253,12 +1031,6 @@ message Decision {
   Event request = 2;
 }
 
-message InboxMarkReadRequest {
-  string thread_id = 1;
-}
-
-message InboxMarkReadResponse {}
-
 message PushSubscribeRequest {
   // From PushSubscription.toJSON(): the push service's URL and the keys
   // payloads are encrypted to (RFC 8291). Or the phone app's Expo push token,
@@ -1271,27 +1043,15 @@ message PushSubscribeRequest {
   repeated string kinds = 4;
 }
 
-message PushSubscribeResponse {}
-
-message PushUnsubscribeRequest {
+message PushEndpoint {
   string endpoint = 1;
 }
-
-message PushUnsubscribeResponse {}
-
-message PushTestRequest {
-  string endpoint = 1;
-}
-
-message PushTestResponse {}
 
 message ReportActiveRequest {
   // An id the tab made up.
   string tab = 1;
   string path = 2;
 }
-
-message ReportActiveResponse {}
 
 message WatchThreadRequest {
   string thread_id = 1;
@@ -1365,16 +1125,12 @@ message PermissionAnswerRequest {
   string rule = 8;
 }
 
-message PermissionAnswerResponse {}
-
 message PermissionVoteRequest {
   string thread_id = 1;
   string request_id = 2;
   // As PermissionAnswerRequest.answers. Empty withdraws the vote.
   map<string, string> answers = 3;
 }
-
-message PermissionVoteResponse {}
 
 // The actor's vote on a pending question; replaces their previous one.
 message PermissionVoted {
@@ -1388,8 +1144,6 @@ message PermissionRevokeRequest {
   string rule = 2;
 }
 
-message PermissionRevokeResponse {}
-
 message PermissionRevoked {
   string rule = 1;
 }
@@ -1398,8 +1152,6 @@ message PermissionSetModeRequest {
   string thread_id = 1;
   PermissionMode mode = 2;
 }
-
-message PermissionSetModeResponse {}
 
 message PermissionModeChanged {
   PermissionMode mode = 1;
@@ -1439,18 +1191,17 @@ message ConnectRequest {
     HttpTunnel http_tunnel = 8;
     // The listening ports, sent at start and whenever they change.
     PreviewPorts preview_ports = 9;
-    // Answers a Ping.
-    Pong pong = 10;
+    google.protobuf.Empty pong = 10;
     // The result of a Push before a suspend, whether or not it changed.
     AutoPush pushed = 15;
   }
 }
 
-// The API asks a connected runner whether it still answers before letting
-// another connection with the same token replace it.
-message Ping {}
-
-message Pong {}
+// The request of the runner's unary RPCs.
+message RunnerAuth {
+  string thread_id = 1;
+  string token = 2;
+}
 
 message Hello {
   // Set by thread environments.
@@ -1472,8 +1223,12 @@ message Ready {
 }
 
 message TerminalOutput {
+  // Empty and not exited: a keepalive.
   bytes data = 1;
   bool exited = 2;
+  // From the API, before any data: the environment is still starting, and why
+  // (see EnvWaiting). If it can't start, the stream ends with that error.
+  string waiting = 3;
 }
 
 message Diff {
@@ -1487,7 +1242,6 @@ message FileResponse {
   bool truncated = 3;
   string content = 4;
   bool binary = 5;
-  // Set if the request failed.
   string error = 6;
 }
 
@@ -1495,21 +1249,20 @@ message FileResponse {
 message ConnectResponse {
   oneof kind {
     Prompt prompt = 1;
-    Stop stop = 2;
+    google.protobuf.Empty stop = 2;
     Push push = 3;
     TerminalOpen terminal_open = 4;
     TerminalInput terminal_input = 5;
-    TerminalResize terminal_resize = 6;
-    TerminalClose terminal_close = 7;
+    google.protobuf.Empty terminal_close = 7;
     FileRequest file_request = 8;
     // Sent on connect and on every change. The runner restarts the agent with
     // them when no turn is running.
     AgentSettings agent_settings = 9;
     HttpTunnel http_tunnel = 11;
     PermissionCommand permission = 14;
-    Ping ping = 15;
+    google.protobuf.Empty ping = 15;
     // Sent on connect and when the team's audiences change: fetch IdTokens.
-    IdTokensChanged id_tokens_changed = 16;
+    google.protobuf.Empty id_tokens_changed = 16;
   }
 }
 
@@ -1542,9 +1295,6 @@ message AttachmentImage {
   bytes data = 2;
 }
 
-// Interrupts the current turn.
-message Stop {}
-
 // Push the thread branch and report the result as a notice.
 message Push {
   // Before the environment is suspended: once the push before (if any) is
@@ -1559,16 +1309,12 @@ message TerminalOpen {
   string command = 3;
 }
 
+// Keystrokes, or with cols and rows the terminal's new size.
 message TerminalInput {
   bytes data = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
 }
-
-message TerminalResize {
-  uint32 cols = 1;
-  uint32 rows = 2;
-}
-
-message TerminalClose {}
 
 // Lists the checkout's files, or reads `path` from it.
 message FileRequest {
@@ -1596,7 +1342,7 @@ message PreviewPorts {
   repeated PreviewPort ports = 1;
 }
 
-// One thread of a Race or Fork; empty fields keep the default (or the
+// One of the threads CreateThreads or Fork starts; empty fields keep the default (or the
 // forked thread's) model and effort.
 message RaceTry {
   string model = 1;
@@ -1609,29 +1355,6 @@ message ForkRequest {
   string prompt = 2;
   // Empty: one fork with the source's model and effort. At most 4.
   repeated RaceTry tries = 3;
-}
-
-message ForkResponse {
-  repeated Thread threads = 1;
-}
-
-message RaceRequest {
-  // Empty: no repository, as for CreateThread.
-  string repo_url = 1;
-  string base_branch = 2;
-  string prompt = 3;
-  // 2 to 4.
-  repeated RaceTry tries = 4;
-  // Every try's; unspecified: bypass.
-  PermissionMode permission_mode = 5;
-  // Every try's; empty: the caller's default profile.
-  string profile = 6;
-  // Every try's first message's, as for CreateThread.
-  repeated Attachment attachments = 7;
-}
-
-message RaceResponse {
-  repeated Thread threads = 1;
 }
 
 message RaceCompareRequest {
@@ -1650,32 +1373,12 @@ message RaceEntry {
   int32 turns = 2;
   double cost_usd = 3;
   int64 duration_ms = 4;
-  // The agent's latest reply.
   string reply = 5;
-}
-
-message RaceListRequest {}
-
-message RaceListResponse {
-  // Grouped by race_id, newest race first.
-  repeated Thread threads = 1;
-}
-
-message RacePickRequest {
-  string thread_id = 1;
-}
-
-message RacePickResponse {}
-
-message ForkPatchRequest {
-  string thread_id = 1;
-  string token = 2;
 }
 
 message ForkPatchResponse {
   // Empty if the thread is not a fork. A unified diff (git apply).
   string patch = 1;
-  // The commit message for it.
   string message = 2;
 }
 
@@ -1683,7 +1386,6 @@ enum SearchKind {
   SEARCH_KIND_UNSPECIFIED = 0;
   // Messages and turn requests by people (and agents posting through MCP).
   SEARCH_KIND_PEOPLE = 1;
-  // The agent's text.
   SEARCH_KIND_AGENT = 2;
   // Tool calls and review comments.
   SEARCH_KIND_CODE = 3;
@@ -1874,18 +1576,10 @@ message PullRequestCreateRequest {
   repeated string labels = 6;
 }
 
-message PullRequestCreateResponse {
-  PullRequest pull_request = 1;
-}
-
 message PullRequestLinkRequest {
   string thread_id = 1;
   // 0: the open one whose head is the thread's branch.
   int32 number = 2;
-}
-
-message PullRequestLinkResponse {
-  PullRequest pull_request = 1;
 }
 
 message PullRequestUpdateRequest {
@@ -1900,18 +1594,10 @@ message PullRequestUpdateRequest {
   repeated string remove_labels = 7;
 }
 
-message PullRequestUpdateResponse {
-  PullRequest pull_request = 1;
-}
-
 message PullRequestMergeRequest {
   string thread_id = 1;
   // One of PullRequest.merge_methods.
   string method = 2;
-}
-
-message PullRequestMergeResponse {
-  PullRequest pull_request = 1;
 }
 
 message PullRequestCommentRequest {
@@ -1919,10 +1605,6 @@ message PullRequestCommentRequest {
   string body = 2;
   // Reply in the thread of this review comment (PullRequestComment.id).
   string reply_to = 3;
-}
-
-message PullRequestCommentResponse {
-  PullRequest pull_request = 1;
 }
 
 message ListForgeReposRequest {
@@ -1951,10 +1633,6 @@ message ForgeRepo {
   string forge = 4;
 }
 
-message PullRequestChoicesRequest {
-  string thread_id = 1;
-}
-
 message PullRequestChoicesResponse {
   // Logins (GitLab: usernames) of the repository's collaborators (GitLab:
   // project members).
@@ -1967,10 +1645,6 @@ message PullRequestResolveRequest {
   // PullRequestComment.thread_id.
   string review_thread = 2;
   bool resolved = 3;
-}
-
-message PullRequestResolveResponse {
-  PullRequest pull_request = 1;
 }
 
 message GitIdentity {
@@ -1986,20 +1660,15 @@ message SetGitIdentityRequest {
   string email = 2;
 }
 
-message SetGitIdentityResponse {}
-
-// Empty (unspecified) uses Banda's default.
+// What the caller's new threads start with when they don't say. Empty
+// (unspecified) uses Banda's default.
 message ThreadDefaults {
   string model = 1;
   string effort = 2;
   PermissionMode permission_mode = 3;
+  // Always set.
+  string profile = 4;
 }
-
-message SetThreadDefaultsRequest {
-  ThreadDefaults defaults = 1;
-}
-
-message SetThreadDefaultsResponse {}
 
 message RepoAdded {
   string repo_url = 1;
@@ -2015,8 +1684,6 @@ message RenameThreadRequest {
   string title = 2;
 }
 
-message RenameThreadResponse {}
-
 message AddRepositoryRequest {
   string thread_id = 1;
   // Empty removes a repository never checked out.
@@ -2025,19 +1692,9 @@ message AddRepositoryRequest {
   string base_branch = 3;
 }
 
-message AddRepositoryResponse {}
-
-message IdTokensChanged {}
-
-message IdTokensRequest {
-  string thread_id = 1;
-  string token = 2;
-}
-
 message IdTokensResponse {
   // Every audience's; files of audiences not listed go.
   repeated IdToken tokens = 1;
-  // When to fetch again.
   int32 refresh_seconds = 2;
 }
 
@@ -2049,8 +1706,6 @@ message IdToken {
   string token = 3;
   google.protobuf.Timestamp expires_at = 4;
 }
-
-message GetWorkloadIdentityRequest {}
 
 message GetWorkloadIdentityResponse {
   // PUBLIC_URL: the iss claim and where discovery is.
@@ -2066,25 +1721,14 @@ message GetWorkloadIdentityResponse {
 
 message IdTokenAudience {
   string audience = 1;
-  // Where thread pods find its token.
   string path = 2;
   google.protobuf.Timestamp added_at = 3;
   string added_by = 4;
 }
 
-message AddIdTokenAudienceRequest {
+message AudienceRef {
   string audience = 1;
 }
-
-message AddIdTokenAudienceResponse {}
-
-message RemoveIdTokenAudienceRequest {
-  string audience = 1;
-}
-
-message RemoveIdTokenAudienceResponse {}
-
-message GetGitHubRequest {}
 
 message GetGitHubResponse {
   // Unset: no GitHub App yet.
@@ -2186,26 +1830,11 @@ message GitHubInstallation {
   string manage_url = 5;
 }
 
-message RemoveGitHubAppRequest {}
-
-message RemoveGitHubAppResponse {}
-
-message DisconnectGitHubRequest {}
-
-message DisconnectGitHubResponse {}
-
-message GitCredentialRequest {
-  string thread_id = 1;
-  string token = 2;
-}
-
 message GitCredentialResponse {
   string username = 1;
   string password = 2;
   google.protobuf.Timestamp expires_at = 3;
 }
-
-message GetGitLabRequest {}
 
 message GetGitLabResponse {
   // GitLab hosts: gitlab.com and FORGE_HOSTS', gitlab.com first.
@@ -2266,16 +1895,10 @@ message SetGitLabAppRequest {
   bool replace = 4;
 }
 
-message SetGitLabAppResponse {}
-
 message RemoveGitLabAppRequest {
   string host = 1;
 }
 
-message RemoveGitLabAppResponse {}
-
 message DisconnectGitLabRequest {
   string host = 1;
 }
-
-message DisconnectGitLabResponse {}

@@ -52,7 +52,7 @@ test('the inbox lists what I can decide: my agent’s permission requests and pl
 	await mine.latest('turn');
 	await theirs.latest('');
 	const seq = mine.last()!.decisions[0].request!.seq;
-	await alice.threads.declineTurn({ threadId: t.id, requestSeq: seq });
+	await alice.threads.resolveTurn({ threadId: t.id, requestSeq: seq });
 	await mine.latest('');
 	mine.stop();
 	theirs.stop();
@@ -146,7 +146,7 @@ test('the Decisions page works on a phone: the cards’ own buttons answer', asy
 test('the sidebar: a finished thread is Ready, one blocked on me Needs input and waits for me; a race is one row; the title counts them', async ({ as }) => {
 	const alice = as('alice');
 	const [done, blocked] = [await alice.create({ prompt: 'e2e: done' }), await alice.create({ prompt: 'e2e: permissions', permissionMode: PermissionMode.ASK })];
-	const { threads } = await alice.threads.race({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', tries: [{}, {}] });
+	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race', tries: [{}, {}] });
 	await Promise.all([done, blocked, ...threads.map((t) => alice.thread(t.id))].map((t) => t.waitForStatus(Status.AWAITING_INPUT)));
 	const page = await alice.page();
 	await page.goto('/settings'); // a page that marks nothing read

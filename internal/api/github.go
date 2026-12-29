@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -384,7 +385,7 @@ const noGitToken = "an https remote needs a GIT_TOKEN secret"
 // pod is gone (the runner connects before it clones and pushes only while
 // connected). Every credential handed out is redacted from what the runner
 // sends while it is valid (redact.go).
-func (s *Service) GitCredential(ctx context.Context, req *bandav1.GitCredentialRequest) (*bandav1.GitCredentialResponse, error) {
+func (s *Service) GitCredential(ctx context.Context, req *bandav1.RunnerAuth) (*bandav1.GitCredentialResponse, error) {
 	res, err := s.gitCredential(ctx, req)
 	if err == nil {
 		var expires time.Time
@@ -396,7 +397,7 @@ func (s *Service) GitCredential(ctx context.Context, req *bandav1.GitCredentialR
 	return res, err
 }
 
-func (s *Service) gitCredential(ctx context.Context, req *bandav1.GitCredentialRequest) (*bandav1.GitCredentialResponse, error) {
+func (s *Service) gitCredential(ctx context.Context, req *bandav1.RunnerAuth) (*bandav1.GitCredentialResponse, error) {
 	t, err := s.runnerThread(ctx, req.ThreadId, req.Token)
 	if err != nil {
 		return nil, err
@@ -474,7 +475,7 @@ func githubHosts() []string {
 	return append([]string{"github.com"}, hosts...)
 }
 
-func (s *Service) GetGitHub(ctx context.Context, _ *bandav1.GetGitHubRequest) (*bandav1.GetGitHubResponse, error) {
+func (s *Service) GetGitHub(ctx context.Context, _ *emptypb.Empty) (*bandav1.GetGitHubResponse, error) {
 	res := &bandav1.GetGitHubResponse{Hosts: githubHosts()}
 	s.gh.mu.Lock()
 	if r, ok := s.gh.refusals[user(ctx)]; ok && time.Since(r.at) < time.Hour {
@@ -610,7 +611,7 @@ func (s *Service) ListGitHubInstallations(ctx context.Context, req *bandav1.List
 
 // RemoveGitHubApp forgets the app and everyone's connections to it: their
 // tokens are the app's. Postgres records who did it.
-func (s *Service) RemoveGitHubApp(ctx context.Context, _ *bandav1.RemoveGitHubAppRequest) (*bandav1.RemoveGitHubAppResponse, error) {
+func (s *Service) RemoveGitHubApp(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
 	a, _ := s.gitHubApp(ctx)
 	change := store.GitHubAppChange{Action: "removed", By: user(ctx)}
 	if a != nil {
@@ -632,7 +633,7 @@ func (s *Service) RemoveGitHubApp(ctx context.Context, _ *bandav1.RemoveGitHubAp
 		return nil, err
 	}
 	slog.Info("github app removed", "by", user(ctx), "slug", change.WasSlug)
-	return &bandav1.RemoveGitHubAppResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 func (s *Service) forgetConnection(ctx context.Context, userID, host string) error {
@@ -645,10 +646,10 @@ func (s *Service) forgetConnection(ctx context.Context, userID, host string) err
 
 // DisconnectGitHub revokes the caller's authorization of the app on the
 // forge, then forgets it. A connection already refused needs no revoking.
-func (s *Service) DisconnectGitHub(ctx context.Context, _ *bandav1.DisconnectGitHubRequest) (*bandav1.DisconnectGitHubResponse, error) {
+func (s *Service) DisconnectGitHub(ctx context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
 	a, err := s.gitHubApp(ctx)
 	if a == nil {
-		return &bandav1.DisconnectGitHubResponse{}, err
+		return &emptypb.Empty{}, err
 	}
 	token, err := s.userToken(ctx, user(ctx), a)
 	if err != nil && !errors.Is(err, forge.ErrRevoked) {
@@ -659,7 +660,7 @@ func (s *Service) DisconnectGitHub(ctx context.Context, _ *bandav1.DisconnectGit
 			return nil, forgeError(err)
 		}
 	}
-	return &bandav1.DisconnectGitHubResponse{}, s.forgetConnection(ctx, user(ctx), a.Host)
+	return &emptypb.Empty{}, s.forgetConnection(ctx, user(ctx), a.Host)
 }
 
 // GitHubHandler serves the browser's side of the app's flows, returning to

@@ -31,7 +31,7 @@ func newAPI() bandav1connect.RunnerServiceClient {
 var askCredential = func(ctx context.Context) (*bandav1.GitCredentialResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	return newAPI().GitCredential(ctx, &bandav1.GitCredentialRequest{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
+	return newAPI().GitCredential(ctx, &bandav1.RunnerAuth{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
 }
 
 // refusal is why the API gave no credential, for a person to act on.

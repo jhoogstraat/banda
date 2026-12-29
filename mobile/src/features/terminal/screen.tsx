@@ -1,7 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { api } from '@/api/client';
 import { inbox } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { useThread } from '@/state/thread';
@@ -20,11 +19,7 @@ export function TerminalScreen() {
 			<ThreadGate open={open}>
 				{(thread) =>
 					thread.ownerId === me ? (
-						<Terminal
-							open={(size, signal) => api.openTerminal({ threadId, ...size }, { signal })}
-							write={(data) => api.writeTerminal({ threadId, data })}
-							resize={(cols, rows) => api.resizeTerminal({ threadId, cols, rows })}
-						/>
+						<Terminal kind={{ case: 'threadId', value: threadId }} />
 					) : (
 						<Empty icon="terminal" title="Only the thread owner can open the terminal." />
 					)

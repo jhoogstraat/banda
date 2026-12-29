@@ -10,7 +10,7 @@ test('attachments: a chat message’s image is folded into the next prompt as an
 	await bobs.send('@agent one more', { mentionsAgent: true, attachments: [{ id: await bob.attach('notes.md', '', '# Notes\nuse ``` fences\n') }] });
 	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
 	const seq = (await t.events()).filter((e) => e.kind.case === 'turnRequest').at(-1)!.seq;
-	await t.turn(() => t.user.threads.approveTurn({ threadId: t.id, requestSeq: seq }));
+	await t.turn(() => t.user.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }));
 	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 1 text files');
 	expect((await t.of('message')).find((m) => m.attachments.length)?.attachments[0].name).toBe('dot.png');
 	const { events } = await t.user.threads.history({ threadId: t.id, beforeSeq: 1000000n, limit: 500 });
@@ -42,7 +42,7 @@ test('a new thread’s and a race’s first message take attachments: images wai
 	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 1 text files');
 	expect((await t.of('message'))[0].attachments.map((a) => a.name)).toEqual(['dot.png', 'notes.md']);
 
-	const { threads } = await alice.threads.race({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race these', tries: [{}, {}], attachments: [image] });
+	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e: race these', tries: [{}, {}], attachments: [image] });
 	for (const r of threads) {
 		const tr = alice.thread(r.id);
 		await tr.waitForStatus(Status.AWAITING_INPUT);

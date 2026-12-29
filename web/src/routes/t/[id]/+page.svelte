@@ -145,7 +145,7 @@
 	async function load() {
 		clearTimeout(timer);
 		try {
-			thread = (await api.getThread({ threadId: id })).thread;
+			thread = await api.getThread({ threadId: id });
 			if (error === loadError) error = '';
 			loadError = '';
 		} catch (e) {

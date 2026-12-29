@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
@@ -215,22 +216,22 @@ func (s *Service) onPage(u, path string) bool {
 	return on && (!thread || s.present[id][u] > 0)
 }
 
-func (s *Service) ReportActive(ctx context.Context, req *bandav1.ReportActiveRequest) (*bandav1.ReportActiveResponse, error) {
+func (s *Service) ReportActive(ctx context.Context, req *bandav1.ReportActiveRequest) (*emptypb.Empty, error) {
 	u := user(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if req.Path == "" {
 		delete(s.active[u], req.Tab)
-		return &bandav1.ReportActiveResponse{}, nil
+		return &emptypb.Empty{}, nil
 	}
 	if s.active[u] == nil {
 		s.active[u] = map[string]activity{}
 	}
 	s.active[u][req.Tab] = activity{path: req.Path, until: time.Now().Add(activeFor)}
-	return &bandav1.ReportActiveResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeRequest) (*bandav1.PushSubscribeResponse, error) {
+func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeRequest) (*emptypb.Empty, error) {
 	if strings.HasPrefix(req.Endpoint, "Expo") {
 		if !s.ExpoPush {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errExpoOff.Error())
@@ -266,14 +267,14 @@ func (s *Service) PushSubscribe(ctx context.Context, req *bandav1.PushSubscribeR
 		return nil, err
 	}
 	s.watchPush(ctx, u)
-	return &bandav1.PushSubscribeResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) PushUnsubscribe(ctx context.Context, req *bandav1.PushUnsubscribeRequest) (*bandav1.PushUnsubscribeResponse, error) {
-	return &bandav1.PushUnsubscribeResponse{}, s.store.DeletePushSubscription(ctx, req.Endpoint, user(ctx))
+func (s *Service) PushUnsubscribe(ctx context.Context, req *bandav1.PushEndpoint) (*emptypb.Empty, error) {
+	return &emptypb.Empty{}, s.store.DeletePushSubscription(ctx, req.Endpoint, user(ctx))
 }
 
-func (s *Service) PushTest(ctx context.Context, req *bandav1.PushTestRequest) (*bandav1.PushTestResponse, error) {
+func (s *Service) PushTest(ctx context.Context, req *bandav1.PushEndpoint) (*emptypb.Empty, error) {
 	subs, err := s.store.PushSubscriptions(ctx, user(ctx))
 	if err != nil {
 		return nil, err
@@ -288,5 +289,5 @@ func (s *Service) PushTest(ctx context.Context, req *bandav1.PushTestRequest) (*
 	} else if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err.Error())
 	}
-	return &bandav1.PushTestResponse{}, nil
+	return &emptypb.Empty{}, nil
 }

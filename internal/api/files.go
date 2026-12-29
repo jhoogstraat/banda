@@ -13,7 +13,7 @@ import (
 // Everyone can read every thread, so everyone can read its files. The runner
 // redacts the content; it passes through here unlogged.
 
-func (s *Service) ListFiles(ctx context.Context, req *bandav1.ListFilesRequest) (*bandav1.ListFilesResponse, error) {
+func (s *Service) ListFiles(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.ListFilesResponse, error) {
 	res, err := s.fileRequest(ctx, req.ThreadId, &bandav1.FileRequest{List: true})
 	if err != nil {
 		return nil, err

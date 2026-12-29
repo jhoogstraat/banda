@@ -10,17 +10,17 @@ test('team secrets: anyone sets, replaces and deletes them; the list says who se
 	const [alice, bob] = [as('alice'), as('bob')];
 	const name = unique('E2E_TEAM');
 	const value = `e2e-team-${Date.now()}`;
-	await alice.settings.setTeamSecret({ name, value });
+	await alice.settings.setSecret({ name, value, team: true });
 	for (const n of ['ANTHROPIC_API_KEY', 'CLAUDE_X', 'BANDA_THREAD_ID', 'PATH', 'lower', '1X'])
-		await refused(alice.settings.setTeamSecret({ name: n, value: 'x' }));
-	await refused(alice.settings.setTeamSecret({ name: unique('E2E_OAUTH'), value: 'sk-ant-oat01-e2e' }));
-	const listed = async () => (await bob.settings.listTeamSecrets({})).secrets.find((s) => s.name === name);
+		await refused(alice.settings.setSecret({ name: n, value: 'x', team: true }));
+	await refused(alice.settings.setSecret({ name: unique('E2E_OAUTH'), value: 'sk-ant-oat01-e2e', team: true }));
+	const listed = async () => (await bob.settings.getSettings({})).teamSecrets.find((s) => s.name === name);
 	expect((await listed())?.updatedBy).toBe(alice.id);
-	await bob.settings.setTeamSecret({ name, value: `${value}-bob` });
+	await bob.settings.setSecret({ name, value: `${value}-bob`, team: true });
 	expect((await listed())?.updatedBy).toBe(bob.id);
-	expect(json(await alice.settings.listTeamSecrets({}))).not.toContain(value);
+	expect(json(await alice.settings.getSettings({}))).not.toContain(value);
 	expect((await bob.settings.getSettings({})).secrets.map((s) => s.name)).not.toContain(name);
-	await bob.settings.deleteTeamSecret({ name });
+	await bob.settings.deleteSecret({ name, team: true });
 	expect(await listed()).toBeUndefined();
 });
 
@@ -28,8 +28,8 @@ test('a team secret reaches a teammate’s thread, below their own of the same n
 	const [alice, bob] = [as('alice'), as('bob')];
 	const [team, both] = [unique('E2E_TEAM'), unique('E2E_BOTH')];
 	const value = `e2e-team-${Date.now()}`;
-	await alice.settings.setTeamSecret({ name: team, value });
-	await alice.settings.setTeamSecret({ name: both, value: 'e2e-team-loses' });
+	await alice.settings.setSecret({ name: team, value, team: true });
+	await alice.settings.setSecret({ name: both, value: 'e2e-team-loses', team: true });
 	await bob.settings.setSecret({ name: both, value: 'e2e-bob-wins' });
 	const t = await bob.create();
 	await t.waitForStatus(Status.AWAITING_INPUT);
@@ -41,7 +41,7 @@ test('a team secret reaches a teammate’s thread, below their own of the same n
 		expect(json(await t.of('agentText'))).not.toContain(value);
 	});
 	await test.step('a deleted team secret is gone when the environment next starts', async () => {
-		await alice.settings.deleteTeamSecret({ name: team });
+		await alice.settings.deleteSecret({ name: team, team: true });
 		await t.snooze();
 		await t.podGone();
 		await t.turn(() => t.send('wake up'));
@@ -52,7 +52,7 @@ test('a team secret reaches a teammate’s thread, below their own of the same n
 test('settings: a teammate replaces the team’s secret and shows as the last to set it, deletes it and adds one', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const name = unique('E2E_TEAM');
-	await alice.settings.setTeamSecret({ name, value: 'e2e-alice' });
+	await alice.settings.setSecret({ name, value: 'e2e-alice', team: true });
 	const page = await bob.page();
 	await page.goto('/settings');
 	const team = page.getByRole('region', { name: 'Team secrets' });
@@ -63,7 +63,7 @@ test('settings: a teammate replaces the team’s secret and shows as the last to
 	await team.getByLabel(`New value of ${name}`).fill('e2e-bob');
 	await team.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(team.getByText(`set by ${bob.id} · `)).toBeVisible();
-	expect((await alice.settings.listTeamSecrets({})).secrets.find((s) => s.name === name)?.updatedBy).toBe(bob.id);
+	expect((await alice.settings.getSettings({})).teamSecrets.find((s) => s.name === name)?.updatedBy).toBe(bob.id);
 
 	await team.getByRole('button', { name: `Delete ${name}` }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Delete secret' }).click();

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
@@ -61,7 +62,7 @@ func newPermissionMode(m bandav1.PermissionMode) (string, error) {
 	return mode, nil
 }
 
-func (s *Service) PermissionSetMode(ctx context.Context, req *bandav1.PermissionSetModeRequest) (*bandav1.PermissionSetModeResponse, error) {
+func (s *Service) PermissionSetMode(ctx context.Context, req *bandav1.PermissionSetModeRequest) (*emptypb.Empty, error) {
 	mode, ok := permissionModeFromProto[req.Mode]
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown permission mode")
@@ -81,10 +82,10 @@ func (s *Service) PermissionSetMode(ctx context.Context, req *bandav1.Permission
 	}
 	s.broadcast(req.ThreadId, events)
 	s.configure(t) // not running: the runner gets it when it is ready
-	return &bandav1.PermissionSetModeResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) PermissionAnswer(ctx context.Context, req *bandav1.PermissionAnswerRequest) (*bandav1.PermissionAnswerResponse, error) {
+func (s *Service) PermissionAnswer(ctx context.Context, req *bandav1.PermissionAnswerRequest) (*emptypb.Empty, error) {
 	d := req.Decision
 	if d != bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW && d != bandav1.PermissionDecision_PERMISSION_DECISION_ALLOW_ALWAYS &&
 		d != bandav1.PermissionDecision_PERMISSION_DECISION_DENY {
@@ -108,7 +109,7 @@ func (s *Service) PermissionAnswer(ctx context.Context, req *bandav1.PermissionA
 	}
 	s.broadcast(id, events)
 	s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Permission{Permission: cmd}})
-	return &bandav1.PermissionAnswerResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // answerPermission applies an answer by `by` to t: who may answer, a plan approval
@@ -176,7 +177,7 @@ func validRule(rule, tool string) bool {
 	return false
 }
 
-func (s *Service) PermissionVote(ctx context.Context, req *bandav1.PermissionVoteRequest) (*bandav1.PermissionVoteResponse, error) {
+func (s *Service) PermissionVote(ctx context.Context, req *bandav1.PermissionVoteRequest) (*emptypb.Empty, error) {
 	by := user(ctx)
 	_, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 		if t.Permissions[req.RequestId] != askUserQuestion {
@@ -188,10 +189,10 @@ func (s *Service) PermissionVote(ctx context.Context, req *bandav1.PermissionVot
 		return nil, err
 	}
 	s.broadcast(req.ThreadId, events)
-	return &bandav1.PermissionVoteResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) PermissionRevoke(ctx context.Context, req *bandav1.PermissionRevokeRequest) (*bandav1.PermissionRevokeResponse, error) {
+func (s *Service) PermissionRevoke(ctx context.Context, req *bandav1.PermissionRevokeRequest) (*emptypb.Empty, error) {
 	by := user(ctx)
 	t, events, err := s.store.Update(ctx, req.ThreadId, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 		if !t.Trusts(by) {
@@ -211,7 +212,7 @@ func (s *Service) PermissionRevoke(ctx context.Context, req *bandav1.PermissionR
 	if len(events) > 0 {
 		s.configure(t)
 	}
-	return &bandav1.PermissionRevokeResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // agentMode records the agent entering plan mode itself (EnterPlanMode).

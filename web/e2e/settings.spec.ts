@@ -7,7 +7,7 @@ import { expect, kube, refused, Status, test, userHash, type User } from './fixt
 
 const loginState = async (u: User) => (await u.settings.getSettings({})).accounts[0]?.loginState;
 const loginTerminal = (u: User, action: LoginAction) =>
-	u.terminal((signal) => u.settings.openLoginTerminal({ harness: 'claude', action, cols: 80, rows: 24 }, { signal }));
+	u.terminal((signal) => u.threads.openTerminal({ target: { kind: { case: 'login', value: action } }, cols: 80, rows: 24 }, { signal }));
 
 test('login environment: logout and login in its terminal update the login state; it mounts only the Claude volume', async ({ as }) => {
 	const alice = as('alice');
@@ -121,7 +121,7 @@ test('defaults: quick changes build on each other while Settings reloads slowly'
 	await expect(defaults.getByLabel('Effort')).toHaveValue('low');
 	// Once saved, the page shows the server's values again: a change made elsewhere shows at the next reload.
 	await page.unroute('**/banda.v1.SettingsService/GetSettings');
-	await alice.settings.setThreadDefaults({ defaults: { model: 'claude-opus-5-5', effort: 'low', permissionMode: PermissionMode.PLAN } });
+	await alice.settings.setThreadDefaults({ model: 'claude-opus-5-5', effort: 'low', permissionMode: PermissionMode.PLAN, profile: 'engineer' });
 	await defaults.locator('input[type=radio]:not(:checked)').first().check(); // saving the profile reloads
 	await expect(defaults.getByLabel('Model')).toHaveValue('claude-opus-5-5');
 });

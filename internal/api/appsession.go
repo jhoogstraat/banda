@@ -21,6 +21,7 @@ import (
 	"unicode"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -332,7 +333,7 @@ func (a *appSessions) endStreams(tokenHash string) {
 	}
 }
 
-func (s *Service) ListAppSessions(ctx context.Context, _ *bandav1.ListAppSessionsRequest) (*bandav1.ListAppSessionsResponse, error) {
+func (s *Service) ListAppSessions(ctx context.Context, _ *emptypb.Empty) (*bandav1.ListAppSessionsResponse, error) {
 	sessions, err := s.store.AppSessions(ctx, user(ctx))
 	if err != nil {
 		return nil, err
@@ -345,12 +346,12 @@ func (s *Service) ListAppSessions(ctx context.Context, _ *bandav1.ListAppSession
 	return res, nil
 }
 
-func (s *Service) RevokeAppSession(ctx context.Context, req *bandav1.RevokeAppSessionRequest) (*bandav1.RevokeAppSessionResponse, error) {
+func (s *Service) RevokeAppSession(ctx context.Context, req *bandav1.RevokeAppSessionRequest) (*emptypb.Empty, error) {
 	hash, err := s.store.DeleteAppSession(ctx, req.Id, user(ctx))
 	if err != nil {
 		return nil, err
 	}
 	s.apps.endStreams(hash) // after the delete, see AppAuth
 	slog.Info("app signed out", "user", user(ctx), "session", req.Id)
-	return &bandav1.RevokeAppSessionResponse{}, nil
+	return &emptypb.Empty{}, nil
 }

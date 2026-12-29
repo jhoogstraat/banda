@@ -59,9 +59,9 @@ test('sub-threads of a thread without a repository have none either, from MCP an
 	const info = await child.waitForStatus(Status.AWAITING_INPUT);
 	expect([info.parentId, info.repoUrl, info.branch, info.baseBranch]).toEqual([parent.id, '', '', '']);
 	expect(await files(child)).toEqual(['hello1.txt']);
-	const { thread } = await bob.threads.spawnThread({ parentId: parent.id, prompt: 'e2e: bob’s sub-thread' });
+	const { threads: [thread] } = await bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e: bob’s sub-thread' });
 	expect([thread?.repoUrl, thread?.branch]).toEqual(['', '']);
-	const { threads } = await alice.threads.race({ repoUrl: '', prompt: 'e2e: race', tries: [{}, { model: 'claude-sonnet-5-5' }] });
+	const { threads } = await alice.threads.createThreads({ repoUrl: '', prompt: 'e2e: race', tries: [{}, { model: 'claude-sonnet-5-5' }] });
 	expect(threads.map((t) => [t.repoUrl, t.branch])).toEqual([['', ''], ['', '']]);
 });
 

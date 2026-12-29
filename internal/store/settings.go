@@ -95,11 +95,10 @@ func (s *Store) Defaults(ctx context.Context, userID string) (Defaults, error) {
 	return d, err
 }
 
-// SetDefaults stores all but the profile (SetDefaultProfile).
 func (s *Store) SetDefaults(ctx context.Context, userID string, d Defaults) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO users (id, name, default_model, default_effort, default_permission_mode) VALUES ($1, $1, $2, $3, $4)
-		ON CONFLICT (id) DO UPDATE SET default_model = excluded.default_model, default_effort = excluded.default_effort,
-		default_permission_mode = excluded.default_permission_mode`, userID, d.Model, d.Effort, d.PermissionMode)
+	_, err := s.db.Exec(ctx, `INSERT INTO users (id, name, default_profile, default_model, default_effort, default_permission_mode) VALUES ($1, $1, $2, $3, $4, $5)
+		ON CONFLICT (id) DO UPDATE SET default_profile = excluded.default_profile, default_model = excluded.default_model,
+		default_effort = excluded.default_effort, default_permission_mode = excluded.default_permission_mode`, userID, d.Profile, d.Model, d.Effort, d.PermissionMode)
 	return err
 }
 
@@ -134,12 +133,6 @@ func (s *Store) GitIdentity(ctx context.Context, userID string) (GitIdentity, er
 func (s *Store) SetGitIdentity(ctx context.Context, userID, name, email string) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO users (id, name, git_name, git_email) VALUES ($1, $1, $2, $3)
 		ON CONFLICT (id) DO UPDATE SET git_name = excluded.git_name, git_email = excluded.git_email`, userID, name, email)
-	return err
-}
-
-func (s *Store) SetDefaultProfile(ctx context.Context, userID, profile string) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO users (id, name, default_profile) VALUES ($1, $1, $2)
-		ON CONFLICT (id) DO UPDATE SET default_profile = excluded.default_profile`, userID, profile)
 	return err
 }
 

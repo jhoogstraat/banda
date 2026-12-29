@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -65,7 +66,7 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 		// The pod's environment has the settings it was created with; a
 		// container restart in the same pod would miss later changes.
 		r.ch <- &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_AgentSettings{AgentSettings: agentSettings(t)}}
-		r.ch <- &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_IdTokensChanged{IdTokensChanged: &bandav1.IdTokensChanged{}}}
+		r.ch <- &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_IdTokensChanged{IdTokensChanged: &emptypb.Empty{}}}
 	}
 
 	// The token alone doesn't replace a runner that still answers: that one
@@ -198,7 +199,7 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 				default: // too slow, drop it like a lagging watcher, and end the shell
 					s.closeTerminal(id)
 					select {
-					case r.ch <- &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalClose{TerminalClose: &bandav1.TerminalClose{}}}:
+					case r.ch <- &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalClose{TerminalClose: &emptypb.Empty{}}}:
 					default:
 					}
 				}
@@ -245,7 +246,7 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 				if err := tx.SetPaths(bg, id, store.DiffPaths(t.Diff)); err != nil {
 					return nil, err
 				}
-				return []*bandav1.Event{{Actor: "system", Kind: &bandav1.Event_DiffChanged{DiffChanged: &bandav1.DiffChanged{}}}}, nil
+				return []*bandav1.Event{{Actor: "system", Kind: &bandav1.Event_DiffChanged{DiffChanged: &emptypb.Empty{}}}}, nil
 			})
 			if err != nil && err != errUnchanged {
 				slog.Error("store diff", "thread", id, "err", err)
@@ -398,7 +399,7 @@ func (r *runner) answers() bool {
 	case <-r.pong: // a late answer to an earlier ping
 	default:
 	}
-	if !r.send(&bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Ping{Ping: &bandav1.Ping{}}}) {
+	if !r.send(&bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Ping{Ping: &emptypb.Empty{}}}) {
 		return false
 	}
 	select {

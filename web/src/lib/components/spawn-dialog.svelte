@@ -26,10 +26,10 @@
 		busy = true;
 		try {
 			const attachments = await Promise.all(files.map((f) => upload(f.file)));
-			const { thread: child } = await api.spawnThread({ parentId: thread.id, prompt: text, profile, attachments });
+			const { threads: [child] } = await api.createThreads({ parentId: thread.id, prompt: text, profile, attachments });
 			open = false;
 			error = '';
-			goto(`/t/${child!.id}`);
+			goto(`/t/${child.id}`);
 		} catch (err) {
 			error = (err as Error).message;
 			throw err; // keeps the typed prompt and the files

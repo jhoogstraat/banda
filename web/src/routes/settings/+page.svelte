@@ -40,7 +40,7 @@
 
 	let accounts = $state<HarnessAccount[]>([]);
 	let secrets = $state<SecretInfo[]>([]);
-	let defaultProfile = $state('');
+	let teamSecrets = $state<SecretInfo[]>([]);
 	let gitIdentity = $state<GitIdentity>();
 	let threadDefaults = $state<ThreadDefaults>();
 	let loaded = $state(false);
@@ -57,7 +57,7 @@
 		try {
 			const res = await settingsApi.getSettings({});
 			if (n !== loads) return;
-			({ accounts, secrets, defaultProfile, gitIdentity, threadDefaults } = res);
+			({ accounts, secrets, teamSecrets, gitIdentity, threadDefaults } = res);
 			if (!loaded) ({ name: gitName, email: gitEmail } = gitIdentity ?? { name: '', email: '' });
 			loaded = true;
 			error = '';
@@ -92,7 +92,7 @@
 
 	// The login dialog, and per harness the method picked but not saved yet: being saved, or API key waiting for a key.
 	// Dropping the pick (also when saving fails) shows the server's method again.
-	let login = $state({ open: false, action: LoginAction.LOGIN, harness: '', name: '' });
+	let login = $state({ open: false, action: LoginAction.LOGIN, name: '' });
 	let chosen = $state<Record<string, AuthMethod>>({});
 	let keys = $state<Record<string, string>>({});
 
@@ -112,27 +112,21 @@
 		}
 	}
 
-	// Shows the pick at once, and the saved one again if saving fails.
-	async function setProfile(name: string) {
-		const before = defaultProfile;
-		defaultProfile = name;
-		if (!(await act('defaults', settingsApi.setDefaultProfile({ profile: name })))) defaultProfile = before;
-	}
-
 	// What new threads start with: Banda's default until changed (the API's, as in the composer). The latest pick
 	// shows until it is saved and reloaded, so quick changes build on each other, not on a reload still on its way.
-	type Defaults = { model: string; effort: string; permissions: string };
+	type Defaults = { model: string; effort: string; permissions: string; profile: string };
 	let picked = $state.raw<Defaults>();
 	const shown = $derived<Defaults>(
 		picked ?? {
 			model: threadDefaults?.model || models[0],
 			effort: threadDefaults?.effort || 'high',
-			permissions: permissionLabel(threadDefaults?.permissionMode || PermissionMode.BYPASS)
+			permissions: permissionLabel(threadDefaults?.permissionMode || PermissionMode.BYPASS),
+			profile: threadDefaults?.profile ?? ''
 		}
 	);
 	async function setDefaults(change: Partial<Defaults>) {
 		const d = (picked = { ...shown, ...change });
-		await act('defaults', settingsApi.setThreadDefaults({ defaults: { model: d.model, effort: d.effort, permissionMode: permissionModes[d.permissions] } }));
+		await act('defaults', settingsApi.setThreadDefaults({ ...d, permissionMode: permissionModes[d.permissions] }));
 		if (picked === d) picked = undefined; // saved and reloaded, or failed: the server's again
 	}
 
@@ -325,7 +319,6 @@
 											(login = {
 												open: true,
 												action: out ? LoginAction.LOGOUT : LoginAction.LOGIN,
-												harness: a.harness,
 												name: a.displayName || a.harness
 											})}
 									>
@@ -411,7 +404,7 @@
 						<p class="px-4 py-3 text-sm text-muted-foreground">Agent profile: how the agent works with you</p>
 						{#each profiles as p (p.name)}
 							<label class="flex items-start gap-3 px-4 py-3 text-sm">
-								<input type="radio" name="profile" class="mt-1 accent-primary" checked={p.name === defaultProfile} onchange={() => setProfile(p.name)} />
+								<input type="radio" name="profile" class="mt-1 accent-primary" checked={p.name === shown.profile} onchange={() => setDefaults({ profile: p.name })} />
 								<span><span class="font-medium">{p.label}</span> <span class="block text-muted-foreground">{p.note}</span></span>
 							</label>
 						{/each}
@@ -530,7 +523,7 @@
 
 			<GitLabApp />
 
-			<TeamSecrets />
+			<TeamSecrets secrets={teamSecrets} reload={load} />
 
 			<WorkloadIdentity />
 
@@ -539,4 +532,4 @@
 	</div>
 </div>
 
-<LoginDialog bind:open={login.open} action={login.action} harness={login.harness} name={login.name} onclose={load} />
+<LoginDialog bind:open={login.open} action={login.action} name={login.name} onclose={load} />

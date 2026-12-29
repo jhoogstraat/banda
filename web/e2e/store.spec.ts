@@ -12,7 +12,7 @@ test('with a one-connection pool, approving a teammate’s turn does not deadloc
 	await t.as(bob).send('@agent go', { mentionsAgent: true });
 	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
 	const seq = (await t.events()).filter((e) => e.kind.case === 'turnRequest').at(-1)!.seq;
-	await alice.threads.approveTurn({ threadId: t.id, requestSeq: seq }, { timeoutMs: 5000 });
+	await alice.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }, { timeoutMs: 5000 });
 	expect((await t.get()).turnRequests).toBe(0);
 });
 
@@ -39,9 +39,7 @@ test('a 20k-event thread: posting, resolving turn requests and forking stay fast
 	const post = await fastest(() => t.as(bob).send('a note'));
 	for (let i = 0; i < 3; i++) await t.as(bob).send('@agent go', { mentionsAgent: true });
 	const requests = (await t.events()).filter((e) => e.kind.case === 'turnRequest').map((e) => e.seq);
-	const resolve = await fastest((i) =>
-		(i < 2 ? alice.threads.declineTurn : alice.threads.approveTurn)({ threadId: t.id, requestSeq: requests[i] })
-	);
+	const resolve = await fastest((i) => alice.threads.resolveTurn({ threadId: t.id, requestSeq: requests[i], approve: i === 2 }));
 	// A fork also starts a thread and its sandbox whatever the source's length: only what the 20k events
 	// add counts. That start took 800 ms from the third fork in a row while client-go held the API to 5
 	// Kubernetes requests a second.

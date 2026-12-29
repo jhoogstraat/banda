@@ -95,7 +95,7 @@ function ApproveAll({ last }: { last: bigint }) {
 	async function approve() {
 		setBusy(true);
 		let ok = true;
-		for (const requestSeq of waiting) if (!(ok = await open.act(api.approveTurn({ threadId: open.id, requestSeq })))) break;
+		for (const requestSeq of waiting) if (!(ok = await open.act(api.resolveTurn({ threadId: open.id, requestSeq, approve: true })))) break;
 		if (ok) haptic.done();
 		else haptic.failed();
 		setBusy(false);

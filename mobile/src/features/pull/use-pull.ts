@@ -41,11 +41,10 @@ export function usePull(open: OpenThread, thread: Thread, owner: boolean) {
 	);
 
 	/** Runs a call that answers the pull request as it is then. What it failed with stays until the next one. */
-	const act = async (call: Promise<{ pullRequest?: PullRequest }>) => {
+	const act = async (call: Promise<PullRequest>) => {
 		setBusy(true);
 		try {
-			const res = await call;
-			if (res.pullRequest) setPr(res.pullRequest);
+			setPr(await call);
 			setError('');
 			haptic.done();
 			return true;

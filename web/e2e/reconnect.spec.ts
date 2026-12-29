@@ -86,7 +86,7 @@ test('quiet streams get keepalives, and the pages ignore them', async ({ as, sta
 		keepalive('InboxWatch', (signal) => alice.threads.inboxWatch({}, { signal }), (m) => m.keepalive),
 		keepalive('TeamWatch', (signal) => alice.threads.teamWatch({}, { signal }), (m) => m.keepalive),
 		keepalive('PreviewWatch', (signal) => alice.threads.previewWatch({ threadId: t.id }, { signal }), (m) => m.keepalive),
-		keepalive('OpenTerminal', (signal) => alice.threads.openTerminal({ threadId: t.id, cols: 80, rows: 24, command: 'sleep 60' }, { signal }),
+		keepalive('OpenTerminal', (signal) => alice.threads.openTerminal({ target: { kind: { case: 'threadId', value: t.id } }, cols: 80, rows: 24, command: 'sleep 60' }, { signal }),
 			(m) => !m.data.length && !m.exited)
 	]);
 

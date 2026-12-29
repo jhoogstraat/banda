@@ -57,7 +57,7 @@ test('all text reads at 4.5:1 in every theme and mode, on the cards, lists and d
 	await asking.waitForStatus(Status.AWAITING_INPUT);
 	asking.send('e2e-ask please').catch(() => {});
 	const question = await alice.create({ prompt: 'e2e-question' });
-	const { threads: race } = await alice.threads.race({ baseBranch: 'main', repoUrl: 'git://e2e-git/plain.git', prompt: 'Try two ways', tries: [{}, {}] });
+	const { threads: race } = await alice.threads.createThreads({ baseBranch: 'main', repoUrl: 'git://e2e-git/plain.git', prompt: 'Try two ways', tries: [{}, {}] });
 	await asking.waitFor('its question', (t) => !!t.permissionPending);
 	await question.waitFor('its question', (t) => !!t.permissionPending);
 	for (const r of race) await alice.thread(r.id).waitForStatus(Status.AWAITING_INPUT);

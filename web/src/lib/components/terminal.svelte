@@ -5,26 +5,19 @@
 	import { Terminal } from '@xterm/xterm';
 	import '@xterm/xterm/css/xterm.css';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import type { OpenTerminalResponse } from '#lib/gen/banda/v1/banda_pb.js';
+	import { api } from '#lib/api.js';
+	import type { TerminalTarget } from '#lib/gen/banda/v1/banda_pb.js';
 
-	// Driven by a terminal RPC trio: a thread's (a shell) or the login environment's (login or logout).
-	// Reopen calls `open` again.
-	let {
-		open: start,
-		write,
-		resize
-	}: {
-		open: (cols: number, rows: number, signal: AbortSignal) => AsyncIterable<OpenTerminalResponse>;
-		write: (data: Uint8Array) => Promise<unknown>;
-		resize: (cols: number, rows: number) => Promise<unknown>;
-	} = $props();
+	// A shell in a thread's environment, or the login or logout command in the caller's login environment.
+	let { kind }: { kind: TerminalTarget['kind'] } = $props();
+	const target = $derived({ kind });
 
 	let el: HTMLDivElement;
 	let term: Terminal;
 	let ctrl: AbortController;
 	let ended = $state(false);
 	let error = $state('');
-	// What the environment waits on before the terminal opens (OpenTerminalResponse.waiting).
+	// What the environment waits on before the terminal opens (TerminalOutput.waiting).
 	let waiting = $state('');
 
 	async function open() {
@@ -36,7 +29,7 @@
 		term.reset();
 		term.focus();
 		try {
-			for await (const r of start(term.cols, term.rows, mine.signal)) {
+			for await (const r of api.openTerminal({ target, cols: term.cols, rows: term.rows }, { signal: mine.signal })) {
 				if (r.waiting) {
 					waiting = r.waiting;
 					continue;
@@ -72,9 +65,9 @@
 		let queue: Promise<unknown> = Promise.resolve();
 		const enc = new TextEncoder();
 		term.onData((d) => {
-			queue = queue.then(() => write(enc.encode(d))).catch(() => {});
+			queue = queue.then(() => api.writeTerminal({ target, input: { data: enc.encode(d) } })).catch(() => {});
 		});
-		term.onResize(({ cols, rows }) => resize(cols, rows).catch(() => {}));
+		term.onResize(({ cols, rows }) => void api.writeTerminal({ target, input: { cols, rows } }).catch(() => {}));
 		// The pane may be hidden (zero size); fitting then would shrink the shell to nothing.
 		const ro = new ResizeObserver(() => el.clientWidth && fit.fit());
 		ro.observe(el);

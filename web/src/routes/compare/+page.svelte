@@ -18,7 +18,7 @@
 	import { parseDiff, type Comment } from '#lib/diff.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { Status, type RaceEntry, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { loadThreads, threads, userName } from '#lib/threads.svelte.js';
+	import { threads, userName } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/utils.js';
 
 	// Threads side by side: a race (?race=<id>) and/or any threads (?ids=a,b). Each diff can be
@@ -98,7 +98,6 @@
 	async function pick(id: string) {
 		try {
 			await api.racePick({ threadId: id });
-			loadThreads().catch(() => {});
 			load();
 		} catch (e) {
 			error = (e as Error).message;
@@ -150,9 +149,8 @@
 		judging = true;
 		try {
 			const base = entries.find((e) => isPicked(e, entries)) ?? entries[0];
-			const { thread } = await api.spawnThread({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
-			loadThreads().catch(() => {});
-			await goto(`/t/${thread!.id}`);
+			const { threads: [judge] } = await api.createThreads({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
+			await goto(`/t/${judge.id}`);
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -149,10 +150,10 @@ func (s *Service) presence(id string) *bandav1.Event {
 		Kind: &bandav1.Event_PresenceChanged{PresenceChanged: &bandav1.PresenceChanged{UserIds: users}}}
 }
 
-func (s *Service) SendTyping(ctx context.Context, req *bandav1.TypingRequest) (*bandav1.TypingResponse, error) {
+func (s *Service) SendTyping(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	s.broadcast(req.ThreadId, []*bandav1.Event{{ThreadId: req.ThreadId, Time: timestamppb.Now(), Actor: user(ctx),
-		Kind: &bandav1.Event_Typing{Typing: &bandav1.Typing{}}}})
-	return &bandav1.TypingResponse{}, nil
+		Kind: &bandav1.Event_Typing{Typing: &emptypb.Empty{}}}})
+	return &emptypb.Empty{}, nil
 }
 
 // broadcast fans events out. A watcher that cannot keep up misses them and

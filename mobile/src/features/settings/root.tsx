@@ -47,7 +47,7 @@ export function SettingsScreen() {
 				{go('Claude Code', 'sparkle', '/settings/claude', { attention: claude })}
 				{go('Accounts', 'person.badge.key', '/settings/accounts', { attention: accounts })}
 				{go('Git identity', 'signature', '/settings/git')}
-				{go('New threads', 'square.and.pencil', '/settings/defaults', { value: res && profileLabel(res.defaultProfile) })}
+				{go('New threads', 'square.and.pencil', '/settings/defaults', { value: res && profileLabel(res.threadDefaults?.profile ?? '') })}
 				{go('Secrets', 'key', '/settings/secrets', { value: res?.secrets.length ? String(res.secrets.length) : '' })}
 				{go('Phones', 'iphone', '/settings/phones')}
 			</Section>

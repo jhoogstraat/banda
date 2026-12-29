@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"log/slog"
 	"math"
@@ -10,26 +9,18 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-const maxTries = 4
-
 // Fork starts threads from another thread's latest diff (the state after its
 // last finished turn) and conversation. The diff, not the branch, carries the
 // changes: it is in the database, so the source's environment may be paused,
 // broken or owned by someone else, and nothing needs pushing first.
-func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.ForkResponse, error) {
-	tries := req.Tries
-	if len(tries) == 0 {
-		tries = []*bandav1.RaceTry{{}}
-	}
-	if len(tries) > maxTries {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Sprintf("at most %d tries", maxTries))
-	}
+func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.ThreadList, error) {
 	src, err := s.store.Get(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err
@@ -49,77 +40,33 @@ func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.
 	if instruction != "" {
 		name, first = title(instruction), &bandav1.Message{Text: instruction}
 	}
-	race := raceID(len(tries))
-	res := &bandav1.ForkResponse{}
+	forks, err := s.startTries(ctx, store.Thread{
+		State:         thread.State{OwnerID: by},
+		Title:         name,
+		RepoURL:       src.RepoURL,
+		BaseBranch:    src.BaseBranch,
+		Model:         src.Model,
+		Effort:        src.Effort,
+		Profile:       src.Profile,
+		PendingPrompt: prompt,
+		Diff:          src.Diff, // also what the runner applies, see ForkPatch
+		ForkedFrom:    src.ID,
+		ForkTurn:      turn,
+		// The same safety as the source; "always allow" grants stay with it.
+		PermissionMode: src.PermissionMode,
+	}, by, first, req.Tries)
+	if err != nil {
+		return nil, err
+	}
 	var notes []*bandav1.Event
-	for i, try := range tries {
-		t, err := s.start(ctx, store.Thread{
-			State:         thread.State{OwnerID: by, Status: thread.Starting, Mode: thread.AgentMode},
-			Title:         name + tryLabel(i, len(tries)),
-			RepoURL:       src.RepoURL,
-			BaseBranch:    src.BaseBranch,
-			Model:         or(try.Model, src.Model),
-			Effort:        or(try.Effort, src.Effort),
-			Profile:       src.Profile,
-			PendingPrompt: prompt,
-			Diff:          src.Diff, // also what the runner applies, see ForkPatch
-			ForkedFrom:    src.ID,
-			ForkTurn:      turn,
-			RaceID:        race,
-			// The same safety as the source; "always allow" grants stay with it.
-			PermissionMode: src.PermissionMode,
-		}, by, first)
-		if err != nil {
-			return nil, err
-		}
-		res.Threads = append(res.Threads, toProto(t))
+	for _, t := range forks {
 		notes = append(notes, &bandav1.Event{Actor: by, Kind: &bandav1.Event_ForkNote{ForkNote: &bandav1.ForkNote{
 			ThreadId: t.ID, Title: t.Title, Turn: int32(turn)}}})
 	}
 	if _, err := s.apply(ctx, src.ID, nil, notes...); err != nil {
 		slog.Error("note forks", "thread", src.ID, "err", err)
 	}
-	return res, nil
-}
-
-func (s *Service) Race(ctx context.Context, req *bandav1.RaceRequest) (*bandav1.RaceResponse, error) {
-	first := &bandav1.Message{Text: req.Prompt, Attachments: req.Attachments}
-	prompt, images, err := s.firstPrompt(ctx, first, user(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if err := checkRepoURL(req.RepoUrl); err != nil {
-		return nil, err
-	}
-	if len(req.Tries) < 2 || len(req.Tries) > maxTries {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Sprintf("a race has 2 to %d tries", maxTries))
-	}
-	mode, err := newPermissionMode(req.PermissionMode)
-	if err != nil {
-		return nil, err
-	}
-	race := raceID(len(req.Tries))
-	res := &bandav1.RaceResponse{}
-	for i, try := range req.Tries {
-		t, err := s.start(ctx, store.Thread{
-			State:          thread.State{OwnerID: user(ctx), Status: thread.Starting, Mode: thread.AgentMode},
-			Title:          title(req.Prompt) + tryLabel(i, len(req.Tries)),
-			RepoURL:        req.RepoUrl,
-			BaseBranch:     req.BaseBranch,
-			Model:          try.Model,
-			Effort:         try.Effort,
-			Profile:        req.Profile,
-			PendingPrompt:  prompt,
-			PendingImages:  images,
-			RaceID:         race,
-			PermissionMode: mode,
-		}, user(ctx), first)
-		if err != nil {
-			return nil, err
-		}
-		res.Threads = append(res.Threads, toProto(t))
-	}
-	return res, nil
+	return threadList(forks), nil
 }
 
 func (s *Service) RaceCompare(ctx context.Context, req *bandav1.RaceCompareRequest) (*bandav1.RaceCompareResponse, error) {
@@ -154,21 +101,14 @@ func (s *Service) RaceCompare(ctx context.Context, req *bandav1.RaceCompareReque
 // recentRaces is how many races RaceList returns.
 const recentRaces = 30
 
-func (s *Service) RaceList(ctx context.Context, _ *bandav1.RaceListRequest) (*bandav1.RaceListResponse, error) {
+func (s *Service) RaceList(ctx context.Context, _ *emptypb.Empty) (*bandav1.ThreadList, error) {
 	threads, err := s.store.Races(ctx, user(ctx), recentRaces)
-	if err != nil {
-		return nil, err
-	}
-	res := &bandav1.RaceListResponse{}
-	for _, t := range threads {
-		res.Threads = append(res.Threads, toProto(t))
-	}
-	return res, nil
+	return threadList(threads), err
 }
 
 // RacePick notes the pick in every thread of the race, settles the caller's
 // other tries (which pauses them) and unsettles the pick.
-func (s *Service) RacePick(ctx context.Context, req *bandav1.RacePickRequest) (*bandav1.RacePickResponse, error) {
+func (s *Service) RacePick(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	by := user(ctx)
 	won, err := s.owned(ctx, req.ThreadId)
 	if err != nil {
@@ -197,13 +137,13 @@ func (s *Service) RacePick(ctx context.Context, req *bandav1.RacePickRequest) (*
 		}
 	}
 	s.pokeInbox(by)
-	return &bandav1.RacePickResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // ForkPatch hands a fork's runner the source's diff. The fork's own diff
 // starts as that copy and is only replaced after its first turn, which comes
 // after the checkout that asks for it.
-func (s *Service) ForkPatch(ctx context.Context, req *bandav1.ForkPatchRequest) (*bandav1.ForkPatchResponse, error) {
+func (s *Service) ForkPatch(ctx context.Context, req *bandav1.RunnerAuth) (*bandav1.ForkPatchResponse, error) {
 	t, err := s.runnerThread(ctx, req.ThreadId, req.Token)
 	if err != nil {
 		return nil, err
@@ -213,21 +153,6 @@ func (s *Service) ForkPatch(ctx context.Context, req *bandav1.ForkPatchRequest) 
 	}
 	return &bandav1.ForkPatchResponse{Patch: t.Diff,
 		Message: fmt.Sprintf("Changes of Banda thread %s after turn %d", t.ForkedFrom, t.ForkTurn)}, nil
-}
-
-// raceID is a new id shared by n threads started together, none for one.
-func raceID(n int) string {
-	if n < 2 {
-		return ""
-	}
-	return strings.ToLower(rand.Text())
-}
-
-func tryLabel(i, n int) string {
-	if n < 2 {
-		return ""
-	}
-	return fmt.Sprintf(" (%d/%d)", i+1, n)
 }
 
 // maxTranscript bounds the conversation handed to a fork; older lines go first.

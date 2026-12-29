@@ -214,5 +214,5 @@ test('app: its token is no runner’s, and a runner’s is no app’s', { tag: '
 	const phone = app(API, token);
 	await t.turn(() => phone.threads.sendMessage({ threadId: t.id, message: { text: 'from the phone e2e-echo' } }));
 	expect((await t.prompts()).at(-1)).toContain('from the phone');
-	await until(async () => (await phone.threads.getThread({ threadId: t.id })).thread?.ownerId === alice.id, () => 'the app reads the thread');
+	await until(async () => (await phone.threads.getThread({ threadId: t.id })).ownerId === alice.id, () => 'the app reads the thread');
 });

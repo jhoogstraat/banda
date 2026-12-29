@@ -23,7 +23,7 @@ export function TurnCard({ item, thread, act }: { item: Extract<Item, { kind: 'r
 	if (item.resolved) return <Bubble item={item} threadId={threadId} under={requestOutcome(item.resolved, name)} />;
 
 	const mine = thread.ownerId === me?.id;
-	const decline = () => send(api.declineTurn({ threadId, requestSeq: item.seq, note }));
+	const decline = () => send(api.resolveTurn({ threadId, requestSeq: item.seq, note }));
 	return (
 		<Card waiting={mine} role="group" aria-label={`${who} asks the agent`}>
 			<View style={styles.head}>
@@ -47,7 +47,7 @@ export function TurnCard({ item, thread, act }: { item: Extract<Item, { kind: 'r
 			<ReviewComments review={item.review} threadId={threadId} />
 			{mine ? (
 				<>
-					<Button title="Approve" icon="checkmark" look="attention" wide busy={busy} onPress={() => send(api.approveTurn({ threadId, requestSeq: item.seq }))} />
+					<Button title="Approve" icon="checkmark" look="attention" wide busy={busy} onPress={() => send(api.resolveTurn({ threadId, requestSeq: item.seq, approve: true }))} />
 					{noting && <Field value={note} onChangeText={setNote} autoFocus placeholder="Why not? Sent with the decline." accessibilityLabel="Decline note" returnKeyType="send" onSubmitEditing={decline} />}
 					<View style={styles.row}>
 						<Button title="Decline" icon="xmark" disabled={busy} onPress={decline} style={styles.grow} />

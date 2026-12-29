@@ -91,11 +91,7 @@
 		{/if}
 		{#if owner && termOpened}
 			<div class="min-h-0 flex-1 {tab === 'terminal' ? '' : 'hidden'}">
-				<Terminal
-					open={(cols, rows, signal) => api.openTerminal({ threadId, cols, rows }, { signal })}
-					write={(data) => api.writeTerminal({ threadId, data })}
-					resize={(cols, rows) => api.resizeTerminal({ threadId, cols, rows })}
-				/>
+				<Terminal kind={{ case: 'threadId', value: threadId }} />
 			</div>
 		{:else if tab === 'terminal'}
 			<p class="p-4 text-sm text-muted-foreground">Only the thread owner can open the terminal.</p>

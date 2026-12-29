@@ -323,11 +323,12 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 			if err := s.checkFanOut(ctx, caller); err != nil {
 				return nil, createOut{}, err
 			}
-			child, err := s.spawn(ctx, caller, caller.OwnerID, "agent", &bandav1.Message{Text: in.Prompt}, in.RepoURL, in.BaseBranch, in.Model, in.Effort, in.Profile, in.WakeParent)
+			children, err := s.spawn(ctx, caller, caller.OwnerID, "agent", &bandav1.CreateThreadsRequest{Prompt: in.Prompt, RepoUrl: in.RepoURL, BaseBranch: in.BaseBranch,
+				Profile: in.Profile, Tries: []*bandav1.RaceTry{{Model: in.Model, Effort: in.Effort}}}, in.WakeParent)
 			if err != nil {
 				return nil, createOut{}, err
 			}
-			return nil, createOut{child.ID}, nil
+			return nil, createOut{children[0].ID}, nil
 		})
 
 	addTool(ts, &mcp.Tool{Name: "handoff_thread", Description: "Offer this thread to a teammate, for the person you work for, when they asked you to hand it over: its next turns would run on the teammate's Claude subscription with their secrets, in a new Claude Code session that gets the conversation and your briefing. " +

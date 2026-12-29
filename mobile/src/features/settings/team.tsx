@@ -4,10 +4,10 @@ import { Section } from '@expo/ui/swift-ui';
 import { errorText, settingsApi } from '@/api/client';
 import { userName } from '@/state/inbox';
 import { openHref, openWeb } from '@/state/links';
-import { forges, loadGitHub, loadGitLab } from '@/state/settings';
+import { forges, loadGitHub, loadGitLab, loadSettings, useSettings } from '@/state/settings';
 import { useStore } from '@/state/store';
 import { since } from '@web/format.ts';
-import type { GitHubAppChange, GitHubInstallation, GitLabHost, SecretInfo } from '@web/gen/banda/v1/banda_pb.js';
+import type { GitHubAppChange, GitHubInstallation, GitLabHost } from '@web/gen/banda/v1/banda_pb.js';
 import { color, confirm } from '@/ui';
 import { ActRow, CopyRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow, useAct } from './form';
 import { SecretsForm } from './secrets';
@@ -257,26 +257,16 @@ function Walk({ h, redirectUri, scopes, close }: { h: GitLabHost; redirectUri: s
 
 /** In every thread of every teammate; anyone may replace or delete them. */
 export function TeamSecretsScreen() {
-	const [secrets, setSecrets] = useState<SecretInfo[]>();
-	const [error, setError] = useState('');
-	const load = useCallback(
-		() =>
-			settingsApi.listTeamSecrets({}).then(
-				(r) => (setSecrets(r.secrets), setError('')),
-				(e) => setError(errorText(e))
-			),
-		[]
-	);
-	useFocusEffect(useCallback(() => void load(), [load]));
+	const { res, error } = useSettings();
 	return (
 		<SecretsForm
 			title="Team secrets"
 			note="In every teammate’s threads; a personal secret of the same name wins."
-			secrets={secrets}
+			secrets={res?.teamSecrets}
 			loadError={error}
-			reload={load}
-			set={(name, value) => settingsApi.setTeamSecret({ name, value })}
-			remove={(name) => settingsApi.deleteTeamSecret({ name })}
+			reload={loadSettings}
+			set={(name, value) => settingsApi.setSecret({ name, value, team: true })}
+			remove={(name) => settingsApi.deleteSecret({ name, team: true })}
 			gone="Everyone’s environments started afterwards won’t have it."
 		/>
 	);

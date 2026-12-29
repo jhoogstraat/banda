@@ -44,7 +44,7 @@ test('an agent spawns a sub-thread over MCP; it links to its parent, which hears
 	expect(await parent.mcp('list_children', {})).toContain(childId);
 
 	await test.step('a teammate spawns a sub-thread of their own; the parent lists both', async () => {
-		const { thread } = await bob.threads.spawnThread({ parentId: parent.id, prompt: 'e2e: bob’s sub-thread' });
+		const { threads: [thread] } = await bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e: bob’s sub-thread' });
 		expect([thread?.ownerId, thread?.parentId]).toEqual([bob.id, parent.id]);
 		expect((await bob.thread(thread!.id).events()).find((e) => e.kind.case === 'message')?.actor).toBe(bob.id);
 		expect((await parent.user.threads.lineageChildren({ threadId: parent.id })).threads).toHaveLength(2);
@@ -97,7 +97,7 @@ test('"Spawn sub-thread" takes attachments like a new thread: in the first messa
 	const [alice, bob] = [as('alice'), as('bob')];
 	const parent = await alice.create();
 	await parent.waitForStatus(Status.AWAITING_INPUT);
-	await refused(bob.threads.spawnThread({ parentId: parent.id, prompt: 'e2e', attachments: [{ id: await alice.attach('dot.png', 'image/png', png) }] }));
+	await refused(bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e', attachments: [{ id: await alice.attach('dot.png', 'image/png', png) }] }));
 
 	const page = await bob.page();
 	await page.goto(`/t/${parent.id}`);

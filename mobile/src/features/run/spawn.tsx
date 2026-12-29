@@ -24,9 +24,9 @@ export function SpawnSheet() {
 	const spawn = () =>
 		submit(
 			async () => {
-				const { thread } = await api.spawnThread({ parentId: id, prompt: text, profile: profileName(profile), attachments: files.map((f) => f.sent!) });
+				const { threads } = await api.createThreads({ parentId: id, prompt: text, profile: profileName(profile), attachments: files.map((f) => f.sent!) });
 				if (box.get().text === text) box.set({ text: '', files: [] });
-				return thread!.id;
+				return threads[0].id;
 			},
 			(child) => leaveFor(`/t/${child}`)
 		);

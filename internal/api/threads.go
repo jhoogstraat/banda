@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -19,29 +21,74 @@ import (
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func (s *Service) CreateThread(ctx context.Context, req *bandav1.CreateThreadRequest) (*bandav1.CreateThreadResponse, error) {
+func (s *Service) CreateThreads(ctx context.Context, req *bandav1.CreateThreadsRequest) (*bandav1.ThreadList, error) {
+	if req.ParentId != "" {
+		parent, err := s.store.Get(ctx, req.ParentId)
+		if err != nil {
+			return nil, err
+		}
+		children, err := s.spawn(ctx, parent, user(ctx), user(ctx), req, false)
+		return threadList(children), err
+	}
 	mode, err := newPermissionMode(req.PermissionMode)
 	if err != nil {
 		return nil, err
 	}
-	t, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: user(ctx)}, RepoURL: req.RepoUrl,
-		BaseBranch: req.BaseBranch, Model: req.Model, Effort: req.Effort, Profile: req.Profile, PermissionMode: mode}, user(ctx), &bandav1.Message{Text: req.Prompt, Attachments: req.Attachments})
-	if err != nil {
-		return nil, err
-	}
-	return &bandav1.CreateThreadResponse{Thread: toProto(t)}, nil
+	threads, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: user(ctx)}, RepoURL: req.RepoUrl,
+		BaseBranch: req.BaseBranch, Profile: req.Profile, PermissionMode: mode}, user(ctx), req)
+	return threadList(threads), err
 }
 
-// create starts a thread (owner, repo, base, model, effort, profile, permission
-// mode and parent taken from t, see start) with its first message, posted by `by`.
-func (s *Service) create(ctx context.Context, t store.Thread, by string, first *bandav1.Message) (store.Thread, error) {
+func threadList(threads []store.Thread) *bandav1.ThreadList {
+	res := &bandav1.ThreadList{}
+	for _, t := range threads {
+		res.Threads = append(res.Threads, toProto(t))
+	}
+	return res
+}
+
+// create starts a thread per try of req with its prompt and attachments as the
+// first message, posted by `by`. Everything else comes from t (see start).
+func (s *Service) create(ctx context.Context, t store.Thread, by string, req *bandav1.CreateThreadsRequest) ([]store.Thread, error) {
+	first := &bandav1.Message{Text: req.Prompt, Attachments: req.Attachments}
 	var err error
 	if t.PendingPrompt, t.PendingImages, err = s.firstPrompt(ctx, first, by); err != nil {
-		return t, err
+		return nil, err
 	}
 	t.Title = title(first.Text)
+	return s.startTries(ctx, t, by, first, req.Tries)
+}
+
+const maxTries = 4
+
+// startTries starts t (see start) once per try, with the try's model and
+// effort where it names them. Several share a race id. With an error it returns
+// those already started.
+func (s *Service) startTries(ctx context.Context, t store.Thread, by string, first *bandav1.Message, tries []*bandav1.RaceTry) ([]store.Thread, error) {
+	if len(tries) == 0 {
+		tries = []*bandav1.RaceTry{{}}
+	}
+	if len(tries) > maxTries {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Sprintf("at most %d tries", maxTries))
+	}
+	if len(tries) > 1 {
+		t.RaceID = strings.ToLower(rand.Text())
+	}
 	t.Status, t.Mode = thread.Starting, thread.AgentMode
-	return s.start(ctx, t, by, first)
+	var started []store.Thread
+	for i, try := range tries {
+		next := t
+		next.Model, next.Effort = or(try.Model, t.Model), or(try.Effort, t.Effort)
+		if len(tries) > 1 {
+			next.Title += fmt.Sprintf(" (%d/%d)", i+1, len(tries))
+		}
+		next, err := s.start(ctx, next, by, first)
+		if err != nil {
+			return started, err
+		}
+		started = append(started, next)
+	}
+	return started, nil
 }
 
 // firstPrompt is a new thread's first prompt, from its first message (whose
@@ -275,30 +322,25 @@ func (s *Service) tooLong(why string) string {
 	return "The environment didn't start within " + strings.Replace(s.StartDeadline.String(), "m0s", "m", 1) + ": " + or(why, "its runner never connected")
 }
 
-// listed is a thread as lists show it. Callers hold s.mu.
-func (s *Service) listed(t store.Thread) *bandav1.Thread {
-	p := toProto(t)
-	if t.Status == thread.Starting {
-		p.EnvWaiting = s.waits[t.ID]
-	}
-	return p
-}
-
-func (s *Service) ListThreads(ctx context.Context, req *bandav1.ListThreadsRequest) (*bandav1.ListThreadsResponse, error) {
-	threads, err := s.store.List(ctx, or(req.OwnerId, user(ctx)), user(ctx))
-	if err != nil {
-		return nil, err
-	}
-	res := &bandav1.ListThreadsResponse{}
+// listed are threads as lists show them.
+func (s *Service) listed(threads []store.Thread) []*bandav1.Thread {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, t := range threads {
-		res.Threads = append(res.Threads, s.listed(t))
+	list := threadList(threads).Threads
+	for i, t := range threads {
+		if t.Status == thread.Starting {
+			list[i].EnvWaiting = s.waits[t.ID]
+		}
 	}
-	return res, nil
+	return list
 }
 
-func (s *Service) GetThread(ctx context.Context, req *bandav1.GetThreadRequest) (*bandav1.GetThreadResponse, error) {
+func (s *Service) ListThreads(ctx context.Context, req *bandav1.ListThreadsRequest) (*bandav1.ThreadList, error) {
+	threads, err := s.store.List(ctx, or(req.OwnerId, user(ctx)), user(ctx))
+	return &bandav1.ThreadList{Threads: s.listed(threads)}, err
+}
+
+func (s *Service) GetThread(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.Thread, error) {
 	t, err := s.store.GetFor(ctx, req.ThreadId, user(ctx))
 	if err != nil {
 		return nil, err
@@ -310,10 +352,10 @@ func (s *Service) GetThread(ctx context.Context, req *bandav1.GetThreadRequest) 
 	p := toProto(t)
 	p.Overlaps = overlaps[t.ID]
 	p.ForgeReady = p.Forge != "" && s.forgeReady(ctx, t)
-	return &bandav1.GetThreadResponse{Thread: p}, nil
+	return p, nil
 }
 
-func (s *Service) Trust(ctx context.Context, req *bandav1.TrustRequest) (*bandav1.TrustResponse, error) {
+func (s *Service) Trust(ctx context.Context, req *bandav1.TrustRequest) (*emptypb.Empty, error) {
 	text := "Teammates' turns need the owner's approval again."
 	if req.Trusted {
 		text = "Teammates can now run the agent without the owner's approval."
@@ -321,14 +363,14 @@ func (s *Service) Trust(ctx context.Context, req *bandav1.TrustRequest) (*bandav
 	_, err := s.apply(ctx, req.ThreadId, thread.Trust{By: user(ctx), Trusted: req.Trusted},
 		&bandav1.Event{Actor: user(ctx), Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}})
 	s.wakeInboxes()
-	return &bandav1.TrustResponse{}, err
+	return &emptypb.Empty{}, err
 }
 
 // SetTeamIdentity moves the thread between the team's Console identity and its
 // owner's own login. On the team's, teammates' turns can run, as on an API key;
 // leaving it withdraws them. An idle environment restarts now, a working one
 // at its turn's end if it started on the subscription, else at its next start.
-func (s *Service) SetTeamIdentity(ctx context.Context, req *bandav1.SetTeamIdentityRequest) (*bandav1.SetTeamIdentityResponse, error) {
+func (s *Service) SetTeamIdentity(ctx context.Context, req *bandav1.SetTeamIdentityRequest) (*emptypb.Empty, error) {
 	by := user(ctx)
 	if req.On && !s.TeamIdentity {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "this Banda has no team identity set up (docs/configuration.md)")
@@ -367,7 +409,7 @@ func (s *Service) SetTeamIdentity(ctx context.Context, req *bandav1.SetTeamIdent
 			s.do(context.WithoutCancel(ctx), req.ThreadId, effect)
 		}
 	}
-	return &bandav1.SetTeamIdentityResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // wakeInboxes refreshes every inbox: trust changed, so pending permission
@@ -380,25 +422,25 @@ func (s *Service) wakeInboxes() {
 	s.mu.Unlock()
 }
 
-func (s *Service) Interrupt(ctx context.Context, req *bandav1.InterruptRequest) (*bandav1.InterruptResponse, error) {
+func (s *Service) Interrupt(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	effect, err := s.apply(ctx, req.ThreadId, thread.Interrupt{By: user(ctx)})
 	if err != nil {
 		return nil, err
 	}
 	s.do(ctx, req.ThreadId, effect)
-	return &bandav1.InterruptResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) SetMode(ctx context.Context, req *bandav1.SetModeRequest) (*bandav1.SetModeResponse, error) {
+func (s *Service) SetMode(ctx context.Context, req *bandav1.SetModeRequest) (*emptypb.Empty, error) {
 	mode, ok := modeFromProto[req.Mode]
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "unknown mode")
 	}
 	_, err := s.apply(ctx, req.ThreadId, thread.SetMode{By: user(ctx), Mode: mode})
-	return &bandav1.SetModeResponse{}, err
+	return &emptypb.Empty{}, err
 }
 
-func (s *Service) SetAgentSettings(ctx context.Context, req *bandav1.SetAgentSettingsRequest) (*bandav1.SetAgentSettingsResponse, error) {
+func (s *Service) SetAgentSettings(ctx context.Context, req *bandav1.SetAgentSettingsRequest) (*emptypb.Empty, error) {
 	if req.Profile != "" {
 		if err := checkProfile(req.Profile); err != nil {
 			return nil, err
@@ -432,10 +474,10 @@ func (s *Service) SetAgentSettings(ctx context.Context, req *bandav1.SetAgentSet
 	if changed != nil { // without a runner the next start picks them up from the pod template
 		s.sendRunner(req.ThreadId, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_AgentSettings{AgentSettings: changed}})
 	}
-	return &bandav1.SetAgentSettingsResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) RenameThread(ctx context.Context, req *bandav1.RenameThreadRequest) (*bandav1.RenameThreadResponse, error) {
+func (s *Service) RenameThread(ctx context.Context, req *bandav1.RenameThreadRequest) (*emptypb.Empty, error) {
 	name := title(req.Title)
 	if name == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "a title is required")
@@ -454,7 +496,7 @@ func (s *Service) RenameThread(ctx context.Context, req *bandav1.RenameThreadReq
 		return nil, err
 	}
 	s.broadcast(req.ThreadId, events)
-	return &bandav1.RenameThreadResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 func agentSettings(t store.Thread) *bandav1.AgentSettings {
@@ -472,11 +514,11 @@ func checkProfile(p string) error {
 	return nil
 }
 
-func (s *Service) Retry(ctx context.Context, req *bandav1.RetryRequest) (*bandav1.RetryResponse, error) {
+func (s *Service) Retry(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	effect, err := s.apply(ctx, req.ThreadId, thread.Retry{By: user(ctx)})
 	if err != nil {
 		return nil, err
 	}
 	s.do(ctx, req.ThreadId, effect)
-	return &bandav1.RetryResponse{}, nil
+	return &emptypb.Empty{}, nil
 }

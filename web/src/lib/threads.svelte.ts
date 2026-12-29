@@ -35,14 +35,10 @@ export const threads = $state({
 // The API's VAPID key (Me): push subscriptions are made with it.
 let pushKey: Uint8Array | undefined;
 
-export async function loadThreads() {
-	const [mine, mentioned, { users }, { user, teamIdentity, pushKey: key }] = await Promise.all([
-		api.listThreads({ ownerId: '' }),
-		api.listMentioned({}),
-		userApi.listUsers({}),
-		userApi.me({})
-	]);
-	Object.assign(threads, { list: mine.threads, mentioned: mentioned.threads, users, me: user, teamIdentity });
+// Who is here; the threads come from watchInbox.
+export async function loadPeople() {
+	const [{ users }, { user, teamIdentity, pushKey: key }] = await Promise.all([userApi.listUsers({}), userApi.me({})]);
+	Object.assign(threads, { users, me: user, teamIdentity });
 	pushKey = key.length ? key : undefined;
 	subscribePush();
 }

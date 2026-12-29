@@ -12,7 +12,7 @@
 	import { userName } from '#lib/threads.svelte.js';
 	import { since } from '#lib/utils.js';
 
-	let secrets = $state<SecretInfo[]>([]);
+	let { secrets, reload }: { secrets: SecretInfo[]; reload: () => Promise<void> } = $props();
 	let error = $state('');
 	// The add form, and the row being replaced.
 	let name = $state('');
@@ -23,18 +23,6 @@
 
 	const message = (e: unknown) => ConnectError.from(e).rawMessage;
 
-	async function load() {
-		try {
-			({ secrets } = await settingsApi.listTeamSecrets({}));
-			error = '';
-		} catch (e) {
-			error = message(e);
-		}
-	}
-	$effect(() => {
-		load();
-	});
-
 	// Runs a change, then reloads; errors (also the server's validation) show above the list.
 	async function act(call: Promise<unknown>) {
 		try {
@@ -43,7 +31,8 @@
 			error = message(e);
 			return false;
 		}
-		await load();
+		error = '';
+		await reload();
 		return true;
 	}
 
@@ -53,17 +42,17 @@
 			error = 'Names are environment variables: capital letters, digits and _, not starting with a digit.';
 			return;
 		}
-		if (await act(settingsApi.setTeamSecret({ name, value }))) name = value = '';
+		if (await act(settingsApi.setSecret({ name, value, team: true }))) name = value = '';
 	}
 
 	async function replace(e: SubmitEvent) {
 		e.preventDefault();
-		if (await act(settingsApi.setTeamSecret({ name: replacing, value: newValue }))) replacing = newValue = '';
+		if (await act(settingsApi.setSecret({ name: replacing, value: newValue, team: true }))) replacing = newValue = '';
 	}
 
 	async function remove(n: string) {
 		if (await confirmAction({ title: `Delete the team secret ${n}?`, body: "Everyone's environments started afterwards won't have it.", action: 'Delete secret' }))
-			act(settingsApi.deleteTeamSecret({ name: n }));
+			act(settingsApi.deleteSecret({ name: n, team: true }));
 	}
 </script>
 

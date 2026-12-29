@@ -364,7 +364,7 @@ func alreadyLinked(pr *bandav1.PullRequest) error {
 	return connect.NewError(connect.CodeAlreadyExists, fmt.Sprintf("this thread already has pull request #%d", pr.Summary.Number))
 }
 
-func (s *Service) PullRequestCreate(ctx context.Context, req *bandav1.PullRequestCreateRequest) (*bandav1.PullRequestCreateResponse, error) {
+func (s *Service) PullRequestCreate(ctx context.Context, req *bandav1.PullRequestCreateRequest) (*bandav1.PullRequest, error) {
 	if strings.TrimSpace(req.Title) == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "a title is required")
 	}
@@ -393,10 +393,10 @@ func (s *Service) PullRequestCreate(ctx context.Context, req *bandav1.PullReques
 		}
 		err = connect.NewError(connect.CodeOf(editErr), fmt.Sprintf("#%d was opened, but reviewers or labels weren't added: %s", n, msg))
 	}
-	return &bandav1.PullRequestCreateResponse{PullRequest: pr}, err
+	return pr, err
 }
 
-func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.PullRequestLinkRequest) (*bandav1.PullRequestLinkResponse, error) {
+func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.PullRequestLinkRequest) (*bandav1.PullRequest, error) {
 	t, pr, f, err := s.ownerForge(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err
@@ -413,8 +413,7 @@ func (s *Service) PullRequestLink(ctx context.Context, req *bandav1.PullRequestL
 			return nil, connect.NewError(connect.CodeNotFound, "no open pull request has "+t.Branch+" as its branch")
 		}
 	}
-	pr, err = s.link(ctx, t, f, n, "linked")
-	return &bandav1.PullRequestLinkResponse{PullRequest: pr}, err
+	return s.link(ctx, t, f, n, "linked")
 }
 
 // linked returns the caller's thread with its pull request and forge, refusing a thread without one.
@@ -426,7 +425,7 @@ func (s *Service) linked(ctx context.Context, id string) (store.Thread, *bandav1
 	return t, pr, f, err
 }
 
-func (s *Service) PullRequestUpdate(ctx context.Context, req *bandav1.PullRequestUpdateRequest) (*bandav1.PullRequestUpdateResponse, error) {
+func (s *Service) PullRequestUpdate(ctx context.Context, req *bandav1.PullRequestUpdateRequest) (*bandav1.PullRequest, error) {
 	t, pr, f, err := s.linked(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err
@@ -439,10 +438,10 @@ func (s *Service) PullRequestUpdate(ctx context.Context, req *bandav1.PullReques
 		return nil, forgeError(err)
 	}
 	pr, err = s.refresh(ctx, t, pr, user(ctx))
-	return &bandav1.PullRequestUpdateResponse{PullRequest: pr}, forgeError(err)
+	return pr, forgeError(err)
 }
 
-func (s *Service) PullRequestMerge(ctx context.Context, req *bandav1.PullRequestMergeRequest) (*bandav1.PullRequestMergeResponse, error) {
+func (s *Service) PullRequestMerge(ctx context.Context, req *bandav1.PullRequestMergeRequest) (*bandav1.PullRequest, error) {
 	t, pr, f, err := s.linked(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err
@@ -451,23 +450,21 @@ func (s *Service) PullRequestMerge(ctx context.Context, req *bandav1.PullRequest
 		return nil, forgeError(err)
 	}
 	pr, err = s.refresh(ctx, t, pr, user(ctx))
-	return &bandav1.PullRequestMergeResponse{PullRequest: pr}, forgeError(err)
+	return pr, forgeError(err)
 }
 
-func (s *Service) PullRequestComment(ctx context.Context, req *bandav1.PullRequestCommentRequest) (*bandav1.PullRequestCommentResponse, error) {
+func (s *Service) PullRequestComment(ctx context.Context, req *bandav1.PullRequestCommentRequest) (*bandav1.PullRequest, error) {
 	if strings.TrimSpace(req.Body) == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "the comment is empty")
 	}
-	pr, err := s.asCaller(ctx, req.ThreadId, func(f forge.Forge, n int) error { return f.Comment(ctx, n, req.Body, req.ReplyTo) })
-	return &bandav1.PullRequestCommentResponse{PullRequest: pr}, err
+	return s.asCaller(ctx, req.ThreadId, func(f forge.Forge, n int) error { return f.Comment(ctx, n, req.Body, req.ReplyTo) })
 }
 
-func (s *Service) PullRequestResolve(ctx context.Context, req *bandav1.PullRequestResolveRequest) (*bandav1.PullRequestResolveResponse, error) {
+func (s *Service) PullRequestResolve(ctx context.Context, req *bandav1.PullRequestResolveRequest) (*bandav1.PullRequest, error) {
 	if req.ReviewThread == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "which review thread?")
 	}
-	pr, err := s.asCaller(ctx, req.ThreadId, func(f forge.Forge, n int) error { return f.Resolve(ctx, n, req.ReviewThread, req.Resolved) })
-	return &bandav1.PullRequestResolveResponse{PullRequest: pr}, err
+	return s.asCaller(ctx, req.ThreadId, func(f forge.Forge, n int) error { return f.Resolve(ctx, n, req.ReviewThread, req.Resolved) })
 }
 
 // asCaller does something on the thread's pull request with the caller's own
@@ -495,7 +492,7 @@ func (s *Service) asCaller(ctx context.Context, id string, do func(f forge.Forge
 	return pr, nil
 }
 
-func (s *Service) PullRequestChoices(ctx context.Context, req *bandav1.PullRequestChoicesRequest) (*bandav1.PullRequestChoicesResponse, error) {
+func (s *Service) PullRequestChoices(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.PullRequestChoicesResponse, error) {
 	_, _, f, err := s.ownerForge(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err

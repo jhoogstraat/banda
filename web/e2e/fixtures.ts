@@ -12,7 +12,7 @@ import { openSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import {
 	AuthMethod,
-	CreateThreadRequestSchema,
+	CreateThreadsRequestSchema,
 	EventSchema,
 	MessageSchema,
 	SettingsService,
@@ -153,9 +153,9 @@ function newUser(id: string, browser: () => Promise<Browser>, api = API) {
 		settings: createClient(SettingsService, transport),
 		users: createClient(UserService, transport),
 		/** Starts a thread on the plain repo unless told otherwise. */
-		async create(req: MessageInitShape<typeof CreateThreadRequestSchema> = {}) {
-			const r = await user.threads.createThread({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e', ...req });
-			return user.thread(r.thread!.id);
+		async create(req: MessageInitShape<typeof CreateThreadsRequestSchema> = {}) {
+			const r = await user.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e', ...req });
+			return user.thread(r.threads[0].id);
 		},
 		/** A thread as this user sees it. */
 		thread: (threadId: string) => new Thread(user, threadId),
@@ -224,7 +224,7 @@ export class Thread {
 	}
 
 	async get(): Promise<ThreadInfo> {
-		return (await this.user.threads.getThread({ threadId: this.id })).thread!;
+		return await this.user.threads.getThread({ threadId: this.id });
 	}
 
 	/** Polls GetThread until ok; the failure says what the thread was doing. */
@@ -344,7 +344,7 @@ export class Thread {
 
 	/** Runs command in the thread's terminal and returns its output. */
 	terminal(command: string, timeout?: number) {
-		return this.user.terminal((signal) => this.user.threads.openTerminal({ threadId: this.id, cols: 80, rows: 24, command }, { signal }), timeout);
+		return this.user.terminal((signal) => this.user.threads.openTerminal({ target: { kind: { case: 'threadId', value: this.id } }, cols: 80, rows: 24, command }, { signal }), timeout);
 	}
 
 	/** Ends an e2e-hold:<name> of the fake agent (see deploy/fake-claude). */

@@ -45,7 +45,7 @@
 	function answer(d: Decision, always = false) {
 		const threadId = d.request!.threadId;
 		const k = d.request!.kind;
-		if (k.case === 'turnRequest') return act(key(d), api.approveTurn({ threadId, requestSeq: d.request!.seq }));
+		if (k.case === 'turnRequest') return act(key(d), api.resolveTurn({ threadId, requestSeq: d.request!.seq, approve: true }));
 		if (k.case !== 'permissionRequested') return;
 		// A question is answered with its options, in its card.
 		if (k.value.toolName === 'AskUserQuestion') return;

@@ -45,7 +45,7 @@ test('home: picking “No repository” closes the repository menu, though the m
 test('compare without a race lists mine and teammates’ races; a bad link says there is no such race', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const prompt = `e2e-noop ${word()}`;
-	const { threads } = await alice.threads.race({ repoUrl: repo(), baseBranch: 'main', prompt, tries: [{}, {}] });
+	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt, tries: [{}, {}] });
 	for (const [user, section] of [[alice, 'Your races'], [bob, 'Teammates’ races']] as const) {
 		const page = await user.page();
 		await page.goto('/compare');
@@ -67,7 +67,7 @@ test('compare without a race lists mine and teammates’ races; a bad link says 
 test('compare: tries go by model, update live without polling, show replies and what differs, line files up; a teammate asks an agent to judge; a phone switches tries', async ({ as }) => {
 	test.setTimeout(360_000);
 	const [alice, bob] = [as('alice'), as('bob')];
-	const { threads } = await alice.threads.race({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e-hold:cmp', tries: [{}, { model: 'claude-sonnet-5-5' }] });
+	const { threads } = await alice.threads.createThreads({ repoUrl: repo(), baseBranch: 'main', prompt: 'e2e-hold:cmp', tries: [{}, { model: 'claude-sonnet-5-5' }] });
 	const [a, b] = threads.map((t) => alice.thread(t.id));
 	const page = await alice.page();
 	let compares = 0;

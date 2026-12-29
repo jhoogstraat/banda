@@ -166,8 +166,8 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 	const judge = () =>
 		run('judge', async () => {
 			const base = entries.find((e) => isPicked(e, entries)) ?? entries[0];
-			const { thread } = await api.spawnThread({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
-			if (here()) router.push(`/t/${thread!.id}`);
+			const { threads } = await api.createThreads({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
+			if (here()) router.push(`/t/${threads[0].id}`);
 		});
 
 	return (

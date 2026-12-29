@@ -10,7 +10,7 @@
 	$effect(() => {
 		const from = thread.forkedFrom?.threadId;
 		source = '';
-		if (from) api.getThread({ threadId: from }).then((r) => (source = r.thread?.title ?? ''), () => {});
+		if (from) api.getThread({ threadId: from }).then((r) => (source = r.title), () => {});
 	});
 </script>
 

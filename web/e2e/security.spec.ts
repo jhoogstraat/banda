@@ -9,7 +9,7 @@ const reaches = async (pod: string, host: string, port: number, ns?: string) =>
 	(await kexec(pod, `timeout 3 bash -c '</dev/tcp/${host}/${port}' 2>/dev/null && echo open || echo closed`, ns)).trim() === 'open';
 
 const loginTerminal = (u: User, action: LoginAction) =>
-	u.terminal((signal) => u.settings.openLoginTerminal({ harness: 'claude', action, cols: 80, rows: 24 }, { signal }));
+	u.terminal((signal) => u.threads.openTerminal({ target: { kind: { case: 'login', value: action } }, cols: 80, rows: 24 }, { signal }));
 
 const env = (pod: string, name: string) => kexec(pod, `printf %s "$${name}"`);
 

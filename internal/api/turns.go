@@ -9,13 +9,14 @@ import (
 	"sync"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func (s *Service) SendMessage(ctx context.Context, req *bandav1.SendMessageRequest) (*bandav1.SendMessageResponse, error) {
+func (s *Service) SendMessage(ctx context.Context, req *bandav1.SendMessageRequest) (*emptypb.Empty, error) {
 	m := req.Message
 	if m == nil || strings.TrimSpace(m.Text) == "" && len(m.Review) == 0 && len(m.Attachments) == 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "message text is required")
@@ -111,7 +112,7 @@ func (s *Service) SendMessage(ctx context.Context, req *bandav1.SendMessageReque
 	}
 	s.pokeInbox(m.MentionedUserIds...)
 	s.do(ctx, id, effect)
-	return &bandav1.SendMessageResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // turnPrompt is the prompt for a turn by `by` that starts with the next
@@ -140,17 +141,10 @@ func turnPrompt(t *store.Thread, eff thread.Effect, names map[string]string, uns
 	return prompt, images
 }
 
-func (s *Service) ApproveTurn(ctx context.Context, req *bandav1.ApproveTurnRequest) (*bandav1.ApproveTurnResponse, error) {
-	return &bandav1.ApproveTurnResponse{}, s.resolveTurn(ctx, req.ThreadId, req.RequestSeq, true, "")
-}
-
-func (s *Service) DeclineTurn(ctx context.Context, req *bandav1.DeclineTurnRequest) (*bandav1.DeclineTurnResponse, error) {
-	return &bandav1.DeclineTurnResponse{}, s.resolveTurn(ctx, req.ThreadId, req.RequestSeq, false, strings.TrimSpace(req.Note))
-}
-
-// resolveTurn approves or declines the turn request at seq. An approved request
-// runs as the requester's turn.
-func (s *Service) resolveTurn(ctx context.Context, id string, seq int64, approve bool, note string) error {
+// ResolveTurn approves or declines a turn request. An approved one runs as
+// the requester's turn.
+func (s *Service) ResolveTurn(ctx context.Context, req *bandav1.ResolveTurnRequest) (*emptypb.Empty, error) {
+	id, seq := req.ThreadId, req.RequestSeq
 	by, names := user(ctx), s.names(ctx)
 	var effect thread.Effect
 	var prompt string
@@ -158,7 +152,7 @@ func (s *Service) resolveTurn(ctx context.Context, id string, seq int64, approve
 	unlock := s.lockDelivery(id)
 	_, stored, err := s.store.Update(ctx, id, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 		var a thread.Action = thread.Decline{By: by}
-		if approve {
+		if req.Approve {
 			a = thread.Approve{By: by}
 		}
 		next, eff, err := thread.Apply(t.State, a)
@@ -182,14 +176,14 @@ func (s *Service) resolveTurn(ctx context.Context, id string, seq int64, approve
 		}
 		prompt, images = turnPrompt(t, eff, names, events, r.Actor, true, m, texts)
 		out := append([]*bandav1.Event{{Actor: by, Kind: &bandav1.Event_TurnRequestResolved{
-			TurnRequestResolved: &bandav1.TurnRequestResolved{RequestSeq: seq, Approved: approve, Note: note}}}},
+			TurnRequestResolved: &bandav1.TurnRequestResolved{RequestSeq: seq, Approved: req.Approve, Note: strings.TrimSpace(req.Note)}}}},
 			stateEvents(t.State, next)...)
 		t.State = next
 		return out, nil
 	})
 	if err != nil {
 		unlock()
-		return err
+		return nil, err
 	}
 	s.broadcast(id, stored)
 	if effect == thread.StartTurn {
@@ -197,7 +191,7 @@ func (s *Service) resolveTurn(ctx context.Context, id string, seq int64, approve
 	}
 	unlock()
 	s.do(ctx, id, effect)
-	return nil
+	return &emptypb.Empty{}, nil
 }
 
 // openRequest returns the TurnRequest event at seq if no later event

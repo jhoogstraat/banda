@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
@@ -20,7 +21,7 @@ import (
 // Until a checkout of it succeeded (a wrong URL or base branch), the
 // repository can be changed the same way, or removed with an empty URL: the
 // failed checkout left the folder as it was.
-func (s *Service) AddRepository(ctx context.Context, req *bandav1.AddRepositoryRequest) (*bandav1.AddRepositoryResponse, error) {
+func (s *Service) AddRepository(ctx context.Context, req *bandav1.AddRepositoryRequest) (*emptypb.Empty, error) {
 	repo, base := strings.TrimSpace(req.RepoUrl), or(strings.TrimSpace(req.BaseBranch), "main")
 	if repo != "" {
 		if err := checkRepoURL(repo); err != nil {
@@ -64,5 +65,5 @@ func (s *Service) AddRepository(ctx context.Context, req *bandav1.AddRepositoryR
 	}
 	s.broadcast(req.ThreadId, events)
 	s.do(ctx, req.ThreadId, effect)
-	return &bandav1.AddRepositoryResponse{}, nil
+	return &emptypb.Empty{}, nil
 }

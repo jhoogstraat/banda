@@ -6,6 +6,12 @@ import { expect, kube, mcpDirective, refused, Status, test, userHash, type User 
 /** A teammate who has signed in once, so others can hand them threads. */
 const teammate = async (u: User) => (await u.users.me({}), u);
 
+/** The threads under Mentioned in someone's sidebar now. */
+const mentioned = async (u: User) => {
+	for await (const r of u.threads.inboxWatch({}, { signal: AbortSignal.timeout(10_000) })) return r.mentioned.map((t) => t.id);
+	throw new Error('InboxWatch ended without a snapshot');
+};
+
 test('accepting a handoff makes the thread the teammate’s: the next turns run with their Claude volume and secrets, in a session that gets the conversation and the briefing', async ({ as }) => {
 	const [alice, bob] = [await teammate(as('alice')), await teammate(as('bob'))];
 	const secret = `e2e-bob-${Date.now()}`;
@@ -17,7 +23,7 @@ test('accepting a handoff makes the thread the teammate’s: the next turns run 
 		// The note reaches the briefing prompt: the fake holds that turn, and later echoes bob’s first prompt.
 		await alice.threads.handoffOffer({ threadId: t.id, toUserId: bob.id, note: 'tests are next e2e-hold:brief e2e-echo' });
 		expect((await t.get()).handoffTo).toBe(bob.id);
-		expect((await bob.threads.listMentioned({})).threads.map((x) => x.id)).toContain(t.id);
+		expect(await mentioned(bob)).toContain(t.id);
 		const offered = (await t.of('handoffOffered'))[0];
 		expect([offered.toUserId, offered.noBriefing]).toEqual([bob.id, '']);
 	});
@@ -51,13 +57,13 @@ test('accepting a handoff makes the thread the teammate’s: the next turns run 
 		expect(env.find((e) => e.name === 'BANDA_SESSION_KEY')?.value).toBe('/handoff-1'); // a new Claude Code session
 		expect(env.find((e) => e.name === 'BANDA_GIT_NAME')?.value).toBe(bob.id); // commits are bob's now (dev auth: name = id)
 		expect(await t.as(bob).terminal('echo secret-$E2E_SECRET')).toContain(`secret-${secret}`);
-		await refused(alice.terminal((signal) => alice.threads.openTerminal({ threadId: t.id, cols: 80, rows: 24, command: 'true' }, { signal })));
+		await refused(alice.terminal((signal) => alice.threads.openTerminal({ target: { kind: { case: 'threadId', value: t.id } }, cols: 80, rows: 24, command: 'true' }, { signal })));
 	});
 
 	await test.step('the thread moves to bob’s list; his posts start turns, alice’s are chat', async () => {
 		expect((await alice.threads.listThreads({})).threads.map((x) => x.id)).not.toContain(t.id);
 		expect((await bob.threads.listThreads({})).threads.map((x) => x.id)).toContain(t.id);
-		expect((await bob.threads.listMentioned({})).threads.map((x) => x.id)).not.toContain(t.id);
+		expect(await mentioned(bob)).not.toContain(t.id);
 		await t.as(bob).turn(() => t.as(bob).send('keep going'));
 		expect(await refused(alice.threads.handoffOffer({ threadId: t.id, toUserId: alice.id }))).toMatch(/only the thread owner/);
 	});
@@ -82,7 +88,7 @@ test('a handoff can be declined by the recipient and cancelled by the owner; nob
 	await bob.threads.handoffDecline({ threadId: t.id });
 	expect((await t.get()).handoffTo).toBe('');
 	await refused(bob.threads.handoffAccept({ threadId: t.id }));
-	expect((await bob.threads.listMentioned({})).threads.map((x) => x.id)).not.toContain(t.id);
+	expect(await mentioned(bob)).not.toContain(t.id);
 
 	await alice.threads.handoffOffer({ threadId: t.id, toUserId: carol.id });
 	await alice.threads.handoffDecline({ threadId: t.id });
@@ -133,7 +139,7 @@ test('an agent offers its own thread through MCP (handoff_thread): the same card
 	const offers = (await t.events()).filter((e) => e.kind.case === 'handoffOffered');
 	expect(offers.map((e) => [e.actor, e.kind.value])).toMatchObject([[`agent:${t.id}`, { toUserId: bob.id, note: briefing, noBriefing: '' }]]);
 	expect((await t.get()).ownerId).toBe(alice.id);
-	expect((await bob.threads.listMentioned({})).threads.map((x) => x.id)).toContain(t.id);
+	expect(await mentioned(bob)).toContain(t.id);
 	expect(await t.mcp('handoff_thread', { to: 'nobody-e2e', briefing })).toContain('no such teammate');
 
 	const bt = t.as(bob);

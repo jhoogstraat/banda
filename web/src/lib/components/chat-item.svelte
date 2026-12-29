@@ -83,7 +83,7 @@
 	let noting = $state(false);
 	// Approves the waiting requests in the order they were posted; stops at the first that fails.
 	async function approveAll() {
-		for (const r of waiting) if (r.kind !== 'request' || !(await act(api.approveTurn({ threadId, requestSeq: r.seq })))) return;
+		for (const r of waiting) if (r.kind !== 'request' || !(await act(api.resolveTurn({ threadId, requestSeq: r.seq, approve: true })))) return;
 	}
 </script>
 
@@ -188,8 +188,8 @@
 					{#if waiting.length > 1 && item === waiting.at(-1)}
 						<Button size="xs" variant="outline" onclick={approveAll}>Approve all ({waiting.length})</Button>
 					{/if}
-					<Button size="xs" onclick={() => act(api.approveTurn({ threadId, requestSeq: item.seq }))}><CheckIcon /> Approve</Button>
-					<Button size="xs" variant="ghost" onclick={() => act(api.declineTurn({ threadId, requestSeq: item.seq, note }))}><XIcon /> Decline</Button>
+					<Button size="xs" onclick={() => act(api.resolveTurn({ threadId, requestSeq: item.seq, approve: true }))}><CheckIcon /> Approve</Button>
+					<Button size="xs" variant="ghost" onclick={() => act(api.resolveTurn({ threadId, requestSeq: item.seq, note }))}><XIcon /> Decline</Button>
 					<IconButton icon={MessageSquareTextIcon} label="Add a note to the decline" size="icon-xs" aria-pressed={noting} variant={noting ? 'secondary' : 'ghost'} onclick={() => (noting = !noting)} />
 				</div>
 			{:else}
@@ -202,7 +202,7 @@
 		{#if noting && owner && !item.resolved}
 			<!-- svelte-ignore a11y_autofocus -->
 			<Input bind:value={note} autofocus placeholder="Why not? Sent with the decline." class="h-8 text-xs" aria-label="Decline note"
-				onkeydown={(e) => e.key === 'Enter' && act(api.declineTurn({ threadId, requestSeq: item.seq, note }))} />
+				onkeydown={(e) => e.key === 'Enter' && act(api.resolveTurn({ threadId, requestSeq: item.seq, note }))} />
 		{/if}
 	</div>
 {:else if item.kind === 'permission' && item.req.toolName === 'AskUserQuestion'}

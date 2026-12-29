@@ -21,6 +21,8 @@ import (
 	"syscall"
 	"time"
 
+	"google.golang.org/protobuf/types/known/emptypb"
+
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/tunnel"
 )
@@ -134,7 +136,7 @@ func run(ctx context.Context) error {
 				default: // a fetch is due anyway
 				}
 			case *bandav1.ConnectResponse_Ping:
-				go sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pong{Pong: &bandav1.Pong{}}})
+				go sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pong{Pong: &emptypb.Empty{}}})
 			case *bandav1.ConnectResponse_Prompt, *bandav1.ConnectResponse_Stop, *bandav1.ConnectResponse_Permission:
 				queueCmd(msg)
 			case *bandav1.ConnectResponse_AgentSettings:
@@ -153,9 +155,11 @@ func run(ctx context.Context) error {
 			case *bandav1.ConnectResponse_TerminalOpen:
 				term.open(k.TerminalOpen)
 			case *bandav1.ConnectResponse_TerminalInput:
-				term.input(k.TerminalInput.Data)
-			case *bandav1.ConnectResponse_TerminalResize:
-				term.resize(k.TerminalResize.Cols, k.TerminalResize.Rows)
+				if in := k.TerminalInput; in.Cols > 0 && in.Rows > 0 {
+					term.resize(in.Cols, in.Rows)
+				} else {
+					term.input(in.Data)
+				}
 			case *bandav1.ConnectResponse_TerminalClose:
 				term.close()
 			case *bandav1.ConnectResponse_FileRequest:
@@ -185,11 +189,11 @@ func run(ctx context.Context) error {
 	go reportPorts(ctx, sendReq) // the preview works during setup and after it failed
 	if ids.dir != "" {           // setup scripts may use them too
 		go ids.run(ctx, func(ctx context.Context) (*bandav1.IdTokensResponse, error) {
-			return api.IdTokens(ctx, &bandav1.IdTokensRequest{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
+			return api.IdTokens(ctx, &bandav1.RunnerAuth{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
 		}, idTokensChanged)
 	}
 	forkPatch := func(ctx context.Context) (*bandav1.ForkPatchResponse, error) {
-		return api.ForkPatch(ctx, &bandav1.ForkPatchRequest{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
+		return api.ForkPatch(ctx, &bandav1.RunnerAuth{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
 	}
 	if err := prepare(ctx, send, notice, loginStatus, forkPatch); err != nil {
 		// Reported as a failed step. Stay connected without the agent so the

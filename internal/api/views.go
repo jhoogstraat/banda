@@ -7,27 +7,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func (s *Service) ListMentioned(ctx context.Context, _ *bandav1.ListMentionedRequest) (*bandav1.ListMentionedResponse, error) {
-	threads, err := s.store.ListMentioned(ctx, user(ctx))
-	if err != nil {
-		return nil, err
-	}
-	res := &bandav1.ListMentionedResponse{}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, t := range threads {
-		res.Threads = append(res.Threads, s.listed(t))
-	}
-	return res, nil
-}
-
-func (s *Service) Snooze(ctx context.Context, req *bandav1.SnoozeRequest) (*bandav1.SnoozeResponse, error) {
+func (s *Service) Snooze(ctx context.Context, req *bandav1.SnoozeRequest) (*emptypb.Empty, error) {
 	var until *time.Time
 	if req.Until != nil {
 		u := req.Until.AsTime()
@@ -42,10 +29,10 @@ func (s *Service) Snooze(ctx context.Context, req *bandav1.SnoozeRequest) (*band
 	} else {
 		s.unpark(ctx, req.ThreadId)
 	}
-	return &bandav1.SnoozeResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) Settle(ctx context.Context, req *bandav1.SettleRequest) (*bandav1.SettleResponse, error) {
+func (s *Service) Settle(ctx context.Context, req *bandav1.SettleRequest) (*emptypb.Empty, error) {
 	if err := s.store.SetSettled(ctx, user(ctx), req.ThreadId, req.Settled); err != nil {
 		return nil, err
 	}
@@ -57,7 +44,7 @@ func (s *Service) Settle(ctx context.Context, req *bandav1.SettleRequest) (*band
 		s.unpark(ctx, req.ThreadId)
 		s.cancelDelete(ctx, req.ThreadId)
 	}
-	return &bandav1.SettleResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // scheduleDelete has a suspended environment deleted DeleteSettledAfter its
@@ -98,7 +85,7 @@ func (s *Service) cancelDelete(ctx context.Context, id string) {
 	}
 }
 
-func (s *Service) EnvironmentRecreate(ctx context.Context, req *bandav1.EnvironmentRecreateRequest) (*bandav1.EnvironmentRecreateResponse, error) {
+func (s *Service) EnvironmentRecreate(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	t, err := s.store.Get(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err
@@ -111,7 +98,7 @@ func (s *Service) EnvironmentRecreate(ctx context.Context, req *bandav1.Environm
 		return nil, err
 	}
 	s.do(ctx, req.ThreadId, effect)
-	return &bandav1.EnvironmentRecreateResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // suspendIfOwner pauses the environment when its owner snoozes or settles
@@ -292,7 +279,7 @@ func (s *Service) reportDeleted(ctx context.Context) {
 	}
 }
 
-func (s *Service) Push(ctx context.Context, req *bandav1.PushRequest) (*bandav1.PushResponse, error) {
+func (s *Service) Push(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	t, err := s.owned(ctx, req.ThreadId)
 	if err != nil {
 		return nil, err
@@ -303,5 +290,5 @@ func (s *Service) Push(ctx context.Context, req *bandav1.PushRequest) (*bandav1.
 	if !s.sendRunner(req.ThreadId, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Push{Push: &bandav1.Push{}}}) {
 		return nil, errNotRunning
 	}
-	return &bandav1.PushResponse{}, nil
+	return &emptypb.Empty{}, nil
 }

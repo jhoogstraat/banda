@@ -4,12 +4,46 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import type { Message as Message$1 } from "@bufbuild/protobuf";
-import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import type { Empty, EmptySchema, Timestamp } from "@bufbuild/protobuf/wkt";
 
 /**
  * Describes the file banda/v1/banda.proto.
  */
 export declare const file_banda_v1_banda: GenFile;
+
+/**
+ * The request of every RPC that needs no more than the thread.
+ *
+ * @generated from message banda.v1.ThreadRef
+ */
+export declare type ThreadRef = Message$1<"banda.v1.ThreadRef"> & {
+  /**
+   * @generated from field: string thread_id = 1;
+   */
+  threadId: string;
+};
+
+/**
+ * Describes the message banda.v1.ThreadRef.
+ * Use `create(ThreadRefSchema)` to create a new message.
+ */
+export declare const ThreadRefSchema: GenMessage<ThreadRef>;
+
+/**
+ * @generated from message banda.v1.ThreadList
+ */
+export declare type ThreadList = Message$1<"banda.v1.ThreadList"> & {
+  /**
+   * @generated from field: repeated banda.v1.Thread threads = 1;
+   */
+  threads: Thread[];
+};
+
+/**
+ * Describes the message banda.v1.ThreadList.
+ * Use `create(ThreadListSchema)` to create a new message.
+ */
+export declare const ThreadListSchema: GenMessage<ThreadList>;
 
 /**
  * @generated from message banda.v1.Thread
@@ -104,8 +138,6 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   turnRequests: number;
 
   /**
-   * Teammates start turns without the owner's approval.
-   *
    * @generated from field: bool trusted = 19;
    */
   trusted: boolean;
@@ -118,7 +150,7 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   unread: boolean;
 
   /**
-   * The latest thing that happened, for passers-by. Set in lists only.
+   * Set in lists only.
    *
    * @generated from field: banda.v1.TeamActivity activity = 20;
    */
@@ -152,29 +184,23 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   permissionMode: PermissionMode;
 
   /**
-   * The agent waits for an answer to a permission request.
-   *
    * @generated from field: bool permission_pending = 25;
    */
   permissionPending: boolean;
 
   /**
-   * Set if the thread was forked from another one.
-   *
    * @generated from field: banda.v1.ForkOrigin forked_from = 28;
    */
   forkedFrom?: ForkOrigin | undefined;
 
   /**
-   * Shared by the threads started together by one Race or Fork.
+   * Shared by the threads started together (CreateThreads, Fork).
    *
    * @generated from field: string race_id = 29;
    */
   raceId: string;
 
   /**
-   * The thread this one was spawned from, if any.
-   *
    * @generated from field: string parent_id = 26;
    */
   parentId: string;
@@ -192,8 +218,6 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   pullRequestUrl: string;
 
   /**
-   * Who the agent works with, see AgentSettings.
-   *
    * @generated from field: string profile = 31;
    */
   profile: string;
@@ -231,8 +255,6 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   handoffTo: string;
 
   /**
-   * The linked pull request (GitLab: merge request), as last fetched.
-   *
    * @generated from field: banda.v1.PullRequestSummary pull_request = 36;
    */
   pullRequest?: PullRequestSummary | undefined;
@@ -271,7 +293,7 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
 
   /**
    * While starting: what Kubernetes says its pod waits on, as EnvWaiting. In
-   * ListThreads, ListMentioned and TeamWatch; never stored.
+   * ListThreads, InboxWatch and TeamWatch; never stored.
    *
    * @generated from field: string env_waiting = 40;
    */
@@ -285,7 +307,7 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
 export declare const ThreadSchema: GenMessage<Thread>;
 
 /**
- * Another thread that changes some of the same files (see Thread.overlaps).
+ * See Thread.overlaps.
  *
  * @generated from message banda.v1.Overlap
  */
@@ -313,8 +335,6 @@ export declare type Overlap = Message$1<"banda.v1.Overlap"> & {
   status: Status;
 
   /**
-   * The files both diffs change, sorted.
-   *
    * @generated from field: repeated string paths = 5;
    */
   paths: string[];
@@ -479,9 +499,9 @@ export declare type Event = Message$1<"banda.v1.Event"> & {
     case: "modeChanged";
   } | {
     /**
-     * @generated from field: banda.v1.DiffChanged diff_changed = 19;
+     * @generated from field: google.protobuf.Empty diff_changed = 19;
      */
-    value: DiffChanged;
+    value: Empty;
     case: "diffChanged";
   } | {
     /**
@@ -517,11 +537,9 @@ export declare type Event = Message$1<"banda.v1.Event"> & {
     case: "presenceChanged";
   } | {
     /**
-     * Ephemeral (seq 0): the actor is typing in the composer.
-     *
-     * @generated from field: banda.v1.Typing typing = 23;
+     * @generated from field: google.protobuf.Empty typing = 23;
      */
-    value: Typing;
+    value: Empty;
     case: "typing";
   } | {
     /**
@@ -592,8 +610,6 @@ export declare type Event = Message$1<"banda.v1.Event"> & {
     case: "permissionVoted";
   } | {
     /**
-     * Someone removed an "always allow" tool or rule.
-     *
      * @generated from field: banda.v1.PermissionRevoked permission_revoked = 37;
      */
     value: PermissionRevoked;
@@ -645,8 +661,6 @@ export declare type Event = Message$1<"banda.v1.Event"> & {
     case: "repoAdded";
   } | {
     /**
-     * The owner (actor) renamed the thread.
-     *
      * @generated from field: banda.v1.ThreadRenamed thread_renamed = 43;
      */
     value: ThreadRenamed;
@@ -934,8 +948,6 @@ export declare type Message = Message$1<"banda.v1.Message"> & {
 export declare const MessageSchema: GenMessage<Message>;
 
 /**
- * A comment on a line range of the diff.
- *
  * @generated from message banda.v1.ReviewComment
  */
 export declare type ReviewComment = Message$1<"banda.v1.ReviewComment"> & {
@@ -1116,8 +1128,6 @@ export declare type AgentText = Message$1<"banda.v1.AgentText"> & {
 export declare const AgentTextSchema: GenMessage<AgentText>;
 
 /**
- * Ephemeral streaming chunk of the agent text that is being written.
- *
  * @generated from message banda.v1.AgentTextDelta
  */
 export declare type AgentTextDelta = Message$1<"banda.v1.AgentTextDelta"> & {
@@ -1295,18 +1305,6 @@ export declare type ModeChanged = Message$1<"banda.v1.ModeChanged"> & {
 export declare const ModeChangedSchema: GenMessage<ModeChanged>;
 
 /**
- * @generated from message banda.v1.DiffChanged
- */
-export declare type DiffChanged = Message$1<"banda.v1.DiffChanged"> & {
-};
-
-/**
- * Describes the message banda.v1.DiffChanged.
- * Use `create(DiffChangedSchema)` to create a new message.
- */
-export declare const DiffChangedSchema: GenMessage<DiffChanged>;
-
-/**
  * Something the user needs to know or do, e.g. log in to Claude Code.
  *
  * @generated from message banda.v1.Notice
@@ -1384,87 +1382,46 @@ export declare type PresenceChanged = Message$1<"banda.v1.PresenceChanged"> & {
 export declare const PresenceChangedSchema: GenMessage<PresenceChanged>;
 
 /**
- * @generated from message banda.v1.Typing
+ * @generated from message banda.v1.CreateThreadsRequest
  */
-export declare type Typing = Message$1<"banda.v1.Typing"> & {
-};
-
-/**
- * Describes the message banda.v1.Typing.
- * Use `create(TypingSchema)` to create a new message.
- */
-export declare const TypingSchema: GenMessage<Typing>;
-
-/**
- * @generated from message banda.v1.TypingRequest
- */
-export declare type TypingRequest = Message$1<"banda.v1.TypingRequest"> & {
+export declare type CreateThreadsRequest = Message$1<"banda.v1.CreateThreadsRequest"> & {
   /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.TypingRequest.
- * Use `create(TypingRequestSchema)` to create a new message.
- */
-export declare const TypingRequestSchema: GenMessage<TypingRequest>;
-
-/**
- * @generated from message banda.v1.TypingResponse
- */
-export declare type TypingResponse = Message$1<"banda.v1.TypingResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.TypingResponse.
- * Use `create(TypingResponseSchema)` to create a new message.
- */
-export declare const TypingResponseSchema: GenMessage<TypingResponse>;
-
-/**
- * @generated from message banda.v1.CreateThreadRequest
- */
-export declare type CreateThreadRequest = Message$1<"banda.v1.CreateThreadRequest"> & {
-  /**
-   * Empty: no repository (base_branch is ignored).
+   * Empty: no repository (base_branch is ignored), or the parent's.
    *
    * @generated from field: string repo_url = 1;
    */
   repoUrl: string;
 
   /**
+   * Empty: main, or the parent's branch if that was pushed, else its base.
+   *
    * @generated from field: string base_branch = 2;
    */
   baseBranch: string;
 
   /**
-   * @generated from field: string model = 3;
-   */
-  model: string;
-
-  /**
-   * @generated from field: string effort = 4;
-   */
-  effort: string;
-
-  /**
-   * @generated from field: string prompt = 5;
+   * @generated from field: string prompt = 3;
    */
   prompt: string;
 
   /**
-   * Unspecified: bypass.
+   * At most 4; none: one with the default (or the parent's) model and effort.
    *
-   * @generated from field: banda.v1.PermissionMode permission_mode = 6;
+   * @generated from field: repeated banda.v1.RaceTry tries = 4;
+   */
+  tries: RaceTry[];
+
+  /**
+   * Unspecified: bypass. A sub-thread's is its parent's.
+   *
+   * @generated from field: banda.v1.PermissionMode permission_mode = 5;
    */
   permissionMode: PermissionMode;
 
   /**
-   * Empty: the owner's default profile.
+   * Empty: the caller's default profile, or the parent's.
    *
-   * @generated from field: string profile = 7;
+   * @generated from field: string profile = 6;
    */
   profile: string;
 
@@ -1472,32 +1429,21 @@ export declare type CreateThreadRequest = Message$1<"banda.v1.CreateThreadReques
    * Files uploaded with POST /files, as for Message: the first message's and
    * the first prompt's.
    *
-   * @generated from field: repeated banda.v1.Attachment attachments = 8;
+   * @generated from field: repeated banda.v1.Attachment attachments = 7;
    */
   attachments: Attachment[];
-};
 
-/**
- * Describes the message banda.v1.CreateThreadRequest.
- * Use `create(CreateThreadRequestSchema)` to create a new message.
- */
-export declare const CreateThreadRequestSchema: GenMessage<CreateThreadRequest>;
-
-/**
- * @generated from message banda.v1.CreateThreadResponse
- */
-export declare type CreateThreadResponse = Message$1<"banda.v1.CreateThreadResponse"> & {
   /**
-   * @generated from field: banda.v1.Thread thread = 1;
+   * @generated from field: string parent_id = 8;
    */
-  thread?: Thread | undefined;
+  parentId: string;
 };
 
 /**
- * Describes the message banda.v1.CreateThreadResponse.
- * Use `create(CreateThreadResponseSchema)` to create a new message.
+ * Describes the message banda.v1.CreateThreadsRequest.
+ * Use `create(CreateThreadsRequestSchema)` to create a new message.
  */
-export declare const CreateThreadResponseSchema: GenMessage<CreateThreadResponse>;
+export declare const CreateThreadsRequestSchema: GenMessage<CreateThreadsRequest>;
 
 /**
  * @generated from message banda.v1.ListThreadsRequest
@@ -1516,54 +1462,6 @@ export declare type ListThreadsRequest = Message$1<"banda.v1.ListThreadsRequest"
  * Use `create(ListThreadsRequestSchema)` to create a new message.
  */
 export declare const ListThreadsRequestSchema: GenMessage<ListThreadsRequest>;
-
-/**
- * @generated from message banda.v1.ListThreadsResponse
- */
-export declare type ListThreadsResponse = Message$1<"banda.v1.ListThreadsResponse"> & {
-  /**
-   * @generated from field: repeated banda.v1.Thread threads = 1;
-   */
-  threads: Thread[];
-};
-
-/**
- * Describes the message banda.v1.ListThreadsResponse.
- * Use `create(ListThreadsResponseSchema)` to create a new message.
- */
-export declare const ListThreadsResponseSchema: GenMessage<ListThreadsResponse>;
-
-/**
- * @generated from message banda.v1.GetThreadRequest
- */
-export declare type GetThreadRequest = Message$1<"banda.v1.GetThreadRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.GetThreadRequest.
- * Use `create(GetThreadRequestSchema)` to create a new message.
- */
-export declare const GetThreadRequestSchema: GenMessage<GetThreadRequest>;
-
-/**
- * @generated from message banda.v1.GetThreadResponse
- */
-export declare type GetThreadResponse = Message$1<"banda.v1.GetThreadResponse"> & {
-  /**
-   * @generated from field: banda.v1.Thread thread = 1;
-   */
-  thread?: Thread | undefined;
-};
-
-/**
- * Describes the message banda.v1.GetThreadResponse.
- * Use `create(GetThreadResponseSchema)` to create a new message.
- */
-export declare const GetThreadResponseSchema: GenMessage<GetThreadResponse>;
 
 /**
  * @generated from message banda.v1.SendMessageRequest
@@ -1587,46 +1485,6 @@ export declare type SendMessageRequest = Message$1<"banda.v1.SendMessageRequest"
 export declare const SendMessageRequestSchema: GenMessage<SendMessageRequest>;
 
 /**
- * @generated from message banda.v1.SendMessageResponse
- */
-export declare type SendMessageResponse = Message$1<"banda.v1.SendMessageResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SendMessageResponse.
- * Use `create(SendMessageResponseSchema)` to create a new message.
- */
-export declare const SendMessageResponseSchema: GenMessage<SendMessageResponse>;
-
-/**
- * @generated from message banda.v1.InterruptRequest
- */
-export declare type InterruptRequest = Message$1<"banda.v1.InterruptRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.InterruptRequest.
- * Use `create(InterruptRequestSchema)` to create a new message.
- */
-export declare const InterruptRequestSchema: GenMessage<InterruptRequest>;
-
-/**
- * @generated from message banda.v1.InterruptResponse
- */
-export declare type InterruptResponse = Message$1<"banda.v1.InterruptResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.InterruptResponse.
- * Use `create(InterruptResponseSchema)` to create a new message.
- */
-export declare const InterruptResponseSchema: GenMessage<InterruptResponse>;
-
-/**
  * @generated from message banda.v1.SetModeRequest
  */
 export declare type SetModeRequest = Message$1<"banda.v1.SetModeRequest"> & {
@@ -1648,20 +1506,6 @@ export declare type SetModeRequest = Message$1<"banda.v1.SetModeRequest"> & {
 export declare const SetModeRequestSchema: GenMessage<SetModeRequest>;
 
 /**
- * @generated from message banda.v1.SetModeResponse
- */
-export declare type SetModeResponse = Message$1<"banda.v1.SetModeResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetModeResponse.
- * Use `create(SetModeResponseSchema)` to create a new message.
- */
-export declare const SetModeResponseSchema: GenMessage<SetModeResponse>;
-
-/**
- * The agent's model, effort and profile.
- *
  * @generated from message banda.v1.AgentSettings
  */
 export declare type AgentSettings = Message$1<"banda.v1.AgentSettings"> & {
@@ -1724,84 +1568,9 @@ export declare type SetAgentSettingsRequest = Message$1<"banda.v1.SetAgentSettin
 export declare const SetAgentSettingsRequestSchema: GenMessage<SetAgentSettingsRequest>;
 
 /**
- * @generated from message banda.v1.SetAgentSettingsResponse
+ * @generated from message banda.v1.ResolveTurnRequest
  */
-export declare type SetAgentSettingsResponse = Message$1<"banda.v1.SetAgentSettingsResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetAgentSettingsResponse.
- * Use `create(SetAgentSettingsResponseSchema)` to create a new message.
- */
-export declare const SetAgentSettingsResponseSchema: GenMessage<SetAgentSettingsResponse>;
-
-/**
- * @generated from message banda.v1.RetryRequest
- */
-export declare type RetryRequest = Message$1<"banda.v1.RetryRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.RetryRequest.
- * Use `create(RetryRequestSchema)` to create a new message.
- */
-export declare const RetryRequestSchema: GenMessage<RetryRequest>;
-
-/**
- * @generated from message banda.v1.RetryResponse
- */
-export declare type RetryResponse = Message$1<"banda.v1.RetryResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.RetryResponse.
- * Use `create(RetryResponseSchema)` to create a new message.
- */
-export declare const RetryResponseSchema: GenMessage<RetryResponse>;
-
-/**
- * @generated from message banda.v1.ApproveTurnRequest
- */
-export declare type ApproveTurnRequest = Message$1<"banda.v1.ApproveTurnRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * Seq of the TurnRequest event.
-   *
-   * @generated from field: int64 request_seq = 2;
-   */
-  requestSeq: bigint;
-};
-
-/**
- * Describes the message banda.v1.ApproveTurnRequest.
- * Use `create(ApproveTurnRequestSchema)` to create a new message.
- */
-export declare const ApproveTurnRequestSchema: GenMessage<ApproveTurnRequest>;
-
-/**
- * @generated from message banda.v1.ApproveTurnResponse
- */
-export declare type ApproveTurnResponse = Message$1<"banda.v1.ApproveTurnResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.ApproveTurnResponse.
- * Use `create(ApproveTurnResponseSchema)` to create a new message.
- */
-export declare const ApproveTurnResponseSchema: GenMessage<ApproveTurnResponse>;
-
-/**
- * @generated from message banda.v1.DeclineTurnRequest
- */
-export declare type DeclineTurnRequest = Message$1<"banda.v1.DeclineTurnRequest"> & {
+export declare type ResolveTurnRequest = Message$1<"banda.v1.ResolveTurnRequest"> & {
   /**
    * @generated from field: string thread_id = 1;
    */
@@ -1813,30 +1582,23 @@ export declare type DeclineTurnRequest = Message$1<"banda.v1.DeclineTurnRequest"
   requestSeq: bigint;
 
   /**
-   * Optional, shown to the requester.
+   * @generated from field: bool approve = 3;
+   */
+  approve: boolean;
+
+  /**
+   * Optional, with a decline: shown to the requester.
    *
-   * @generated from field: string note = 3;
+   * @generated from field: string note = 4;
    */
   note: string;
 };
 
 /**
- * Describes the message banda.v1.DeclineTurnRequest.
- * Use `create(DeclineTurnRequestSchema)` to create a new message.
+ * Describes the message banda.v1.ResolveTurnRequest.
+ * Use `create(ResolveTurnRequestSchema)` to create a new message.
  */
-export declare const DeclineTurnRequestSchema: GenMessage<DeclineTurnRequest>;
-
-/**
- * @generated from message banda.v1.DeclineTurnResponse
- */
-export declare type DeclineTurnResponse = Message$1<"banda.v1.DeclineTurnResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.DeclineTurnResponse.
- * Use `create(DeclineTurnResponseSchema)` to create a new message.
- */
-export declare const DeclineTurnResponseSchema: GenMessage<DeclineTurnResponse>;
+export declare const ResolveTurnRequestSchema: GenMessage<ResolveTurnRequest>;
 
 /**
  * @generated from message banda.v1.TrustRequest
@@ -1860,18 +1622,6 @@ export declare type TrustRequest = Message$1<"banda.v1.TrustRequest"> & {
 export declare const TrustRequestSchema: GenMessage<TrustRequest>;
 
 /**
- * @generated from message banda.v1.TrustResponse
- */
-export declare type TrustResponse = Message$1<"banda.v1.TrustResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.TrustResponse.
- * Use `create(TrustResponseSchema)` to create a new message.
- */
-export declare const TrustResponseSchema: GenMessage<TrustResponse>;
-
-/**
  * @generated from message banda.v1.SetTeamIdentityRequest
  */
 export declare type SetTeamIdentityRequest = Message$1<"banda.v1.SetTeamIdentityRequest"> & {
@@ -1891,18 +1641,6 @@ export declare type SetTeamIdentityRequest = Message$1<"banda.v1.SetTeamIdentity
  * Use `create(SetTeamIdentityRequestSchema)` to create a new message.
  */
 export declare const SetTeamIdentityRequestSchema: GenMessage<SetTeamIdentityRequest>;
-
-/**
- * @generated from message banda.v1.SetTeamIdentityResponse
- */
-export declare type SetTeamIdentityResponse = Message$1<"banda.v1.SetTeamIdentityResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetTeamIdentityResponse.
- * Use `create(SetTeamIdentityResponseSchema)` to create a new message.
- */
-export declare const SetTeamIdentityResponseSchema: GenMessage<SetTeamIdentityResponse>;
 
 /**
  * @generated from message banda.v1.HandoffOfferRequest
@@ -1933,202 +1671,6 @@ export declare type HandoffOfferRequest = Message$1<"banda.v1.HandoffOfferReques
 export declare const HandoffOfferRequestSchema: GenMessage<HandoffOfferRequest>;
 
 /**
- * @generated from message banda.v1.HandoffOfferResponse
- */
-export declare type HandoffOfferResponse = Message$1<"banda.v1.HandoffOfferResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.HandoffOfferResponse.
- * Use `create(HandoffOfferResponseSchema)` to create a new message.
- */
-export declare const HandoffOfferResponseSchema: GenMessage<HandoffOfferResponse>;
-
-/**
- * @generated from message banda.v1.HandoffAcceptRequest
- */
-export declare type HandoffAcceptRequest = Message$1<"banda.v1.HandoffAcceptRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.HandoffAcceptRequest.
- * Use `create(HandoffAcceptRequestSchema)` to create a new message.
- */
-export declare const HandoffAcceptRequestSchema: GenMessage<HandoffAcceptRequest>;
-
-/**
- * @generated from message banda.v1.HandoffAcceptResponse
- */
-export declare type HandoffAcceptResponse = Message$1<"banda.v1.HandoffAcceptResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.HandoffAcceptResponse.
- * Use `create(HandoffAcceptResponseSchema)` to create a new message.
- */
-export declare const HandoffAcceptResponseSchema: GenMessage<HandoffAcceptResponse>;
-
-/**
- * @generated from message banda.v1.HandoffDeclineRequest
- */
-export declare type HandoffDeclineRequest = Message$1<"banda.v1.HandoffDeclineRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.HandoffDeclineRequest.
- * Use `create(HandoffDeclineRequestSchema)` to create a new message.
- */
-export declare const HandoffDeclineRequestSchema: GenMessage<HandoffDeclineRequest>;
-
-/**
- * @generated from message banda.v1.HandoffDeclineResponse
- */
-export declare type HandoffDeclineResponse = Message$1<"banda.v1.HandoffDeclineResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.HandoffDeclineResponse.
- * Use `create(HandoffDeclineResponseSchema)` to create a new message.
- */
-export declare const HandoffDeclineResponseSchema: GenMessage<HandoffDeclineResponse>;
-
-/**
- * @generated from message banda.v1.SpawnThreadRequest
- */
-export declare type SpawnThreadRequest = Message$1<"banda.v1.SpawnThreadRequest"> & {
-  /**
-   * @generated from field: string parent_id = 1;
-   */
-  parentId: string;
-
-  /**
-   * @generated from field: string prompt = 2;
-   */
-  prompt: string;
-
-  /**
-   * Defaults: see SpawnThread; repo, model and effort are the parent's.
-   *
-   * @generated from field: string base_branch = 3;
-   */
-  baseBranch: string;
-
-  /**
-   * @generated from field: string model = 4;
-   */
-  model: string;
-
-  /**
-   * @generated from field: string effort = 5;
-   */
-  effort: string;
-
-  /**
-   * Empty: the parent's.
-   *
-   * @generated from field: string profile = 6;
-   */
-  profile: string;
-
-  /**
-   * As CreateThreadRequest's: the first message's and the first prompt's.
-   *
-   * @generated from field: repeated banda.v1.Attachment attachments = 7;
-   */
-  attachments: Attachment[];
-};
-
-/**
- * Describes the message banda.v1.SpawnThreadRequest.
- * Use `create(SpawnThreadRequestSchema)` to create a new message.
- */
-export declare const SpawnThreadRequestSchema: GenMessage<SpawnThreadRequest>;
-
-/**
- * @generated from message banda.v1.SpawnThreadResponse
- */
-export declare type SpawnThreadResponse = Message$1<"banda.v1.SpawnThreadResponse"> & {
-  /**
-   * @generated from field: banda.v1.Thread thread = 1;
-   */
-  thread?: Thread | undefined;
-};
-
-/**
- * Describes the message banda.v1.SpawnThreadResponse.
- * Use `create(SpawnThreadResponseSchema)` to create a new message.
- */
-export declare const SpawnThreadResponseSchema: GenMessage<SpawnThreadResponse>;
-
-/**
- * @generated from message banda.v1.LineageChildrenRequest
- */
-export declare type LineageChildrenRequest = Message$1<"banda.v1.LineageChildrenRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.LineageChildrenRequest.
- * Use `create(LineageChildrenRequestSchema)` to create a new message.
- */
-export declare const LineageChildrenRequestSchema: GenMessage<LineageChildrenRequest>;
-
-/**
- * @generated from message banda.v1.LineageChildrenResponse
- */
-export declare type LineageChildrenResponse = Message$1<"banda.v1.LineageChildrenResponse"> & {
-  /**
-   * @generated from field: repeated banda.v1.Thread threads = 1;
-   */
-  threads: Thread[];
-};
-
-/**
- * Describes the message banda.v1.LineageChildrenResponse.
- * Use `create(LineageChildrenResponseSchema)` to create a new message.
- */
-export declare const LineageChildrenResponseSchema: GenMessage<LineageChildrenResponse>;
-
-/**
- * @generated from message banda.v1.ListMentionedRequest
- */
-export declare type ListMentionedRequest = Message$1<"banda.v1.ListMentionedRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.ListMentionedRequest.
- * Use `create(ListMentionedRequestSchema)` to create a new message.
- */
-export declare const ListMentionedRequestSchema: GenMessage<ListMentionedRequest>;
-
-/**
- * @generated from message banda.v1.ListMentionedResponse
- */
-export declare type ListMentionedResponse = Message$1<"banda.v1.ListMentionedResponse"> & {
-  /**
-   * @generated from field: repeated banda.v1.Thread threads = 1;
-   */
-  threads: Thread[];
-};
-
-/**
- * Describes the message banda.v1.ListMentionedResponse.
- * Use `create(ListMentionedResponseSchema)` to create a new message.
- */
-export declare const ListMentionedResponseSchema: GenMessage<ListMentionedResponse>;
-
-/**
  * @generated from message banda.v1.SnoozeRequest
  */
 export declare type SnoozeRequest = Message$1<"banda.v1.SnoozeRequest"> & {
@@ -2150,18 +1692,6 @@ export declare type SnoozeRequest = Message$1<"banda.v1.SnoozeRequest"> & {
 export declare const SnoozeRequestSchema: GenMessage<SnoozeRequest>;
 
 /**
- * @generated from message banda.v1.SnoozeResponse
- */
-export declare type SnoozeResponse = Message$1<"banda.v1.SnoozeResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SnoozeResponse.
- * Use `create(SnoozeResponseSchema)` to create a new message.
- */
-export declare const SnoozeResponseSchema: GenMessage<SnoozeResponse>;
-
-/**
  * @generated from message banda.v1.SettleRequest
  */
 export declare type SettleRequest = Message$1<"banda.v1.SettleRequest"> & {
@@ -2181,74 +1711,6 @@ export declare type SettleRequest = Message$1<"banda.v1.SettleRequest"> & {
  * Use `create(SettleRequestSchema)` to create a new message.
  */
 export declare const SettleRequestSchema: GenMessage<SettleRequest>;
-
-/**
- * @generated from message banda.v1.SettleResponse
- */
-export declare type SettleResponse = Message$1<"banda.v1.SettleResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SettleResponse.
- * Use `create(SettleResponseSchema)` to create a new message.
- */
-export declare const SettleResponseSchema: GenMessage<SettleResponse>;
-
-/**
- * @generated from message banda.v1.PushRequest
- */
-export declare type PushRequest = Message$1<"banda.v1.PushRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.PushRequest.
- * Use `create(PushRequestSchema)` to create a new message.
- */
-export declare const PushRequestSchema: GenMessage<PushRequest>;
-
-/**
- * @generated from message banda.v1.PushResponse
- */
-export declare type PushResponse = Message$1<"banda.v1.PushResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.PushResponse.
- * Use `create(PushResponseSchema)` to create a new message.
- */
-export declare const PushResponseSchema: GenMessage<PushResponse>;
-
-/**
- * @generated from message banda.v1.EnvironmentRecreateRequest
- */
-export declare type EnvironmentRecreateRequest = Message$1<"banda.v1.EnvironmentRecreateRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.EnvironmentRecreateRequest.
- * Use `create(EnvironmentRecreateRequestSchema)` to create a new message.
- */
-export declare const EnvironmentRecreateRequestSchema: GenMessage<EnvironmentRecreateRequest>;
-
-/**
- * @generated from message banda.v1.EnvironmentRecreateResponse
- */
-export declare type EnvironmentRecreateResponse = Message$1<"banda.v1.EnvironmentRecreateResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.EnvironmentRecreateResponse.
- * Use `create(EnvironmentRecreateResponseSchema)` to create a new message.
- */
-export declare const EnvironmentRecreateResponseSchema: GenMessage<EnvironmentRecreateResponse>;
 
 /**
  * Sent by the runner after a turn changed the diff, or a push, when the
@@ -2283,13 +1745,47 @@ export declare type AutoPush = Message$1<"banda.v1.AutoPush"> & {
 export declare const AutoPushSchema: GenMessage<AutoPush>;
 
 /**
+ * @generated from message banda.v1.TerminalTarget
+ */
+export declare type TerminalTarget = Message$1<"banda.v1.TerminalTarget"> & {
+  /**
+   * @generated from oneof banda.v1.TerminalTarget.kind
+   */
+  kind: {
+    /**
+     * The thread's environment (owner only).
+     *
+     * @generated from field: string thread_id = 1;
+     */
+    value: string;
+    case: "threadId";
+  } | {
+    /**
+     * The caller's login environment: a small pod that mounts only their
+     * harness config volume, started on demand. It runs the harness's login or
+     * logout command and nothing else.
+     *
+     * @generated from field: banda.v1.LoginAction login = 2;
+     */
+    value: LoginAction;
+    case: "login";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message banda.v1.TerminalTarget.
+ * Use `create(TerminalTargetSchema)` to create a new message.
+ */
+export declare const TerminalTargetSchema: GenMessage<TerminalTarget>;
+
+/**
  * @generated from message banda.v1.OpenTerminalRequest
  */
 export declare type OpenTerminalRequest = Message$1<"banda.v1.OpenTerminalRequest"> & {
   /**
-   * @generated from field: string thread_id = 1;
+   * @generated from field: banda.v1.TerminalTarget target = 1;
    */
-  threadId: string;
+  target?: TerminalTarget | undefined;
 
   /**
    * @generated from field: uint32 cols = 2;
@@ -2302,7 +1798,7 @@ export declare type OpenTerminalRequest = Message$1<"banda.v1.OpenTerminalReques
   rows: number;
 
   /**
-   * Empty runs a login shell.
+   * In a thread's environment; empty runs a login shell.
    *
    * @generated from field: string command = 4;
    */
@@ -2316,49 +1812,18 @@ export declare type OpenTerminalRequest = Message$1<"banda.v1.OpenTerminalReques
 export declare const OpenTerminalRequestSchema: GenMessage<OpenTerminalRequest>;
 
 /**
- * @generated from message banda.v1.OpenTerminalResponse
- */
-export declare type OpenTerminalResponse = Message$1<"banda.v1.OpenTerminalResponse"> & {
-  /**
-   * Empty and not exited: a keepalive.
-   *
-   * @generated from field: bytes data = 1;
-   */
-  data: Uint8Array;
-
-  /**
-   * @generated from field: bool exited = 2;
-   */
-  exited: boolean;
-
-  /**
-   * Before any data: the environment is still starting, and why (see
-   * EnvWaiting). If it can't start, the stream ends with that error.
-   *
-   * @generated from field: string waiting = 3;
-   */
-  waiting: string;
-};
-
-/**
- * Describes the message banda.v1.OpenTerminalResponse.
- * Use `create(OpenTerminalResponseSchema)` to create a new message.
- */
-export declare const OpenTerminalResponseSchema: GenMessage<OpenTerminalResponse>;
-
-/**
  * @generated from message banda.v1.WriteTerminalRequest
  */
 export declare type WriteTerminalRequest = Message$1<"banda.v1.WriteTerminalRequest"> & {
   /**
-   * @generated from field: string thread_id = 1;
+   * @generated from field: banda.v1.TerminalTarget target = 1;
    */
-  threadId: string;
+  target?: TerminalTarget | undefined;
 
   /**
-   * @generated from field: bytes data = 2;
+   * @generated from field: banda.v1.TerminalInput input = 2;
    */
-  data: Uint8Array;
+  input?: TerminalInput | undefined;
 };
 
 /**
@@ -2366,72 +1831,6 @@ export declare type WriteTerminalRequest = Message$1<"banda.v1.WriteTerminalRequ
  * Use `create(WriteTerminalRequestSchema)` to create a new message.
  */
 export declare const WriteTerminalRequestSchema: GenMessage<WriteTerminalRequest>;
-
-/**
- * @generated from message banda.v1.WriteTerminalResponse
- */
-export declare type WriteTerminalResponse = Message$1<"banda.v1.WriteTerminalResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.WriteTerminalResponse.
- * Use `create(WriteTerminalResponseSchema)` to create a new message.
- */
-export declare const WriteTerminalResponseSchema: GenMessage<WriteTerminalResponse>;
-
-/**
- * @generated from message banda.v1.ResizeTerminalRequest
- */
-export declare type ResizeTerminalRequest = Message$1<"banda.v1.ResizeTerminalRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: uint32 cols = 2;
-   */
-  cols: number;
-
-  /**
-   * @generated from field: uint32 rows = 3;
-   */
-  rows: number;
-};
-
-/**
- * Describes the message banda.v1.ResizeTerminalRequest.
- * Use `create(ResizeTerminalRequestSchema)` to create a new message.
- */
-export declare const ResizeTerminalRequestSchema: GenMessage<ResizeTerminalRequest>;
-
-/**
- * @generated from message banda.v1.ResizeTerminalResponse
- */
-export declare type ResizeTerminalResponse = Message$1<"banda.v1.ResizeTerminalResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.ResizeTerminalResponse.
- * Use `create(ResizeTerminalResponseSchema)` to create a new message.
- */
-export declare const ResizeTerminalResponseSchema: GenMessage<ResizeTerminalResponse>;
-
-/**
- * @generated from message banda.v1.ListFilesRequest
- */
-export declare type ListFilesRequest = Message$1<"banda.v1.ListFilesRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.ListFilesRequest.
- * Use `create(ListFilesRequestSchema)` to create a new message.
- */
-export declare const ListFilesRequestSchema: GenMessage<ListFilesRequest>;
 
 /**
  * @generated from message banda.v1.ListFilesResponse
@@ -2628,18 +2027,6 @@ export declare type PreviewOpenResponse = Message$1<"banda.v1.PreviewOpenRespons
 export declare const PreviewOpenResponseSchema: GenMessage<PreviewOpenResponse>;
 
 /**
- * @generated from message banda.v1.MeRequest
- */
-export declare type MeRequest = Message$1<"banda.v1.MeRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.MeRequest.
- * Use `create(MeRequestSchema)` to create a new message.
- */
-export declare const MeRequestSchema: GenMessage<MeRequest>;
-
-/**
  * @generated from message banda.v1.MeResponse
  */
 export declare type MeResponse = Message$1<"banda.v1.MeResponse"> & {
@@ -2678,18 +2065,6 @@ export declare type MeResponse = Message$1<"banda.v1.MeResponse"> & {
 export declare const MeResponseSchema: GenMessage<MeResponse>;
 
 /**
- * @generated from message banda.v1.ListUsersRequest
- */
-export declare type ListUsersRequest = Message$1<"banda.v1.ListUsersRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.ListUsersRequest.
- * Use `create(ListUsersRequestSchema)` to create a new message.
- */
-export declare const ListUsersRequestSchema: GenMessage<ListUsersRequest>;
-
-/**
  * @generated from message banda.v1.ListUsersResponse
  */
 export declare type ListUsersResponse = Message$1<"banda.v1.ListUsersResponse"> & {
@@ -2725,8 +2100,6 @@ export declare type AppAuthorizeRequest = Message$1<"banda.v1.AppAuthorizeReques
   redirect: string;
 
   /**
-   * The phone's name, for the list of sessions.
-   *
    * @generated from field: string device = 3;
    */
   device: string;
@@ -2797,18 +2170,6 @@ export declare type AppSession = Message$1<"banda.v1.AppSession"> & {
 export declare const AppSessionSchema: GenMessage<AppSession>;
 
 /**
- * @generated from message banda.v1.ListAppSessionsRequest
- */
-export declare type ListAppSessionsRequest = Message$1<"banda.v1.ListAppSessionsRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.ListAppSessionsRequest.
- * Use `create(ListAppSessionsRequestSchema)` to create a new message.
- */
-export declare const ListAppSessionsRequestSchema: GenMessage<ListAppSessionsRequest>;
-
-/**
  * @generated from message banda.v1.ListAppSessionsResponse
  */
 export declare type ListAppSessionsResponse = Message$1<"banda.v1.ListAppSessionsResponse"> & {
@@ -2839,18 +2200,6 @@ export declare type RevokeAppSessionRequest = Message$1<"banda.v1.RevokeAppSessi
  * Use `create(RevokeAppSessionRequestSchema)` to create a new message.
  */
 export declare const RevokeAppSessionRequestSchema: GenMessage<RevokeAppSessionRequest>;
-
-/**
- * @generated from message banda.v1.RevokeAppSessionResponse
- */
-export declare type RevokeAppSessionResponse = Message$1<"banda.v1.RevokeAppSessionResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.RevokeAppSessionResponse.
- * Use `create(RevokeAppSessionResponseSchema)` to create a new message.
- */
-export declare const RevokeAppSessionResponseSchema: GenMessage<RevokeAppSessionResponse>;
 
 /**
  * @generated from message banda.v1.HarnessAccount
@@ -2926,18 +2275,6 @@ export declare type SecretInfo = Message$1<"banda.v1.SecretInfo"> & {
 export declare const SecretInfoSchema: GenMessage<SecretInfo>;
 
 /**
- * @generated from message banda.v1.GetSettingsRequest
- */
-export declare type GetSettingsRequest = Message$1<"banda.v1.GetSettingsRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.GetSettingsRequest.
- * Use `create(GetSettingsRequestSchema)` to create a new message.
- */
-export declare const GetSettingsRequestSchema: GenMessage<GetSettingsRequest>;
-
-/**
  * @generated from message banda.v1.GetSettingsResponse
  */
 export declare type GetSettingsResponse = Message$1<"banda.v1.GetSettingsResponse"> & {
@@ -2952,11 +2289,9 @@ export declare type GetSettingsResponse = Message$1<"banda.v1.GetSettingsRespons
   secrets: SecretInfo[];
 
   /**
-   * The profile of new threads that don't name one.
-   *
-   * @generated from field: string default_profile = 3;
+   * @generated from field: repeated banda.v1.SecretInfo team_secrets = 3;
    */
-  defaultProfile: string;
+  teamSecrets: SecretInfo[];
 
   /**
    * @generated from field: banda.v1.GitIdentity git_identity = 4;
@@ -3004,18 +2339,6 @@ export declare type SetAuthMethodRequest = Message$1<"banda.v1.SetAuthMethodRequ
 export declare const SetAuthMethodRequestSchema: GenMessage<SetAuthMethodRequest>;
 
 /**
- * @generated from message banda.v1.SetAuthMethodResponse
- */
-export declare type SetAuthMethodResponse = Message$1<"banda.v1.SetAuthMethodResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetAuthMethodResponse.
- * Use `create(SetAuthMethodResponseSchema)` to create a new message.
- */
-export declare const SetAuthMethodResponseSchema: GenMessage<SetAuthMethodResponse>;
-
-/**
  * @generated from message banda.v1.SetSecretRequest
  */
 export declare type SetSecretRequest = Message$1<"banda.v1.SetSecretRequest"> & {
@@ -3030,6 +2353,11 @@ export declare type SetSecretRequest = Message$1<"banda.v1.SetSecretRequest"> & 
    * @generated from field: string value = 2;
    */
   value: string;
+
+  /**
+   * @generated from field: bool team = 3;
+   */
+  team: boolean;
 };
 
 /**
@@ -3039,18 +2367,6 @@ export declare type SetSecretRequest = Message$1<"banda.v1.SetSecretRequest"> & 
 export declare const SetSecretRequestSchema: GenMessage<SetSecretRequest>;
 
 /**
- * @generated from message banda.v1.SetSecretResponse
- */
-export declare type SetSecretResponse = Message$1<"banda.v1.SetSecretResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetSecretResponse.
- * Use `create(SetSecretResponseSchema)` to create a new message.
- */
-export declare const SetSecretResponseSchema: GenMessage<SetSecretResponse>;
-
-/**
  * @generated from message banda.v1.DeleteSecretRequest
  */
 export declare type DeleteSecretRequest = Message$1<"banda.v1.DeleteSecretRequest"> & {
@@ -3058,6 +2374,11 @@ export declare type DeleteSecretRequest = Message$1<"banda.v1.DeleteSecretReques
    * @generated from field: string name = 1;
    */
   name: string;
+
+  /**
+   * @generated from field: bool team = 2;
+   */
+  team: boolean;
 };
 
 /**
@@ -3067,216 +2388,7 @@ export declare type DeleteSecretRequest = Message$1<"banda.v1.DeleteSecretReques
 export declare const DeleteSecretRequestSchema: GenMessage<DeleteSecretRequest>;
 
 /**
- * @generated from message banda.v1.DeleteSecretResponse
- */
-export declare type DeleteSecretResponse = Message$1<"banda.v1.DeleteSecretResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.DeleteSecretResponse.
- * Use `create(DeleteSecretResponseSchema)` to create a new message.
- */
-export declare const DeleteSecretResponseSchema: GenMessage<DeleteSecretResponse>;
-
-/**
- * @generated from message banda.v1.SetDefaultProfileRequest
- */
-export declare type SetDefaultProfileRequest = Message$1<"banda.v1.SetDefaultProfileRequest"> & {
-  /**
-   * @generated from field: string profile = 1;
-   */
-  profile: string;
-};
-
-/**
- * Describes the message banda.v1.SetDefaultProfileRequest.
- * Use `create(SetDefaultProfileRequestSchema)` to create a new message.
- */
-export declare const SetDefaultProfileRequestSchema: GenMessage<SetDefaultProfileRequest>;
-
-/**
- * @generated from message banda.v1.SetDefaultProfileResponse
- */
-export declare type SetDefaultProfileResponse = Message$1<"banda.v1.SetDefaultProfileResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetDefaultProfileResponse.
- * Use `create(SetDefaultProfileResponseSchema)` to create a new message.
- */
-export declare const SetDefaultProfileResponseSchema: GenMessage<SetDefaultProfileResponse>;
-
-/**
- * @generated from message banda.v1.ListTeamSecretsRequest
- */
-export declare type ListTeamSecretsRequest = Message$1<"banda.v1.ListTeamSecretsRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.ListTeamSecretsRequest.
- * Use `create(ListTeamSecretsRequestSchema)` to create a new message.
- */
-export declare const ListTeamSecretsRequestSchema: GenMessage<ListTeamSecretsRequest>;
-
-/**
- * @generated from message banda.v1.ListTeamSecretsResponse
- */
-export declare type ListTeamSecretsResponse = Message$1<"banda.v1.ListTeamSecretsResponse"> & {
-  /**
-   * @generated from field: repeated banda.v1.SecretInfo secrets = 1;
-   */
-  secrets: SecretInfo[];
-};
-
-/**
- * Describes the message banda.v1.ListTeamSecretsResponse.
- * Use `create(ListTeamSecretsResponseSchema)` to create a new message.
- */
-export declare const ListTeamSecretsResponseSchema: GenMessage<ListTeamSecretsResponse>;
-
-/**
- * @generated from message banda.v1.SetTeamSecretRequest
- */
-export declare type SetTeamSecretRequest = Message$1<"banda.v1.SetTeamSecretRequest"> & {
-  /**
-   * An environment variable name: [A-Z_][A-Z0-9_]*.
-   *
-   * @generated from field: string name = 1;
-   */
-  name: string;
-
-  /**
-   * @generated from field: string value = 2;
-   */
-  value: string;
-};
-
-/**
- * Describes the message banda.v1.SetTeamSecretRequest.
- * Use `create(SetTeamSecretRequestSchema)` to create a new message.
- */
-export declare const SetTeamSecretRequestSchema: GenMessage<SetTeamSecretRequest>;
-
-/**
- * @generated from message banda.v1.SetTeamSecretResponse
- */
-export declare type SetTeamSecretResponse = Message$1<"banda.v1.SetTeamSecretResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetTeamSecretResponse.
- * Use `create(SetTeamSecretResponseSchema)` to create a new message.
- */
-export declare const SetTeamSecretResponseSchema: GenMessage<SetTeamSecretResponse>;
-
-/**
- * @generated from message banda.v1.DeleteTeamSecretRequest
- */
-export declare type DeleteTeamSecretRequest = Message$1<"banda.v1.DeleteTeamSecretRequest"> & {
-  /**
-   * @generated from field: string name = 1;
-   */
-  name: string;
-};
-
-/**
- * Describes the message banda.v1.DeleteTeamSecretRequest.
- * Use `create(DeleteTeamSecretRequestSchema)` to create a new message.
- */
-export declare const DeleteTeamSecretRequestSchema: GenMessage<DeleteTeamSecretRequest>;
-
-/**
- * @generated from message banda.v1.DeleteTeamSecretResponse
- */
-export declare type DeleteTeamSecretResponse = Message$1<"banda.v1.DeleteTeamSecretResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.DeleteTeamSecretResponse.
- * Use `create(DeleteTeamSecretResponseSchema)` to create a new message.
- */
-export declare const DeleteTeamSecretResponseSchema: GenMessage<DeleteTeamSecretResponse>;
-
-/**
- * @generated from message banda.v1.OpenLoginTerminalRequest
- */
-export declare type OpenLoginTerminalRequest = Message$1<"banda.v1.OpenLoginTerminalRequest"> & {
-  /**
-   * @generated from field: string harness = 1;
-   */
-  harness: string;
-
-  /**
-   * @generated from field: banda.v1.LoginAction action = 2;
-   */
-  action: LoginAction;
-
-  /**
-   * @generated from field: uint32 cols = 3;
-   */
-  cols: number;
-
-  /**
-   * @generated from field: uint32 rows = 4;
-   */
-  rows: number;
-};
-
-/**
- * Describes the message banda.v1.OpenLoginTerminalRequest.
- * Use `create(OpenLoginTerminalRequestSchema)` to create a new message.
- */
-export declare const OpenLoginTerminalRequestSchema: GenMessage<OpenLoginTerminalRequest>;
-
-/**
- * @generated from message banda.v1.WriteLoginTerminalRequest
- */
-export declare type WriteLoginTerminalRequest = Message$1<"banda.v1.WriteLoginTerminalRequest"> & {
-  /**
-   * @generated from field: string harness = 1;
-   */
-  harness: string;
-
-  /**
-   * @generated from field: bytes data = 2;
-   */
-  data: Uint8Array;
-};
-
-/**
- * Describes the message banda.v1.WriteLoginTerminalRequest.
- * Use `create(WriteLoginTerminalRequestSchema)` to create a new message.
- */
-export declare const WriteLoginTerminalRequestSchema: GenMessage<WriteLoginTerminalRequest>;
-
-/**
- * @generated from message banda.v1.ResizeLoginTerminalRequest
- */
-export declare type ResizeLoginTerminalRequest = Message$1<"banda.v1.ResizeLoginTerminalRequest"> & {
-  /**
-   * @generated from field: string harness = 1;
-   */
-  harness: string;
-
-  /**
-   * @generated from field: uint32 cols = 2;
-   */
-  cols: number;
-
-  /**
-   * @generated from field: uint32 rows = 3;
-   */
-  rows: number;
-};
-
-/**
- * Describes the message banda.v1.ResizeLoginTerminalRequest.
- * Use `create(ResizeLoginTerminalRequestSchema)` to create a new message.
- */
-export declare const ResizeLoginTerminalRequestSchema: GenMessage<ResizeLoginTerminalRequest>;
-
-/**
- * A one-line summary of a thread's latest notable event.
+ * A thread's latest notable event.
  *
  * @generated from message banda.v1.TeamActivity
  */
@@ -3308,18 +2420,6 @@ export declare type TeamActivity = Message$1<"banda.v1.TeamActivity"> & {
 export declare const TeamActivitySchema: GenMessage<TeamActivity>;
 
 /**
- * @generated from message banda.v1.TeamWatchRequest
- */
-export declare type TeamWatchRequest = Message$1<"banda.v1.TeamWatchRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.TeamWatchRequest.
- * Use `create(TeamWatchRequestSchema)` to create a new message.
- */
-export declare const TeamWatchRequestSchema: GenMessage<TeamWatchRequest>;
-
-/**
  * @generated from message banda.v1.TeamWatchResponse
  */
 export declare type TeamWatchResponse = Message$1<"banda.v1.TeamWatchResponse"> & {
@@ -3344,18 +2444,6 @@ export declare type TeamWatchResponse = Message$1<"banda.v1.TeamWatchResponse"> 
  * Use `create(TeamWatchResponseSchema)` to create a new message.
  */
 export declare const TeamWatchResponseSchema: GenMessage<TeamWatchResponse>;
-
-/**
- * @generated from message banda.v1.BriefRequest
- */
-export declare type BriefRequest = Message$1<"banda.v1.BriefRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.BriefRequest.
- * Use `create(BriefRequestSchema)` to create a new message.
- */
-export declare const BriefRequestSchema: GenMessage<BriefRequest>;
 
 /**
  * @generated from message banda.v1.BriefResponse
@@ -3465,41 +2553,19 @@ export declare type BriefSeenRequest = Message$1<"banda.v1.BriefSeenRequest"> & 
 export declare const BriefSeenRequestSchema: GenMessage<BriefSeenRequest>;
 
 /**
- * @generated from message banda.v1.BriefSeenResponse
- */
-export declare type BriefSeenResponse = Message$1<"banda.v1.BriefSeenResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.BriefSeenResponse.
- * Use `create(BriefSeenResponseSchema)` to create a new message.
- */
-export declare const BriefSeenResponseSchema: GenMessage<BriefSeenResponse>;
-
-/**
- * @generated from message banda.v1.InboxWatchRequest
- */
-export declare type InboxWatchRequest = Message$1<"banda.v1.InboxWatchRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.InboxWatchRequest.
- * Use `create(InboxWatchRequestSchema)` to create a new message.
- */
-export declare const InboxWatchRequestSchema: GenMessage<InboxWatchRequest>;
-
-/**
  * @generated from message banda.v1.InboxWatchResponse
  */
 export declare type InboxWatchResponse = Message$1<"banda.v1.InboxWatchResponse"> & {
   /**
-   * As ListThreads and ListMentioned return them.
+   * The caller's, as ListThreads returns them.
    *
    * @generated from field: repeated banda.v1.Thread threads = 1;
    */
   threads: Thread[];
 
   /**
+   * Other users' threads in which the caller is mentioned and hasn't answered.
+   *
    * @generated from field: repeated banda.v1.Thread mentioned = 2;
    */
   mentioned: Thread[];
@@ -3563,34 +2629,6 @@ export declare type Decision = Message$1<"banda.v1.Decision"> & {
 export declare const DecisionSchema: GenMessage<Decision>;
 
 /**
- * @generated from message banda.v1.InboxMarkReadRequest
- */
-export declare type InboxMarkReadRequest = Message$1<"banda.v1.InboxMarkReadRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.InboxMarkReadRequest.
- * Use `create(InboxMarkReadRequestSchema)` to create a new message.
- */
-export declare const InboxMarkReadRequestSchema: GenMessage<InboxMarkReadRequest>;
-
-/**
- * @generated from message banda.v1.InboxMarkReadResponse
- */
-export declare type InboxMarkReadResponse = Message$1<"banda.v1.InboxMarkReadResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.InboxMarkReadResponse.
- * Use `create(InboxMarkReadResponseSchema)` to create a new message.
- */
-export declare const InboxMarkReadResponseSchema: GenMessage<InboxMarkReadResponse>;
-
-/**
  * @generated from message banda.v1.PushSubscribeRequest
  */
 export declare type PushSubscribeRequest = Message$1<"banda.v1.PushSubscribeRequest"> & {
@@ -3629,21 +2667,9 @@ export declare type PushSubscribeRequest = Message$1<"banda.v1.PushSubscribeRequ
 export declare const PushSubscribeRequestSchema: GenMessage<PushSubscribeRequest>;
 
 /**
- * @generated from message banda.v1.PushSubscribeResponse
+ * @generated from message banda.v1.PushEndpoint
  */
-export declare type PushSubscribeResponse = Message$1<"banda.v1.PushSubscribeResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.PushSubscribeResponse.
- * Use `create(PushSubscribeResponseSchema)` to create a new message.
- */
-export declare const PushSubscribeResponseSchema: GenMessage<PushSubscribeResponse>;
-
-/**
- * @generated from message banda.v1.PushUnsubscribeRequest
- */
-export declare type PushUnsubscribeRequest = Message$1<"banda.v1.PushUnsubscribeRequest"> & {
+export declare type PushEndpoint = Message$1<"banda.v1.PushEndpoint"> & {
   /**
    * @generated from field: string endpoint = 1;
    */
@@ -3651,50 +2677,10 @@ export declare type PushUnsubscribeRequest = Message$1<"banda.v1.PushUnsubscribe
 };
 
 /**
- * Describes the message banda.v1.PushUnsubscribeRequest.
- * Use `create(PushUnsubscribeRequestSchema)` to create a new message.
+ * Describes the message banda.v1.PushEndpoint.
+ * Use `create(PushEndpointSchema)` to create a new message.
  */
-export declare const PushUnsubscribeRequestSchema: GenMessage<PushUnsubscribeRequest>;
-
-/**
- * @generated from message banda.v1.PushUnsubscribeResponse
- */
-export declare type PushUnsubscribeResponse = Message$1<"banda.v1.PushUnsubscribeResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.PushUnsubscribeResponse.
- * Use `create(PushUnsubscribeResponseSchema)` to create a new message.
- */
-export declare const PushUnsubscribeResponseSchema: GenMessage<PushUnsubscribeResponse>;
-
-/**
- * @generated from message banda.v1.PushTestRequest
- */
-export declare type PushTestRequest = Message$1<"banda.v1.PushTestRequest"> & {
-  /**
-   * @generated from field: string endpoint = 1;
-   */
-  endpoint: string;
-};
-
-/**
- * Describes the message banda.v1.PushTestRequest.
- * Use `create(PushTestRequestSchema)` to create a new message.
- */
-export declare const PushTestRequestSchema: GenMessage<PushTestRequest>;
-
-/**
- * @generated from message banda.v1.PushTestResponse
- */
-export declare type PushTestResponse = Message$1<"banda.v1.PushTestResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.PushTestResponse.
- * Use `create(PushTestResponseSchema)` to create a new message.
- */
-export declare const PushTestResponseSchema: GenMessage<PushTestResponse>;
+export declare const PushEndpointSchema: GenMessage<PushEndpoint>;
 
 /**
  * @generated from message banda.v1.ReportActiveRequest
@@ -3718,18 +2704,6 @@ export declare type ReportActiveRequest = Message$1<"banda.v1.ReportActiveReques
  * Use `create(ReportActiveRequestSchema)` to create a new message.
  */
 export declare const ReportActiveRequestSchema: GenMessage<ReportActiveRequest>;
-
-/**
- * @generated from message banda.v1.ReportActiveResponse
- */
-export declare type ReportActiveResponse = Message$1<"banda.v1.ReportActiveResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.ReportActiveResponse.
- * Use `create(ReportActiveResponseSchema)` to create a new message.
- */
-export declare const ReportActiveResponseSchema: GenMessage<ReportActiveResponse>;
 
 /**
  * @generated from message banda.v1.WatchThreadRequest
@@ -3983,18 +2957,6 @@ export declare type PermissionAnswerRequest = Message$1<"banda.v1.PermissionAnsw
 export declare const PermissionAnswerRequestSchema: GenMessage<PermissionAnswerRequest>;
 
 /**
- * @generated from message banda.v1.PermissionAnswerResponse
- */
-export declare type PermissionAnswerResponse = Message$1<"banda.v1.PermissionAnswerResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.PermissionAnswerResponse.
- * Use `create(PermissionAnswerResponseSchema)` to create a new message.
- */
-export declare const PermissionAnswerResponseSchema: GenMessage<PermissionAnswerResponse>;
-
-/**
  * @generated from message banda.v1.PermissionVoteRequest
  */
 export declare type PermissionVoteRequest = Message$1<"banda.v1.PermissionVoteRequest"> & {
@@ -4021,18 +2983,6 @@ export declare type PermissionVoteRequest = Message$1<"banda.v1.PermissionVoteRe
  * Use `create(PermissionVoteRequestSchema)` to create a new message.
  */
 export declare const PermissionVoteRequestSchema: GenMessage<PermissionVoteRequest>;
-
-/**
- * @generated from message banda.v1.PermissionVoteResponse
- */
-export declare type PermissionVoteResponse = Message$1<"banda.v1.PermissionVoteResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.PermissionVoteResponse.
- * Use `create(PermissionVoteResponseSchema)` to create a new message.
- */
-export declare const PermissionVoteResponseSchema: GenMessage<PermissionVoteResponse>;
 
 /**
  * The actor's vote on a pending question; replaces their previous one.
@@ -4081,18 +3031,6 @@ export declare type PermissionRevokeRequest = Message$1<"banda.v1.PermissionRevo
 export declare const PermissionRevokeRequestSchema: GenMessage<PermissionRevokeRequest>;
 
 /**
- * @generated from message banda.v1.PermissionRevokeResponse
- */
-export declare type PermissionRevokeResponse = Message$1<"banda.v1.PermissionRevokeResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.PermissionRevokeResponse.
- * Use `create(PermissionRevokeResponseSchema)` to create a new message.
- */
-export declare const PermissionRevokeResponseSchema: GenMessage<PermissionRevokeResponse>;
-
-/**
  * @generated from message banda.v1.PermissionRevoked
  */
 export declare type PermissionRevoked = Message$1<"banda.v1.PermissionRevoked"> & {
@@ -4128,18 +3066,6 @@ export declare type PermissionSetModeRequest = Message$1<"banda.v1.PermissionSet
  * Use `create(PermissionSetModeRequestSchema)` to create a new message.
  */
 export declare const PermissionSetModeRequestSchema: GenMessage<PermissionSetModeRequest>;
-
-/**
- * @generated from message banda.v1.PermissionSetModeResponse
- */
-export declare type PermissionSetModeResponse = Message$1<"banda.v1.PermissionSetModeResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.PermissionSetModeResponse.
- * Use `create(PermissionSetModeResponseSchema)` to create a new message.
- */
-export declare const PermissionSetModeResponseSchema: GenMessage<PermissionSetModeResponse>;
 
 /**
  * @generated from message banda.v1.PermissionModeChanged
@@ -4299,11 +3225,9 @@ export declare type ConnectRequest = Message$1<"banda.v1.ConnectRequest"> & {
     case: "previewPorts";
   } | {
     /**
-     * Answers a Ping.
-     *
-     * @generated from field: banda.v1.Pong pong = 10;
+     * @generated from field: google.protobuf.Empty pong = 10;
      */
-    value: Pong;
+    value: Empty;
     case: "pong";
   } | {
     /**
@@ -4323,31 +3247,27 @@ export declare type ConnectRequest = Message$1<"banda.v1.ConnectRequest"> & {
 export declare const ConnectRequestSchema: GenMessage<ConnectRequest>;
 
 /**
- * The API asks a connected runner whether it still answers before letting
- * another connection with the same token replace it.
+ * The request of the runner's unary RPCs.
  *
- * @generated from message banda.v1.Ping
+ * @generated from message banda.v1.RunnerAuth
  */
-export declare type Ping = Message$1<"banda.v1.Ping"> & {
+export declare type RunnerAuth = Message$1<"banda.v1.RunnerAuth"> & {
+  /**
+   * @generated from field: string thread_id = 1;
+   */
+  threadId: string;
+
+  /**
+   * @generated from field: string token = 2;
+   */
+  token: string;
 };
 
 /**
- * Describes the message banda.v1.Ping.
- * Use `create(PingSchema)` to create a new message.
+ * Describes the message banda.v1.RunnerAuth.
+ * Use `create(RunnerAuthSchema)` to create a new message.
  */
-export declare const PingSchema: GenMessage<Ping>;
-
-/**
- * @generated from message banda.v1.Pong
- */
-export declare type Pong = Message$1<"banda.v1.Pong"> & {
-};
-
-/**
- * Describes the message banda.v1.Pong.
- * Use `create(PongSchema)` to create a new message.
- */
-export declare const PongSchema: GenMessage<Pong>;
+export declare const RunnerAuthSchema: GenMessage<RunnerAuth>;
 
 /**
  * @generated from message banda.v1.Hello
@@ -4424,6 +3344,8 @@ export declare const ReadySchema: GenMessage<Ready>;
  */
 export declare type TerminalOutput = Message$1<"banda.v1.TerminalOutput"> & {
   /**
+   * Empty and not exited: a keepalive.
+   *
    * @generated from field: bytes data = 1;
    */
   data: Uint8Array;
@@ -4432,6 +3354,14 @@ export declare type TerminalOutput = Message$1<"banda.v1.TerminalOutput"> & {
    * @generated from field: bool exited = 2;
    */
   exited: boolean;
+
+  /**
+   * From the API, before any data: the environment is still starting, and why
+   * (see EnvWaiting). If it can't start, the stream ends with that error.
+   *
+   * @generated from field: string waiting = 3;
+   */
+  waiting: string;
 };
 
 /**
@@ -4488,8 +3418,6 @@ export declare type FileResponse = Message$1<"banda.v1.FileResponse"> & {
   binary: boolean;
 
   /**
-   * Set if the request failed.
-   *
    * @generated from field: string error = 6;
    */
   error: string;
@@ -4518,9 +3446,9 @@ export declare type ConnectResponse = Message$1<"banda.v1.ConnectResponse"> & {
     case: "prompt";
   } | {
     /**
-     * @generated from field: banda.v1.Stop stop = 2;
+     * @generated from field: google.protobuf.Empty stop = 2;
      */
-    value: Stop;
+    value: Empty;
     case: "stop";
   } | {
     /**
@@ -4542,15 +3470,9 @@ export declare type ConnectResponse = Message$1<"banda.v1.ConnectResponse"> & {
     case: "terminalInput";
   } | {
     /**
-     * @generated from field: banda.v1.TerminalResize terminal_resize = 6;
+     * @generated from field: google.protobuf.Empty terminal_close = 7;
      */
-    value: TerminalResize;
-    case: "terminalResize";
-  } | {
-    /**
-     * @generated from field: banda.v1.TerminalClose terminal_close = 7;
-     */
-    value: TerminalClose;
+    value: Empty;
     case: "terminalClose";
   } | {
     /**
@@ -4581,17 +3503,17 @@ export declare type ConnectResponse = Message$1<"banda.v1.ConnectResponse"> & {
     case: "permission";
   } | {
     /**
-     * @generated from field: banda.v1.Ping ping = 15;
+     * @generated from field: google.protobuf.Empty ping = 15;
      */
-    value: Ping;
+    value: Empty;
     case: "ping";
   } | {
     /**
      * Sent on connect and when the team's audiences change: fetch IdTokens.
      *
-     * @generated from field: banda.v1.IdTokensChanged id_tokens_changed = 16;
+     * @generated from field: google.protobuf.Empty id_tokens_changed = 16;
      */
-    value: IdTokensChanged;
+    value: Empty;
     case: "idTokensChanged";
   } | { case: undefined; value?: undefined };
 };
@@ -4706,20 +3628,6 @@ export declare type AttachmentImage = Message$1<"banda.v1.AttachmentImage"> & {
 export declare const AttachmentImageSchema: GenMessage<AttachmentImage>;
 
 /**
- * Interrupts the current turn.
- *
- * @generated from message banda.v1.Stop
- */
-export declare type Stop = Message$1<"banda.v1.Stop"> & {
-};
-
-/**
- * Describes the message banda.v1.Stop.
- * Use `create(StopSchema)` to create a new message.
- */
-export declare const StopSchema: GenMessage<Stop>;
-
-/**
  * Push the thread branch and report the result as a notice.
  *
  * @generated from message banda.v1.Push
@@ -4768,6 +3676,8 @@ export declare type TerminalOpen = Message$1<"banda.v1.TerminalOpen"> & {
 export declare const TerminalOpenSchema: GenMessage<TerminalOpen>;
 
 /**
+ * Keystrokes, or with cols and rows the terminal's new size.
+ *
  * @generated from message banda.v1.TerminalInput
  */
 export declare type TerminalInput = Message$1<"banda.v1.TerminalInput"> & {
@@ -4775,6 +3685,16 @@ export declare type TerminalInput = Message$1<"banda.v1.TerminalInput"> & {
    * @generated from field: bytes data = 1;
    */
   data: Uint8Array;
+
+  /**
+   * @generated from field: uint32 cols = 2;
+   */
+  cols: number;
+
+  /**
+   * @generated from field: uint32 rows = 3;
+   */
+  rows: number;
 };
 
 /**
@@ -4782,39 +3702,6 @@ export declare type TerminalInput = Message$1<"banda.v1.TerminalInput"> & {
  * Use `create(TerminalInputSchema)` to create a new message.
  */
 export declare const TerminalInputSchema: GenMessage<TerminalInput>;
-
-/**
- * @generated from message banda.v1.TerminalResize
- */
-export declare type TerminalResize = Message$1<"banda.v1.TerminalResize"> & {
-  /**
-   * @generated from field: uint32 cols = 1;
-   */
-  cols: number;
-
-  /**
-   * @generated from field: uint32 rows = 2;
-   */
-  rows: number;
-};
-
-/**
- * Describes the message banda.v1.TerminalResize.
- * Use `create(TerminalResizeSchema)` to create a new message.
- */
-export declare const TerminalResizeSchema: GenMessage<TerminalResize>;
-
-/**
- * @generated from message banda.v1.TerminalClose
- */
-export declare type TerminalClose = Message$1<"banda.v1.TerminalClose"> & {
-};
-
-/**
- * Describes the message banda.v1.TerminalClose.
- * Use `create(TerminalCloseSchema)` to create a new message.
- */
-export declare const TerminalCloseSchema: GenMessage<TerminalClose>;
 
 /**
  * Lists the checkout's files, or reads `path` from it.
@@ -4911,7 +3798,7 @@ export declare type PreviewPorts = Message$1<"banda.v1.PreviewPorts"> & {
 export declare const PreviewPortsSchema: GenMessage<PreviewPorts>;
 
 /**
- * One thread of a Race or Fork; empty fields keep the default (or the
+ * One of the threads CreateThreads or Fork starts; empty fields keep the default (or the
  * forked thread's) model and effort.
  *
  * @generated from message banda.v1.RaceTry
@@ -4963,94 +3850,6 @@ export declare type ForkRequest = Message$1<"banda.v1.ForkRequest"> & {
  * Use `create(ForkRequestSchema)` to create a new message.
  */
 export declare const ForkRequestSchema: GenMessage<ForkRequest>;
-
-/**
- * @generated from message banda.v1.ForkResponse
- */
-export declare type ForkResponse = Message$1<"banda.v1.ForkResponse"> & {
-  /**
-   * @generated from field: repeated banda.v1.Thread threads = 1;
-   */
-  threads: Thread[];
-};
-
-/**
- * Describes the message banda.v1.ForkResponse.
- * Use `create(ForkResponseSchema)` to create a new message.
- */
-export declare const ForkResponseSchema: GenMessage<ForkResponse>;
-
-/**
- * @generated from message banda.v1.RaceRequest
- */
-export declare type RaceRequest = Message$1<"banda.v1.RaceRequest"> & {
-  /**
-   * Empty: no repository, as for CreateThread.
-   *
-   * @generated from field: string repo_url = 1;
-   */
-  repoUrl: string;
-
-  /**
-   * @generated from field: string base_branch = 2;
-   */
-  baseBranch: string;
-
-  /**
-   * @generated from field: string prompt = 3;
-   */
-  prompt: string;
-
-  /**
-   * 2 to 4.
-   *
-   * @generated from field: repeated banda.v1.RaceTry tries = 4;
-   */
-  tries: RaceTry[];
-
-  /**
-   * Every try's; unspecified: bypass.
-   *
-   * @generated from field: banda.v1.PermissionMode permission_mode = 5;
-   */
-  permissionMode: PermissionMode;
-
-  /**
-   * Every try's; empty: the caller's default profile.
-   *
-   * @generated from field: string profile = 6;
-   */
-  profile: string;
-
-  /**
-   * Every try's first message's, as for CreateThread.
-   *
-   * @generated from field: repeated banda.v1.Attachment attachments = 7;
-   */
-  attachments: Attachment[];
-};
-
-/**
- * Describes the message banda.v1.RaceRequest.
- * Use `create(RaceRequestSchema)` to create a new message.
- */
-export declare const RaceRequestSchema: GenMessage<RaceRequest>;
-
-/**
- * @generated from message banda.v1.RaceResponse
- */
-export declare type RaceResponse = Message$1<"banda.v1.RaceResponse"> & {
-  /**
-   * @generated from field: repeated banda.v1.Thread threads = 1;
-   */
-  threads: Thread[];
-};
-
-/**
- * Describes the message banda.v1.RaceResponse.
- * Use `create(RaceResponseSchema)` to create a new message.
- */
-export declare const RaceResponseSchema: GenMessage<RaceResponse>;
 
 /**
  * @generated from message banda.v1.RaceCompareRequest
@@ -5118,8 +3917,6 @@ export declare type RaceEntry = Message$1<"banda.v1.RaceEntry"> & {
   durationMs: bigint;
 
   /**
-   * The agent's latest reply.
-   *
    * @generated from field: string reply = 5;
    */
   reply: string;
@@ -5130,85 +3927,6 @@ export declare type RaceEntry = Message$1<"banda.v1.RaceEntry"> & {
  * Use `create(RaceEntrySchema)` to create a new message.
  */
 export declare const RaceEntrySchema: GenMessage<RaceEntry>;
-
-/**
- * @generated from message banda.v1.RaceListRequest
- */
-export declare type RaceListRequest = Message$1<"banda.v1.RaceListRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.RaceListRequest.
- * Use `create(RaceListRequestSchema)` to create a new message.
- */
-export declare const RaceListRequestSchema: GenMessage<RaceListRequest>;
-
-/**
- * @generated from message banda.v1.RaceListResponse
- */
-export declare type RaceListResponse = Message$1<"banda.v1.RaceListResponse"> & {
-  /**
-   * Grouped by race_id, newest race first.
-   *
-   * @generated from field: repeated banda.v1.Thread threads = 1;
-   */
-  threads: Thread[];
-};
-
-/**
- * Describes the message banda.v1.RaceListResponse.
- * Use `create(RaceListResponseSchema)` to create a new message.
- */
-export declare const RaceListResponseSchema: GenMessage<RaceListResponse>;
-
-/**
- * @generated from message banda.v1.RacePickRequest
- */
-export declare type RacePickRequest = Message$1<"banda.v1.RacePickRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.RacePickRequest.
- * Use `create(RacePickRequestSchema)` to create a new message.
- */
-export declare const RacePickRequestSchema: GenMessage<RacePickRequest>;
-
-/**
- * @generated from message banda.v1.RacePickResponse
- */
-export declare type RacePickResponse = Message$1<"banda.v1.RacePickResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.RacePickResponse.
- * Use `create(RacePickResponseSchema)` to create a new message.
- */
-export declare const RacePickResponseSchema: GenMessage<RacePickResponse>;
-
-/**
- * @generated from message banda.v1.ForkPatchRequest
- */
-export declare type ForkPatchRequest = Message$1<"banda.v1.ForkPatchRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: string token = 2;
-   */
-  token: string;
-};
-
-/**
- * Describes the message banda.v1.ForkPatchRequest.
- * Use `create(ForkPatchRequestSchema)` to create a new message.
- */
-export declare const ForkPatchRequestSchema: GenMessage<ForkPatchRequest>;
 
 /**
  * @generated from message banda.v1.ForkPatchResponse
@@ -5222,8 +3940,6 @@ export declare type ForkPatchResponse = Message$1<"banda.v1.ForkPatchResponse"> 
   patch: string;
 
   /**
-   * The commit message for it.
-   *
    * @generated from field: string message = 2;
    */
   message: string;
@@ -5811,22 +4527,6 @@ export declare type PullRequestCreateRequest = Message$1<"banda.v1.PullRequestCr
 export declare const PullRequestCreateRequestSchema: GenMessage<PullRequestCreateRequest>;
 
 /**
- * @generated from message banda.v1.PullRequestCreateResponse
- */
-export declare type PullRequestCreateResponse = Message$1<"banda.v1.PullRequestCreateResponse"> & {
-  /**
-   * @generated from field: banda.v1.PullRequest pull_request = 1;
-   */
-  pullRequest?: PullRequest | undefined;
-};
-
-/**
- * Describes the message banda.v1.PullRequestCreateResponse.
- * Use `create(PullRequestCreateResponseSchema)` to create a new message.
- */
-export declare const PullRequestCreateResponseSchema: GenMessage<PullRequestCreateResponse>;
-
-/**
  * @generated from message banda.v1.PullRequestLinkRequest
  */
 export declare type PullRequestLinkRequest = Message$1<"banda.v1.PullRequestLinkRequest"> & {
@@ -5848,22 +4548,6 @@ export declare type PullRequestLinkRequest = Message$1<"banda.v1.PullRequestLink
  * Use `create(PullRequestLinkRequestSchema)` to create a new message.
  */
 export declare const PullRequestLinkRequestSchema: GenMessage<PullRequestLinkRequest>;
-
-/**
- * @generated from message banda.v1.PullRequestLinkResponse
- */
-export declare type PullRequestLinkResponse = Message$1<"banda.v1.PullRequestLinkResponse"> & {
-  /**
-   * @generated from field: banda.v1.PullRequest pull_request = 1;
-   */
-  pullRequest?: PullRequest | undefined;
-};
-
-/**
- * Describes the message banda.v1.PullRequestLinkResponse.
- * Use `create(PullRequestLinkResponseSchema)` to create a new message.
- */
-export declare const PullRequestLinkResponseSchema: GenMessage<PullRequestLinkResponse>;
 
 /**
  * @generated from message banda.v1.PullRequestUpdateRequest
@@ -5916,22 +4600,6 @@ export declare type PullRequestUpdateRequest = Message$1<"banda.v1.PullRequestUp
 export declare const PullRequestUpdateRequestSchema: GenMessage<PullRequestUpdateRequest>;
 
 /**
- * @generated from message banda.v1.PullRequestUpdateResponse
- */
-export declare type PullRequestUpdateResponse = Message$1<"banda.v1.PullRequestUpdateResponse"> & {
-  /**
-   * @generated from field: banda.v1.PullRequest pull_request = 1;
-   */
-  pullRequest?: PullRequest | undefined;
-};
-
-/**
- * Describes the message banda.v1.PullRequestUpdateResponse.
- * Use `create(PullRequestUpdateResponseSchema)` to create a new message.
- */
-export declare const PullRequestUpdateResponseSchema: GenMessage<PullRequestUpdateResponse>;
-
-/**
  * @generated from message banda.v1.PullRequestMergeRequest
  */
 export declare type PullRequestMergeRequest = Message$1<"banda.v1.PullRequestMergeRequest"> & {
@@ -5953,22 +4621,6 @@ export declare type PullRequestMergeRequest = Message$1<"banda.v1.PullRequestMer
  * Use `create(PullRequestMergeRequestSchema)` to create a new message.
  */
 export declare const PullRequestMergeRequestSchema: GenMessage<PullRequestMergeRequest>;
-
-/**
- * @generated from message banda.v1.PullRequestMergeResponse
- */
-export declare type PullRequestMergeResponse = Message$1<"banda.v1.PullRequestMergeResponse"> & {
-  /**
-   * @generated from field: banda.v1.PullRequest pull_request = 1;
-   */
-  pullRequest?: PullRequest | undefined;
-};
-
-/**
- * Describes the message banda.v1.PullRequestMergeResponse.
- * Use `create(PullRequestMergeResponseSchema)` to create a new message.
- */
-export declare const PullRequestMergeResponseSchema: GenMessage<PullRequestMergeResponse>;
 
 /**
  * @generated from message banda.v1.PullRequestCommentRequest
@@ -5997,22 +4649,6 @@ export declare type PullRequestCommentRequest = Message$1<"banda.v1.PullRequestC
  * Use `create(PullRequestCommentRequestSchema)` to create a new message.
  */
 export declare const PullRequestCommentRequestSchema: GenMessage<PullRequestCommentRequest>;
-
-/**
- * @generated from message banda.v1.PullRequestCommentResponse
- */
-export declare type PullRequestCommentResponse = Message$1<"banda.v1.PullRequestCommentResponse"> & {
-  /**
-   * @generated from field: banda.v1.PullRequest pull_request = 1;
-   */
-  pullRequest?: PullRequest | undefined;
-};
-
-/**
- * Describes the message banda.v1.PullRequestCommentResponse.
- * Use `create(PullRequestCommentResponseSchema)` to create a new message.
- */
-export declare const PullRequestCommentResponseSchema: GenMessage<PullRequestCommentResponse>;
 
 /**
  * @generated from message banda.v1.ListForgeReposRequest
@@ -6104,22 +4740,6 @@ export declare type ForgeRepo = Message$1<"banda.v1.ForgeRepo"> & {
 export declare const ForgeRepoSchema: GenMessage<ForgeRepo>;
 
 /**
- * @generated from message banda.v1.PullRequestChoicesRequest
- */
-export declare type PullRequestChoicesRequest = Message$1<"banda.v1.PullRequestChoicesRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-};
-
-/**
- * Describes the message banda.v1.PullRequestChoicesRequest.
- * Use `create(PullRequestChoicesRequestSchema)` to create a new message.
- */
-export declare const PullRequestChoicesRequestSchema: GenMessage<PullRequestChoicesRequest>;
-
-/**
  * @generated from message banda.v1.PullRequestChoicesResponse
  */
 export declare type PullRequestChoicesResponse = Message$1<"banda.v1.PullRequestChoicesResponse"> & {
@@ -6170,22 +4790,6 @@ export declare type PullRequestResolveRequest = Message$1<"banda.v1.PullRequestR
  * Use `create(PullRequestResolveRequestSchema)` to create a new message.
  */
 export declare const PullRequestResolveRequestSchema: GenMessage<PullRequestResolveRequest>;
-
-/**
- * @generated from message banda.v1.PullRequestResolveResponse
- */
-export declare type PullRequestResolveResponse = Message$1<"banda.v1.PullRequestResolveResponse"> & {
-  /**
-   * @generated from field: banda.v1.PullRequest pull_request = 1;
-   */
-  pullRequest?: PullRequest | undefined;
-};
-
-/**
- * Describes the message banda.v1.PullRequestResolveResponse.
- * Use `create(PullRequestResolveResponseSchema)` to create a new message.
- */
-export declare const PullRequestResolveResponseSchema: GenMessage<PullRequestResolveResponse>;
 
 /**
  * @generated from message banda.v1.GitIdentity
@@ -6242,19 +4846,8 @@ export declare type SetGitIdentityRequest = Message$1<"banda.v1.SetGitIdentityRe
 export declare const SetGitIdentityRequestSchema: GenMessage<SetGitIdentityRequest>;
 
 /**
- * @generated from message banda.v1.SetGitIdentityResponse
- */
-export declare type SetGitIdentityResponse = Message$1<"banda.v1.SetGitIdentityResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetGitIdentityResponse.
- * Use `create(SetGitIdentityResponseSchema)` to create a new message.
- */
-export declare const SetGitIdentityResponseSchema: GenMessage<SetGitIdentityResponse>;
-
-/**
- * Empty (unspecified) uses Banda's default.
+ * What the caller's new threads start with when they don't say. Empty
+ * (unspecified) uses Banda's default.
  *
  * @generated from message banda.v1.ThreadDefaults
  */
@@ -6273,6 +4866,13 @@ export declare type ThreadDefaults = Message$1<"banda.v1.ThreadDefaults"> & {
    * @generated from field: banda.v1.PermissionMode permission_mode = 3;
    */
   permissionMode: PermissionMode;
+
+  /**
+   * Always set.
+   *
+   * @generated from field: string profile = 4;
+   */
+  profile: string;
 };
 
 /**
@@ -6280,34 +4880,6 @@ export declare type ThreadDefaults = Message$1<"banda.v1.ThreadDefaults"> & {
  * Use `create(ThreadDefaultsSchema)` to create a new message.
  */
 export declare const ThreadDefaultsSchema: GenMessage<ThreadDefaults>;
-
-/**
- * @generated from message banda.v1.SetThreadDefaultsRequest
- */
-export declare type SetThreadDefaultsRequest = Message$1<"banda.v1.SetThreadDefaultsRequest"> & {
-  /**
-   * @generated from field: banda.v1.ThreadDefaults defaults = 1;
-   */
-  defaults?: ThreadDefaults | undefined;
-};
-
-/**
- * Describes the message banda.v1.SetThreadDefaultsRequest.
- * Use `create(SetThreadDefaultsRequestSchema)` to create a new message.
- */
-export declare const SetThreadDefaultsRequestSchema: GenMessage<SetThreadDefaultsRequest>;
-
-/**
- * @generated from message banda.v1.SetThreadDefaultsResponse
- */
-export declare type SetThreadDefaultsResponse = Message$1<"banda.v1.SetThreadDefaultsResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetThreadDefaultsResponse.
- * Use `create(SetThreadDefaultsResponseSchema)` to create a new message.
- */
-export declare const SetThreadDefaultsResponseSchema: GenMessage<SetThreadDefaultsResponse>;
 
 /**
  * @generated from message banda.v1.RepoAdded
@@ -6368,18 +4940,6 @@ export declare type RenameThreadRequest = Message$1<"banda.v1.RenameThreadReques
 export declare const RenameThreadRequestSchema: GenMessage<RenameThreadRequest>;
 
 /**
- * @generated from message banda.v1.RenameThreadResponse
- */
-export declare type RenameThreadResponse = Message$1<"banda.v1.RenameThreadResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.RenameThreadResponse.
- * Use `create(RenameThreadResponseSchema)` to create a new message.
- */
-export declare const RenameThreadResponseSchema: GenMessage<RenameThreadResponse>;
-
-/**
  * @generated from message banda.v1.AddRepositoryRequest
  */
 export declare type AddRepositoryRequest = Message$1<"banda.v1.AddRepositoryRequest"> & {
@@ -6410,51 +4970,6 @@ export declare type AddRepositoryRequest = Message$1<"banda.v1.AddRepositoryRequ
 export declare const AddRepositoryRequestSchema: GenMessage<AddRepositoryRequest>;
 
 /**
- * @generated from message banda.v1.AddRepositoryResponse
- */
-export declare type AddRepositoryResponse = Message$1<"banda.v1.AddRepositoryResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.AddRepositoryResponse.
- * Use `create(AddRepositoryResponseSchema)` to create a new message.
- */
-export declare const AddRepositoryResponseSchema: GenMessage<AddRepositoryResponse>;
-
-/**
- * @generated from message banda.v1.IdTokensChanged
- */
-export declare type IdTokensChanged = Message$1<"banda.v1.IdTokensChanged"> & {
-};
-
-/**
- * Describes the message banda.v1.IdTokensChanged.
- * Use `create(IdTokensChangedSchema)` to create a new message.
- */
-export declare const IdTokensChangedSchema: GenMessage<IdTokensChanged>;
-
-/**
- * @generated from message banda.v1.IdTokensRequest
- */
-export declare type IdTokensRequest = Message$1<"banda.v1.IdTokensRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: string token = 2;
-   */
-  token: string;
-};
-
-/**
- * Describes the message banda.v1.IdTokensRequest.
- * Use `create(IdTokensRequestSchema)` to create a new message.
- */
-export declare const IdTokensRequestSchema: GenMessage<IdTokensRequest>;
-
-/**
  * @generated from message banda.v1.IdTokensResponse
  */
 export declare type IdTokensResponse = Message$1<"banda.v1.IdTokensResponse"> & {
@@ -6466,8 +4981,6 @@ export declare type IdTokensResponse = Message$1<"banda.v1.IdTokensResponse"> & 
   tokens: IdToken[];
 
   /**
-   * When to fetch again.
-   *
    * @generated from field: int32 refresh_seconds = 2;
    */
   refreshSeconds: number;
@@ -6513,18 +5026,6 @@ export declare type IdToken = Message$1<"banda.v1.IdToken"> & {
  * Use `create(IdTokenSchema)` to create a new message.
  */
 export declare const IdTokenSchema: GenMessage<IdToken>;
-
-/**
- * @generated from message banda.v1.GetWorkloadIdentityRequest
- */
-export declare type GetWorkloadIdentityRequest = Message$1<"banda.v1.GetWorkloadIdentityRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.GetWorkloadIdentityRequest.
- * Use `create(GetWorkloadIdentityRequestSchema)` to create a new message.
- */
-export declare const GetWorkloadIdentityRequestSchema: GenMessage<GetWorkloadIdentityRequest>;
 
 /**
  * @generated from message banda.v1.GetWorkloadIdentityResponse
@@ -6579,8 +5080,6 @@ export declare type IdTokenAudience = Message$1<"banda.v1.IdTokenAudience"> & {
   audience: string;
 
   /**
-   * Where thread pods find its token.
-   *
    * @generated from field: string path = 2;
    */
   path: string;
@@ -6603,9 +5102,9 @@ export declare type IdTokenAudience = Message$1<"banda.v1.IdTokenAudience"> & {
 export declare const IdTokenAudienceSchema: GenMessage<IdTokenAudience>;
 
 /**
- * @generated from message banda.v1.AddIdTokenAudienceRequest
+ * @generated from message banda.v1.AudienceRef
  */
-export declare type AddIdTokenAudienceRequest = Message$1<"banda.v1.AddIdTokenAudienceRequest"> & {
+export declare type AudienceRef = Message$1<"banda.v1.AudienceRef"> & {
   /**
    * @generated from field: string audience = 1;
    */
@@ -6613,62 +5112,10 @@ export declare type AddIdTokenAudienceRequest = Message$1<"banda.v1.AddIdTokenAu
 };
 
 /**
- * Describes the message banda.v1.AddIdTokenAudienceRequest.
- * Use `create(AddIdTokenAudienceRequestSchema)` to create a new message.
+ * Describes the message banda.v1.AudienceRef.
+ * Use `create(AudienceRefSchema)` to create a new message.
  */
-export declare const AddIdTokenAudienceRequestSchema: GenMessage<AddIdTokenAudienceRequest>;
-
-/**
- * @generated from message banda.v1.AddIdTokenAudienceResponse
- */
-export declare type AddIdTokenAudienceResponse = Message$1<"banda.v1.AddIdTokenAudienceResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.AddIdTokenAudienceResponse.
- * Use `create(AddIdTokenAudienceResponseSchema)` to create a new message.
- */
-export declare const AddIdTokenAudienceResponseSchema: GenMessage<AddIdTokenAudienceResponse>;
-
-/**
- * @generated from message banda.v1.RemoveIdTokenAudienceRequest
- */
-export declare type RemoveIdTokenAudienceRequest = Message$1<"banda.v1.RemoveIdTokenAudienceRequest"> & {
-  /**
-   * @generated from field: string audience = 1;
-   */
-  audience: string;
-};
-
-/**
- * Describes the message banda.v1.RemoveIdTokenAudienceRequest.
- * Use `create(RemoveIdTokenAudienceRequestSchema)` to create a new message.
- */
-export declare const RemoveIdTokenAudienceRequestSchema: GenMessage<RemoveIdTokenAudienceRequest>;
-
-/**
- * @generated from message banda.v1.RemoveIdTokenAudienceResponse
- */
-export declare type RemoveIdTokenAudienceResponse = Message$1<"banda.v1.RemoveIdTokenAudienceResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.RemoveIdTokenAudienceResponse.
- * Use `create(RemoveIdTokenAudienceResponseSchema)` to create a new message.
- */
-export declare const RemoveIdTokenAudienceResponseSchema: GenMessage<RemoveIdTokenAudienceResponse>;
-
-/**
- * @generated from message banda.v1.GetGitHubRequest
- */
-export declare type GetGitHubRequest = Message$1<"banda.v1.GetGitHubRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.GetGitHubRequest.
- * Use `create(GetGitHubRequestSchema)` to create a new message.
- */
-export declare const GetGitHubRequestSchema: GenMessage<GetGitHubRequest>;
+export declare const AudienceRefSchema: GenMessage<AudienceRef>;
 
 /**
  * @generated from message banda.v1.GetGitHubResponse
@@ -7052,75 +5499,6 @@ export declare type GitHubInstallation = Message$1<"banda.v1.GitHubInstallation"
 export declare const GitHubInstallationSchema: GenMessage<GitHubInstallation>;
 
 /**
- * @generated from message banda.v1.RemoveGitHubAppRequest
- */
-export declare type RemoveGitHubAppRequest = Message$1<"banda.v1.RemoveGitHubAppRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.RemoveGitHubAppRequest.
- * Use `create(RemoveGitHubAppRequestSchema)` to create a new message.
- */
-export declare const RemoveGitHubAppRequestSchema: GenMessage<RemoveGitHubAppRequest>;
-
-/**
- * @generated from message banda.v1.RemoveGitHubAppResponse
- */
-export declare type RemoveGitHubAppResponse = Message$1<"banda.v1.RemoveGitHubAppResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.RemoveGitHubAppResponse.
- * Use `create(RemoveGitHubAppResponseSchema)` to create a new message.
- */
-export declare const RemoveGitHubAppResponseSchema: GenMessage<RemoveGitHubAppResponse>;
-
-/**
- * @generated from message banda.v1.DisconnectGitHubRequest
- */
-export declare type DisconnectGitHubRequest = Message$1<"banda.v1.DisconnectGitHubRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.DisconnectGitHubRequest.
- * Use `create(DisconnectGitHubRequestSchema)` to create a new message.
- */
-export declare const DisconnectGitHubRequestSchema: GenMessage<DisconnectGitHubRequest>;
-
-/**
- * @generated from message banda.v1.DisconnectGitHubResponse
- */
-export declare type DisconnectGitHubResponse = Message$1<"banda.v1.DisconnectGitHubResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.DisconnectGitHubResponse.
- * Use `create(DisconnectGitHubResponseSchema)` to create a new message.
- */
-export declare const DisconnectGitHubResponseSchema: GenMessage<DisconnectGitHubResponse>;
-
-/**
- * @generated from message banda.v1.GitCredentialRequest
- */
-export declare type GitCredentialRequest = Message$1<"banda.v1.GitCredentialRequest"> & {
-  /**
-   * @generated from field: string thread_id = 1;
-   */
-  threadId: string;
-
-  /**
-   * @generated from field: string token = 2;
-   */
-  token: string;
-};
-
-/**
- * Describes the message banda.v1.GitCredentialRequest.
- * Use `create(GitCredentialRequestSchema)` to create a new message.
- */
-export declare const GitCredentialRequestSchema: GenMessage<GitCredentialRequest>;
-
-/**
  * @generated from message banda.v1.GitCredentialResponse
  */
 export declare type GitCredentialResponse = Message$1<"banda.v1.GitCredentialResponse"> & {
@@ -7145,18 +5523,6 @@ export declare type GitCredentialResponse = Message$1<"banda.v1.GitCredentialRes
  * Use `create(GitCredentialResponseSchema)` to create a new message.
  */
 export declare const GitCredentialResponseSchema: GenMessage<GitCredentialResponse>;
-
-/**
- * @generated from message banda.v1.GetGitLabRequest
- */
-export declare type GetGitLabRequest = Message$1<"banda.v1.GetGitLabRequest"> & {
-};
-
-/**
- * Describes the message banda.v1.GetGitLabRequest.
- * Use `create(GetGitLabRequestSchema)` to create a new message.
- */
-export declare const GetGitLabRequestSchema: GenMessage<GetGitLabRequest>;
 
 /**
  * @generated from message banda.v1.GetGitLabResponse
@@ -7366,18 +5732,6 @@ export declare type SetGitLabAppRequest = Message$1<"banda.v1.SetGitLabAppReques
 export declare const SetGitLabAppRequestSchema: GenMessage<SetGitLabAppRequest>;
 
 /**
- * @generated from message banda.v1.SetGitLabAppResponse
- */
-export declare type SetGitLabAppResponse = Message$1<"banda.v1.SetGitLabAppResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.SetGitLabAppResponse.
- * Use `create(SetGitLabAppResponseSchema)` to create a new message.
- */
-export declare const SetGitLabAppResponseSchema: GenMessage<SetGitLabAppResponse>;
-
-/**
  * @generated from message banda.v1.RemoveGitLabAppRequest
  */
 export declare type RemoveGitLabAppRequest = Message$1<"banda.v1.RemoveGitLabAppRequest"> & {
@@ -7394,18 +5748,6 @@ export declare type RemoveGitLabAppRequest = Message$1<"banda.v1.RemoveGitLabApp
 export declare const RemoveGitLabAppRequestSchema: GenMessage<RemoveGitLabAppRequest>;
 
 /**
- * @generated from message banda.v1.RemoveGitLabAppResponse
- */
-export declare type RemoveGitLabAppResponse = Message$1<"banda.v1.RemoveGitLabAppResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.RemoveGitLabAppResponse.
- * Use `create(RemoveGitLabAppResponseSchema)` to create a new message.
- */
-export declare const RemoveGitLabAppResponseSchema: GenMessage<RemoveGitLabAppResponse>;
-
-/**
  * @generated from message banda.v1.DisconnectGitLabRequest
  */
 export declare type DisconnectGitLabRequest = Message$1<"banda.v1.DisconnectGitLabRequest"> & {
@@ -7420,18 +5762,6 @@ export declare type DisconnectGitLabRequest = Message$1<"banda.v1.DisconnectGitL
  * Use `create(DisconnectGitLabRequestSchema)` to create a new message.
  */
 export declare const DisconnectGitLabRequestSchema: GenMessage<DisconnectGitLabRequest>;
-
-/**
- * @generated from message banda.v1.DisconnectGitLabResponse
- */
-export declare type DisconnectGitLabResponse = Message$1<"banda.v1.DisconnectGitLabResponse"> & {
-};
-
-/**
- * Describes the message banda.v1.DisconnectGitLabResponse.
- * Use `create(DisconnectGitLabResponseSchema)` to create a new message.
- */
-export declare const DisconnectGitLabResponseSchema: GenMessage<DisconnectGitLabResponse>;
 
 /**
  * @generated from enum banda.v1.Status
@@ -7712,8 +6042,6 @@ export enum LoginState {
   UNSPECIFIED = 0,
 
   /**
-   * Never checked.
-   *
    * @generated from enum value: LOGIN_STATE_UNKNOWN = 1;
    */
   UNKNOWN = 1,
@@ -7776,8 +6104,6 @@ export enum SearchKind {
   PEOPLE = 1,
 
   /**
-   * The agent's text.
-   *
    * @generated from enum value: SEARCH_KIND_AGENT = 2;
    */
   AGENT = 2,
@@ -7945,20 +6271,23 @@ export enum Mergeable {
 export declare const MergeableSchema: GenEnum<Mergeable>;
 
 /**
- * ThreadService is the API the web client talks to.
- * Its server streams, and SettingsService's, send a keepalive every 25 s so
- * proxies with read timeouts don't cut a quiet stream; clients skip them.
+ * ThreadService is the API the clients talk to.
+ * Its server streams send a keepalive every 25 s so proxies with read
+ * timeouts don't cut a quiet stream; clients skip them.
  *
  * @generated from service banda.v1.ThreadService
  */
 export declare const ThreadService: GenService<{
   /**
-   * @generated from rpc banda.v1.ThreadService.CreateThread
+   * Starts a thread, or one per try (a race), all on the same prompt. With
+   * parent_id they are sub-threads, owned by the caller.
+   *
+   * @generated from rpc banda.v1.ThreadService.CreateThreads
    */
-  createThread: {
+  createThreads: {
     methodKind: "unary";
-    input: typeof CreateThreadRequestSchema;
-    output: typeof CreateThreadResponseSchema;
+    input: typeof CreateThreadsRequestSchema;
+    output: typeof ThreadListSchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.ListThreads
@@ -7966,15 +6295,15 @@ export declare const ThreadService: GenService<{
   listThreads: {
     methodKind: "unary";
     input: typeof ListThreadsRequestSchema;
-    output: typeof ListThreadsResponseSchema;
+    output: typeof ThreadListSchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.GetThread
    */
   getThread: {
     methodKind: "unary";
-    input: typeof GetThreadRequestSchema;
-    output: typeof GetThreadResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof ThreadSchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.SendMessage
@@ -7982,15 +6311,15 @@ export declare const ThreadService: GenService<{
   sendMessage: {
     methodKind: "unary";
     input: typeof SendMessageRequestSchema;
-    output: typeof SendMessageResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.Interrupt
    */
   interrupt: {
     methodKind: "unary";
-    input: typeof InterruptRequestSchema;
-    output: typeof InterruptResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.SetMode
@@ -7998,45 +6327,36 @@ export declare const ThreadService: GenService<{
   setMode: {
     methodKind: "unary";
     input: typeof SetModeRequestSchema;
-    output: typeof SetModeResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
-   * Changes the agent's model, effort and profile (owner only). A running
-   * agent restarts with them once its turns have ended; a paused one starts
-   * with them.
+   * Owner only. A running agent restarts with them once its turns have
+   * ended; a paused one starts with them.
    *
    * @generated from rpc banda.v1.ThreadService.SetAgentSettings
    */
   setAgentSettings: {
     methodKind: "unary";
     input: typeof SetAgentSettingsRequestSchema;
-    output: typeof SetAgentSettingsResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.Retry
    */
   retry: {
     methodKind: "unary";
-    input: typeof RetryRequestSchema;
-    output: typeof RetryResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Owner only: runs a teammate's turn request as their turn, or drops it.
    *
-   * @generated from rpc banda.v1.ThreadService.ApproveTurn
+   * @generated from rpc banda.v1.ThreadService.ResolveTurn
    */
-  approveTurn: {
+  resolveTurn: {
     methodKind: "unary";
-    input: typeof ApproveTurnRequestSchema;
-    output: typeof ApproveTurnResponseSchema;
-  },
-  /**
-   * @generated from rpc banda.v1.ThreadService.DeclineTurn
-   */
-  declineTurn: {
-    methodKind: "unary";
-    input: typeof DeclineTurnRequestSchema;
-    output: typeof DeclineTurnResponseSchema;
+    input: typeof ResolveTurnRequestSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Owner only: whether teammates can start turns without approval.
@@ -8046,7 +6366,7 @@ export declare const ThreadService: GenService<{
   trust: {
     methodKind: "unary";
     input: typeof TrustRequestSchema;
-    output: typeof TrustResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.SetTeamIdentity
@@ -8054,18 +6374,7 @@ export declare const ThreadService: GenService<{
   setTeamIdentity: {
     methodKind: "unary";
     input: typeof SetTeamIdentityRequestSchema;
-    output: typeof SetTeamIdentityResponseSchema;
-  },
-  /**
-   * A sub-thread of parent_id, owned by the caller. It starts from the
-   * parent's branch if that was pushed, else from the parent's base branch.
-   *
-   * @generated from rpc banda.v1.ThreadService.SpawnThread
-   */
-  spawnThread: {
-    methodKind: "unary";
-    input: typeof SpawnThreadRequestSchema;
-    output: typeof SpawnThreadResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * The sub-threads of a thread, most recently active first.
@@ -8074,8 +6383,8 @@ export declare const ThreadService: GenService<{
    */
   lineageChildren: {
     methodKind: "unary";
-    input: typeof LineageChildrenRequestSchema;
-    output: typeof LineageChildrenResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof ThreadListSchema;
   },
   /**
    * Replays stored events with seq > after_seq (or the last `tail`), then
@@ -8099,35 +6408,25 @@ export declare const ThreadService: GenService<{
     output: typeof HistoryResponseSchema;
   },
   /**
-   * Other users' threads in which the caller is mentioned and hasn't answered.
-   *
-   * @generated from rpc banda.v1.ThreadService.ListMentioned
-   */
-  listMentioned: {
-    methodKind: "unary";
-    input: typeof ListMentionedRequestSchema;
-    output: typeof ListMentionedResponseSchema;
-  },
-  /**
-   * Per-viewer snooze; an unset `until` clears it. The owner snoozing also
-   * suspends the environment.
+   * Per viewer; an unset `until` clears it. The owner snoozing also suspends
+   * the environment.
    *
    * @generated from rpc banda.v1.ThreadService.Snooze
    */
   snooze: {
     methodKind: "unary";
     input: typeof SnoozeRequestSchema;
-    output: typeof SnoozeResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
-   * Per-viewer settle. The owner settling also suspends the environment.
+   * Per viewer. The owner settling also suspends the environment.
    *
    * @generated from rpc banda.v1.ThreadService.Settle
    */
   settle: {
     methodKind: "unary";
     input: typeof SettleRequestSchema;
-    output: typeof SettleResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Pushes the thread branch to origin (owner only). The result arrives as a
@@ -8137,8 +6436,8 @@ export declare const ThreadService: GenService<{
    */
   push: {
     methodKind: "unary";
-    input: typeof PushRequestSchema;
-    output: typeof PushResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Provisions a fresh environment for a thread whose settled environment was
@@ -8148,19 +6447,19 @@ export declare const ThreadService: GenService<{
    */
   environmentRecreate: {
     methodKind: "unary";
-    input: typeof EnvironmentRecreateRequestSchema;
-    output: typeof EnvironmentRecreateResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
-   * A terminal in the thread's environment (owner only). Output streams until
-   * the process exits; opening again replaces the previous terminal.
+   * Output streams until the process exits; opening again replaces the
+   * target's previous terminal.
    *
    * @generated from rpc banda.v1.ThreadService.OpenTerminal
    */
   openTerminal: {
     methodKind: "server_streaming";
     input: typeof OpenTerminalRequestSchema;
-    output: typeof OpenTerminalResponseSchema;
+    output: typeof TerminalOutputSchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.WriteTerminal
@@ -8168,15 +6467,7 @@ export declare const ThreadService: GenService<{
   writeTerminal: {
     methodKind: "unary";
     input: typeof WriteTerminalRequestSchema;
-    output: typeof WriteTerminalResponseSchema;
-  },
-  /**
-   * @generated from rpc banda.v1.ThreadService.ResizeTerminal
-   */
-  resizeTerminal: {
-    methodKind: "unary";
-    input: typeof ResizeTerminalRequestSchema;
-    output: typeof ResizeTerminalResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * The tracked and unignored files of the thread's checkout, read from the
@@ -8186,7 +6477,7 @@ export declare const ThreadService: GenService<{
    */
   listFiles: {
     methodKind: "unary";
-    input: typeof ListFilesRequestSchema;
+    input: typeof ThreadRefSchema;
     output: typeof ListFilesResponseSchema;
   },
   /**
@@ -8228,7 +6519,7 @@ export declare const ThreadService: GenService<{
    */
   inboxWatch: {
     methodKind: "server_streaming";
-    input: typeof InboxWatchRequestSchema;
+    input: typeof EmptySchema;
     output: typeof InboxWatchResponseSchema;
   },
   /**
@@ -8238,8 +6529,8 @@ export declare const ThreadService: GenService<{
    */
   inboxMarkRead: {
     methodKind: "unary";
-    input: typeof InboxMarkReadRequestSchema;
-    output: typeof InboxMarkReadResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Web push (internal/api/push.go): the caller's alerts reach this browser's
@@ -8253,15 +6544,15 @@ export declare const ThreadService: GenService<{
   pushSubscribe: {
     methodKind: "unary";
     input: typeof PushSubscribeRequestSchema;
-    output: typeof PushSubscribeResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * @generated from rpc banda.v1.ThreadService.PushUnsubscribe
    */
   pushUnsubscribe: {
     methodKind: "unary";
-    input: typeof PushUnsubscribeRequestSchema;
-    output: typeof PushUnsubscribeResponseSchema;
+    input: typeof PushEndpointSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Sends a test notification to one of the caller's subscriptions.
@@ -8270,8 +6561,8 @@ export declare const ThreadService: GenService<{
    */
   pushTest: {
     methodKind: "unary";
-    input: typeof PushTestRequestSchema;
-    output: typeof PushTestResponseSchema;
+    input: typeof PushEndpointSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Someone is using a Banda tab, on path; an empty path: no longer.
@@ -8283,18 +6574,18 @@ export declare const ThreadService: GenService<{
   reportActive: {
     methodKind: "unary";
     input: typeof ReportActiveRequestSchema;
-    output: typeof ReportActiveResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
-   * Tells the thread's watchers that the caller is typing. The composer calls
-   * it every few seconds while typing; clients forget it after a few seconds.
+   * The composer calls it every few seconds while typing; clients forget it
+   * after a few seconds.
    *
    * @generated from rpc banda.v1.ThreadService.SendTyping
    */
   sendTyping: {
     methodKind: "unary";
-    input: typeof TypingRequestSchema;
-    output: typeof TypingResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Everyone's recent threads that their owners haven't settled, with their
@@ -8305,30 +6596,27 @@ export declare const ThreadService: GenService<{
    */
   teamWatch: {
     methodKind: "server_streaming";
-    input: typeof TeamWatchRequestSchema;
+    input: typeof EmptySchema;
     output: typeof TeamWatchResponseSchema;
   },
   /**
    * What happened since the caller last saw the brief (BriefSeen), or in the
-   * last day: teammates' finished turns, sub-threads, settled threads, and
-   * what waits for the caller now.
+   * last day.
    *
    * @generated from rpc banda.v1.ThreadService.Brief
    */
   brief: {
     methodKind: "unary";
-    input: typeof BriefRequestSchema;
+    input: typeof EmptySchema;
     output: typeof BriefResponseSchema;
   },
   /**
-   * Marks the brief seen up to its `until`.
-   *
    * @generated from rpc banda.v1.ThreadService.BriefSeen
    */
   briefSeen: {
     methodKind: "unary";
     input: typeof BriefSeenRequestSchema;
-    output: typeof BriefSeenResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Answers the agent's pending permission request: the owner, or anyone in
@@ -8340,18 +6628,17 @@ export declare const ThreadService: GenService<{
   permissionAnswer: {
     methodKind: "unary";
     input: typeof PermissionAnswerRequestSchema;
-    output: typeof PermissionAnswerResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
-   * Sets which tool calls the agent must ask for (owner only). Applies to the
-   * running agent at once.
+   * Owner only. Applies to the running agent at once.
    *
    * @generated from rpc banda.v1.ThreadService.PermissionSetMode
    */
   permissionSetMode: {
     methodKind: "unary";
     input: typeof PermissionSetModeRequestSchema;
-    output: typeof PermissionSetModeResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Votes for answers to the agent's pending question (AskUserQuestion):
@@ -8363,7 +6650,7 @@ export declare const ThreadService: GenService<{
   permissionVote: {
     methodKind: "unary";
     input: typeof PermissionVoteRequestSchema;
-    output: typeof PermissionVoteResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Removes a tool or rule from the thread's "always allow" list: the owner,
@@ -8374,7 +6661,7 @@ export declare const ThreadService: GenService<{
   permissionRevoke: {
     methodKind: "unary";
     input: typeof PermissionRevokeRequestSchema;
-    output: typeof PermissionRevokeResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Starts threads (one per try) from another thread's current changes and
@@ -8385,17 +6672,7 @@ export declare const ThreadService: GenService<{
   fork: {
     methodKind: "unary";
     input: typeof ForkRequestSchema;
-    output: typeof ForkResponseSchema;
-  },
-  /**
-   * Starts sibling threads with the same prompt, one per try.
-   *
-   * @generated from rpc banda.v1.ThreadService.Race
-   */
-  race: {
-    methodKind: "unary";
-    input: typeof RaceRequestSchema;
-    output: typeof RaceResponseSchema;
+    output: typeof ThreadListSchema;
   },
   /**
    * Status, cost, time, latest reply and diff of threads, side by side.
@@ -8409,15 +6686,15 @@ export declare const ThreadService: GenService<{
     output: typeof RaceCompareResponseSchema;
   },
   /**
-   * Everyone's most recent races, newest first: the threads of each, without
-   * diffs.
+   * Everyone's most recent races, newest first: the threads of each, grouped
+   * by race_id and without diffs.
    *
    * @generated from rpc banda.v1.ThreadService.RaceList
    */
   raceList: {
     methodKind: "unary";
-    input: typeof RaceListRequestSchema;
-    output: typeof RaceListResponseSchema;
+    input: typeof EmptySchema;
+    output: typeof ThreadListSchema;
   },
   /**
    * Keeps one thread of a race (owner only): settles its siblings for the
@@ -8427,8 +6704,8 @@ export declare const ThreadService: GenService<{
    */
   racePick: {
     methodKind: "unary";
-    input: typeof RacePickRequestSchema;
-    output: typeof RacePickResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Full-text search over every thread's messages, review comments, agent
@@ -8451,7 +6728,7 @@ export declare const ThreadService: GenService<{
   handoffOffer: {
     methodKind: "unary";
     input: typeof HandoffOfferRequestSchema;
-    output: typeof HandoffOfferResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Takes the offered thread (the recipient only): its environment restarts
@@ -8462,8 +6739,8 @@ export declare const ThreadService: GenService<{
    */
   handoffAccept: {
     methodKind: "unary";
-    input: typeof HandoffAcceptRequestSchema;
-    output: typeof HandoffAcceptResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Withdraws the pending offer: declined by the recipient, or cancelled by
@@ -8473,8 +6750,8 @@ export declare const ThreadService: GenService<{
    */
   handoffDecline: {
     methodKind: "unary";
-    input: typeof HandoffDeclineRequestSchema;
-    output: typeof HandoffDeclineResponseSchema;
+    input: typeof ThreadRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * The thread's pull request (GitLab: merge request) as last fetched from
@@ -8496,7 +6773,7 @@ export declare const ThreadService: GenService<{
   pullRequestCreate: {
     methodKind: "unary";
     input: typeof PullRequestCreateRequestSchema;
-    output: typeof PullRequestCreateResponseSchema;
+    output: typeof PullRequestSchema;
   },
   /**
    * Links an existing pull request: by number, or the open one whose head is
@@ -8507,7 +6784,7 @@ export declare const ThreadService: GenService<{
   pullRequestLink: {
     methodKind: "unary";
     input: typeof PullRequestLinkRequestSchema;
-    output: typeof PullRequestLinkResponseSchema;
+    output: typeof PullRequestSchema;
   },
   /**
    * Edits the title or description, marks it draft or ready, requests
@@ -8518,17 +6795,17 @@ export declare const ThreadService: GenService<{
   pullRequestUpdate: {
     methodKind: "unary";
     input: typeof PullRequestUpdateRequestSchema;
-    output: typeof PullRequestUpdateResponseSchema;
+    output: typeof PullRequestSchema;
   },
   /**
-   * Merges it (owner only).
+   * Owner only.
    *
    * @generated from rpc banda.v1.ThreadService.PullRequestMerge
    */
   pullRequestMerge: {
     methodKind: "unary";
     input: typeof PullRequestMergeRequestSchema;
-    output: typeof PullRequestMergeResponseSchema;
+    output: typeof PullRequestSchema;
   },
   /**
    * Comments on it, or replies to a review comment, with the caller's own
@@ -8539,7 +6816,7 @@ export declare const ThreadService: GenService<{
   pullRequestComment: {
     methodKind: "unary";
     input: typeof PullRequestCommentRequestSchema;
-    output: typeof PullRequestCommentResponseSchema;
+    output: typeof PullRequestSchema;
   },
   /**
    * The caller's repositories on the forges they have a token for, for the
@@ -8560,7 +6837,7 @@ export declare const ThreadService: GenService<{
    */
   pullRequestChoices: {
     methodKind: "unary";
-    input: typeof PullRequestChoicesRequestSchema;
+    input: typeof ThreadRefSchema;
     output: typeof PullRequestChoicesResponseSchema;
   },
   /**
@@ -8572,7 +6849,7 @@ export declare const ThreadService: GenService<{
   pullRequestResolve: {
     methodKind: "unary";
     input: typeof PullRequestResolveRequestSchema;
-    output: typeof PullRequestResolveResponseSchema;
+    output: typeof PullRequestSchema;
   },
   /**
    * Gives a thread without a repository one (owner only, not while the agent
@@ -8585,17 +6862,17 @@ export declare const ThreadService: GenService<{
   addRepository: {
     methodKind: "unary";
     input: typeof AddRepositoryRequestSchema;
-    output: typeof AddRepositoryResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
-   * Gives the thread a title of the owner's choosing.
+   * Owner only.
    *
    * @generated from rpc banda.v1.ThreadService.RenameThread
    */
   renameThread: {
     methodKind: "unary";
     input: typeof RenameThreadRequestSchema;
-    output: typeof RenameThreadResponseSchema;
+    output: typeof EmptySchema;
   },
 }>;
 
@@ -8608,7 +6885,7 @@ export declare const UserService: GenService<{
    */
   me: {
     methodKind: "unary";
-    input: typeof MeRequestSchema;
+    input: typeof EmptySchema;
     output: typeof MeResponseSchema;
   },
   /**
@@ -8616,7 +6893,7 @@ export declare const UserService: GenService<{
    */
   listUsers: {
     methodKind: "unary";
-    input: typeof ListUsersRequestSchema;
+    input: typeof EmptySchema;
     output: typeof ListUsersResponseSchema;
   },
   /**
@@ -8639,7 +6916,7 @@ export declare const UserService: GenService<{
    */
   listAppSessions: {
     methodKind: "unary";
-    input: typeof ListAppSessionsRequestSchema;
+    input: typeof EmptySchema;
     output: typeof ListAppSessionsResponseSchema;
   },
   /**
@@ -8651,7 +6928,7 @@ export declare const UserService: GenService<{
   revokeAppSession: {
     methodKind: "unary";
     input: typeof RevokeAppSessionRequestSchema;
-    output: typeof RevokeAppSessionResponseSchema;
+    output: typeof EmptySchema;
   },
 }>;
 
@@ -8668,7 +6945,7 @@ export declare const SettingsService: GenService<{
    */
   getSettings: {
     methodKind: "unary";
-    input: typeof GetSettingsRequestSchema;
+    input: typeof EmptySchema;
     output: typeof GetSettingsResponseSchema;
   },
   /**
@@ -8680,18 +6957,20 @@ export declare const SettingsService: GenService<{
   setAuthMethod: {
     methodKind: "unary";
     input: typeof SetAuthMethodRequestSchema;
-    output: typeof SetAuthMethodResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
-   * Creates or replaces a secret, passed to all the caller's environments as
-   * an environment variable. Reserved names (harness credentials) are refused.
+   * Creates or replaces a secret, passed as an environment variable to all the
+   * caller's environments, or with `team` to everyone's, where a user's own of
+   * the same name wins. Anyone signed in may change the team's. Reserved names
+   * (harness credentials) are refused.
    *
    * @generated from rpc banda.v1.SettingsService.SetSecret
    */
   setSecret: {
     methodKind: "unary";
     input: typeof SetSecretRequestSchema;
-    output: typeof SetSecretResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * @generated from rpc banda.v1.SettingsService.DeleteSecret
@@ -8699,73 +6978,7 @@ export declare const SettingsService: GenService<{
   deleteSecret: {
     methodKind: "unary";
     input: typeof DeleteSecretRequestSchema;
-    output: typeof DeleteSecretResponseSchema;
-  },
-  /**
-   * The profile of the caller's new threads that don't name one.
-   *
-   * @generated from rpc banda.v1.SettingsService.SetDefaultProfile
-   */
-  setDefaultProfile: {
-    methodKind: "unary";
-    input: typeof SetDefaultProfileRequestSchema;
-    output: typeof SetDefaultProfileResponseSchema;
-  },
-  /**
-   * Team secrets go to every environment of every user, before their own
-   * secrets, so a user's secret of the same name wins. Anyone signed in lists,
-   * sets, replaces and deletes them; the same names are refused.
-   *
-   * @generated from rpc banda.v1.SettingsService.ListTeamSecrets
-   */
-  listTeamSecrets: {
-    methodKind: "unary";
-    input: typeof ListTeamSecretsRequestSchema;
-    output: typeof ListTeamSecretsResponseSchema;
-  },
-  /**
-   * @generated from rpc banda.v1.SettingsService.SetTeamSecret
-   */
-  setTeamSecret: {
-    methodKind: "unary";
-    input: typeof SetTeamSecretRequestSchema;
-    output: typeof SetTeamSecretResponseSchema;
-  },
-  /**
-   * @generated from rpc banda.v1.SettingsService.DeleteTeamSecret
-   */
-  deleteTeamSecret: {
-    methodKind: "unary";
-    input: typeof DeleteTeamSecretRequestSchema;
-    output: typeof DeleteTeamSecretResponseSchema;
-  },
-  /**
-   * A terminal in the caller's login environment: a small pod that mounts
-   * only the caller's harness config volume, started on demand. It runs the
-   * harness's login or logout command. Output streams until it exits.
-   *
-   * @generated from rpc banda.v1.SettingsService.OpenLoginTerminal
-   */
-  openLoginTerminal: {
-    methodKind: "server_streaming";
-    input: typeof OpenLoginTerminalRequestSchema;
-    output: typeof OpenTerminalResponseSchema;
-  },
-  /**
-   * @generated from rpc banda.v1.SettingsService.WriteLoginTerminal
-   */
-  writeLoginTerminal: {
-    methodKind: "unary";
-    input: typeof WriteLoginTerminalRequestSchema;
-    output: typeof WriteTerminalResponseSchema;
-  },
-  /**
-   * @generated from rpc banda.v1.SettingsService.ResizeLoginTerminal
-   */
-  resizeLoginTerminal: {
-    methodKind: "unary";
-    input: typeof ResizeLoginTerminalRequestSchema;
-    output: typeof ResizeTerminalResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * The name and email of commits in the caller's environments; empty ones
@@ -8776,7 +6989,7 @@ export declare const SettingsService: GenService<{
   setGitIdentity: {
     methodKind: "unary";
     input: typeof SetGitIdentityRequestSchema;
-    output: typeof SetGitIdentityResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * What the caller's new threads start with when they don't say.
@@ -8785,8 +6998,8 @@ export declare const SettingsService: GenService<{
    */
   setThreadDefaults: {
     methodKind: "unary";
-    input: typeof SetThreadDefaultsRequestSchema;
-    output: typeof SetThreadDefaultsResponseSchema;
+    input: typeof ThreadDefaultsSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Workload identity: Banda as an OIDC issuer of short-lived tokens naming
@@ -8798,7 +7011,7 @@ export declare const SettingsService: GenService<{
    */
   getWorkloadIdentity: {
     methodKind: "unary";
-    input: typeof GetWorkloadIdentityRequestSchema;
+    input: typeof EmptySchema;
     output: typeof GetWorkloadIdentityResponseSchema;
   },
   /**
@@ -8806,16 +7019,16 @@ export declare const SettingsService: GenService<{
    */
   addIdTokenAudience: {
     methodKind: "unary";
-    input: typeof AddIdTokenAudienceRequestSchema;
-    output: typeof AddIdTokenAudienceResponseSchema;
+    input: typeof AudienceRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * @generated from rpc banda.v1.SettingsService.RemoveIdTokenAudience
    */
   removeIdTokenAudience: {
     methodKind: "unary";
-    input: typeof RemoveIdTokenAudienceRequestSchema;
-    output: typeof RemoveIdTokenAudienceResponseSchema;
+    input: typeof AudienceRefSchema;
+    output: typeof EmptySchema;
   },
   /**
    * GitHub: the team's GitHub App (one per Banda, set up by anyone signed in)
@@ -8825,7 +7038,7 @@ export declare const SettingsService: GenService<{
    */
   getGitHub: {
     methodKind: "unary";
-    input: typeof GetGitHubRequestSchema;
+    input: typeof EmptySchema;
     output: typeof GetGitHubResponseSchema;
   },
   /**
@@ -8856,8 +7069,8 @@ export declare const SettingsService: GenService<{
    */
   removeGitHubApp: {
     methodKind: "unary";
-    input: typeof RemoveGitHubAppRequestSchema;
-    output: typeof RemoveGitHubAppResponseSchema;
+    input: typeof EmptySchema;
+    output: typeof EmptySchema;
   },
   /**
    * Revokes the caller's connection at the forge and forgets it.
@@ -8866,8 +7079,8 @@ export declare const SettingsService: GenService<{
    */
   disconnectGitHub: {
     methodKind: "unary";
-    input: typeof DisconnectGitHubRequestSchema;
-    output: typeof DisconnectGitHubResponseSchema;
+    input: typeof EmptySchema;
+    output: typeof EmptySchema;
   },
   /**
    * GitLab: the team's OAuth application per GitLab host (made by hand on
@@ -8877,7 +7090,7 @@ export declare const SettingsService: GenService<{
    */
   getGitLab: {
     methodKind: "unary";
-    input: typeof GetGitLabRequestSchema;
+    input: typeof EmptySchema;
     output: typeof GetGitLabResponseSchema;
   },
   /**
@@ -8888,7 +7101,7 @@ export declare const SettingsService: GenService<{
   setGitLabApp: {
     methodKind: "unary";
     input: typeof SetGitLabAppRequestSchema;
-    output: typeof SetGitLabAppResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Banda forgets the application and everyone's connections through it.
@@ -8898,7 +7111,7 @@ export declare const SettingsService: GenService<{
   removeGitLabApp: {
     methodKind: "unary";
     input: typeof RemoveGitLabAppRequestSchema;
-    output: typeof RemoveGitLabAppResponseSchema;
+    output: typeof EmptySchema;
   },
   /**
    * Revokes both of the caller's grants on the host at GitLab and forgets them.
@@ -8908,7 +7121,7 @@ export declare const SettingsService: GenService<{
   disconnectGitLab: {
     methodKind: "unary";
     input: typeof DisconnectGitLabRequestSchema;
-    output: typeof DisconnectGitLabResponseSchema;
+    output: typeof EmptySchema;
   },
 }>;
 
@@ -8934,7 +7147,7 @@ export declare const RunnerService: GenService<{
    */
   forkPatch: {
     methodKind: "unary";
-    input: typeof ForkPatchRequestSchema;
+    input: typeof RunnerAuthSchema;
     output: typeof ForkPatchResponseSchema;
   },
   /**
@@ -8945,7 +7158,7 @@ export declare const RunnerService: GenService<{
    */
   idTokens: {
     methodKind: "unary";
-    input: typeof IdTokensRequestSchema;
+    input: typeof RunnerAuthSchema;
     output: typeof IdTokensResponseSchema;
   },
   /**
@@ -8958,7 +7171,7 @@ export declare const RunnerService: GenService<{
    */
   gitCredential: {
     methodKind: "unary";
-    input: typeof GitCredentialRequestSchema;
+    input: typeof RunnerAuthSchema;
     output: typeof GitCredentialResponseSchema;
   },
 }>;

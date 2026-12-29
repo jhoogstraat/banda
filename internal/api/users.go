@@ -3,10 +3,12 @@ package api
 import (
 	"context"
 
+	"google.golang.org/protobuf/types/known/emptypb"
+
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
-func (s *Service) Me(ctx context.Context, _ *bandav1.MeRequest) (*bandav1.MeResponse, error) {
+func (s *Service) Me(ctx context.Context, _ *emptypb.Empty) (*bandav1.MeResponse, error) {
 	id := user(ctx)
 	if err := s.store.EnsureUser(ctx, id); err != nil {
 		return nil, err
@@ -30,7 +32,7 @@ func (s *Service) pushKey() []byte {
 	return s.WebPush.Public
 }
 
-func (s *Service) ListUsers(ctx context.Context, _ *bandav1.ListUsersRequest) (*bandav1.ListUsersResponse, error) {
+func (s *Service) ListUsers(ctx context.Context, _ *emptypb.Empty) (*bandav1.ListUsersResponse, error) {
 	users, err := s.store.Users(ctx)
 	if err != nil {
 		return nil, err

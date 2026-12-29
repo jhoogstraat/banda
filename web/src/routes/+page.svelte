@@ -69,10 +69,10 @@
 	const checkAccount = () =>
 		settingsApi
 			.getSettings({})
-			.then(({ accounts, defaultProfile, threadDefaults: d }) => {
+			.then(({ accounts, threadDefaults: d }) => {
 				if (!profile) {
 					// The first load: the defaults, not what was picked since (closing the login dialog reloads).
-					profile = defaultProfile;
+					profile = d?.profile ?? '';
 					model = d?.model || model;
 					effort = d?.effort || effort;
 					if (d?.permissionMode) permissions = permissionLabel(d.permissionMode);
@@ -102,17 +102,10 @@
 		const repo = repoUrl === noRepo ? '' : repoUrl;
 		try {
 			const attachments = await Promise.all(files.map((f) => upload(f.file)));
-			const race = raceTries(tries, model, effort);
 			const permissionMode = permissionModes[permissions] ?? PermissionMode.BYPASS;
-			if (race.length > 1) {
-				const { threads } = await api.race({ repoUrl: repo, baseBranch, prompt: text, tries: race, permissionMode, profile, attachments });
-				prompt = '';
-				await goto(`/compare?race=${threads[0].raceId}`);
-			} else {
-				const { thread } = await api.createThread({ repoUrl: repo, baseBranch, model, effort, prompt: text, permissionMode, profile, attachments });
-				prompt = '';
-				await goto(`/t/${thread!.id}`);
-			}
+			const { threads } = await api.createThreads({ repoUrl: repo, baseBranch, prompt: text, tries: raceTries(tries, model, effort), permissionMode, profile, attachments });
+			prompt = '';
+			await goto(threads.length > 1 ? `/compare?race=${threads[0].raceId}` : `/t/${threads[0].id}`);
 		} catch (err) {
 			error = (err as Error).message;
 			busy = false;

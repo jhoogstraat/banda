@@ -105,7 +105,7 @@ function useTitle(id: string | undefined) {
 	const [title, setTitle] = useState('');
 	useEffect(() => {
 		// Without it the strip says "another thread": it may be gone, or not mine to see.
-		if (id && !known) api.getThread({ threadId: id }).then((r) => setTitle(r.thread?.title ?? ''), () => {});
+		if (id && !known) api.getThread({ threadId: id }).then((r) => setTitle(r.title), () => {});
 	}, [id, known]);
 	return known || title;
 }

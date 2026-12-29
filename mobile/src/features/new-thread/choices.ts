@@ -67,7 +67,7 @@ export async function startOver(repo?: string) {
 		});
 	}
 	try {
-		const { accounts, defaultProfile, threadDefaults: d } = await settingsApi.getSettings({});
+		const { accounts, threadDefaults: d } = await settingsApi.getSettings({});
 		const now = choices.get();
 		// What was picked meanwhile stays.
 		const unless = (key: 'model' | 'effort' | 'profile' | 'permissions', value?: string) => (value && now[key] === start[key] ? value : now[key]);
@@ -75,7 +75,7 @@ export async function startOver(repo?: string) {
 		choices.set({
 			model: unless('model', d?.model),
 			effort: unless('effort', d?.effort),
-			profile: unless('profile', profileLabel(defaultProfile)),
+			profile: unless('profile', profileLabel(d?.profile ?? '')),
 			permissions: unless('permissions', d?.permissionMode ? permissionLabel(d.permissionMode) : ''),
 			connect: !a ? '' : a.authMethod === AuthMethod.API_KEY ? (a.apiKeySet ? '' : 'key') : a.loginState === LoginState.LOGGED_IN ? '' : 'login'
 		});

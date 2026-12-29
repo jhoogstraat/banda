@@ -177,8 +177,8 @@ test('the recipes hold on a plain http origin: the vault keys are shown, and Set
 	const names = [...new Set(notes.flatMap((n) => [...n.matchAll(/team secret ([A-Z_]+)/g)].map((m) => m[1])))];
 	expect(names).toContain('KUBECONFIG_YAML');
 	for (const name of names) {
-		await alice.settings.setTeamSecret({ name, value: 'x' });
-		await alice.settings.deleteTeamSecret({ name });
+		await alice.settings.setSecret({ name, value: 'x', team: true });
+		await alice.settings.deleteSecret({ name, team: true });
 	}
 });
 
@@ -186,7 +186,7 @@ test('the login environment gets no identity tokens', async ({ as, startApi }) =
 	const api = await startApi({ PUBLIC_URL: issuer });
 	const alice = await signedIn(as('alice', api), api);
 	await alice.settings.addIdTokenAudience({ audience: 'vault' });
-	await alice.terminal((signal) => alice.settings.openLoginTerminal({ harness: 'claude', action: LoginAction.LOGIN, cols: 80, rows: 24 }, { signal }));
+	await alice.terminal((signal) => alice.threads.openTerminal({ target: { kind: { case: 'login', value: LoginAction.LOGIN } }, cols: 80, rows: 24 }, { signal }));
 	const pod = `login-${userHash(alice.id)}`;
 	const spec = JSON.parse(await kube('get', 'pod', pod, '-o', 'json')).spec;
 	expect(spec.volumes.map((v: { name: string }) => v.name)).not.toContain('id-tokens');

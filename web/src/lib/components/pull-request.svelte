@@ -80,11 +80,10 @@
 	});
 
 	// Runs a call that answers the fresh pull request; errors stay on screen until the next call.
-	async function act(call: Promise<{ pullRequest?: PullRequest }>) {
+	async function act(call: Promise<PullRequest>) {
 		busy = true;
 		try {
-			const res = await call;
-			if (res.pullRequest) pr = res.pullRequest;
+			pr = await call;
 			error = '';
 			return true;
 		} catch (e) {

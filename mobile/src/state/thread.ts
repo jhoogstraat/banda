@@ -121,7 +121,7 @@ export class OpenThread {
 		clearTimeout(this.loading);
 		const n = ++this.asked;
 		try {
-			const { thread } = await api.getThread({ threadId: this.id });
+			const thread = await api.getThread({ threadId: this.id });
 			if (n < this.answered) return; // an older answer than the one shown
 			this.answered = n;
 			this.state.set({ thread, loaded: true, loadError: '' });

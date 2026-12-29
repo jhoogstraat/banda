@@ -1,17 +1,15 @@
 <script lang="ts">
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import Terminal from '#lib/components/terminal.svelte';
-	import { settingsApi } from '#lib/api.js';
 	import { LoginAction } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// The harness's login (or logout) command in the caller's login environment. `onclose` runs when the dialog closes.
 	let {
 		open = $bindable(false),
 		action = LoginAction.LOGIN,
-		harness = 'claude',
 		name = 'Claude Code',
 		onclose
-	}: { open: boolean; action?: LoginAction; harness?: string; name?: string; onclose?: () => void } = $props();
+	}: { open: boolean; action?: LoginAction; name?: string; onclose?: () => void } = $props();
 </script>
 
 <Dialog.Root bind:open onOpenChange={(o) => !o && onclose?.()}>
@@ -26,11 +24,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		<div class="min-h-0 flex-1 overflow-hidden rounded-lg">
-			<Terminal
-				open={(cols, rows, signal) => settingsApi.openLoginTerminal({ harness, action, cols, rows }, { signal })}
-				write={(data) => settingsApi.writeLoginTerminal({ harness, data })}
-				resize={(cols, rows) => settingsApi.resizeLoginTerminal({ harness, cols, rows })}
-			/>
+			<Terminal kind={{ case: 'login', value: action }} />
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

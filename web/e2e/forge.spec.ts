@@ -150,7 +150,7 @@ test('a self-hosted GitLab (FORGE_HOSTS): link the open merge request of the bra
 	const { branch } = await t.get();
 	expect(await refused(alice.threads.pullRequestLink({ threadId: t.id }))).toContain(`no open pull request has ${branch} as its branch`);
 	await forge.open(branch, 'From the forge');
-	const { pullRequest } = await alice.threads.pullRequestLink({ threadId: t.id });
+	const pullRequest = await alice.threads.pullRequestLink({ threadId: t.id });
 	expect(pullRequest?.summary).toMatchObject({ forge: 'gitlab', number: 1, title: 'From the forge' });
 
 	const page = await open(alice, t.id);
@@ -170,7 +170,7 @@ test('a self-hosted GitLab (FORGE_HOSTS): link the open merge request of the bra
 	const { pullRequest: fresh } = await alice.threads.pullRequestGet({ threadId: t.id, refresh: true });
 	const root = fresh!.comments.find((c) => c.path)!;
 	expect(root).toMatchObject({ threadId: `d${root.id}`, resolved: false });
-	const { pullRequest: resolved } = await alice.threads.pullRequestResolve({ threadId: t.id, reviewThread: root.threadId, resolved: true });
+	const resolved = await alice.threads.pullRequestResolve({ threadId: t.id, reviewThread: root.threadId, resolved: true });
 	expect(resolved!.comments.find((c) => c.path)?.resolved).toBe(true);
 
 	await alice.threads.pullRequestMerge({ threadId: t.id, method: 'squash' });

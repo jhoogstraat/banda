@@ -13,41 +13,22 @@ import (
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-func (s *Service) SpawnThread(ctx context.Context, req *bandav1.SpawnThreadRequest) (*bandav1.SpawnThreadResponse, error) {
-	parent, err := s.store.Get(ctx, req.ParentId)
-	if err != nil {
-		return nil, err
-	}
-	child, err := s.spawn(ctx, parent, user(ctx), user(ctx), &bandav1.Message{Text: req.Prompt, Attachments: req.Attachments}, "", req.BaseBranch, req.Model, req.Effort, req.Profile, false)
-	if err != nil {
-		return nil, err
-	}
-	return &bandav1.SpawnThreadResponse{Thread: toProto(child)}, nil
-}
-
-func (s *Service) LineageChildren(ctx context.Context, req *bandav1.LineageChildrenRequest) (*bandav1.LineageChildrenResponse, error) {
+func (s *Service) LineageChildren(ctx context.Context, req *bandav1.ThreadRef) (*bandav1.ThreadList, error) {
 	children, err := s.store.Children(ctx, req.ThreadId, user(ctx))
-	if err != nil {
-		return nil, err
-	}
-	res := &bandav1.LineageChildrenResponse{}
-	for _, t := range children {
-		res.Threads = append(res.Threads, toProto(t))
-	}
-	return res, nil
+	return threadList(children), err
 }
 
-// spawn creates a sub-thread of parent owned by owner, starting with first,
-// and announces it in the parent as actor. Repo, model, effort and profile default to the parent's. The base
-// defaults to the parent's branch once it was pushed (its commits are on
-// origin), else to the parent's base branch; for another repo, see start.
-// With wake, its reports also wake the parent's agent (see wakeParent).
-func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor string, first *bandav1.Message, repo, base, model, effort, profile string, wake bool) (store.Thread, error) {
-	repo = or(repo, parent.RepoURL)
+// spawn creates req's sub-threads of parent, owned by owner, and announces
+// them in the parent as actor. Repo, model, effort and profile default to the
+// parent's. The base defaults to the parent's branch once it was pushed (its
+// commits are on origin), else to the parent's base branch; for another repo, see start.
+// With wake, their reports also wake the parent's agent (see wakeParent).
+func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor string, req *bandav1.CreateThreadsRequest, wake bool) ([]store.Thread, error) {
+	repo, base := or(req.RepoUrl, parent.RepoURL), req.BaseBranch
 	if base == "" && repo == parent.RepoURL {
 		base = parent.BaseBranch
 		if pushed, err := s.store.Pushed(ctx, parent.ID); err != nil {
-			return store.Thread{}, err
+			return nil, err
 		} else if pushed {
 			base = parent.Branch
 		}
@@ -60,17 +41,16 @@ func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor s
 		// owner's subscription.
 		team = parent.TeamIdentity
 		if parent.EnvAPIKey && !parent.APIKey {
-			return store.Thread{}, connect.NewError(connect.CodeFailedPrecondition, "this thread's owner runs on their Claude subscription now, so only they can start sub-threads: do the work here")
+			return nil, connect.NewError(connect.CodeFailedPrecondition, "this thread's owner runs on their Claude subscription now, so only they can start sub-threads: do the work here")
 		}
 	}
-	child, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: owner}, TeamIdentity: team, ParentID: parent.ID, RepoURL: repo,
-		BaseBranch: base, Model: or(model, parent.Model), Effort: or(effort, parent.Effort), Profile: or(profile, parent.Profile),
-		PermissionMode: parent.PermissionMode, WakeParent: wake}, by, first) // an agent's sub-thread asks no less than it does
-	if err != nil {
-		return child, err
+	children, err := s.create(ctx, store.Thread{State: thread.State{OwnerID: owner}, TeamIdentity: team, ParentID: parent.ID, RepoURL: repo,
+		BaseBranch: base, Model: parent.Model, Effort: parent.Effort, Profile: or(req.Profile, parent.Profile),
+		PermissionMode: parent.PermissionMode, WakeParent: wake}, by, req) // an agent's sub-thread asks no less than it does
+	for _, child := range children {
+		s.lineage(ctx, child, actor, bandav1.Status_STATUS_STARTING, "")
 	}
-	s.lineage(ctx, child, actor, bandav1.Status_STATUS_STARTING, "")
-	return child, nil
+	return children, err
 }
 
 // checkFanOut refuses a sub-thread by parent's agent beyond the depth and

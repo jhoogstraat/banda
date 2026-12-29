@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
@@ -18,8 +19,8 @@ import (
 // Claude volume, so the new owner's session starts fresh from the
 // conversation and the briefing the agent wrote for them.
 
-func (s *Service) HandoffOffer(ctx context.Context, req *bandav1.HandoffOfferRequest) (*bandav1.HandoffOfferResponse, error) {
-	return &bandav1.HandoffOfferResponse{}, s.offer(ctx, req.ThreadId, user(ctx), user(ctx), req.ToUserId, req.Note)
+func (s *Service) HandoffOffer(ctx context.Context, req *bandav1.HandoffOfferRequest) (*emptypb.Empty, error) {
+	return &emptypb.Empty{}, s.offer(ctx, req.ThreadId, user(ctx), user(ctx), req.ToUserId, req.Note)
 }
 
 // offer offers thread id to the teammate `to` for its owner `by`, posted as
@@ -87,7 +88,7 @@ func briefingRequest(names map[string]string, from, to, note string) string {
 	return text
 }
 
-func (s *Service) HandoffAccept(ctx context.Context, req *bandav1.HandoffAcceptRequest) (*bandav1.HandoffAcceptResponse, error) {
+func (s *Service) HandoffAccept(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	by, names := user(ctx), s.names(ctx)
 	var from string
 	_, stored, err := s.store.Update(ctx, req.ThreadId, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
@@ -132,10 +133,10 @@ func (s *Service) HandoffAccept(ctx context.Context, req *bandav1.HandoffAcceptR
 	s.unpark(ctx, req.ThreadId) // the old owner's snooze or settle
 	s.do(ctx, req.ThreadId, thread.Provision)
 	s.pokeInbox(by, from)
-	return &bandav1.HandoffAcceptResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) HandoffDecline(ctx context.Context, req *bandav1.HandoffDeclineRequest) (*bandav1.HandoffDeclineResponse, error) {
+func (s *Service) HandoffDecline(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	by := user(ctx)
 	var to string
 	_, stored, err := s.store.Update(ctx, req.ThreadId, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
@@ -157,7 +158,7 @@ func (s *Service) HandoffDecline(ctx context.Context, req *bandav1.HandoffDeclin
 	}
 	s.broadcast(req.ThreadId, stored)
 	s.pokeInbox(to)
-	return &bandav1.HandoffDeclineResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // lastOffer is the latest HandoffOffered event among events, or nil.

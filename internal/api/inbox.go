@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
@@ -33,7 +34,7 @@ func (w *inboxWatcher) wake() {
 
 // InboxWatch sends the caller's sidebar whenever it may have changed.
 // ponytail: full snapshots, two queries per change per watcher; send deltas if teams or sidebars grow large.
-func (s *Service) InboxWatch(ctx context.Context, _ *bandav1.InboxWatchRequest, stream bandav1connect.ThreadServiceInboxWatchServerStream) error {
+func (s *Service) InboxWatch(ctx context.Context, _ *emptypb.Empty, stream bandav1connect.ThreadServiceInboxWatchServerStream) error {
 	w := &inboxWatcher{user: user(ctx), poke: make(chan struct{}, 1)}
 	return follow(ctx, s, w, inboxDelay, func() (*bandav1.InboxWatchResponse, []*bandav1.Thread, error) {
 		return s.inboxSnapshot(ctx)
@@ -46,11 +47,11 @@ func (s *Service) inboxSnapshot(ctx context.Context) (*bandav1.InboxWatchRespons
 	if err != nil {
 		return nil, nil, err
 	}
-	mentioned, err := s.ListMentioned(ctx, &bandav1.ListMentionedRequest{})
+	mentioned, err := s.store.ListMentioned(ctx, user(ctx))
 	if err != nil {
 		return nil, nil, err
 	}
-	res := &bandav1.InboxWatchResponse{Threads: mine.Threads, Mentioned: mentioned.Threads}
+	res := &bandav1.InboxWatchResponse{Threads: mine.Threads, Mentioned: s.listed(mentioned)}
 	if res.Decisions, err = s.decisions(ctx); err != nil {
 		return nil, nil, err
 	}
@@ -59,7 +60,7 @@ func (s *Service) inboxSnapshot(ctx context.Context) (*bandav1.InboxWatchRespons
 		return nil, nil, err
 	}
 	res.LoginNeeded = st.AuthMethod == "subscription" && st.LoginState == "logged_out"
-	watched := append(mine.Threads, mentioned.Threads...)
+	watched := slices.Concat(res.Threads, res.Mentioned)
 	for _, d := range res.Decisions {
 		watched = append(watched, d.Thread)
 	}
@@ -94,7 +95,7 @@ func (s *Service) decisions(ctx context.Context) ([]*bandav1.Decision, error) {
 // TeamWatch sends everyone's recent threads with their presence whenever a
 // stored event or a presence change may have changed them.
 // ponytail: one query of all recent threads per second per watcher while anything happens; fine for 10 people × 20 threads.
-func (s *Service) TeamWatch(ctx context.Context, _ *bandav1.TeamWatchRequest, stream bandav1connect.ThreadServiceTeamWatchServerStream) error {
+func (s *Service) TeamWatch(ctx context.Context, _ *emptypb.Empty, stream bandav1connect.ThreadServiceTeamWatchServerStream) error {
 	w := &inboxWatcher{user: user(ctx), poke: make(chan struct{}, 1), team: true}
 	return follow(ctx, s, w, teamDelay, func() (*bandav1.TeamWatchResponse, []*bandav1.Thread, error) {
 		threads, err := s.store.Team(ctx, user(ctx), time.Now().Add(-teamWindow))
@@ -109,13 +110,11 @@ func (s *Service) TeamWatch(ctx context.Context, _ *bandav1.TeamWatchRequest, st
 		if err != nil {
 			return nil, nil, err
 		}
-		res := &bandav1.TeamWatchResponse{}
+		res := &bandav1.TeamWatchResponse{Threads: s.listed(threads)}
 		s.mu.Lock()
-		for _, t := range threads {
-			p := s.listed(t)
-			p.Overlaps = overlaps[t.ID]
-			p.PresentUserIds = slices.Sorted(maps.Keys(s.present[t.ID]))
-			res.Threads = append(res.Threads, p)
+		for _, p := range res.Threads {
+			p.Overlaps = overlaps[p.Id]
+			p.PresentUserIds = slices.Sorted(maps.Keys(s.present[p.Id]))
 		}
 		s.mu.Unlock()
 		return res, nil, nil
@@ -178,12 +177,12 @@ func follow[T proto.Message](ctx context.Context, s *Service, w *inboxWatcher, d
 	}
 }
 
-func (s *Service) InboxMarkRead(ctx context.Context, req *bandav1.InboxMarkReadRequest) (*bandav1.InboxMarkReadResponse, error) {
+func (s *Service) InboxMarkRead(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	if err := s.store.MarkRead(ctx, user(ctx), req.ThreadId); err != nil {
 		return nil, err
 	}
 	s.pokeInbox(user(ctx))
-	return &bandav1.InboxMarkReadResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // inboxChanged wakes the inbox watchers that show thread id, everyone's for a

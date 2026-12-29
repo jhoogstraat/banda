@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -32,7 +33,7 @@ const maxAudiences = 20
 // A set is reused while younger than the refresh interval (so it has more
 // than 10 minutes left), which keeps a runner asking in a loop from making
 // the API sign.
-func (s *Service) IdTokens(ctx context.Context, req *bandav1.IdTokensRequest) (*bandav1.IdTokensResponse, error) {
+func (s *Service) IdTokens(ctx context.Context, req *bandav1.RunnerAuth) (*bandav1.IdTokensResponse, error) {
 	t, err := s.runnerThread(ctx, req.ThreadId, req.Token)
 	if err != nil {
 		return nil, err
@@ -125,7 +126,7 @@ func (s *Service) refuseIdTokens(ctx context.Context, id, why string) {
 	}
 }
 
-func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *bandav1.GetWorkloadIdentityRequest) (*bandav1.GetWorkloadIdentityResponse, error) {
+func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *emptypb.Empty) (*bandav1.GetWorkloadIdentityResponse, error) {
 	auds, err := s.store.Audiences(ctx)
 	if err != nil {
 		return nil, err
@@ -153,7 +154,7 @@ func (s *Service) GetWorkloadIdentity(ctx context.Context, _ *bandav1.GetWorkloa
 	return res, nil
 }
 
-func (s *Service) AddIdTokenAudience(ctx context.Context, req *bandav1.AddIdTokenAudienceRequest) (*bandav1.AddIdTokenAudienceResponse, error) {
+func (s *Service) AddIdTokenAudience(ctx context.Context, req *bandav1.AudienceRef) (*emptypb.Empty, error) {
 	aud := strings.TrimSpace(req.Audience)
 	if aud == "" || len(aud) > 200 || badAudience.MatchString(aud) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "an audience is up to 200 characters without spaces, such as sts.amazonaws.com or vault")
@@ -167,7 +168,7 @@ func (s *Service) AddIdTokenAudience(ctx context.Context, req *bandav1.AddIdToke
 	}
 	for _, a := range auds {
 		if a.Audience == aud {
-			return &bandav1.AddIdTokenAudienceResponse{}, nil
+			return &emptypb.Empty{}, nil
 		}
 		if audienceFile(a.Audience) == audienceFile(aud) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Sprintf("its token file would be %s's, %s", a.Audience, audienceFile(aud)))
@@ -181,16 +182,16 @@ func (s *Service) AddIdTokenAudience(ctx context.Context, req *bandav1.AddIdToke
 	}
 	slog.Info("identity token audience added", "audience", aud, "by", user(ctx))
 	s.idTokensChanged()
-	return &bandav1.AddIdTokenAudienceResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
-func (s *Service) RemoveIdTokenAudience(ctx context.Context, req *bandav1.RemoveIdTokenAudienceRequest) (*bandav1.RemoveIdTokenAudienceResponse, error) {
+func (s *Service) RemoveIdTokenAudience(ctx context.Context, req *bandav1.AudienceRef) (*emptypb.Empty, error) {
 	if err := s.store.RemoveAudience(ctx, req.Audience); err != nil {
 		return nil, err
 	}
 	slog.Info("identity token audience removed", "audience", req.Audience, "by", user(ctx))
 	s.idTokensChanged()
-	return &bandav1.RemoveIdTokenAudienceResponse{}, nil
+	return &emptypb.Empty{}, nil
 }
 
 // idTokensChanged tells every connected thread runner to fetch its tokens,
@@ -203,7 +204,7 @@ func (s *Service) idTokensChanged() {
 	}
 	s.idTokensDue = true
 	time.AfterFunc(time.Second, func() {
-		msg := &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_IdTokensChanged{IdTokensChanged: &bandav1.IdTokensChanged{}}}
+		msg := &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_IdTokensChanged{IdTokensChanged: &emptypb.Empty{}}}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.idTokensDue = false

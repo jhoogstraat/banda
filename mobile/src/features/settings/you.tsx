@@ -6,7 +6,7 @@ import { settingsApi, userApi, errorText } from '@/api/client';
 import { signOut } from '@/state/account';
 import { userName } from '@/state/inbox';
 import { openWeb } from '@/state/links';
-import { forges, loadGitHub, loadGitLab, loadSettings, settings } from '@/state/settings';
+import { forges, loadGitHub, loadGitLab, loadSettings, useSettings } from '@/state/settings';
 import { useStore } from '@/state/store';
 import { connectUrl, gitLabConnectUrl } from '@web/forge.ts';
 import { since } from '@web/format.ts';
@@ -17,12 +17,6 @@ import { profiles } from '@web/profiles.ts';
 import { color, confirm } from '@/ui';
 import { ActRow, FormPage, GoRow, Hint, Line, Loading, PickRow, Problem, TextRow, useAct } from './form';
 import { SecretsForm } from './secrets';
-
-/** My settings, asked afresh whenever a page of them opens. */
-function useSettings() {
-	useFocusEffect(useCallback(() => void loadSettings(), []));
-	return useStore(settings, (s) => s);
-}
 
 // [dot color, label] of an account.
 function status(a: HarnessAccount) {
@@ -73,7 +67,7 @@ function Account({ account: a, named }: { account: HarnessAccount; named: boolea
 			setChosen(undefined);
 		}
 	}
-	const login = () => router.push({ pathname: '/settings/login', params: { harness: a.harness, name, action: String(out ? LoginAction.LOGOUT : LoginAction.LOGIN) } });
+	const login = () => router.push({ pathname: '/settings/login', params: { name, action: String(out ? LoginAction.LOGOUT : LoginAction.LOGIN) } });
 
 	return (
 		<>
@@ -286,7 +280,7 @@ function GitForm(saved: { name: string; email: string; signInName: string; signI
 	);
 }
 
-type Defaults = { model: string; effort: string; permissions: string };
+type Defaults = { model: string; effort: string; permissions: string; profile: string };
 const pairs = (list: string[]) => list.map((x) => [x, x] as const);
 
 /** What the new-thread page starts with. */
@@ -295,21 +289,15 @@ export function DefaultsScreen() {
 	const { error, act } = useAct(loadSettings);
 	// The latest pick shows until it is saved and reloaded, so quick changes build on each other.
 	const [picked, setPicked] = useState<Defaults>();
-	const [profile, setProfile] = useState<string>();
 	const saved = res?.threadDefaults;
-	const shown = picked ?? { model: saved?.model || models[0], effort: saved?.effort || 'high', permissions: permissionLabel(saved?.permissionMode || PermissionMode.BYPASS) };
+	const shown = picked ?? { model: saved?.model || models[0], effort: saved?.effort || 'high', permissions: permissionLabel(saved?.permissionMode || PermissionMode.BYPASS), profile: saved?.profile ?? '' };
 	async function set(change: Partial<Defaults>) {
 		const d = { ...shown, ...change };
 		setPicked(d);
-		await act('defaults', () => settingsApi.setThreadDefaults({ defaults: { model: d.model, effort: d.effort, permissionMode: permissionModes[d.permissions] } }));
+		await act('defaults', () => settingsApi.setThreadDefaults({ ...d, permissionMode: permissionModes[d.permissions] }));
 		setPicked((p) => (p === d ? undefined : p)); // saved and reloaded, or failed: the server's again
 	}
-	async function pick(name: string) {
-		setProfile(name);
-		await act('profile', () => settingsApi.setDefaultProfile({ profile: name }));
-		setProfile((p) => (p === name ? undefined : p));
-	}
-	const current = profiles.find((p) => p.name === (profile ?? res?.defaultProfile)) ?? profiles[0];
+	const current = profiles.find((p) => p.name === shown.profile) ?? profiles[0];
 	return (
 		<FormPage>
 			{res ? (
@@ -321,7 +309,7 @@ export function DefaultsScreen() {
 						<Problem text={error} />
 					</Section>
 					<Section title="Agent profile" footer={<Hint>{current.note}</Hint>}>
-						<PickRow label="Agent profile" value={current.name} options={profiles.map((p) => [p.name, p.label] as const)} inline onPick={pick} />
+						<PickRow label="Agent profile" value={current.name} options={profiles.map((p) => [p.name, p.label] as const)} inline onPick={(profile) => set({ profile })} />
 					</Section>
 				</>
 			) : (

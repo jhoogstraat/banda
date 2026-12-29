@@ -342,7 +342,7 @@ test('switching to a subscription withdraws pending turn requests, saying why, a
 	await asked.waitFor('the request withdrawn', (i) => i.turnRequests === 0);
 	const withdrawn = (await asked.of('turnRequestResolved')).at(-1)!;
 	expect([withdrawn.requestSeq, withdrawn.approved, withdrawn.note]).toEqual([seq, false, expect.stringContaining('Fork to run it on yours')]);
-	await refused(alice.threads.approveTurn({ threadId: asked.id, requestSeq: seq }));
+	await refused(alice.threads.resolveTurn({ threadId: asked.id, requestSeq: seq, approve: true }));
 	expect((await trusted.get()).trusted).toBe(false);
 
 	await alice.apiKey();
@@ -364,13 +364,13 @@ test('switching to an API key mid-turn: a teammate’s turn waits until the envi
 	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
 	expect((await t.of('turnRequest'))[0].message!.proposal).toBe(false); // the owner decides on it, so it proposes nothing
 	const seq = await lastRequest(t);
-	expect(await refused(alice.threads.approveTurn({ threadId: t.id, requestSeq: seq }))).toContain('still runs on your Claude subscription');
+	expect(await refused(alice.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }))).toContain('still runs on your Claude subscription');
 	expect(await refused(alice.threads.trust({ threadId: t.id, trusted: true }))).toContain('still runs on your Claude subscription');
 
 	await t.release('sub');
 	await t.waitForStatus(Status.SUSPENDED); // the turn ended: it restarts on the key with the next prompt
 	await t.podGone();
-	const info = await t.turn(() => alice.threads.approveTurn({ threadId: t.id, requestSeq: seq }));
+	const info = await t.turn(() => alice.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }));
 	expect(info.diff).toContain(`${bob.id}: @agent e2e-auth e2e: from bob`);
 	expect((await t.of('agentText')).filter((a) => a.text.startsWith('Auth: ')).map((a) => a.text)).toEqual(['Auth: subscription', 'Auth: api key']);
 	await alice.threads.trust({ threadId: t.id, trusted: true });
@@ -386,11 +386,11 @@ test('a teammate’s @agent post waits for the owner; approving runs it as the t
 	expect([info.status, info.turnRequests]).toEqual([Status.AWAITING_INPUT, 1]);
 	expect(info.diff).not.toContain('hello2.txt');
 	const seq = await lastRequest(t);
-	await refused(bob.threads.approveTurn({ threadId: t.id, requestSeq: seq }));
-	info = await t.turn(() => t.user.threads.approveTurn({ threadId: t.id, requestSeq: seq }));
+	await refused(bob.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }));
+	info = await t.turn(() => t.user.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }));
 	expect(info.diff).toContain(`${bob.id}: @agent one more`);
 	expect(info.turnRequests).toBe(0);
-	await refused(t.user.threads.approveTurn({ threadId: t.id, requestSeq: seq }));
+	await refused(t.user.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }));
 });
 
 test('declining a request runs no turn and keeps the note', async ({ as }) => {
@@ -399,7 +399,7 @@ test('declining a request runs no turn and keeps the note', async ({ as }) => {
 	await t.waitForStatus(Status.AWAITING_INPUT);
 	await t.as(bob).send('@agent not this', { mentionsAgent: true });
 	await t.waitFor('a turn request', (i) => i.turnRequests === 1);
-	await t.user.threads.declineTurn({ threadId: t.id, requestSeq: await lastRequest(t), note: 'not now' });
+	await t.user.threads.resolveTurn({ threadId: t.id, requestSeq: await lastRequest(t), note: 'not now' });
 	await pause(2000);
 	const info = await t.get();
 	expect([info.status, info.turnRequests]).toEqual([Status.AWAITING_INPUT, 0]);
@@ -444,6 +444,6 @@ test('a teammate’s review asking @agent waits for approval, then reaches the a
 	expect(info.turnRequests).toBe(1);
 	expect(info.diff).not.toContain('e2e: bob reviews');
 	const seq = await lastRequest(t);
-	const after = await t.turn(() => t.user.threads.approveTurn({ threadId: t.id, requestSeq: seq }));
+	const after = await t.turn(() => t.user.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }));
 	expect(after.diff).toMatch(new RegExp(`${bob.id}: @agent see my review.*hello2\\.txt, line 1:.*e2e: bob reviews`));
 });

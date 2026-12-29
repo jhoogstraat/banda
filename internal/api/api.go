@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -214,7 +215,7 @@ func (s *Service) applyBecause(ctx context.Context, id string, a thread.Action, 
 func (s *Service) do(ctx context.Context, id string, e thread.Effect) {
 	switch e {
 	case thread.StopTurn:
-		s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Stop{Stop: &bandav1.Stop{}}})
+		s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Stop{Stop: &emptypb.Empty{}}})
 	case thread.Provision:
 		if t, err := s.store.Get(ctx, id); err == nil {
 			s.provision(ctx, t)

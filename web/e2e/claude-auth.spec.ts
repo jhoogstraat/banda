@@ -93,7 +93,7 @@ test('a thread runs on the team’s Console identity: teammates’ turns run, it
 	await test.step('a teammate’s post is a request the owner approves', async () => {
 		await t.as(bob).send('@agent e2e-echo e2e: bob’s turn', { mentionsAgent: true });
 		const { seq } = await t.waitForEvent((e) => e.kind.case === 'turnRequest', 'the request');
-		await t.turn(() => alice.threads.approveTurn({ threadId: t.id, requestSeq: seq }));
+		await t.turn(() => alice.threads.resolveTurn({ threadId: t.id, requestSeq: seq, approve: true }));
 		expect((await t.prompts()).at(-1)).toContain('bob’s turn');
 	});
 
@@ -203,14 +203,14 @@ test('with CLAUDE_VOLUME_STORAGE_CLASS the Claude volume is ReadWriteMany: a log
 		await Promise.all(threads.map((t) => t.waitForStatus(Status.AWAITING_INPUT)));
 		const claim = JSON.parse(await kube('get', 'pvc', `claude-${userHash(alice.id)}`, '-o', 'json'));
 		expect(claim.spec).toMatchObject({ accessModes: ['ReadWriteMany'], storageClassName: name });
-		await alice.terminal((signal) => alice.settings.openLoginTerminal({ harness: 'claude', action: LoginAction.LOGOUT, cols: 80, rows: 24 }, { signal }));
+		await alice.terminal((signal) => alice.threads.openTerminal({ target: { kind: { case: 'login', value: LoginAction.LOGOUT } }, cols: 80, rows: 24 }, { signal }));
 		for (const pod of [...threads.map((t) => t.pod), `login-${userHash(alice.id)}`]) {
 			const { spec } = JSON.parse(await kube('get', 'pod', pod, '-o', 'json'));
 			expect(spec.affinity?.podAffinity).toBeUndefined();
 			expect(spec.volumes.find((v: { name: string }) => v.name === 'claude').persistentVolumeClaim.claimName).toBe(`claude-${userHash(alice.id)}`);
 		}
 		for (const t of threads) expect(await kexec(t.pod, 'claude auth status && echo in || echo out')).toContain('out');
-		await alice.terminal((signal) => alice.settings.openLoginTerminal({ harness: 'claude', action: LoginAction.LOGIN, cols: 80, rows: 24 }, { signal }));
+		await alice.terminal((signal) => alice.threads.openTerminal({ target: { kind: { case: 'login', value: LoginAction.LOGIN } }, cols: 80, rows: 24 }, { signal }));
 		for (const t of threads) expect(await kexec(t.pod, 'claude auth status && echo in || echo out')).toContain('in');
 	} finally {
 		await asRoot('rm -rf /v/* /v/.[!.]*');

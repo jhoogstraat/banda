@@ -11,7 +11,7 @@ const builtin = (name: string) => readFileSync(new URL(`../../cmd/runner/profile
 test('a thread runs with the profile it was created with; the engineer profile adds nothing; unknown profiles are refused', async ({ as }) => {
 	const alice = as('alice');
 	await refused(alice.create({ profile: 'manager' }));
-	await refused(alice.threads.race({ repoUrl: repo(), prompt: 'e2e', tries: [{}, {}], profile: 'manager' }));
+	await refused(alice.threads.createThreads({ repoUrl: repo(), prompt: 'e2e', tries: [{}, {}], profile: 'manager' }));
 	const [spec, engineer] = [await alice.create({ profile: 'spec' }), await alice.create()];
 	expect((await spec.get()).profile).toBe('spec');
 	expect((await engineer.get()).profile).toBe('engineer');
@@ -23,11 +23,11 @@ test('a thread runs with the profile it was created with; the engineer profile a
 
 test('new threads that name no profile get the owner’s default from Settings', async ({ as }) => {
 	const alice = as('alice');
-	expect((await alice.settings.getSettings({})).defaultProfile).toBe('engineer');
-	await refused(alice.settings.setDefaultProfile({ profile: '' }));
-	await alice.settings.setDefaultProfile({ profile: 'devops' });
-	expect((await alice.settings.getSettings({})).defaultProfile).toBe('devops');
-	expect((await as('bob').settings.getSettings({})).defaultProfile).toBe('engineer');
+	expect((await alice.settings.getSettings({})).threadDefaults?.profile).toBe('engineer');
+	await refused(alice.settings.setThreadDefaults({ profile: '' }));
+	await alice.settings.setThreadDefaults({ profile: 'devops' });
+	expect((await alice.settings.getSettings({})).threadDefaults?.profile).toBe('devops');
+	expect((await as('bob').settings.getSettings({})).threadDefaults?.profile).toBe('engineer');
 	const t = await alice.create();
 	expect((await t.get()).profile).toBe('devops');
 	await t.waitForStatus(Status.AWAITING_INPUT);
@@ -68,10 +68,10 @@ test('sub-threads (people’s and agents’), forks and races keep the profile; 
 	const [alice, bob] = [as('alice'), as('bob')];
 	const parent = await alice.create({ profile: 'spec' });
 	await parent.waitForStatus(Status.AWAITING_INPUT);
-	const spawned = (await bob.threads.spawnThread({ parentId: parent.id, prompt: 'e2e: bob’s sub-thread' })).thread!;
+	const spawned = (await bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e: bob’s sub-thread' })).threads[0];
 	expect(spawned.profile).toBe('spec');
-	expect((await bob.threads.spawnThread({ parentId: parent.id, prompt: 'e2e: bob’s business', profile: 'business' })).thread!.profile).toBe('business');
-	await refused(bob.threads.spawnThread({ parentId: parent.id, prompt: 'e2e', profile: 'nobody' }));
+	expect((await bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e: bob’s business', profile: 'business' })).threads[0].profile).toBe('business');
+	await refused(bob.threads.createThreads({ parentId: parent.id, prompt: 'e2e', profile: 'nobody' }));
 	const out = await parent.mcp('create_thread', { prompt: 'e2e: an agent’s sub-thread' });
 	const child = alice.thread(out.match(/thread_id[^a-z0-9]+([a-z0-9]{26})/)![1]);
 	expect((await child.get()).profile).toBe('spec');
@@ -81,7 +81,7 @@ test('sub-threads (people’s and agents’), forks and races keep the profile; 
 
 	const [fork] = (await bob.threads.fork({ threadId: parent.id })).threads;
 	expect(fork.profile).toBe('spec');
-	const race = (await bob.threads.race({ repoUrl: repo(), prompt: 'e2e', tries: [{}, {}], profile: 'business' })).threads;
+	const race = (await bob.threads.createThreads({ repoUrl: repo(), prompt: 'e2e', tries: [{}, {}], profile: 'business' })).threads;
 	expect(race.map((r) => r.profile)).toEqual(['business', 'business']);
 });
 
@@ -100,7 +100,7 @@ test('browser: the new-thread composer’s Profile chip starts at the default fr
 	const page = await alice.page();
 	await page.goto('/settings');
 	await page.getByRole('radio', { name: /^Specification/ }).check();
-	await expect.poll(async () => (await alice.settings.getSettings({})).defaultProfile).toBe('spec');
+	await expect.poll(async () => (await alice.settings.getSettings({})).threadDefaults?.profile).toBe('spec');
 
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Options' }).click();

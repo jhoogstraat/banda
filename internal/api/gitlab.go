@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -306,7 +307,7 @@ func (s *Service) gitLabCredential(ctx context.Context, t store.Thread, repo for
 	return res, nil
 }
 
-func (s *Service) GetGitLab(ctx context.Context, _ *bandav1.GetGitLabRequest) (*bandav1.GetGitLabResponse, error) {
+func (s *Service) GetGitLab(ctx context.Context, _ *emptypb.Empty) (*bandav1.GetGitLabResponse, error) {
 	res := &bandav1.GetGitLabResponse{RedirectUri: s.PublicURL + "/gitlab/callback", Scopes: []string{forge.GitLabAPIScope, forge.GitLabGitScope}}
 	legacy, err := s.legacyToken(ctx, user(ctx), forge.GitLab)
 	if err != nil {
@@ -365,7 +366,7 @@ func knownGitLab(host string) (string, error) {
 
 // SetGitLabApp keeps the application's ID and secret once GitLab accepts
 // them. Another application on the host ends the connections through the old one.
-func (s *Service) SetGitLabApp(ctx context.Context, req *bandav1.SetGitLabAppRequest) (*bandav1.SetGitLabAppResponse, error) {
+func (s *Service) SetGitLabApp(ctx context.Context, req *bandav1.SetGitLabAppRequest) (*emptypb.Empty, error) {
 	host, err := knownGitLab(req.Host)
 	if err != nil {
 		return nil, err
@@ -400,7 +401,7 @@ func (s *Service) SetGitLabApp(ctx context.Context, req *bandav1.SetGitLabAppReq
 	}
 	s.gitLabAppIs(host, a)
 	slog.Info("gitlab app "+change.Action, "by", user(ctx), "host", host, "id", a.ClientID, "was", change.WasApplicationID)
-	return &bandav1.SetGitLabAppResponse{}, s.store.PutGitLabApp(ctx, store.GitLabApp{Host: host, CreatedBy: user(ctx), ApplicationID: a.ClientID}, change)
+	return &emptypb.Empty{}, s.store.PutGitLabApp(ctx, store.GitLabApp{Host: host, CreatedBy: user(ctx), ApplicationID: a.ClientID}, change)
 }
 
 // gitLabBandaMade is the application's row if Banda set a up from Settings,
@@ -456,7 +457,7 @@ func (s *Service) endGitLabConnections(ctx context.Context, a *forge.GitLabApp) 
 	return nil
 }
 
-func (s *Service) RemoveGitLabApp(ctx context.Context, req *bandav1.RemoveGitLabAppRequest) (*bandav1.RemoveGitLabAppResponse, error) {
+func (s *Service) RemoveGitLabApp(ctx context.Context, req *bandav1.RemoveGitLabAppRequest) (*emptypb.Empty, error) {
 	host, err := knownGitLab(req.Host)
 	if err != nil {
 		return nil, err
@@ -473,12 +474,12 @@ func (s *Service) RemoveGitLabApp(ctx context.Context, req *bandav1.RemoveGitLab
 	}
 	s.gitLabAppIs(host, nil)
 	slog.Info("gitlab app removed", "by", user(ctx), "host", host, "was", change.WasApplicationID)
-	return &bandav1.RemoveGitLabAppResponse{}, s.store.DeleteGitLabApp(ctx, change)
+	return &emptypb.Empty{}, s.store.DeleteGitLabApp(ctx, change)
 }
 
 // DisconnectGitLab revokes both of the caller's grants on GitLab, then
 // forgets them. One already refused needs no revoking.
-func (s *Service) DisconnectGitLab(ctx context.Context, req *bandav1.DisconnectGitLabRequest) (*bandav1.DisconnectGitLabResponse, error) {
+func (s *Service) DisconnectGitLab(ctx context.Context, req *bandav1.DisconnectGitLabRequest) (*emptypb.Empty, error) {
 	host, err := knownGitLab(req.Host)
 	if err != nil {
 		return nil, err
@@ -488,7 +489,7 @@ func (s *Service) DisconnectGitLab(ctx context.Context, req *bandav1.DisconnectG
 			return nil, forgeError(err)
 		}
 	}
-	return &bandav1.DisconnectGitLabResponse{}, s.forgetGitLab(ctx, user(ctx), host)
+	return &emptypb.Empty{}, s.forgetGitLab(ctx, user(ctx), host)
 }
 
 // GitLabHandler serves the browser's side of connecting, returning to

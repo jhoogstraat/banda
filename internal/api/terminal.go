@@ -6,34 +6,59 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
+	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
+
+// terminalKey is how the target's runner is keyed in runners and terminals.
+// Only a thread's owner may use its terminal; a login terminal is the caller's own.
+func (s *Service) terminalKey(ctx context.Context, target *bandav1.TerminalTarget) (string, store.Thread, error) {
+	switch k := target.GetKind().(type) {
+	case *bandav1.TerminalTarget_ThreadId:
+		t, err := s.owned(ctx, k.ThreadId)
+		return k.ThreadId, t, err
+	case *bandav1.TerminalTarget_Login:
+		return loginKey(user(ctx)), store.Thread{}, nil
+	}
+	return "", store.Thread{}, connect.NewError(connect.CodeInvalidArgument, "a terminal needs a target")
+}
 
 // OpenTerminal streams the runner's terminal output. Terminal bytes pass
 // through here and are never logged or stored.
 func (s *Service) OpenTerminal(ctx context.Context, req *bandav1.OpenTerminalRequest, stream bandav1connect.ThreadServiceOpenTerminalServerStream) error {
-	id := req.ThreadId
-	t, err := s.owned(ctx, id)
+	key, t, err := s.terminalKey(ctx, req.Target)
 	if err != nil {
 		return err
 	}
-	if t.Status == thread.Suspended {
-		effect, err := s.apply(ctx, id, thread.Wake{By: user(ctx)})
+	open := &bandav1.TerminalOpen{Cols: req.Cols, Rows: req.Rows, Command: req.Command}
+	if login, ok := req.Target.Kind.(*bandav1.TerminalTarget_Login); ok {
+		if open.Command, ok = loginCommands[login.Login]; !ok { // nothing else runs in a login environment
+			return connect.NewError(connect.CodeInvalidArgument, "unknown action")
+		}
+		u := user(ctx)
+		s.loginUsed(u)
+		defer s.loginUsed(u)
+		if err := s.startLogin(ctx, u); err != nil {
+			return err
+		}
+	} else if t.Status == thread.Suspended {
+		effect, err := s.apply(ctx, key, thread.Wake{By: user(ctx)})
 		if err != nil {
 			return err
 		}
-		s.do(ctx, id, effect)
+		s.do(ctx, key, effect)
 	}
-	return s.terminal(ctx, id, &bandav1.TerminalOpen{Cols: req.Cols, Rows: req.Rows, Command: req.Command}, stream.Send)
+	return s.terminal(ctx, key, open, stream.Send)
 }
 
 // terminal opens a terminal on the runner connected as key and streams its
 // output until it exits or the client goes away.
-func (s *Service) terminal(ctx context.Context, key string, open *bandav1.TerminalOpen, send func(*bandav1.OpenTerminalResponse) error) error {
-	if err := s.waitRunner(ctx, key, func(why string) error { return send(&bandav1.OpenTerminalResponse{Waiting: why}) }); err != nil {
+func (s *Service) terminal(ctx context.Context, key string, open *bandav1.TerminalOpen, send func(*bandav1.TerminalOutput) error) error {
+	if err := s.waitRunner(ctx, key, func(why string) error { return send(&bandav1.TerminalOutput{Waiting: why}) }); err != nil {
 		return err
 	}
 
@@ -53,7 +78,7 @@ func (s *Service) terminal(ctx context.Context, key string, open *bandav1.Termin
 		}
 		s.mu.Unlock()
 		if mine { // the client went away or the terminal ended
-			s.sendRunner(key, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalClose{TerminalClose: &bandav1.TerminalClose{}}})
+			s.sendRunner(key, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalClose{TerminalClose: &emptypb.Empty{}}})
 		}
 	}()
 	if !s.sendRunner(key, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalOpen{TerminalOpen: open}}) {
@@ -67,14 +92,14 @@ func (s *Service) terminal(ctx context.Context, key string, open *bandav1.Termin
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
-			if err := send(&bandav1.OpenTerminalResponse{}); err != nil {
+			if err := send(&bandav1.TerminalOutput{}); err != nil {
 				return err
 			}
 		case o, ok := <-ch:
 			if !ok {
 				return nil
 			}
-			if err := send(&bandav1.OpenTerminalResponse{Data: o.Data, Exited: o.Exited}); err != nil || o.Exited {
+			if err := send(&bandav1.TerminalOutput{Data: o.Data, Exited: o.Exited}); err != nil || o.Exited {
 				return err
 			}
 		}
@@ -89,33 +114,15 @@ func (s *Service) closeTerminal(key string) {
 	}
 }
 
-func (s *Service) WriteTerminal(ctx context.Context, req *bandav1.WriteTerminalRequest) (*bandav1.WriteTerminalResponse, error) {
-	if _, err := s.owned(ctx, req.ThreadId); err != nil {
+func (s *Service) WriteTerminal(ctx context.Context, req *bandav1.WriteTerminalRequest) (*emptypb.Empty, error) {
+	key, _, err := s.terminalKey(ctx, req.Target)
+	if err != nil {
 		return nil, err
 	}
-	return &bandav1.WriteTerminalResponse{}, s.toTerminal(req.ThreadId, terminalInput(req.Data))
-}
-
-func (s *Service) ResizeTerminal(ctx context.Context, req *bandav1.ResizeTerminalRequest) (*bandav1.ResizeTerminalResponse, error) {
-	if _, err := s.owned(ctx, req.ThreadId); err != nil {
-		return nil, err
+	if !s.sendRunner(key, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalInput{TerminalInput: req.Input}}) {
+		return nil, errNotRunning
 	}
-	return &bandav1.ResizeTerminalResponse{}, s.toTerminal(req.ThreadId, terminalResize(req.Cols, req.Rows))
-}
-
-func terminalInput(data []byte) *bandav1.ConnectResponse {
-	return &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalInput{TerminalInput: &bandav1.TerminalInput{Data: data}}}
-}
-
-func terminalResize(cols, rows uint32) *bandav1.ConnectResponse {
-	return &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalResize{TerminalResize: &bandav1.TerminalResize{Cols: cols, Rows: rows}}}
-}
-
-func (s *Service) toTerminal(key string, msg *bandav1.ConnectResponse) error {
-	if !s.sendRunner(key, msg) {
-		return errNotRunning
-	}
-	return nil
+	return &emptypb.Empty{}, nil
 }
 
 // waitRunner waits for the runner connected as key to connect, telling
