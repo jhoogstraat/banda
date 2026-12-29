@@ -94,7 +94,7 @@ type App struct {
 	installations cache[[]*bandav1.GitHubInstallation]
 	installs      cache[int64]     // by owner/name
 	tokens        cache[RepoToken] // by thread, installation, repo and access
-	access        cache[string]    // by user and owner/name
+	access        cache[string]    // by access token and owner/name
 }
 
 // cache keeps answers of the forge until they expire.

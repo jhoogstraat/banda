@@ -164,9 +164,9 @@ func madeHere(c *store.ForgeAppChange, a *forge.App) bool {
 // needs asking for (replace).
 func (s *Service) replaceable(ctx context.Context, kind, host string, replace bool) (*forge.App, error) {
 	a, err := s.app(ctx, kind, host)
-	what := "GitLab application for " + host
+	what, article := "GitLab application for "+host, "a "
 	if kind == forge.GitHub {
-		what = "GitHub App"
+		what, article = "GitHub App", "the "
 		if a != nil {
 			what += " " + a.Slug
 		}
@@ -185,7 +185,7 @@ func (s *Service) replaceable(ctx context.Context, kind, host string, replace bo
 		return nil, refuse(fmt.Sprintf("the %s comes from the deployment (the Secret %s, by Helm or GitOps): change it there", what, appSecret(kind, host)))
 	}
 	if !replace {
-		return nil, refuse("the team already has the " + what + ": replacing it ends everyone's connection, so it has to be asked for")
+		return nil, refuse("the team already has " + article + what + ": replacing it ends everyone's connection, so it has to be asked for")
 	}
 	return a, nil
 }

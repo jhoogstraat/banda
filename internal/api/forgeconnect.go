@@ -428,7 +428,7 @@ func (s *Service) gitCredential(ctx context.Context, t store.Thread) (*bandav1.G
 	case conn == nil:
 		err = errNotConnected
 	case a.Kind == forge.GitHub:
-		res, err = s.gitHubCredential(ctx, a, t, conn.ForgeID, repo.Path)
+		res, err = s.gitHubCredential(ctx, a, t, repo.Path)
 	default:
 		res, err = s.gitLabCredential(ctx, a, t)
 	}
@@ -444,11 +444,11 @@ func (s *Service) gitCredential(ctx context.Context, t store.Thread) (*bandav1.G
 
 // gitHubCredential is an installation token for the thread's repository:
 // write access if the owner may push there, else read.
-func (s *Service) gitHubCredential(ctx context.Context, a *forge.App, t store.Thread, forgeID int64, path string) (*bandav1.GitCredentialResponse, error) {
+func (s *Service) gitHubCredential(ctx context.Context, a *forge.App, t store.Thread, path string) (*bandav1.GitCredentialResponse, error) {
 	owner, name, _ := strings.Cut(path, "/")
 	var access string
 	err := s.asUser(ctx, a, t.OwnerID, apiGrant, func(tok *oauth2.Token) (err error) {
-		access, err = a.Access(ctx, forgeID, tok.AccessToken, owner, name)
+		access, err = a.Access(ctx, tok.AccessToken, owner, name)
 		return err
 	})
 	if err != nil {

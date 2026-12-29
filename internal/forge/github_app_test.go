@@ -175,17 +175,17 @@ func TestManifest(t *testing.T) {
 }
 
 // What a user's token may do with a repository: push is write, pull read,
-// and a repository the app doesn't reach (404) nothing. It is asked once per
-// user and repository within 5 minutes; a refused token isn't an answer.
+// and a repository the app doesn't reach (404) nothing. Each token asks once
+// per repository within 5 minutes: whoever connected anew gets no old answer.
 func TestAccess(t *testing.T) {
-	calls := 0
+	calls, push := 0, true
 	_, base := newFake(t, map[string]any{
 		"GET /api/v3/repos/o/w": func(r *http.Request) (int, any) {
 			calls++
-			if r.Header.Get("Authorization") != "Bearer ghu_x" {
+			if r.Header.Get("Authorization") == "Bearer ghu_bad" {
 				return http.StatusUnauthorized, map[string]any{"message": "Bad credentials"}
 			}
-			return http.StatusOK, map[string]any{"permissions": map[string]bool{"push": true, "pull": true}}
+			return http.StatusOK, map[string]any{"permissions": map[string]bool{"push": push, "pull": true}}
 		},
 		"GET /api/v3/repos/o/r": map[string]any{"permissions": map[string]bool{"pull": true}},
 		"GET /api/v3/repos/o/n": map[string]any{"permissions": map[string]bool{}},
@@ -193,7 +193,7 @@ func TestAccess(t *testing.T) {
 	a, ctx := testApp(t, GitHub, base), context.Background()
 	for range 2 {
 		for name, want := range map[string]string{"w": "write", "r": "read", "n": "", "missing": ""} {
-			if got, err := a.Access(ctx, 1, "ghu_x", "o", name); got != want || err != nil {
+			if got, err := a.Access(ctx, "ghu_x", "o", name); got != want || err != nil {
 				t.Errorf("%s: got %q, %v; want %q", name, got, err, want)
 			}
 		}
@@ -201,7 +201,11 @@ func TestAccess(t *testing.T) {
 	if calls != 1 {
 		t.Errorf("%d calls, want 1", calls)
 	}
-	if _, err := a.Access(ctx, 2, "ghu_other", "o", "w"); Status(err) != http.StatusUnauthorized || calls != 2 {
-		t.Errorf("another account got the first one's answer: %v, %d calls", err, calls)
+	push = false
+	if got, err := a.Access(ctx, "ghu_new", "o", "w"); got != "read" || err != nil {
+		t.Errorf("connected anew after losing push: got %q, %v; want read", got, err)
+	}
+	if _, err := a.Access(ctx, "ghu_bad", "o", "w"); Status(err) != http.StatusUnauthorized {
+		t.Errorf("a refused token got another one's answer: %v", err)
 	}
 }

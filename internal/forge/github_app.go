@@ -295,11 +295,11 @@ func (a *App) listInstallations(ctx context.Context) ([]*bandav1.GitHubInstallat
 	return out, together(counts...)
 }
 
-// Access is what the GitHub user may do with a repository, by their token:
+// Access is what the user with this access token may do with a repository:
 // "write", "read" or "" (none, or the app can't see it), as of the last 5
-// minutes.
-func (a *App) Access(ctx context.Context, user int64, access, owner, name string) (string, error) {
-	return a.access.get(fmt.Sprintf("%d %s/%s", user, owner, name), func() (may string, until time.Time, err error) {
+// minutes. Kept by token, so that a new connection asks GitHub afresh.
+func (a *App) Access(ctx context.Context, access, owner, name string) (string, error) {
+	return a.access.get(access+" "+owner+"/"+name, func() (may string, until time.Time, err error) {
 		var repo struct {
 			Permissions struct{ Push, Pull bool }
 		}
