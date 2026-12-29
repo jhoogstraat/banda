@@ -156,6 +156,7 @@ e2e() {
 	go build -o "$LOG/api" ./cmd/api & local api=$!
 	pnpm -C web build >"$LOG/web.log" 2>&1 & local web=$!
 	pnpm -C web exec playwright install chromium >/dev/null & local chromium=$!
+	e2e_volumes 2>"$LOG/volumes.log" & PIDS+=($!)
 	e2e_wipe
 	# The APIs connect as banda_api, as the chart's does: owner of its databases, not a superuser.
 	pg -c "DO \$\$ BEGIN CREATE ROLE banda_api LOGIN PASSWORD 'banda'; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END \$\$" \
@@ -188,6 +189,7 @@ EOF
 	wait $api
 	wait $web || { tail -30 "$LOG/web.log"; exit 1; }
 	export DATABASE_URL=postgres://banda_api:banda@localhost:5432/$db SANDBOX_NAMESPACE=$ns WEB_DIR=web/build IDLE_SWEEP_EVERY=2s
+	export SANDBOX_HOME_SIZE=1Mi CLAUDE_VOLUME_SIZE=1Mi # what e2e_volumes makes
 	# Every thread on the plain repo writes hello1.txt: overlaps would tie all tests together. Their test turns them on.
 	export OVERLAP_WINDOW=0
 	host_api "$ns" "$p"; host_api "$ns" "$op"
@@ -218,6 +220,24 @@ e2e_down() {
 }
 # The namespaces of this checkout's runs and of their tests' own APIs (startApi in web/e2e/fixtures.ts).
 e2e_wipe() { kc delete ns -l "banda.dev/e2e-run=$run" --wait=false >/dev/null; }
+
+# e2e_volumes: keeps 40 free volumes in the kind node while an e2e world runs, more than its workers take in 10 s.
+# Otherwise a thread waits for local-path's helper pods, one to make each volume and one to delete it. The e2e worlds
+# ask for volumes of 1Mi and nothing else does, so only they get these; without a free one a claim gets local-path's.
+e2e_volumes() { while :; do refill_volumes || true; sleep 10; done; }
+refill_volumes() {
+	local dir=/var/local/banda-e2e all used free i new=()
+	all=$(kc get pv -l banda.dev/e2e-volume -o json)
+	used=$(jq -r '[.items[] | select(.status.phase == "Released") | .metadata.name] | join(" ")' <<<"$all")
+	free=$(jq '[.items[] | select(.status.phase | IN("Available", "Pending"))] | length' <<<"$all")
+	for ((i = free; i < 40; i++)); do new+=("e2e-$(date +%s)-$$-$i"); done
+	$C exec banda-control-plane sh -c "mkdir -p $dir && cd $dir && rm -rf ./none $used && mkdir -pm 777 . ${new[*]-}"
+	[ -z "$used" ] || kc delete pv --ignore-not-found --wait=false $used >/dev/null
+	[ ${#new[@]} = 0 ] || printf '%s\n' "${new[@]}" | jq -nR --arg dir "$dir" '{apiVersion: "v1", kind: "List", items: [inputs | {
+		apiVersion: "v1", kind: "PersistentVolume", metadata: {name: ., labels: {"banda.dev/e2e-volume": ""}},
+		spec: {capacity: {storage: "1Mi"}, accessModes: ["ReadWriteOnce"], storageClassName: "standard",
+			persistentVolumeReclaimPolicy: "Retain", hostPath: {path: "\($dir)/\(.)"}}}]}' | kc create -f - >/dev/null
+}
 
 # image <name> <target>: a target of deploy/sandbox.Dockerfile, sandbox or fake (with the e2e agent), in the kind node. It
 # is built and loaded once per version of what goes into it; this checkout's runner and fake-claude are a layer on top.
