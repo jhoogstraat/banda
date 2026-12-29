@@ -987,8 +987,9 @@ type Thread struct {
 	Overlaps []*Overlap `protobuf:"bytes,32,rep,name=overlaps,proto3" json:"overlaps,omitempty"`
 	// How many overlaps there are. On the team's board only.
 	OverlapCount int32 `protobuf:"varint,45,opt,name=overlap_count,json=overlapCount,proto3" json:"overlap_count,omitempty"`
-	// The tools the pending permission requests are for, sorted ("ExitPlanMode"
-	// for a plan).
+	// The pending permission requests, sorted, and the tool each is for
+	// ("ExitPlanMode" for a plan).
+	PermissionIds   []string `protobuf:"bytes,46,rep,name=permission_ids,json=permissionIds,proto3" json:"permission_ids,omitempty"`
 	PermissionTools []string `protobuf:"bytes,33,rep,name=permission_tools,json=permissionTools,proto3" json:"permission_tools,omitempty"`
 	// Tools and rules the agent uses without asking, e.g. "Bash" or
 	// "Bash(npm test:*)" (see PermissionAnswerRequest.rule).
@@ -1277,6 +1278,13 @@ func (x *Thread) GetOverlapCount() int32 {
 		return x.OverlapCount
 	}
 	return 0
+}
+
+func (x *Thread) GetPermissionIds() []string {
+	if x != nil {
+		return x.PermissionIds
+	}
+	return nil
 }
 
 func (x *Thread) GetPermissionTools() []string {
@@ -12146,7 +12154,7 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\"8\n" +
 	"\n" +
 	"ThreadList\x12*\n" +
-	"\athreads\x18\x01 \x03(\v2\x10.banda.v1.ThreadR\athreads\"\xce\f\n" +
+	"\athreads\x18\x01 \x03(\v2\x10.banda.v1.ThreadR\athreads\"\xf5\f\n" +
 	"\x06Thread\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bowner_id\x18\x02 \x01(\tR\aownerId\x12\x14\n" +
@@ -12184,7 +12192,8 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\x10pull_request_url\x18\x1e \x01(\tR\x0epullRequestUrl\x12\x18\n" +
 	"\aprofile\x18\x1f \x01(\tR\aprofile\x12-\n" +
 	"\boverlaps\x18  \x03(\v2\x11.banda.v1.OverlapR\boverlaps\x12#\n" +
-	"\roverlap_count\x18- \x01(\x05R\foverlapCount\x12)\n" +
+	"\roverlap_count\x18- \x01(\x05R\foverlapCount\x12%\n" +
+	"\x0epermission_ids\x18. \x03(\tR\rpermissionIds\x12)\n" +
 	"\x10permission_tools\x18! \x03(\tR\x0fpermissionTools\x12#\n" +
 	"\rallowed_tools\x18\" \x03(\tR\fallowedTools\x12\x1d\n" +
 	"\n" +

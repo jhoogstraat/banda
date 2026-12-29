@@ -242,9 +242,14 @@ export declare type Thread = Message$1<"banda.v1.Thread"> & {
   overlapCount: number;
 
   /**
-   * The tools the pending permission requests are for, sorted ("ExitPlanMode"
-   * for a plan).
+   * The pending permission requests, sorted, and the tool each is for
+   * ("ExitPlanMode" for a plan).
    *
+   * @generated from field: repeated string permission_ids = 46;
+   */
+  permissionIds: string[];
+
+  /**
    * @generated from field: repeated string permission_tools = 33;
    */
   permissionTools: string[];

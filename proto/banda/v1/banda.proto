@@ -292,8 +292,9 @@ message Thread {
   repeated Overlap overlaps = 32;
   // How many overlaps there are. On the team's board only.
   int32 overlap_count = 45;
-  // The tools the pending permission requests are for, sorted ("ExitPlanMode"
-  // for a plan).
+  // The pending permission requests, sorted, and the tool each is for
+  // ("ExitPlanMode" for a plan).
+  repeated string permission_ids = 46;
   repeated string permission_tools = 33;
   // Tools and rules the agent uses without asking, e.g. "Bash" or
   // "Bash(npm test:*)" (see PermissionAnswerRequest.rule).

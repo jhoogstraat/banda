@@ -170,12 +170,15 @@ func toProto(t store.Thread) *bandav1.Thread {
 		Activity:           t.Activity,
 		PermissionMode:     permissionModeToProto[t.PermissionMode],
 		PermissionPending:  len(t.Permissions) > 0,
-		PermissionTools:    slices.Sorted(maps.Values(t.Permissions)),
+		PermissionIds:      slices.Sorted(maps.Keys(t.Permissions)),
 		AllowedTools:       t.AllowedTools,
 		RaceId:             t.RaceID,
 		PullRequestUrl:     pullRequestURL(t),
 		HandoffTo:          t.HandoffTo,
 		PullRequest:        t.PullRequest,
+	}
+	for _, id := range p.PermissionIds {
+		p.PermissionTools = append(p.PermissionTools, t.Permissions[id])
 	}
 	if r, ok := Forges.Repo(t.RepoURL); ok {
 		p.Forge = r.Kind

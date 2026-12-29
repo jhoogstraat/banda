@@ -98,7 +98,7 @@ export function alerts(prev: Thread[], login: boolean, next: Pick<WatchThreadsRe
 		}
 		if (['snoozed', 'settled'].includes(sectionOf(t))) continue;
 		if (t.turnRequests > (p?.turnRequests ?? 0)) push(t, 'A teammate asks to run your agent', 'asks');
-		const fresh = t.permissionTools.filter((n) => !p?.permissionTools.includes(n));
+		const fresh = t.permissionTools.filter((_, i) => !p?.permissionIds.includes(t.permissionIds[i]));
 		if (fresh.includes('ExitPlanMode')) push(t, 'Your agent has a plan for you to approve', 'asks');
 		else if (fresh.includes('AskUserQuestion')) push(t, 'Your agent has a question', 'asks');
 		else if (fresh.length) push(t, `Your agent asks to use ${fresh[0]}`, 'asks');

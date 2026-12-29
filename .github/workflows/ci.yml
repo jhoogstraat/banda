@@ -146,7 +146,7 @@ jobs:
       - if: failure() || cancelled()
         run: |
           sudo dmesg -T | tail -200 >/tmp/banda-e2e-usage/dmesg
-          kind export logs /tmp/banda-e2e-kind --name banda
+          mise exec -- kind export logs /tmp/banda-e2e-kind --name banda # with the env of mise.local.toml above
       - if: failure() || cancelled()
         uses: actions/upload-artifact@v7
         with:

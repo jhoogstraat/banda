@@ -33,9 +33,9 @@ func alerts(prev map[string]*bandav1.Thread, login bool, next *bandav1.WatchThre
 			add(t, "A teammate asks to run your agent", "asks")
 		}
 		var fresh []string
-		for _, n := range t.PermissionTools {
-			if !slices.Contains(p.GetPermissionTools(), n) {
-				fresh = append(fresh, n)
+		for i, id := range t.PermissionIds {
+			if !slices.Contains(p.GetPermissionIds(), id) {
+				fresh = append(fresh, t.PermissionTools[i])
 			}
 		}
 		switch {
