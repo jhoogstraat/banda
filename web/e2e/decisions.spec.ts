@@ -1,5 +1,5 @@
 // What needs me: the decisions queue, the honest sidebar sections and the blocked status.
-import { expect, PermissionDecision, PermissionMode, repo, Status, test, until, type User } from './fixtures.ts';
+import { expect, PermissionDecision, PermissionMode, repo, Status, test, type User } from './fixtures.ts';
 
 /** The user's sidebar; latest() waits until what they can decide is as wanted: tool names, or "turn" for a turn request. */
 function inbox(u: User) {
