@@ -1,19 +1,19 @@
 # Deployment
 
-How to install Banda on a cluster a team shares, and what running it takes. Settings are in [configuration.md](configuration.md).
+How to install Banda on a cluster a team shares, upgrade it and keep it running. Every setting is in [configuration.md](configuration.md); for a try on your own machine see the [README](../README.md#try-it-on-your-machine).
 
-"Install" was followed word for word on a fresh kind cluster, and the rest was rehearsed on a 2-node kind cluster (Calico with `podCIDR` set, ingress-nginx and Traefik, kube-prometheus-stack, the fake agent), not on a team's own cluster.
+"Install" was followed word for word on a fresh kind cluster. The rest was rehearsed on a 2-node kind cluster (Calico with `podCIDR` set, ingress-nginx and Traefik, kube-prometheus-stack, the fake agent).
 
 ## Install
 
-From an empty cluster to a signed-in team. You need:
+You need:
 
-- A Kubernetes cluster with a CNI that enforces NetworkPolicy (Calico, Cilium; kind's kindnet does) and a default StorageClass (`kubectl get storageclass`). On more than one node, one whose volumes attach to any node (a cloud disk, Ceph RBD, Longhorn), with Banda's nodes in one zone, and a second one for shared volumes (NFS, CephFS, EFS): "Volumes" below.
-- An ingress controller, and its IngressClass name (`kubectl get ingressclass`). ingress-nginx (retired upstream in March 2026, so no more security fixes) and Traefik are rehearsed; for a new cluster take Traefik or another maintained one.
-- Two hostnames pointing at the ingress controller, e.g. `banda.example.com` and `preview.banda.example.com` (the Browser tab; a sibling or subdomain of the first), and a TLS Secret covering both in the namespace `banda` (`kubectl create namespace banda` first), from cert-manager or `kubectl -n banda create secret tls banda-tls --cert=... --key=...`.
-- Your cluster's pod network, e.g. `kubectl cluster-info dump | grep -m1 -o -- '--cluster-cidr=[^"]*'` (a node's `spec.podCIDR` is only its slice).
-- Your organization's agreement to Anthropic's Commercial Terms: running Claude Code in hosted sandboxes requires it ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A Claude Team or Enterprise plan or an API account is under them. Each person still logs in with their own subscription or API key. In the EEA and Switzerland that subscription is a Team or Enterprise seat, not Pro, Max or Ultra: the Consumer Terms there allow no "commercial or business purposes" ([research](research/claude-terms.md#decision-2026-10-24)).
-- An OIDC provider with a client for Banda and the redirect URI `https://banda.example.com/auth/callback`; or none, with the bundled Dex below.
+- **A Kubernetes cluster** with a CNI that enforces NetworkPolicy (Calico, Cilium; kind's kindnet does) and a default StorageClass (`kubectl get storageclass`). For more than one node read [Volumes](#volumes) first.
+- **An ingress controller** and its IngressClass name (`kubectl get ingressclass`). ingress-nginx and Traefik are rehearsed. ingress-nginx was retired upstream in March 2026 and gets no more security fixes, so take Traefik or another maintained one for a new cluster.
+- **Two hostnames** pointing at it, e.g. `banda.example.com` and `preview.banda.example.com` (the Browser tab; a sibling or subdomain of the first), and a TLS Secret covering both in the namespace `banda` (`kubectl create namespace banda` first), from cert-manager or `kubectl -n banda create secret tls banda-tls --cert=... --key=...`.
+- **Your cluster's pod network**, e.g. `kubectl cluster-info dump | grep -m1 -o -- '--cluster-cidr=[^"]*'` (a node's `spec.podCIDR` is only its slice).
+- **Your organization's agreement to Anthropic's Commercial Terms**: running Claude Code in hosted sandboxes requires it ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)). A Claude Team or Enterprise plan or an API account is under them. Each person still logs in with their own subscription or API key. In the EEA and Switzerland that subscription is a Team or Enterprise seat, not Pro, Max or Ultra ([research](research/claude-terms.md#decision-2026-10-24)).
+- **An OIDC provider** with a client for Banda and the redirect URI `https://banda.example.com/auth/callback`; or none, with the bundled Dex below.
 
 1. The [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) controller, which is cluster-wide and not part of the chart:
 
@@ -37,7 +37,7 @@ From an empty cluster to a signed-in team. You need:
      providerName: Acme # "Sign in with Acme"
    ```
 
-   Without a provider, replace `oidc` with the bundled Dex and a user per teammate. The API serves it at `https://banda.example.com/dex`, so it needs no host of its own ("Sign-in with the bundled Dex" below). The password hash is bcrypt: `htpasswd -nbBC 10 "" <password> | cut -d: -f2`; `userID` is any unique string, e.g. from `uuidgen`.
+   Without a provider, replace `oidc` with the bundled Dex and a user per teammate. The API serves it at `https://banda.example.com/dex`, so it needs no host of its own ([below](#sign-in-with-the-bundled-dex)). The password hash is bcrypt: `htpasswd -nbBC 10 "" <password> | cut -d: -f2`; `userID` is any unique string, e.g. from `uuidgen`.
 
    ```yaml
    dex:
@@ -55,104 +55,89 @@ From an empty cluster to a signed-in team. You need:
 
 4. Open `https://banda.example.com` and sign in. Before the first thread, each teammate connects Claude Code once (**Connect** above the composer): it opens Claude Code's login in a terminal, and the login is shared by all their threads. Then [usage.md](usage.md). Each thread's pod starts in the namespace `banda`: `kubectl -n banda get pods`.
 
-Upgrades: `helm upgrade banda oci://ghcr.io/jhoogstraat/charts/banda -n banda -f banda.values.yaml --version <new>`. Nothing else is needed, also from 1.1.0: the settings, the generated secrets, the volumes and everyone's threads stay, and the API migrates the database when it starts. A turn that runs during the upgrade is lost, as with any restart of the API, and its thread says so. Environments that were running start again on the new sandbox image as soon as the API is back; paused ones do when they are next used. That image has Node 26 where 1.1.0's had 20, and no `corepack`: a repo or setup script that needs another Node, or pnpm or yarn, names it in its mise config.
-
 ### Without Helm
 
-Every release has `banda.yaml`, the chart rendered as the Kustomize base renders it, and `deploy/kustomize/base` inflates the chart for Kustomize (`kubectl kustomize --enable-helm`, which runs `helm`); `deploy/kustomize/example` patches it for a real cluster. Neither can keep generated secrets, so both read their settings from a Secret you create first:
+Every release has `banda.yaml`, the chart rendered with its defaults. `deploy/kustomize/base` inflates the chart for Kustomize, and `deploy/kustomize/example` patches it for a real cluster. Neither can keep generated secrets, so both read their settings from a Secret you create first:
 
 ```sh
 kubectl create namespace banda
 kubectl -n banda create secret generic banda-api --from-literal=SESSION_SECRET=$(openssl rand -hex 32) \
   --from-literal=POSTGRES_PASSWORD=$(openssl rand -hex 16) --from-literal=POSTGRES_API_PASSWORD=$(openssl rand -hex 16) --from-literal=OIDC_ISSUER=... --from-literal=OIDC_CLIENT_ID=... --from-literal=OIDC_CLIENT_SECRET=...
-kubectl -n banda apply -f https://github.com/jhoogstraat/banda/releases/download/v1.0.0/banda.yaml
+kubectl -n banda apply -f https://github.com/jhoogstraat/banda/releases/latest/download/banda.yaml
 ```
 
-The Secret's settings apply where the manifest sets none: it sets `PUBLIC_URL` to `http://localhost:8787` (a port-forward) and `SANDBOX_IMAGE` to the release's, so patch the first for an ingress, as the example overlay does, and add the Ingress. Apply an overlay with `kubectl kustomize --enable-helm <overlay> | kubectl -n banda apply -f -`: the `-n` matters, as Kustomize leaves what a chart inflated without a namespace, which would otherwise land in `default`. Neither has Dex: for that, an overlay inflates the chart itself with its values, as `deploy/kustomize/kind` does, with `api.existingSecret: banda-api`, `dex.enabled` and `dex.users` (the Secret then needs only `OIDC_CLIENT_SECRET` of the OIDC settings).
+- The Secret's settings apply where the manifest sets none. It sets `PUBLIC_URL` to `http://localhost:8787` (a port-forward) and `SANDBOX_IMAGE` to the release's, so patch the first for an ingress and add the Ingress, as the example overlay does.
+- Apply an overlay with `kubectl kustomize --enable-helm <overlay> | kubectl -n banda apply -f -`. The `-n` matters: what a chart inflated has no namespace and would land in `default`.
+- For the bundled Dex, an overlay inflates the chart itself with its values, as `deploy/kustomize/kind` does, with `api.existingSecret: banda-api`, `dex.enabled` and `dex.users`. The Secret then needs only `OIDC_CLIENT_SECRET` of the OIDC settings.
 
-### In kind
+## Upgrade
 
-`mise run deploy` builds the API image (with the web build), loads it into kind and installs the chart with the API and Dex (`deploy/kustomize/kind/values.yaml`, also `kubectl kustomize --enable-helm deploy/kustomize/kind`). Reach it with `kubectl --context kind-banda -n banda port-forward svc/banda-api 8787 8788` and sign in at `http://localhost:8787` as alice. Run either `mise run api` or `mise run deploy`, not both: they share the database and the sandboxes. `mise run up` removes the in-cluster API again and points Dex back at the web server. `mise run chart-check` lints the chart and renders it with every values file and overlay.
+```sh
+helm upgrade banda oci://ghcr.io/jhoogstraat/charts/banda -n banda -f banda.values.yaml --version <new>
+```
 
-## What has to be deployed
+Without Helm, apply the new release's `banda.yaml` or your overlay on the new chart.
 
-| Piece | How | Notes |
+Settings, generated secrets, volumes and everyone's threads stay, and the API migrates the database when it starts. A turn that runs meanwhile is lost, as with any restart of the API, and its thread says so. There is no way back to the old release without a dump of the database, so [make one](#backups) first.
+
+**From 1.1.0** nothing else has to be done on the cluster. What people notice:
+
+- **Environments start again on the new sandbox image**: running ones as soon as the API is back, paused ones when they are next used.
+- **That image has Node 26** where 1.1.0's had 20, **and no `corepack`**. A repo or setup script that needs another Node, or pnpm or yarn, names it in its mise config.
+- **Browser tabs from before the upgrade stop updating.** Reload them.
+- **The phone app has to be published with the server**: the old one doesn't understand the new server. Run `mise run mobile-publish` from the release's checkout ([development](development.md#the-phone-app)); phones load it at the next start of the app.
+
+## What runs where
+
+| Piece | From | Notes |
 |---|---|---|
-| `banda-api` (Go, serves the SPA with `WEB_DIR`) | The chart; in dev `mise run api` on the Mac instead | Creates `Sandbox` CRs, PVCs, Secrets and NetworkPolicies through the Kubernetes API. One replica (in-memory fan-out), `strategy: Recreate`. |
-| Postgres | The chart (`postgres.enabled`, default), or your own database through `DATABASE_URL` | The API connects as `banda_api`, not a superuser; nightly dumps to a volume. See "Postgres" below. |
-| OIDC provider | Your provider (`oidc.*`), or the chart's Dex (`dex.enabled`) with static users for demos and dev | |
-| agent-sandbox controller | Upstream `sandbox.yaml` v1.0.8, applied once by hand | A third-party operator Banda depends on; not in the chart. |
-| Sandbox image | `ghcr.io/<owner>/banda-sandbox`, released for amd64 and arm64; in kind `mise run image` | Must be pullable by every node. The chart's DaemonSet `banda-prepull` pulls it onto every node that runs environments (`sandboxes.nodeSelector`) as soon as it names them, so no one's start waits for the pull after an install, an upgrade or on a new node; `sandboxes.prepull: false` turns it off. |
-| NetworkPolicies | The chart, plus `sandboxes-allow` written by the API | Need a CNI that enforces them. |
+| `banda-api` | the chart | Serves the web app and creates sandboxes, volumes, Secrets and one NetworkPolicy. One replica. |
+| Postgres | the chart, or your own | See [Postgres](#postgres). |
+| Sign-in | your OIDC provider, or the chart's Dex | Dex has static users, for demos and small teams. |
+| agent-sandbox controller | upstream, applied once by hand | Cluster-wide, so not in the chart. |
+| Sandbox image | `ghcr.io/jhoogstraat/banda-sandbox` | Every node must be able to pull it. The DaemonSet `banda-prepull` does so ahead of time, so no one's start waits for it (`sandboxes.prepull`). |
 
-The important fact: **Banda is Kubernetes-native by design.** The API's main job is to create and suspend pods; sandboxes, volumes, secrets and isolation are Kubernetes objects. Any strategy that removes Kubernetes removes the product.
-
-## One Helm chart, Kustomize on top
-
-`deploy/helm/banda` is the single source of every manifest. Helm is for installing a release, with values for everything that differs between clusters; Kustomize is for people who prefer patching ("Without Helm"); `banda.yaml` on every release is what the base renders, for `kubectl apply` with neither tool. The dev loop installs the same chart: `mise run up` (Postgres, Dex, policies; no API), `mise run deploy` (with the API), and the e2e world renders its Dex and policies from it.
-
-Kustomize can't change the values of a chart a base inflates, so the `kind` overlay inflates the chart itself with its values (`deploy/kustomize/kind/values.yaml`, shared with the tasks). Generated secrets survive `helm upgrade` through `lookup`; `helm template` and Kustomize can't look anything up, so the base and the release manifest take every secret from a Secret `banda-api` you create.
+Each thread adds a Sandbox, its pod, a token Secret and a volume; each person a Claude volume, Secrets, and a login environment while they connect. Pausing removes the pod.
 
 ### Not chosen
 
-- **Docker/Podman Compose:** the sandboxes still need a cluster with the agent-sandbox controller, so the API would need a kubeconfig into one anyway. Compose doesn't run the part that matters.
-- **Plain manifests:** fine for kind, but image names, hosts, storage, the pod network and passwords differ per cluster, and `sed` doesn't scale.
-- **Kustomize alone:** enough for one team, but an open-source install needs values a stranger can set without learning the manifests. Helm gives them; Kustomize stays available on top.
-- **An operator (a `Banda` CRD):** Banda has one instance per team, and its dynamic part (one sandbox per thread) is already reconciled by agent-sandbox and the API. For Postgres use CloudNativePG or a managed database if backups and failover are needed; don't write one.
-- **The controller in the chart, or a pre-install hook applying it:** it's cluster-wide (CRDs, its own namespace) and shared with anything else using agent-sandbox; a hook would need cluster-admin from a release that otherwise needs a namespace. One documented `kubectl apply` is simpler and honest.
-- **GitOps (Argo CD, Flux):** optional on top; both take a chart or a Kustomize overlay as they are.
+- **Docker or Podman Compose:** the sandboxes need a cluster with the agent-sandbox controller anyway. Compose doesn't run the part that matters.
+- **Plain manifests:** image names, hosts, storage, the pod network and passwords differ per cluster, and `sed` doesn't scale.
+- **Kustomize alone:** an open-source install needs values a stranger can set without learning the manifests.
+- **An operator:** Banda has one instance per team, and its dynamic part is already reconciled by agent-sandbox and the API.
+- **The controller in the chart, or in a hook:** it is shared with anything else using agent-sandbox, and a hook would need cluster-admin from a release that otherwise needs one namespace.
 
-## GitHub App
+Argo CD and Flux take the chart or an overlay as they are.
 
-Settings creates the team's GitHub App through GitHub's manifest flow and stores it in the Secret `banda-github-app` in the sandbox namespace (the release's namespace with the chart). For GitOps, or an app you already have, create that Secret yourself, with these keys:
+## Before a team relies on it
 
-| Key | Value |
-|---|---|
-| `host` | `github.com` (default) or a GitHub Enterprise Server host named in `FORGE_HOSTS` as `github` |
-| `app-id` | The app's numeric id |
-| `slug` | Its name in URLs (`https://<host>/apps/<slug>`) |
-| `client-id`, `client-secret` | Its OAuth client, for users connecting |
-| `private-key` | A private key of the app, PEM |
-
-```sh
-kubectl -n banda create secret generic banda-github-app --from-literal=app-id=123456 --from-literal=slug=banda-acme \
-  --from-literal=client-id=Iv23li... --from-literal=client-secret=... --from-file=private-key=banda-acme.private-key.pem
-```
-
-Give the app the permissions Settings asks for (contents and workflows read and write, metadata read, pull requests read and write, checks and commit statuses read), the callback URL `$PUBLIC_URL/github/callback`, "Expire user authorization tokens" on, and no webhook. Banda reads the Secret within 30 seconds of a change; Settings then shows it as set up by the deployment, and nobody can replace it from Settings. Another app in the Secret (a new `app-id` or `host`) ends every connection to the old one: Banda revokes each with the old app's keys and deletes its tokens, and everyone connects again. No pod mounts it: the private key is the one long-lived credential left, and only the API holds it. Users' tokens are in `banda-forge-<hash>` Secrets beside it, likewise.
-
-Make the app an organization's: whoever owns it reaches every repository it is installed on, whatever their own access. One under a personal account [can move](usage.md#the-github-app); its id, keys and installations stay, so the Secret doesn't change.
-
-## GitLab application
-
-Settings keeps each GitLab host's application in the Secret `banda-gitlab-app-<host>` (e.g. `banda-gitlab-app-gitlab.com`; for a `host:port` in `FORGE_HOSTS`, `banda-gitlab-app-<host>-<port>`) in the sandbox namespace. To make it by hand, create the application on GitLab (a group's with few Owners, or the instance's under Admin → Applications: whoever can edit it can get every connected teammate's tokens) with the Redirect URI `$PUBLIC_URL/gitlab/callback`, Confidential, and the scopes `api` and `write_repository` only, then the Secret with these keys:
-
-| Key | Value |
-|---|---|
-| `application-id` | The application's ID |
-| `secret` | Its secret |
-| `host` | Optional: the Secret's name says it (`gitlab.com`, or a host named in `FORGE_HOSTS` as `gitlab`) |
-
-```sh
-kubectl -n banda create secret generic banda-gitlab-app-gitlab.com --from-literal=application-id=... --from-literal=secret=gloas-...
-```
-
-Banda reads it within 30 seconds of a change; Settings then shows it as set up by the deployment, without checking it (a wrong secret shows on the first connect). No pod mounts it; users' tokens of both grants are in their `banda-forge-<hash>` Secrets beside it, likewise. Settings can't replace one made by hand: change the Secret. Another `application-id` in it ends everyone's connections through the old application, each revoked with the old credentials first (Banda notices while running; connections to an application replaced while the API was down end when GitLab refuses them). A new `secret` for the same application keeps them.
+- **Copy the dumps off the cluster** ([Backups](#backups)).
+- **Set `podCIDR`** to your cluster's: the ingress policies tell sandboxes from browsers by it.
+- **Set the kubelet's `podPidsLimit`** (`deploy/kind.yaml` uses 4096). The chart can't, and without it one sandbox's fork bomb takes all of a node's PIDs.
+- **Read [Volumes](#volumes) and [Sizing](#sizing)**, the first one before anyone logs in.
+- **One replica** of the API is all there can be. Its restart also restarts every thread's runner, which resumes on its own. Several in a row trip Kubernetes' back-off: a thread can then show its last status with no runner behind it for up to 5 minutes.
+- **Read the [open risks](../PLAN.md#open-risks).**
 
 ## Postgres
 
-The bundled Postgres (`postgres.enabled`, default) is one StatefulSet with two roles:
+The bundled one (`postgres.enabled`, default) has two roles:
 
-- **`banda`**, the superuser. Its password (`POSTGRES_PASSWORD`) is in the Secret `banda-postgres` (with `api.existingSecret`: in that Secret), read by Postgres on a new volume and by the API pod's init container. You reach it with `kubectl -n banda exec postgres-0 -- psql -U banda` (no password over the pod's socket).
-- **`banda_api`**, what the API connects as (`POSTGRES_API_PASSWORD` in `banda-api`). It owns the database `banda` and so runs the migrations, but isn't a superuser and can't create roles or databases. The API never gets the superuser's password, except through `api.existingSecret`, whose keys all reach its environment.
+- **`banda`**, the superuser, whose password is in the Secret `banda-postgres`. You reach it with `kubectl -n banda exec postgres-0 -- psql -U banda`, without a password.
+- **`banda_api`**, what the API connects as. It owns the database `banda` and so runs the migrations, but isn't a superuser. The API pod's init container makes it at every start and hands it whatever in that database someone else owns.
 
-The API pod's init container `postgres-role` makes `banda_api` as the superuser on every start: it creates the role if missing, sets its password from the Secret and hands it the database `banda` and the tables and functions in it that anyone else owns. So an install from before the role upgrades with `helm upgrade` and nothing else: the superuser's password moves from `banda-api` to `banda-postgres` as it was, Postgres restarts once, the API starts as `banda_api` on the same data. With `api.existingSecret`, add `POSTGRES_API_PASSWORD` to that Secret first. A database of your own (`postgres.enabled=false`) is untouched: the API connects with your `DATABASE_URL`, and should own its database, not be a superuser.
+With `api.existingSecret` both passwords (`POSTGRES_PASSWORD`, `POSTGRES_API_PASSWORD`) are in that Secret, whose keys all reach the API's environment.
+
+**Your own** (`postgres.enabled=false` and `DATABASE_URL`): Postgres 13 or later, and a role that owns its database and isn't a superuser. For point-in-time recovery and failover, take [CloudNativePG](https://cloudnative-pg.io) or a managed database.
 
 ### Backups
 
-`postgres.backup` (on by default): the CronJob `postgres-backup` dumps the database `banda` (`pg_dump -Fc`, as `banda_api`) at `schedule` (default 03:00 UTC daily) to the volume `postgres-backup` (`storage`, 5Gi) and keeps the newest `keep` (7). Helm keeps that volume on uninstall. Postgres mounts it read-only at `/backup`, which also places the backups on Postgres's node (the volume is ReadWriteOnce). A dump now: `kubectl -n banda create job --from=cronjob/postgres-backup backup-now`.
+A CronJob dumps the database every night (`postgres.backup`, default 03:00 UTC) to the volume `postgres-backup` and keeps the newest 7. Helm keeps that volume on uninstall. A dump now:
 
-The volume sits on the same cluster: copy dumps somewhere else for a real disaster (`kubectl -n banda cp postgres-0:/backup/<dump> <dump>`). The step up, with point-in-time recovery and failover, is [CloudNativePG](https://cloudnative-pg.io) or a managed database through `postgres.enabled=false` and `DATABASE_URL`.
+```sh
+kubectl -n banda create job --from=cronjob/postgres-backup backup-now
+```
+
+The volume is on the same cluster, so copy dumps somewhere else: `kubectl -n banda cp postgres-0:/backup/<dump> <dump>`.
 
 Restore into a scratch database, check it, then swap it in, keeping the old one:
 
@@ -170,9 +155,7 @@ Drop `banda_old` once the restored one is right. A dump copied in from elsewhere
 
 ## Sign-in with the bundled Dex
 
-In dev, Vite proxies `/dex` to Dex, whose issuer is `http://<host>:5173/dex`: browsers and the API on the Mac reach the same URL. In the cluster the API does the same: it serves `/dex/` from `DEX_URL`, and sends its own provider requests for the issuer's origin straight there, since a pod may not reach its own public host. So there is one public origin and no ingress rule, and it works behind a port-forward.
-
-With `dex.enabled` the chart sets the issuer to `$PUBLIC_URL/dex`, `DEX_URL` to the Dex service and Dex's redirect URI to `$PUBLIC_URL/auth/callback`. Real OIDC providers need none of this. The e2e world signs in the same way: its OIDC API serves the run's Dex at `/dex`.
+`dex.enabled` is all it needs. The API serves Dex at `$PUBLIC_URL/dex` and reaches it directly inside the cluster, since a pod may not reach its own public host. So there is one public origin, no extra ingress rule, and it works behind a port-forward.
 
 ## When someone leaves
 
@@ -194,7 +177,7 @@ kubectl -n banda scale deployment/banda-api --replicas=1
 
 ## Rotating the identity keys
 
-Workload identity tokens ([configuration](configuration.md#workload-identity)) are signed with the keys in the Secret `banda-identity` in the sandbox namespace, each named `<unix seconds>.pem` after when it starts signing. The API publishes every key in it and signs with the newest that is due; it reads the Secret when it starts. To rotate without breaking verifiers that cache the keys (Banda serves them cacheable for 5 minutes; some cache longer):
+Workload identity tokens ([configuration](configuration.md#workload-identity)) are signed with the keys in the Secret `banda-identity` in the sandbox namespace, each named `<unix seconds>.pem` after when it starts signing. The API reads the Secret when it starts, publishes every key in it and signs with the newest that is due. To rotate without breaking verifiers that cache the keys:
 
 ```sh
 NS=banda                              # SANDBOX_NAMESPACE
@@ -206,73 +189,96 @@ rm "$FROM.pem"
 kubectl -n $NS rollout restart deployment/banda-api   # publishes the new key at once
 ```
 
-The API reads the Secret only when it starts, so the restart is what publishes the key; without it the new key never signs. Each restart also restarts running threads' runners, which reconnect by themselves; tokens stay in the pods meanwhile. Verifiers that copied the keys (`jwt_validation_pubkeys` in OpenBao/Vault) need the new one before `$FROM`, or they refuse its tokens: Settings shows both, so run its step again. Verifiers that use discovery or `jwks_url` need nothing. From `$FROM` on the new key signs. Keep the old key for at least 20 minutes after `$FROM`: its last tokens live 15 minutes, and verifiers may cache the key set for 5. Then remove it, restart the API again, and run Settings' step once more for verifiers that copied the keys, so they stop trusting the old one:
+Without the restart the new key never signs. It also restarts running threads' runners, which reconnect by themselves; tokens stay in the pods meanwhile.
+
+- **Verifiers that copied the keys** (`jwt_validation_pubkeys` in OpenBao/Vault, the team's Console identity in `inline` mode) need the new one before `$FROM`: Settings shows both, so run its step again. Those that use discovery or `jwks_url` need nothing.
+- **Keep the old key for at least 20 minutes after `$FROM`**: its last tokens live 15 minutes, and verifiers may cache the keys for 5.
+
+Then remove it, restart, and run Settings' step once more where the keys were copied:
 
 ```sh
 kubectl -n $NS patch secret banda-identity --type json -p '[{"op":"remove","path":"/data/<old>.pem"}]'
 kubectl -n $NS rollout restart deployment/banda-api
 ```
 
-Deleting the Secret makes the API create a new key on its next start, which signs at once: tokens of the old key stop verifying and verifiers that copied the keys need the new one. Do that only if a key leaked. There is no rotation UI.
+Deleting the Secret makes the API create a new key on its next start, which signs at once: tokens of the old key stop verifying and verifiers that copied the keys need the new one. Do that only if a key leaked.
+
+## GitHub App
+
+Settings creates the team's GitHub App ([usage](usage.md#the-github-app)) and keeps it in the Secret `banda-github-app` in the release's namespace. For GitOps, or an app you already have, create that Secret yourself:
+
+| Key | Value |
+|---|---|
+| `host` | `github.com` (default) or a GitHub Enterprise Server host named in `FORGE_HOSTS` as `github` |
+| `app-id` | The app's numeric id |
+| `slug` | Its name in URLs (`https://<host>/apps/<slug>`) |
+| `client-id`, `client-secret` | Its OAuth client, for users connecting |
+| `private-key` | A private key of the app, PEM |
+
+```sh
+kubectl -n banda create secret generic banda-github-app --from-literal=app-id=123456 --from-literal=slug=banda-acme \
+  --from-literal=client-id=Iv23li... --from-literal=client-secret=... --from-file=private-key=banda-acme.private-key.pem
+```
+
+Give the app these permissions: contents and workflows read and write, metadata read, pull requests read and write, checks and commit statuses read. Callback URL `$PUBLIC_URL/github/callback`, "Expire user authorization tokens" on, no webhook. Make it an organization's: its owner reaches every repository it is installed on.
+
+## GitLab application
+
+Settings keeps each host's application ([usage](usage.md#gitlab)) in the Secret `banda-gitlab-app-<host>`, for a `host:port` in `FORGE_HOSTS` `banda-gitlab-app-<host>-<port>`. To make it by hand, create the application as Settings describes it, a group's with few Owners or the instance's, with the Redirect URI `$PUBLIC_URL/gitlab/callback`, Confidential, and only the scopes `api` and `write_repository`. Then:
+
+```sh
+kubectl -n banda create secret generic banda-gitlab-app-gitlab.com --from-literal=application-id=... --from-literal=secret=gloas-...
+```
+
+**For both forges:** Banda reads the Secret within 30 seconds of a change. Settings then shows the app as set up by the deployment, and nobody can replace it there. Another app in the Secret (`app-id` or `host`, `application-id`) ends everyone's connection to the old one; a renewed secret of the same app keeps them. A wrong GitLab secret shows only on the first connect. No pod mounts these Secrets, nor those with people's tokens (`banda-forge-<hash>`).
 
 ## Web push
 
-Notifications reach browsers through their vendors' push services, so the API needs outbound https to `fcm.googleapis.com` (Chrome, Edge on Android), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari) and `*.notify.windows.com` (Edge on Windows), and with `EXPO_PUSH=1` to `exp.host` (the [phone app](mobile.md#notifications)); it honours `HTTPS_PROXY`. Without them notifications show only while Banda is open. iOS needs Banda on https with a trusted certificate. The VAPID key is in the Secret `banda-push` in the sandbox namespace, created on the API's first start (not by Helm, whose template would replace it). To replace it, delete the Secret and restart the API: every browser subscribes again with the new key on its next load, and gets nothing until then.
+Notifications go through the browsers' push services, so the API needs outbound https to `fcm.googleapis.com` (Chrome, Edge on Android), `*.push.services.mozilla.com` (Firefox), `*.push.apple.com` (Safari) and `*.notify.windows.com` (Edge on Windows), and with `EXPO_PUSH=1` to `exp.host` (the [phone app](mobile.md#notifications)). It honours `HTTPS_PROXY`. Without them notifications show only while Banda is open. iOS needs https with a trusted certificate.
 
-## Releases
-
-A tag `v1.2.3` (`.github/workflows/release.yml`) builds both images on native amd64 and arm64 runners and pushes them as `ghcr.io/<owner>/banda-api` and `banda-sandbox` with tags `1.2.3`, `1.2` and `latest`, packages the chart with version and appVersion `1.2.3` to `oci://ghcr.io/<owner>/charts/banda`, and creates a GitHub release with generated notes, the chart and `banda.yaml`. CI (`.github/workflows/ci.yml`) runs the Go, web and chart checks, the code generation drift check and both image builds on every pull request and push to `main`, and the `@key` e2e tests on kind with Docker on `main` only.
+The key is in the Secret `banda-push`, which the API makes on its first start. To replace it, delete the Secret and restart the API: browsers subscribe again on their next load, and get nothing until then.
 
 ## Sizing
 
-Rule of thumb: **4 GiB of memory and 2 CPU per thread that builds at the same time**, and only disk for the rest. A 16 CPU, 32 GiB node carries about 6 such threads with room for the system. Count threads running at once, not threads in total: an idle running thread costs next to nothing and a suspended one only disk. A real model's turn was not measured: what the real `claude` process takes comes on top of these numbers, so check them in your first week of real use.
+Rule of thumb: **4 GiB of memory and 2 CPU per thread that builds at the same time**, and only disk for the rest. A 16 CPU, 32 GiB node carries about 6 such threads with room for the system. An idle running thread costs next to nothing, a paused one only disk. What the real `claude` process takes was not measured and comes on top, so check in your first week.
 
 Measured in one sandbox pod (arm64, 8 CPU VM shared with other work) with the fake agent and Banda's own checkout, on the default limits:
 
 | What the thread does | Memory, without page cache | Memory, with page cache | CPU | Processes |
 |---|---|---|---|---|
 | Idle, 5 threads side by side | 8 MiB | 10-19 MiB | under 0.01 | 12-16 |
-| A fake agent turn | adds under 1 MiB, so it says nothing about a real one | | | |
 | `mise install` (Go, Node, pnpm) | 41 MiB | 750 MiB | 0.1 | 36 |
 | `pnpm install`, 13 s | 390 MiB | 1.6 GiB | 0.9 (peak 2.1) | 82 |
 | `vite build`, 8 s | 1.5 GiB | 2.8 GiB | 2.1 | 68 |
 | `go build`, cold, 40 s | 1.0 GiB | 3.1 GiB | 3.3 (peak 4) | 56 |
 | `vite build` and `go build -a` together, 40 s | 2.5 GiB | 4.0 GiB | 3.9 (peak 4) | 102 |
 
-What the numbers say about the chart's `sandboxes:` values:
+For the chart's [`sandboxes:` values](configuration.md#environments) that means:
 
-- **`cpu: 4`** is the limit that bites: compiles ran at it and were throttled, nothing failed. Raise it for faster builds.
-- **`memory: 8Gi`** left room: the peak was 4.1 GiB, no OOM kill, and about half of that is page cache the kernel gives back under pressure. A repo with heavier builds needs its own measurement.
-- **`homeSize: 10Gi`** held 2.2 GiB after all of it (tools 550 MiB, caches 940 MiB, checkout 430 MiB, Go modules 280 MiB). `scratch: 10Gi` was barely touched: `/tmp` held 8 MiB.
-- **Requests are 50m and 128 MiB**, far below a build, so the scheduler doesn't keep busy threads apart: nodes fill up by pod count. The API asks for threads to be spread evenly over the nodes, but without a shared Claude volume one person's threads on their subscription all share one ("Volumes"). The rule above is yours to apply, by node size or `SANDBOX_CPU` and `SANDBOX_MEMORY`. On nodes of different sizes the scheduler prefers the one with the fewest requests, which may be the smallest: `sandboxes.nodeSelector` keeps environments on the nodes you name ([configuration](configuration.md)).
+- **`cpu: 4`** is the limit that bites: compiles were throttled, nothing failed. Raise it for faster builds.
+- **`memory: 8Gi`** left room: the peak was 4.1 GiB, about half of it page cache the kernel gives back. Measure a repo with heavier builds.
+- **`homeSize: 10Gi`** held 2.2 GiB after all of it. `scratch: 10Gi` was barely touched.
+- **Requests are tiny** (50m, 128 MiB), so the scheduler doesn't keep busy threads apart: nodes fill up by pod count, up to their limit (110 by default). Apply the rule above yourself, by node size or lower limits. Where nodes differ in size, `sandboxes.nodeSelector` keeps environments on the ones with room.
 - **The rest of Banda is small:** with 5 running threads, the API took 53 MiB, Postgres 49 MiB, Dex 24 MiB.
-
-Set the kubelet's `podPidsLimit` (`deploy/kind.yaml` uses 4096; the rehearsal peaked at 103): the chart can't, and without it one sandbox's fork bomb can take all of a node's PIDs.
-
-Each thread adds a Sandbox, its Pod, a token Secret (`<sandbox>-token`) and a volume (`home-t-<thread>`, with its PersistentVolume). No Service or NetworkPolicy per thread. Suspending removes the pod; the rest stays. Each person adds a Claude volume (`claude-<hash>`, with its PersistentVolume), plus a login environment's Sandbox and Pod while they connect, and Secrets for their secrets and forge connections. A node's pod limit (110 by default) is the ceiling on running threads.
 
 ## Volumes
 
-Banda creates two kinds of volumes:
-
 | Volume | Holds | Mounted by | StorageClass |
 |---|---|---|---|
-| `home-t-<thread>` | the checkout and its home directory; for a thread on an API key or the team's identity also Claude Code's config | that thread's pod | the default one (ReadWriteOnce) |
-| `claude-<hash>` | a person's Claude Code login, config and transcripts | all of that person's pods on their subscription and their login environment, at once | `sandboxes.claudeVolumeStorageClass` (ReadWriteMany), or the default one (ReadWriteOnce) |
+| `home-t-<thread>` | the checkout and home directory; on an API key or the team's identity also Claude Code's config | that thread's pod | the default one (ReadWriteOnce) |
+| `claude-<hash>` | a person's Claude Code login, config and transcripts | all their pods on their subscription, and their login environment, at once | `sandboxes.claudeVolumeStorageClass` (ReadWriteMany), or the default one (ReadWriteOnce) |
 
 **On one node** there is nothing to set.
 
-**On more nodes**, use a default class whose volumes attach to any node (a cloud disk, Ceph RBD, Longhorn), and set `sandboxes.claudeVolumeStorageClass` to one that many nodes can mount at once ("Shared Claude volumes" below). Every environment then runs wherever there is room, one person's threads spread over the nodes, and a drained node's come back on another within seconds. Cloud disks live in one zone, so keep Banda's nodes in one zone (a node pool in one zone).
+**On more nodes**, use a default class whose volumes attach to any node (a cloud disk, Ceph RBD, Longhorn), and set `sandboxes.claudeVolumeStorageClass` to one that many nodes can mount at once ([below](#shared-claude-volumes)). Every environment then runs wherever there is room, and a drained node's come back on another within seconds. Cloud disks live in one zone, so keep Banda's nodes in one zone.
 
-**Without `claudeVolumeStorageClass`** a person's Claude volume can be mounted on one node only, so the API asks Kubernetes to run the pods that mount it on the same one (a required pod affinity on the label `banda.dev/user`). The first goes wherever it fits and the rest follow. Different people's pods still spread, and so do threads on an API key or the team's identity, which don't mount it. For the threads on one person's subscription it means:
+**Without `claudeVolumeStorageClass`** a person's Claude volume can be mounted on one node only, so all their threads on their subscription share that node. Different people's still spread, and so do threads on an API key or the team's identity. It means:
 
-- **Capacity:** they share one node. Their requests are small (50m CPU, 128 MiB each; [sizes](configuration.md)), so the ceiling is usually the node's pod limit (110 by default) or their combined real use. When the node is full, the next one waits for room.
-- **Draining a node:** they come back on another node once the last of them on the drained node is gone. Kubernetes retries a pod waiting for its group only every 5 minutes, so expect up to 5 minutes for the first of them.
-- **Handoffs with node-local storage** work only if the recipient's pods run on the same node as the thread's home volume, or the recipient has no Claude volume yet. Otherwise the thread never starts: its pod stays `Pending` and the thread says "Waiting for room on a node: … didn't match PersistentVolume's node affinity". Hand it back, or have the recipient fork it instead.
+- **Capacity:** when that node is full, the next thread waits for room.
+- **Draining it:** they come back on another node once the last of them is gone, which may take up to 5 minutes: Kubernetes retries such a pod no more often.
+- **Handoffs with node-local storage** work only if the recipient's pods run on the same node as the thread's volume, or the recipient has no Claude volume yet. Otherwise the thread never starts and says "Waiting for room on a node: … didn't match PersistentVolume's node affinity". Hand it back, or have the recipient fork it.
 
-**Node-local storage** (local-path, kind's default, many on-prem clusters) as the default class keeps each home volume on the node it was first used on, so a thread resumes only there: draining that node means waiting for it, and losing it loses the volume. Pushed work is on the forge, the rest is gone.
-
-Forks start on a new volume wherever there is room. They copy nothing from the source's volume (the diff comes from Postgres).
+**Node-local storage** (local-path, kind's default, many on-prem clusters) keeps each thread on the node it first ran on. Draining that node means waiting for it, and losing it loses the volume: pushed work is on the forge, the rest is gone.
 
 ### Shared Claude volumes
 
@@ -301,22 +307,15 @@ parameters: {server: nfs.example.com, share: /banda, mountPermissions: "0777"} #
 mountOptions: [nfsvers=4.0, noac, lookupcache=none]
 ```
 
-The volumes hold a login, settings and transcripts, so uncached access costs little. CephFS, Amazon EFS, Google Filestore, Azure Files over NFS and Longhorn's RWX volumes should do too, but none of them has been checked. Object storage mounted as a folder (mountpoint-s3, s3fs) can't: it has no real rename or lock. The storage becomes something every subscription thread needs: while it is away, their environments don't start and Claude Code can't read its login.
+The volumes hold a login, settings and transcripts, so uncached access costs little. CephFS, Amazon EFS, Google Filestore, Azure Files over NFS and Longhorn's RWX volumes should do too, but none of them has been checked. Object storage mounted as a folder (mountpoint-s3, s3fs) can't: it has no real rename or lock. While that storage is away, no thread on a subscription can start or read its login.
 
 The setting applies to Claude volumes made after it. One from before keeps working as it was, its owner's environments on one node. To move someone over, snooze their threads and close their login terminal, delete the volume (`kubectl -n banda delete pvc claude-<hash>`; the pods' label `banda.dev/user` has the hash) and have them log in again. Their threads carry on: the next prompt of each brings its conversation.
 
 Two things were not checked: the real Claude Code refreshing a real login from two nodes, and the script on any storage but NFS.
 
-## Before a team relies on it
-
-- **Postgres:** the bundled one keeps its nightly dumps on a volume in the same cluster ("Postgres" above): copy them off the cluster, or use CloudNativePG or a managed database for point-in-time recovery and failover.
-- **Pod network:** the ingress policies tell sandboxes from browsers by `podCIDR` (kind's `10.244.0.0/16` by default); set your cluster's.
-- **One replica:** stays until Postgres `LISTEN/NOTIFY` fan-out exists. An API restart also restarts every thread's runner, which resumes on its own. Several in a row trip Kubernetes' back-off: a thread can then show its last status with no runner behind it for up to 5 minutes.
-- **Sizes and volumes:** "Sizing" and "Volumes" above.
-
 ## Ingress
 
-Thread streams are long-lived; controllers cut a stream quiet for their read timeout. The API sends a keepalive on every stream every 25 s, so for Banda's own streams any timeout above that works: a quiet thread page stayed on one stream for 11 minutes behind ingress-nginx (60 s) and Traefik, and a teammate's post reached it in under 200 ms without a reload. With a 20 s timeout ingress-nginx cuts it every 20 s. The preview and the terminal work through both. A previewed app's own WebSockets have no such keepalive, so the chart sets ingress-nginx's read and send timeouts to an hour. It also sets `proxy-body-size` to `64m` (its 1 MiB default refused attachments over 1 MiB); other controllers ignore that annotation, and a limit of your own must let through 5 MB attachments and 64 MB preview requests.
+Controllers cut a stream that is quiet for longer than their read timeout. The API sends a keepalive every 25 s, so any timeout above that works for Banda itself: a quiet thread page stayed on one stream for 11 minutes behind ingress-nginx (60 s) and Traefik. A previewed app's own WebSockets have no keepalive, so the chart sets ingress-nginx's timeouts to an hour. It also raises `proxy-body-size` to `64m`: a limit of your own must let 5 MB attachments and 64 MB preview requests through.
 
 ## Monitoring
 
@@ -328,6 +327,10 @@ monitoring:
   prometheusRule: {enabled: true, labels: {release: kube-prometheus-stack}}
 ```
 
-`release` is what your Prometheus selects, by default the Helm release of kube-prometheus-stack; check with `kubectl get prometheus -A -o jsonpath='{.items[*].spec.serviceMonitorSelector}{.items[*].spec.ruleSelector}'`. Without a matching label the operator skips both resources and nothing says so. Prometheus's Targets page then has no `banda-api`.
+`release` is what your Prometheus selects, by default the Helm release of kube-prometheus-stack; check with `kubectl get prometheus -A -o jsonpath='{.items[*].spec.serviceMonitorSelector}{.items[*].spec.ruleSelector}'`. Without a matching label the operator skips both resources and nothing says so: `banda-api` is then missing from Prometheus's Targets page.
 
-Volume disk use is the kubelet's `kubelet_volume_stats_used_bytes` (`persistentvolumeclaim` label: `home-t-<thread>`, and `claude-<hash>` for each user's Claude volume), not Banda's, and kube-prometheus-stack scrapes it by default. `monitoring.prometheusRule.enabled` adds two alerts: `BandaInternalErrors` when `banda_internal_errors_total` rose in the last 10 minutes, and `BandaVolumeFull` when a thread's, a user's Claude or Postgres's volume is fuller than `volumeFull` (0.9) for 15 minutes, from the kubelet's numbers. Both fired for real in the rehearsal and reached Alertmanager. `BandaVolumeFull` needs a volume type that reports those numbers: kind's `local-path` (hostPath) reports none, so the alert can't fire there; a `local` PersistentVolume does. Check yours with `count(kubelet_volume_stats_used_bytes)`. Logs go to stdout.
+Two alerts come with `prometheusRule`: `BandaInternalErrors`, when there was one in the last 10 minutes, and `BandaVolumeFull`, when a thread's, a person's Claude or Postgres's volume is fuller than `volumeFull` (0.9) for 15 minutes. The second reads the kubelet's `kubelet_volume_stats_*`, which some volume types don't report, kind's `local-path` among them: check with `count(kubelet_volume_stats_used_bytes)`. Logs go to stdout.
+
+## Releases
+
+A tag `v1.2.3` (`.github/workflows/release.yml`) builds both images for amd64 and arm64 and pushes them as `ghcr.io/<owner>/banda-api` and `banda-sandbox` with the tags `1.2.3`, `1.2` and `latest`, pushes the chart to `oci://ghcr.io/<owner>/charts/banda`, and creates a GitHub release with the chart and `banda.yaml`.
