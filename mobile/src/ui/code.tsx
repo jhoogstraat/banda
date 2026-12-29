@@ -6,6 +6,7 @@ import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
 import { IconButton } from './button';
 import { haptic } from './haptics';
+import { Row } from './stack';
 import { Text } from './text';
 import { color, radius, space, syntax, type } from './theme';
 
@@ -97,12 +98,12 @@ export const Code = memo(function Code({ code, lang = '', wrap, lines: max, copy
 	return (
 		<View style={styles.block}>
 			{copy && (
-				<View style={styles.bar}>
-					<Text kind="caption" tone="muted" numberOfLines={1} style={styles.lang}>
+				<Row gap={0} style={styles.bar}>
+					<Text kind="caption" tone="muted" numberOfLines={1} fill>
 						{lang}
 					</Text>
 					<CopyButton text={code} label="Copy the code" />
-				</View>
+				</Row>
 			)}
 			{(wrap ?? wraps) ? <View style={[styles.pad, copy && styles.under]}>{text}</View> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.pad, copy && styles.under]}>{text}</ScrollView>}
 		</View>
@@ -111,8 +112,7 @@ export const Code = memo(function Code({ code, lang = '', wrap, lines: max, copy
 
 const styles = StyleSheet.create({
 	block: { backgroundColor: color.muted, borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden' },
-	bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.m, paddingRight: 2 },
-	lang: { flex: 1 },
+	bar: { paddingLeft: space.m, paddingRight: 2 },
 	pad: { paddingHorizontal: space.m, paddingVertical: 10 },
 	under: { paddingTop: 0 }
 });

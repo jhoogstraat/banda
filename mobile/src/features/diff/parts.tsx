@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { DiffFile, Note } from '@web/diff.ts';
 import { usePeople } from '@/state/inbox';
 import { useStore, type Store } from '@/state/store';
-import { color, Counts, gutter as edge, hairline, Icon, IconButton, languageOf, radius, Row, space, Text, touch, type } from '@/ui';
+import { color, Column, Counts, gutter as edge, hairline, Icon, IconButton, languageOf, radius, Row, space, Tap, Text, touch, type } from '@/ui';
 import { CodeLine, codeLines, useCodeSize, type Lines } from '@/ui/code-lines';
 import type { Row as DiffRow } from './rows';
 
@@ -25,15 +25,15 @@ export const FileHeader = memo(function FileHeader({ file, open, notes, shared, 
 	const name = file.path.slice(file.path.lastIndexOf('/') + 1);
 	const also = shared.length ? `Also changed in ${shared.join(', ')}` : '';
 	return (
-		<Pressable
-			accessibilityRole="button"
-			accessibilityState={{ expanded: open }}
-			accessibilityLabel={[file.path, counts(file), notes && `${notes} comment${notes > 1 ? 's' : ''}`, also].filter(Boolean).join(', ')}
+		<Tap
+			fills
+			open={open}
+			label={[file.path, counts(file), notes && `${notes} comment${notes > 1 ? 's' : ''}`, also].filter(Boolean).join(', ')}
 			onPress={() => onPress(file)}
-			style={({ pressed }) => [styles.file, pressed && { backgroundColor: color.pressed }]}
+			style={styles.file}
 		>
 			<Icon name={open ? 'chevron.down' : 'chevron.right'} size={12} tone="muted" weight="semibold" style={styles.chevron} />
-			<View style={styles.path}>
+			<Column gap={0} fill>
 				<Text kind="sub" numberOfLines={1} ellipsizeMode="head" maxFontSizeMultiplier={1.6}>
 					<Text kind="sub" tone="muted">{file.path.slice(0, -name.length)}</Text>
 					<Text kind="sub" weight="600">{name}</Text>
@@ -43,10 +43,10 @@ export const FileHeader = memo(function FileHeader({ file, open, notes, shared, 
 						{also}
 					</Text>
 				)}
-			</View>
+			</Column>
 			{notes > 0 && <Icon name="text.bubble" size={13} tone="muted" />}
 			<Counts add={file.add} del={file.del} />
-		</Pressable>
+		</Tap>
 	);
 });
 
@@ -120,7 +120,6 @@ export function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit: (index
 const styles = StyleSheet.create({
 	file: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: touch, paddingLeft: space.m, paddingRight: edge, paddingVertical: 6, backgroundColor: color.card, borderTopWidth: hairline, borderBottomWidth: hairline, borderColor: color.border },
 	chevron: { width: 16, alignItems: 'center' },
-	path: { flex: 1 },
 	hunk: { justifyContent: 'center', paddingRight: edge },
 	line: { flexDirection: 'row' },
 	bar: { width: BAR },

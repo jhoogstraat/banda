@@ -1,11 +1,13 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text as Native, View, type StyleProp, type TextStyle } from 'react-native';
+import { ScrollView, StyleSheet, Text as Native, View, type StyleProp, type TextStyle } from 'react-native';
 import { Image } from 'expo-image';
 import type { Token, Tokens } from 'marked';
 import { openHref } from '@/state/links';
 import { Code } from './code';
 import { Icon } from './icon';
 import { blocksOf, growing } from './lex';
+import { Column, Row } from './stack';
+import { Tap } from './tap';
 import { Text } from './text';
 import { color, hairline, mono, radius, space, touch, type } from './theme';
 
@@ -61,15 +63,17 @@ function Picture({ src, alt }: { src: string; alt: string }) {
 	if (shown) return <Image source={src} style={styles.image} contentFit="contain" contentPosition="left" accessibilityLabel={alt} />;
 	const from = /^https:\/\/([^/?#]*)/.exec(src)?.[1];
 	return (
-		<Pressable accessibilityRole="button" accessibilityLabel={`Show the picture${alt && ` ${alt}`} from ${from}`} onPress={() => (asked.add(src), setShown(true))} style={({ pressed }) => [styles.picture, pressed && { opacity: 0.6 }]}>
-			<Icon name="photo" size={18} tone="muted" />
-			<View style={styles.content}>
-				{!!alt && <Text kind="sub">{alt}</Text>}
-				<Text kind="foot" tone="muted">
-					Tap to load it from {from}
-				</Text>
-			</View>
-		</Pressable>
+		<Tap label={`Show the picture${alt && ` ${alt}`} from ${from}`} onPress={() => (asked.add(src), setShown(true))}>
+			<Row gap={space.m} style={styles.picture}>
+				<Icon name="photo" size={18} tone="muted" />
+				<Column gap={6} fill>
+					{!!alt && <Text kind="sub">{alt}</Text>}
+					<Text kind="foot" tone="muted">
+						Tap to load it from {from}
+					</Text>
+				</Column>
+			</Row>
+		</Tap>
 	);
 }
 
@@ -99,9 +103,9 @@ function Block({ token: t, extra, style, writing }: { token: Token; extra: Extra
 			return <View style={styles.rule} />;
 		case 'list':
 			return (
-				<View style={styles.list}>
+				<Column gap={6}>
 					{(t as Tokens.List).items.map((item, i) => (
-						<View key={i} style={styles.item}>
+						<Row key={i} top>
 							{item.task ? (
 								<Icon name={item.checked ? 'checkmark.square' : 'square'} size={15} tone="muted" style={styles.check} />
 							) : (
@@ -109,10 +113,10 @@ function Block({ token: t, extra, style, writing }: { token: Token; extra: Extra
 									{(t as Tokens.List).ordered ? `${Number((t as Tokens.List).start || 1) + i}.` : '•'}
 								</Text>
 							)}
-							<View style={styles.content}>{item.tokens.filter((x) => x.type !== 'checkbox').map((x, n) => <Block key={n} token={x} extra={extra} style={style} writing={writing} />)}</View>
-						</View>
+							<Column gap={6} fill>{item.tokens.filter((x) => x.type !== 'checkbox').map((x, n) => <Block key={n} token={x} extra={extra} style={style} writing={writing} />)}</Column>
+						</Row>
 					))}
-				</View>
+				</Column>
 			);
 		case 'table': {
 			const table = t as Tokens.Table;
@@ -170,14 +174,11 @@ const styles = StyleSheet.create({
 	link: { textDecorationLine: 'underline', textDecorationColor: color.mutedFg },
 	heading: { marginTop: space.xs },
 	image: { width: '100%', height: 220, borderRadius: radius.m },
-	picture: { flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: touch, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.muted },
+	picture: { minHeight: touch, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.muted },
 	quote: { borderLeftWidth: 3, borderLeftColor: color.border, paddingLeft: space.m, gap: space.s },
 	rule: { height: hairline, backgroundColor: color.border, marginVertical: space.xs },
-	list: { gap: 6 },
-	item: { flexDirection: 'row', gap: space.s },
 	bullet: { minWidth: 16, textAlign: 'right' },
 	check: { width: 16, paddingTop: 4 },
-	content: { flex: 1, gap: 6 },
 	table: { alignSelf: 'flex-start', maxWidth: '100%', flexGrow: 0, borderWidth: hairline, borderColor: color.border, borderRadius: radius.m },
 	row: { flexDirection: 'row' },
 	rowLine: { borderTopWidth: hairline, borderTopColor: color.border }

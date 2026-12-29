@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TerminalTarget } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
-import { Button, color, hairline, haptic, space, terminal as themes, Text } from '@/ui';
+import { Button, color, hairline, haptic, Row, space, terminal as themes, Text } from '@/ui';
 import { Keys } from './keys';
 import { controlled, Feed, Outbox } from './io';
 import Xterm, { type Size, type XtermRef } from './xterm';
@@ -112,12 +112,12 @@ export function Terminal({ kind, onEnd }: Props) {
 				/>
 			</View>
 			{(state.ended || !!state.error) && (
-				<View style={styles.end}>
-					<Text kind="sub" tone={state.error ? 'destructive' : 'muted'} style={styles.grow} accessibilityRole={state.error ? 'alert' : undefined}>
+				<Row gap={space.m} style={styles.end}>
+					<Text kind="sub" tone={state.error ? 'destructive' : 'muted'} fill accessibilityRole={state.error ? 'alert' : undefined}>
 						{state.error || 'Terminal exited.'}
 					</Text>
 					{state.ended && <Button small title="Reopen" onPress={run} />}
-				</View>
+				</Row>
 			)}
 			{!state.ended && (
 				<Keys
@@ -154,5 +154,5 @@ const styles = StyleSheet.create({
 	page: { flex: 1 },
 	grow: { flex: 1 },
 	waiting: { paddingHorizontal: space.l, paddingVertical: space.s, borderBottomWidth: hairline, borderColor: color.border },
-	end: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.s, borderTopWidth: hairline, borderColor: color.border }
+	end: { paddingHorizontal: space.l, paddingVertical: space.s, borderTopWidth: hairline, borderColor: color.border }
 });

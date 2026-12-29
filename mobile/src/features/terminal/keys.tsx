@@ -1,5 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { color, hairline, haptic, Icon, radius, space, Text, touch, type SFSymbol } from '@/ui';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { color, hairline, haptic, Icon, radius, Row, space, Text, touch, type SFSymbol } from '@/ui';
 
 type Key = { keys: string; label: string; text?: string; icon?: SFSymbol };
 const before: Key[] = [
@@ -24,7 +24,7 @@ type Props = { ctrl: boolean; onCtrl: () => void; onKey: (keys: string) => void;
 export function Keys({ ctrl, onCtrl, onKey, onPaste, onCopy, typing, onKeyboard }: Props) {
 	const key = (k: Key) => <Cap key={k.label} {...k} onPress={() => onKey(k.keys)} />;
 	return (
-		<View style={styles.bar}>
+		<Row gap={0} style={styles.bar}>
 			<ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.keys}>
 				{before.map(key)}
 				<Cap text="ctrl" label="Control, for the next key" on={ctrl} onPress={onCtrl} />
@@ -33,7 +33,7 @@ export function Keys({ ctrl, onCtrl, onKey, onPaste, onCopy, typing, onKeyboard 
 				<Cap icon="doc.on.doc" label="Copy all output" onPress={onCopy} />
 			</ScrollView>
 			<Cap icon={typing ? 'keyboard.chevron.compact.down' : 'keyboard'} label={typing ? 'Hide the keyboard' : 'Show the keyboard'} onPress={onKeyboard} />
-		</View>
+		</Row>
 	);
 }
 
@@ -62,7 +62,7 @@ function Cap({ text, icon, label, on, onPress }: { text?: string; icon?: SFSymbo
 }
 
 const styles = StyleSheet.create({
-	bar: { flexDirection: 'row', alignItems: 'center', paddingRight: space.s, borderTopWidth: hairline, borderColor: color.border, backgroundColor: color.bg },
+	bar: { paddingRight: space.s, borderTopWidth: hairline, borderColor: color.border, backgroundColor: color.bg },
 	keys: { gap: 6, paddingHorizontal: space.s, paddingVertical: 6 },
 	cap: { minWidth: touch, height: touch - 4, paddingHorizontal: space.m, borderRadius: radius.s, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' }
 });

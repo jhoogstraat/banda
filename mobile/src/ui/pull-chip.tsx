@@ -1,7 +1,7 @@
-import { StyleSheet, View } from 'react-native';
 import { ChecksState, Mergeable, PullState, ReviewState, type PullRequestSummary } from '@web/gen/banda/v1/banda_pb.js';
 import { describe, live, ref } from '@web/pullrequests.ts';
 import { Icon, type SFSymbol } from './icon';
+import { Row } from './stack';
 import { Text } from './text';
 import { pullColors, type Tone } from './theme';
 
@@ -26,20 +26,15 @@ export function PullChip({ pr }: { pr: PullRequestSummary }) {
 	const open = live(pr);
 	const checks = open && pr.checks !== ChecksState.UNSPECIFIED ? checkLooks[pr.checks] : undefined;
 	return (
-		<View style={styles.chip} accessible accessibilityLabel={describe(pr)}>
+		<Row gap={3} accessible accessibilityLabel={describe(pr)}>
 			<Icon name={pullIcons[pr.state]} size={12} color={pullColors[pr.state]} />
-			<Text kind="foot" tone="muted" style={styles.number}>
+			<Text kind="foot" tone="muted" digits>
 				{ref(pr)}
 			</Text>
 			{checks && <Icon name={checks.icon} size={12} tone={checks.tone} />}
 			{open && pr.review === ReviewState.APPROVED && <Icon name="person.crop.circle.badge.checkmark" size={13} tone="success" />}
 			{open && pr.review === ReviewState.CHANGES_REQUESTED && <Icon name="person.crop.circle.badge.xmark" size={13} tone="destructive" />}
 			{open && pr.mergeable === Mergeable.CONFLICTS && <Icon name="exclamationmark.triangle" size={12} tone="destructive" />}
-		</View>
+		</Row>
 	);
 }
-
-const styles = StyleSheet.create({
-	chip: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-	number: { fontVariant: ['tabular-nums'] }
-});

@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Status } from '@web/gen/banda/v1/banda_pb.js';
+import { Row } from './stack';
 import { Text } from './text';
 import { color, type Tone } from './theme';
 
@@ -34,17 +35,16 @@ export function StatusDot({ status, waiting, size = 8 }: { status: Status; waiti
 export function StatusMark({ status, waiting = '' }: { status: Status; waiting?: string }) {
 	const [word, tone] = words[status] ?? ['', 'muted'];
 	return (
-		<View style={styles.mark}>
+		<Row gap={6} style={styles.mark}>
 			<StatusDot status={status} waiting={!!waiting} />
-			<Text kind="sub" tone={waiting ? 'attention' : tone} weight={waiting ? '600' : undefined} numberOfLines={1} style={styles.word}>
+			<Text kind="sub" tone={waiting ? 'attention' : tone} weight={waiting ? '600' : undefined} numberOfLines={1} shrink>
 				{waiting || word}
 			</Text>
-		</View>
+		</Row>
 	);
 }
 
 const styles = StyleSheet.create({
 	hollow: { borderWidth: 1.5, borderColor: color.mutedFg },
-	mark: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
-	word: { flexShrink: 1 }
+	mark: { flexShrink: 1 }
 });
