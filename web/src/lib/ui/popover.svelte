@@ -9,8 +9,8 @@
 	import { flushSync, type Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 
-	// Something a button opens next to itself. The browser brings the top layer, Escape, closing on a click elsewhere and
-	// the focus back to the button. The content is made when it opens.
+	// Something a button opens next to itself. The browser brings the top layer, Escape and closing on a click
+	// elsewhere. The content is made when it opens.
 	let {
 		button,
 		children,
@@ -30,9 +30,11 @@
 	let el: HTMLElement;
 	let open = $state(false);
 
+	const opener = () => document.querySelector<HTMLElement>(`[popovertarget="${id}"]`);
+
 	// Below the button, or above it where there is more room. Not CSS anchors: Safari 18 has none.
 	function place() {
-		const by = document.querySelector(`[popovertarget="${id}"]`)?.getBoundingClientRect();
+		const by = opener()?.getBoundingClientRect();
 		if (!by) return;
 		const gap = 4;
 		const edge = 8;
@@ -57,7 +59,12 @@
 	popover="auto"
 	class="fixed inset-auto max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 {className}"
 	onbeforetoggle={(e) => {
-		if (e.target !== el || e.newState !== 'open') return;
+		if (e.target !== el) return;
+		if (e.newState === 'closed') {
+			// The browser gives the focus back too, but not from a popover inside another one.
+			if (el.contains(document.activeElement)) opener()?.focus();
+			return;
+		}
 		flushSync(() => (open = true));
 		requestAnimationFrame(() => {
 			place();
