@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { api } from '@/api/client';
@@ -6,7 +5,7 @@ import { inbox, usePeople } from '@/state/inbox';
 import { openTab } from '@/state/links';
 import { useStore } from '@/state/store';
 import { team, useTeam } from '@/state/team';
-import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { useLoad } from '@/state/use-load';
 import { boardGroup, type BoardGroups } from '@web/projects.ts';
 import { Alone, Avatar, Button, color, Empty, ErrorText, gutter, LoadState, space, Text } from '@/ui';
 import { BoardGroup } from './board-row';
@@ -18,23 +17,14 @@ export function PersonScreen() {
 	const board = useStore(team, (s) => s.board);
 	const now = useStore(inbox, (s) => s.now);
 	const { users, me, name } = usePeople();
-	const [all, setAll] = useState<Thread[]>([]);
-	const [failed, setFailed] = useState(false);
-	useEffect(() => {
-		let on = true;
-		api.listThreads({ ownerId: id }).then(
-			(r) => on && (setAll(r.threads), setFailed(false)),
-			() => on && setFailed(true)
-		);
-		return () => void (on = false);
-	}, [id]);
+	const { data, error } = useLoad(() => api.listThreads({ ownerId: id }), [id]);
 
 	const mine = id === me?.id;
 	const user = users.find((u) => u.id === id) ?? (mine ? me : undefined);
 	const g: BoardGroups = { needs: [], working: [], done: [], older: [] };
 	for (const t of board ?? []) if (t.ownerId === id) g[boardGroup(t, now)].push(t);
 	const live = new Set(board?.map((t) => t.id));
-	const rest = board ? all.filter((t) => !live.has(t.id)) : [];
+	const rest = board ? (data?.threads ?? []).filter((t) => !live.has(t.id)) : [];
 	// Presence is the board's: someone reading a thread that was quiet all week isn't seen.
 	const here = board?.find((t) => t.presentUserIds.includes(id));
 
@@ -72,7 +62,7 @@ export function PersonScreen() {
 				<BoardGroup name="Done recently" list={g.done} now={now} />
 				<BoardGroup name="Paused earlier" list={g.older} now={now} folded />
 				<BoardGroup name="Settled or older" list={rest} now={now} folded />
-				{failed ? (
+				{error ? (
 					<ErrorText text="Couldn’t load the older threads." style={styles.pad} />
 				) : (
 					board &&

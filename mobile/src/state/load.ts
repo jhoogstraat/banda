@@ -3,24 +3,27 @@ import { createStore } from './store.ts';
 
 /** Something loaded from the API, to share between pages. The latest load wins: an earlier one can answer last, with what was there before. */
 export function resource<T>(fetch: (signal: AbortSignal) => Promise<T>) {
-	const store = createStore<{ data?: T; error: string }>({ data: undefined, error: '' });
+	const { get, set, subscribe } = createStore<{ data?: T; error: string }>({ data: undefined, error: '' });
 	let ctrl = new AbortController();
 	return {
-		...store,
+		get,
+		subscribe,
+		/** Changes what is there, by what arrived some other way. */
+		set: (change: (data?: T) => T | undefined) => set({ data: change(get().data) }),
 		async load() {
 			ctrl.abort();
 			const { signal } = (ctrl = new AbortController());
 			try {
 				const data = await fetch(signal);
-				if (!signal.aborted) store.set({ data, error: '' });
+				if (!signal.aborted) set({ data, error: '' });
 			} catch (e) {
-				if (!signal.aborted) store.set({ error: errorText(e) });
+				if (!signal.aborted) set({ error: errorText(e) });
 			}
 		},
 		/** Forgets it, and what is on its way. */
 		clear() {
 			ctrl.abort();
-			store.set({ data: undefined, error: '' });
+			set({ data: undefined, error: '' });
 		}
 	};
 }

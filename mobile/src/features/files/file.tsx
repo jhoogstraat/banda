@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
@@ -8,9 +8,9 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReadFileResponse, Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
-import { errorText } from '@/api/error';
 import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
+import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
 import { Button, color, Empty, gutter as edge, haptic, languageOf, Note, space, Text, type } from '@/ui';
 import { CodeLine, codeLines, Sideways, useCodeSize, type Lines } from '@/ui/code-lines';
@@ -43,22 +43,7 @@ function Loaded({ open, thread, path }: { open: OpenThread; thread: Thread; path
 	const threadId = thread.id;
 	const version = versionOf(thread);
 	const wrap = useStore(prefs, (p) => p.wrap);
-	const [file, setFile] = useState<ReadFileResponse>();
-	const [error, setError] = useState('');
-	const [tries, setTries] = useState(0);
-	useEffect(() => {
-		const ctrl = new AbortController();
-		api.readFile({ threadId, path }, { signal: ctrl.signal }).then(
-			(res) => {
-				setFile(res);
-				setError('');
-			},
-			(e) => {
-				if (!ctrl.signal.aborted) setError(errorText(e));
-			}
-		);
-		return () => ctrl.abort();
-	}, [threadId, path, version, tries]);
+	const { data: file, error, reload } = useLoad((signal) => api.readFile({ threadId, path }, { signal }), [threadId, path, version]);
 
 	return (
 		<>
@@ -76,7 +61,7 @@ function Loaded({ open, thread, path }: { open: OpenThread; thread: Thread; path
 				</Stack.Toolbar.Menu>
 			</Stack.Toolbar>
 			{error || !file ? (
-				<EnvironmentState open={open} thread={thread} error={error && error[0].toUpperCase() + error.slice(1)} retry={() => setTries(tries + 1)} />
+				<EnvironmentState open={open} thread={thread} error={error} retry={reload} />
 			) : file.binary ? (
 				<Centered>
 					<Empty icon="doc" title="Binary file, not shown." />

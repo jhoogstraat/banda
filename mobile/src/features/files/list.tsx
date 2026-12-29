@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { LegendList } from '@legendapp/list/react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
-import { errorText } from '@/api/error';
+import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
 import { color, Empty, gutter, Icon, Row, space, Text } from '@/ui';
 import { EnvironmentState } from '@/ui/environment';
@@ -24,27 +24,11 @@ export const versionOf = (t: Thread) => `${t.status}:${t.diff}`;
 function Files({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const threadId = thread.id;
 	const version = versionOf(thread);
-	const [files, setFiles] = useState<{ paths: string[]; truncated: boolean }>();
-	const [error, setError] = useState('');
+	const { data: files, error, reload } = useLoad((signal) => api.listFiles({ threadId }, { signal }), [threadId, version]);
 	const [text, setText] = useState('');
 	const [folders, setFolders] = useState<Record<string, boolean>>({});
-	const [tries, setTries] = useState(0);
 
-	useEffect(() => {
-		const ctrl = new AbortController();
-		api.listFiles({ threadId }, { signal: ctrl.signal }).then(
-			({ paths, truncated }) => {
-				setFiles({ paths, truncated });
-				setError('');
-			},
-			(e) => {
-				if (!ctrl.signal.aborted) setError(errorText(e));
-			}
-		);
-		return () => ctrl.abort();
-	}, [threadId, version, tries]);
-
-	if (error || !files) return <EnvironmentState open={open} thread={thread} error={error && error[0].toUpperCase() + error.slice(1)} retry={() => setTries(tries + 1)} />;
+	if (error || !files) return <EnvironmentState open={open} thread={thread} error={error} retry={reload} />;
 
 	const { paths, truncated } = files;
 	const searching = !!text.trim();

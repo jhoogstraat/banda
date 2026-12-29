@@ -14,8 +14,9 @@ import { useCall } from './use-call';
  * What a page that needs the thread's environment (files, the preview) shows while it doesn't run: that it is paused
  * and can be woken, that it starts and what that waits on, or `error`.
  */
-export function EnvironmentState({ open, thread, error, retry }: { open: OpenThread; thread: Thread; error?: string; retry?: () => void }) {
+export function EnvironmentState({ open, thread, error: failure, retry }: { open: OpenThread; thread: Thread; error?: string; retry?: () => void }) {
 	const { waiting, reason } = useStore(open.state, ({ waiting, reason }) => ({ waiting, reason }));
+	const error = failure && failure[0].toUpperCase() + failure.slice(1); // the runner's sentences start small
 	const [waking, setWaking] = useState(false);
 	const { busy, error: failed, setError: setFailed, run } = useCall();
 	const id = { threadId: thread.id };

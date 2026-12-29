@@ -1,10 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
-import type { Overlap, Thread } from '@web/gen/banda/v1/banda_pb.js';
+import type { Overlap } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { inbox, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
+import { useLoad } from '@/state/use-load';
 import { Avatar, Button, color, Glass, gutter, Icon, radius, space, StatusDot, Text, touch, type SFSymbol, type Tone } from '@/ui';
 import { useOpen } from './open';
 
@@ -102,22 +103,17 @@ function Overlaps({ list, onClose }: { list: Overlap[]; onClose: () => void }) {
 
 function useTitle(id: string | undefined) {
 	const known = useStore(inbox, (s) => s.list.find((t) => t.id === id)?.title ?? '');
-	const [title, setTitle] = useState('');
-	useEffect(() => {
-		// Without it the strip says "another thread": it may be gone, or not mine to see.
-		if (id && !known) api.getThread({ threadId: id }).then((r) => setTitle(r.title), () => {});
-	}, [id, known]);
-	return known || title;
+	// Without it the strip says "another thread": it may be gone, or not mine to see.
+	const { data } = useLoad(async () => (id && !known ? api.getThread({ threadId: id }) : undefined), [id, known]);
+	return known || data?.title;
 }
 
 /** My own sub-threads stay live through the inbox; teammates' ones load again with the thread's lineage events. */
 function useChildren(threadId: string) {
 	const lineage = useStore(useOpen().state, (s) => s.lineage);
 	const live = useStore(inbox, (s) => s.list.filter((t) => t.parentId === threadId));
-	const [fetched, setFetched] = useState<Thread[]>([]);
-	useEffect(() => {
-		api.lineageChildren({ threadId }).then((r) => setFetched(r.threads), () => {});
-	}, [threadId, lineage]);
+	const { data } = useLoad(() => api.lineageChildren({ threadId }), [threadId, lineage]);
+	const fetched = data?.threads ?? [];
 	return [...live, ...fetched.filter((f) => !live.some((l) => l.id === f.id))];
 }
 

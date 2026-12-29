@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { api } from '@/api/client';
-import { errorText } from '@/api/error';
 import { inbox, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { keepOpen } from '@/state/stream';
+import { useLoad } from '@/state/use-load';
 import { parseDiff } from '@web/diff.ts';
 import { ago, usd } from '@web/format.ts';
 import { Status, type RaceEntry, type Thread } from '@web/gen/banda/v1/banda_pb.js';
@@ -21,23 +21,14 @@ export function CompareScreen() {
 }
 
 function Races() {
-	const [races, setRaces] = useState<Thread[][]>();
-	const [error, setError] = useState('');
+	const { data: races, error, reload } = useLoad(async () => {
+		const by = new Map<string, Thread[]>();
+		for (const t of (await api.raceList({})).threads) by.set(t.raceId, [...(by.get(t.raceId) ?? []), t]);
+		return [...by.values()];
+	}, []);
 	const { me, name } = usePeople();
 	const now = useStore(inbox, (s) => s.now);
-	const load = useCallback(() => {
-		api.raceList({}).then(
-			({ threads }) => {
-				const by = new Map<string, Thread[]>();
-				for (const t of threads) by.set(t.raceId, [...(by.get(t.raceId) ?? []), t]);
-				setRaces([...by.values()]);
-				setError('');
-			},
-			(e) => setError(errorText(e))
-		);
-	}, []);
-	useFocusEffect(load);
-	if (!races) return <Alone><LoadState error={error} retry={load} /></Alone>;
+	if (!races) return <Alone><LoadState error={error} retry={reload} /></Alone>;
 	if (!races.length)
 		return (
 			<Alone>
@@ -82,59 +73,71 @@ function Races() {
 }
 
 function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
-	const [entries, setEntries] = useState<RaceEntry[]>([]);
-	// The agent's reply as it streams, by thread.
-	const [streaming, setStreaming] = useState<Record<string, string>>({});
-	const [missing, setMissing] = useState(false);
-	const [loadError, setLoadError] = useState('');
-	const { running, error, run } = useCall();
-	const [open, setOpen] = useState(true);
-	const { me } = usePeople();
-
 	const asked = threadIds.join(',');
-	const load = useCallback(
-		() =>
-			api.raceCompare({ raceId, threadIds: asked.split(',').filter(Boolean) }).then(
-				(r) => (setEntries(r.entries), setLoadError('')),
-				(e) => (ConnectError.from(e).code === Code.NotFound ? setMissing(true) : setLoadError(errorText(e)))
+	const { data: entries, error: loadError, reload, set } = useLoad(
+		(signal) =>
+			api.raceCompare({ raceId, threadIds }, { signal }).then(
+				(r) => r.entries,
+				(e) => {
+					if (ConnectError.from(e).code === Code.NotFound) return [];
+					throw e;
+				}
 			),
 		[raceId, asked]
 	);
-	useEffect(() => void load(), [load]);
+	// The agent's reply as it streams, by thread.
+	const [streaming, setStreaming] = useState<Record<string, string>>({});
+	const { running, error, run } = useCall(reload);
+	const [open, setOpen] = useState(true);
+	const { me } = usePeople();
 
 	// Live: one watch per try. What changes a card reloads just that try.
-	const watched = entries.map((e) => e.thread!.id).join(',');
+	const watched = entries?.map((e) => e.thread!.id).join(',') ?? '';
 	useEffect(() => {
 		const ctrl = new AbortController();
+		const timers: Record<string, ReturnType<typeof setTimeout>> = {};
+		const later = (what: string, ms: number, then: () => void) => {
+			clearTimeout(timers[what]);
+			timers[what] = setTimeout(then, ms);
+		};
+		let writing: Record<string, string> = {};
+		let shown = 0;
+		// A burst of streamed words, in any of them, is one render.
+		const write = (id: string, text: string) => {
+			writing = { ...writing, [id]: text };
+			later('text', Math.max(0, shown + 50 - Date.now()), () => {
+				shown = Date.now();
+				setStreaming(writing);
+			});
+		};
 		for (const id of watched.split(',').filter(Boolean)) {
 			let seq = 0n;
-			let timer: ReturnType<typeof setTimeout>;
-			const refresh = () => {
-				clearTimeout(timer);
-				timer = setTimeout(async () => {
-					try {
-						const [e] = (await api.raceCompare({ threadIds: [id] })).entries;
-						if (e && !ctrl.signal.aborted) setEntries((all) => all.map((x) => (x.thread!.id === id ? e : x)));
-					} catch {} // the next change asks again
-				}, 250);
+			const refresh = async () => {
+				try {
+					const [fresh] = (await api.raceCompare({ threadIds: [id] }, { signal: ctrl.signal })).entries;
+					if (fresh) set((all) => all?.map((x) => (x.thread!.id === id ? fresh : x)));
+				} catch {} // the next change asks again
 			};
 			keepOpen(ctrl.signal, async (signal) => {
-				setStreaming((s) => ({ ...s, [id]: '' })); // deltas aren't replayed: drop a half-finished text
+				write(id, ''); // deltas aren't replayed: drop a half-finished text
 				for await (const { event } of api.watchThread({ threadId: id, afterSeq: seq, tail: 1 }, { signal })) {
 					if (!event) continue;
 					if (event.seq) seq = event.seq;
 					const k = event.kind;
-					if (k.case === 'agentTextDelta') setStreaming((s) => ({ ...s, [id]: (s[id] ?? '') + k.value.text }));
-					if (k.case === 'agentText') setStreaming((s) => ({ ...s, [id]: '' }));
-					if (['agentText', 'turnEnded', 'diffChanged', 'statusChanged', 'agentSettings', 'forkNote'].includes(k.case!)) refresh();
+					if (k.case === 'agentTextDelta') write(id, (writing[id] ?? '') + k.value.text);
+					if (k.case === 'agentText') write(id, '');
+					if (['agentText', 'turnEnded', 'diffChanged', 'statusChanged', 'agentSettings', 'forkNote'].includes(k.case!)) later(id, 250, refresh);
 				}
 			});
-			ctrl.signal.addEventListener('abort', () => clearTimeout(timer));
 		}
-		return () => ctrl.abort();
-	}, [watched]);
+		return () => {
+			ctrl.abort();
+			Object.values(timers).forEach(clearTimeout);
+		};
+	}, [watched, set]);
 
-	if (missing)
+	if (!entries) return <Alone><LoadState error={loadError} retry={reload} /></Alone>;
+	if (!entries.length)
 		return (
 			<Alone>
 				<Empty icon="flag.checkered" title="No such race" text="Nothing to compare: no tries match this link.">
@@ -142,7 +145,6 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 				</Empty>
 			</Alone>
 		);
-	if (!entries.length) return <Alone><LoadState error={loadError} retry={load} /></Alone>;
 
 	const task = raceTitle(entries[0].thread!);
 	const labels = tryLabels(entries).map((l, i) => (l.endsWith(`#${i + 1}`) ? l : `${l} #${i + 1}`)); // what differs names them by number
@@ -182,7 +184,7 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 						picked={isPicked(e, entries)}
 						mine={e.thread!.ownerId === me?.id}
 						busy={running === e.thread!.id}
-						pick={() => run(() => api.racePick({ threadId: e.thread!.id }).then(load), { key: e.thread!.id })}
+						pick={() => run(() => api.racePick({ threadId: e.thread!.id }), { key: e.thread!.id })}
 					/>
 				))}
 			</ScrollView>

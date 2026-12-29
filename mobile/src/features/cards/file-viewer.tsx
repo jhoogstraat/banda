@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { fetch } from 'expo/fetch';
@@ -6,6 +6,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import type { Attachment } from '@web/gen/banda/v1/banda_pb.js';
 import { errorText } from '@/api/error';
 import { downloaded, fileSource } from '@/api/files';
+import { useLoad } from '@/state/use-load';
 import { Code, color, haptic, Icon, IconButton, LoadState, space, Text, touch, type SFSymbol } from '@/ui';
 
 export const isPicture = (f: Attachment) => f.mediaType.startsWith('image/');
@@ -107,20 +108,12 @@ function Picture({ file, width, height, onZoom, onFail, onClose }: PictureProps)
 }
 
 function TextFile({ file, onClose }: { file: Attachment; onClose: () => void }) {
-	const [text, setText] = useState<string>();
-	const [error, setError] = useState('');
-	const [tries, setTries] = useState(0);
-	useEffect(() => {
-		const ctrl = new AbortController();
+	const { data: text, error, reload } = useLoad(async (signal) => {
 		const { uri, headers } = fileSource(file.id);
-		fetch(uri, { headers, credentials: 'omit', signal: ctrl.signal })
-			.then(async (res) => {
-				if (!res.ok) throw new Error((await res.text()).trim());
-				setText(await res.text());
-			})
-			.catch((e) => !ctrl.signal.aborted && setError(errorText(e)));
-		return () => ctrl.abort();
-	}, [file.id, tries]);
+		const res = await fetch(uri, { headers, credentials: 'omit', signal });
+		if (!res.ok) throw new Error((await res.text()).trim());
+		return res.text();
+	}, [file.id]);
 	return (
 		<View style={styles.page}>
 			<View style={styles.bar}>
@@ -131,13 +124,7 @@ function TextFile({ file, onClose }: { file: Attachment; onClose: () => void }) 
 				<IconButton icon="xmark" label="Close" onPress={onClose} />
 			</View>
 			{text === undefined ? (
-				<LoadState
-					error={error}
-					retry={() => {
-						setError('');
-						setTries(tries + 1);
-					}}
-				/>
+				<LoadState error={error} retry={reload} />
 			) : (
 				<ScrollView contentContainerStyle={styles.text}>
 					<Code code={text} lang={file.name} wrap />

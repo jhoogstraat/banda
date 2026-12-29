@@ -4,10 +4,10 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import type { SearchBarCommands } from 'react-native-screens';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { api } from '@/api/client';
-import { errorText } from '@/api/error';
 import { inbox, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { SearchKind, type SearchResult } from '@web/gen/banda/v1/banda_pb.js';
+import { pause, useLoad } from '@/state/use-load';
+import { SearchKind } from '@web/gen/banda/v1/banda_pb.js';
 import { noRepo, projectName, projectOf } from '@web/projects.ts';
 import { Empty, ErrorText, gutter, LoadState, Separator, space } from '@/ui';
 import { DateChip, MenuChip } from './filters';
@@ -29,38 +29,27 @@ const day = (d?: Date, plus = 0) => d && timestampFromDate(new Date(d.getFullYea
 
 /** Searches everything said in every thread, a moment after the last change. */
 export function useSearch(query: string, { actor = '', project = '', kind = '', after, before }: Filters, limit = 20) {
-	const [state, setState] = useState<{ results?: SearchResult[]; error: string; loading: boolean }>({ error: '', loading: false });
 	const q = query.trim();
 	const [from, to] = [after?.getTime(), before?.getTime()];
-	useEffect(() => {
-		if (!q) return setState({ error: '', loading: false });
-		const ctrl = new AbortController();
-		setState((s) => ({ ...s, loading: true }));
-		const timer = setTimeout(async () => {
-			try {
-				const { results } = await api.search(
-					{
-						query: q,
-						actor,
-						repoUrl: project === noRepo ? '' : project || undefined, // unset is any project
-						kind: kinds.find(([k]) => k === kind)?.[2],
-						after: day(from ? new Date(from) : undefined),
-						before: day(to ? new Date(to) : undefined, 1),
-						limit
-					},
-					{ signal: ctrl.signal }
-				);
-				setState({ results, error: '', loading: false });
-			} catch (e) {
-				if (!ctrl.signal.aborted) setState({ error: errorText(e), loading: false });
-			}
-		}, 250);
-		return () => {
-			clearTimeout(timer);
-			ctrl.abort();
-		};
-	}, [q, actor, project, kind, from, to, limit]);
-	return state;
+	const asked = JSON.stringify([q, actor, project, kind, from, to, limit]);
+	const { data, error } = useLoad(async (signal) => {
+		if (q) await pause(250);
+		if (!q || signal.aborted) return undefined;
+		const { results } = await api.search(
+			{
+				query: q,
+				actor,
+				repoUrl: project === noRepo ? '' : project || undefined, // unset is any project
+				kind: kinds.find(([k]) => k === kind)?.[2],
+				after: day(after),
+				before: day(before, 1),
+				limit
+			},
+			{ signal }
+		);
+		return { asked, results };
+	}, [asked]);
+	return { results: data?.results, error: q ? error : '', loading: !!q && !error && data?.asked !== asked };
 }
 
 /** Everything the team and its agents said. The web's parameters: q, actor, repo, kind, after, before. */

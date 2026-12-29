@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { router, Stack } from 'expo-router';
 import { api } from '@/api/client';
 import { inbox, projects } from '@/state/inbox';
 import { openInstead } from '@/state/links';
 import { useStore } from '@/state/store';
+import { pause, useLoad } from '@/state/use-load';
 import { ErrorText, gutter, haptic, Icon, Note, Row, SectionTitle, Separator, space } from '@/ui';
-import type { ForgeRepo, ListForgeReposResponse } from '@web/gen/banda/v1/banda_pb.js';
 import { noRepo, projectName } from '@web/projects.ts';
 import { pickRepo, useChoices } from './choices';
 
@@ -15,24 +15,16 @@ export function RepoScreen() {
 	const { repoUrl } = useChoices();
 	const recent = useStore(inbox, projects).filter((url) => url !== noRepo);
 	const [query, setQuery] = useState('');
-	const [mine, setMine] = useState<ListForgeReposResponse>();
-	const [found, setFound] = useState<ForgeRepo[]>([]);
-	const [failed, setFailed] = useState(false);
 	const typed = query.trim();
 	const isUrl = /[:/@]/.test(typed); // a URL isn't searched
 
 	// Without them a URL still works.
-	useEffect(() => void api.listForgeRepos({}).then(setMine, () => setFailed(true)), []);
+	const { data: mine, error: failed } = useLoad(() => api.listForgeRepos({}), []);
 	// What is typed is searched on the forges too, for repositories beyond the first page.
-	useEffect(() => {
-		if (!typed || isUrl) return;
-		let stale = false;
-		const timer = setTimeout(() => api.listForgeRepos({ query: typed }).then((r) => stale || setFound(r.repos), () => {}), 300);
-		return () => {
-			stale = true;
-			clearTimeout(timer);
-		};
-	}, [typed, isUrl]);
+	const { data: found = [] } = useLoad(async (signal) => {
+		await pause(300);
+		return typed && !isUrl && !signal.aborted ? (await api.listForgeRepos({ query: typed }, { signal })).repos : [];
+	}, [typed]);
 
 	const has = (s: string) => s.toLowerCase().includes(typed.toLowerCase());
 	const known = [...new Set([repoUrl, ...recent])].filter((url) => url && url !== noRepo);
