@@ -126,6 +126,8 @@ exec pnpm dlx eas-cli@28.5.0 update --channel production --environment productio
 description = "Check the mobile app: types, the store checks and a production iOS bundle"
 run = """
 [ -d mobile/node_modules ] || pnpm -C mobile install --frozen-lockfile
+# Metro finds what the web's modules import in mobile/; plain node, which runs the checks, looks next to them.
+[ -d web/node_modules ] || pnpm -C web install --frozen-lockfile
 pnpm -C mobile check & types=$!
 pnpm -C mobile bundle & bundle=$!
 for f in $(find mobile/src -name '*.check.ts'); do node "$f"; done
