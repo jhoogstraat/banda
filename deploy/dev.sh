@@ -120,14 +120,15 @@ servers() {
 }
 
 # mise run e2e [-- <Playwright args>]: the Playwright suite in web/e2e against a world of its own, so
-# runs from several checkouts go side by side: namespace banda-e2e-<run> (sandboxes, volumes, secrets,
+# runs from several checkouts go side by side: namespace banda-e2e-<run>-<pid> (sandboxes, volumes, secrets,
 # a git server and Dex), database banda_e2e_<run>, image localhost/banda-sandbox:fake-<run> and two APIs
 # on free ports (dev auth, and OIDC for the sign-in tests), serving the web build. <run> comes from the
-# checkout path; a rerun wipes its world first. E2E_KEEP=1 keeps the namespace and database.
+# checkout path; a rerun wipes the last world first. E2E_KEEP=1 keeps the namespace and database.
+# Deleting a few hundred volumes takes minutes, so nothing waits for it: hence the pid in the name.
 # E2E_IMAGE names a fake image built already (CI builds it from the images job's layer cache).
 e2e() {
 	run=$(printf %s "$PWD" | shasum | cut -c1-8)
-	LOG=/tmp/banda-e2e-$run ns=banda-e2e-$run db=banda_e2e_$run
+	LOG=/tmp/banda-e2e-$run ns=banda-e2e-$run-$$ db=banda_e2e_$run
 	mkdir -p "$LOG"
 	if [ -f "$LOG/pid" ] && kill -0 "$(cat "$LOG/pid")" 2>/dev/null; then
 		echo "an e2e run of this checkout is still running (pid $(cat "$LOG/pid"))" >&2; exit 1
@@ -136,7 +137,7 @@ e2e() {
 	PIDS=()
 	trap e2e_down EXIT
 	export SANDBOX_IMAGE=${E2E_IMAGE:-localhost/banda-sandbox:fake-$run}
-	TARGET=fake mise run image >"$LOG/image.log" 2>&1 & local image=$!
+	fake_image >"$LOG/image.log" 2>&1 & local image=$!
 	go build -o "$LOG/api" ./cmd/api & local api=$!
 	pnpm -C web build >"$LOG/web.log" 2>&1 & local web=$!
 	pnpm -C web exec playwright install chromium >/dev/null & local chromium=$!
@@ -145,6 +146,7 @@ e2e() {
 	pg -c "DO \$\$ BEGIN CREATE ROLE banda_api LOGIN PASSWORD 'banda'; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END \$\$" \
 		-c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db OWNER banda_api"
 	kc create ns "$ns" >/dev/null
+	kc label ns "$ns" "banda.dev/e2e-run=$run" >/dev/null
 	kc -n "$ns" apply -f - >/dev/null <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -185,7 +187,7 @@ EOF
 	kc -n "$ns" wait --for=condition=Ready pod/e2e-git --timeout=120s >/dev/null
 	wait $chromium
 	echo "e2e world $ns: API http://localhost:$p (log $LOG/api.log), OIDC API http://localhost:$op, Dex :$dp"
-	E2E_API=http://localhost:$p E2E_OIDC_API=http://localhost:$op E2E_NAMESPACE=$ns E2E_DB=$db E2E_DIR=$LOG E2E_LOG=$LOG/api.log \
+	E2E_API=http://localhost:$p E2E_OIDC_API=http://localhost:$op E2E_RUN=$run E2E_NAMESPACE=$ns E2E_DB=$db E2E_DIR=$LOG E2E_LOG=$LOG/api.log \
 		pnpm -C web exec playwright test "$@" || { echo "Logs: $LOG. Report: pnpm -C web exec playwright show-report" >&2; exit 1; }
 }
 
@@ -199,10 +201,44 @@ e2e_down() {
 	fi
 	rm -f "$LOG/pid"
 }
-# The run's namespace and those of its tests' own APIs (startApi in web/e2e/fixtures.ts).
-e2e_wipe() {
-	kc delete ns "$ns" --ignore-not-found --timeout=300s >/dev/null
-	kc delete ns -l "banda.dev/e2e-run=$ns" --timeout=300s >/dev/null
+# The namespaces of this checkout's runs and of their tests' own APIs (startApi in web/e2e/fixtures.ts).
+e2e_wipe() { kc delete ns -l "banda.dev/e2e-run=$run" --wait=false >/dev/null; }
+
+# fake_image: $SANDBOX_IMAGE, the image with the fake agent, in the kind node. The Dockerfile's `fake` target is built
+# and loaded once per version of what goes into it; this checkout's runner and fake-claude are a layer on top.
+fake_image() {
+	[ -z "${E2E_IMAGE:-}" ] || { mise run image; return; }
+	local base files="$LOG/layer/usr/local/bin"
+	base=localhost/banda-sandbox:fake-base-$(cat deploy/sandbox.Dockerfile deploy/e2e-pre-receive | shasum | cut -c1-12)
+	$C exec banda-control-plane crictl inspecti -q "$base" >/dev/null 2>&1 || SANDBOX_IMAGE=$base TARGET=fake mise run image
+	mkdir -p "$files"
+	CGO_ENABLED=0 GOOS=linux go build -o "$files/runner" ./cmd/runner
+	install -m 755 deploy/fake-claude "$files/claude"
+	overlay "$SANDBOX_IMAGE" "$base" "$LOG/layer"
+}
+
+# overlay <image> <base> <dir>: makes <image> in the kind node out of <base>, which it has, and one more layer with
+# <dir>'s files: seconds, where building and loading an image of 900 MB takes minutes on a busy machine.
+overlay() {
+	local d t=application/vnd.docker.image.rootfs.diff.tar base config layer manifest
+	d=$(mktemp -d); mkdir -p "$d/blobs/sha256"
+	ctr() { $C exec -i banda-control-plane ctr -n k8s.io "$@"; }
+	# blob <media type>: keeps stdin as a blob and prints its descriptor.
+	blob() {
+		cat >"$d/blob"
+		local h; h=$(shasum -a 256 <"$d/blob" | cut -c1-64)
+		jq -nc --arg t "$1" --arg h "sha256:$h" --argjson s "$(wc -c <"$d/blob")" '{mediaType: $t, digest: $h, size: $s}'
+		mv "$d/blob" "$d/blobs/sha256/$h"
+	}
+	base=$(ctr content get "$(ctr images ls "name==$2" | grep -oE 'sha256:[0-9a-f]{64}' | head -1)")
+	layer=$(COPYFILE_DISABLE=1 tar --uid 0 --gid 0 -C "$3" -cf - . | blob $t)
+	config=$(ctr content get "$(jq -r .config.digest <<<"$base")" |
+		jq -c --argjson l "$layer" '.rootfs.diff_ids += [$l.digest] | .history += [{created_by: "overlay"}]' | blob "$(jq -r .config.mediaType <<<"$base")")
+	manifest=$(jq -c --argjson c "$config" --argjson l "$layer" '.config = $c | .layers += [$l]' <<<"$base" | blob "$(jq -r .mediaType <<<"$base")")
+	jq -nc --arg i "$1" --argjson m "$manifest" '{schemaVersion: 2, manifests: [$m + {annotations: {"io.containerd.image.name": $i}}]}' >"$d/index.json"
+	echo '{"imageLayoutVersion":"1.0.0"}' >"$d/oci-layout"
+	COPYFILE_DISABLE=1 tar -C "$d" -cf - oci-layout index.json blobs | ctr images import -
+	rm -rf "$d"
 }
 pg() { kc -n banda exec postgres-0 -- psql -U banda -q -v ON_ERROR_STOP=1 "$@"; }
 

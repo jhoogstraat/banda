@@ -30,6 +30,7 @@ export { freePort };
 export const API = env('E2E_API');
 export const OIDC_API = env('E2E_OIDC_API');
 export const NAMESPACE = env('E2E_NAMESPACE');
+const RUN = env('E2E_RUN');
 export const DB = env('E2E_DB');
 export const API_LOG = env('E2E_LOG');
 const DIR = env('E2E_DIR');
@@ -516,7 +517,7 @@ export const test = base.extend<Fixtures>({
 				const ns = `${NAMESPACE}-${randomBytes(3).toString('hex')}`;
 				namespaces.push(ns);
 				await kubeIn(ns, 'create', 'namespace', ns);
-				await kubeIn(ns, 'label', 'namespace', ns, `banda.dev/e2e-run=${NAMESPACE}`); // deploy/dev.sh deletes leftovers
+				await kubeIn(ns, 'label', 'namespace', ns, `banda.dev/e2e-run=${RUN}`); // deploy/dev.sh deletes leftovers
 				await run('../deploy/dev.sh', ['policies', ns]);
 				env = { SANDBOX_NAMESPACE: ns, ...env };
 			}
