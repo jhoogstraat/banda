@@ -11,7 +11,7 @@ import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { Alone, Below, Button, color, Empty, gutter as edge, haptic, languageOf, Note, space, Text, type } from '@/ui';
+import { Alone, Below, Button, color, Empty, gutter as edge, haptic, Note, space, Text, type } from '@/ui';
 import { CodeLine, codeLines, Sideways, useCodeSize, type Lines } from '@/ui/code-lines';
 import { EnvironmentState } from '@/ui/environment';
 import { ThreadGate } from '@/ui/thread-gate';
@@ -85,7 +85,7 @@ function Content({ path, file, line }: { path: string; file: ReadFileResponse; l
 	const { width, line: height, char } = useCodeSize();
 	const insets = useSafeAreaInsets();
 	const texts = file.content.replace(/\n$/, '').split('\n');
-	const lines = codeLines(texts, languageOf(path));
+	const lines = codeLines(texts, path);
 	const gutter = (Math.max(2, String(lines.count).length) + 1) * char + space.m;
 	const wide = lines.columns * char + edge;
 	const room = width - gutter;

@@ -103,8 +103,6 @@ function ApproveAll({ last }: { last: bigint }) {
 	);
 }
 
-const fixed = { fixed: true };
-
 /** What the agent says: plain prose across the page. */
 function AgentText({ text, live }: { text: string; live?: boolean }) {
 	const [selecting, setSelecting] = useState(false);
@@ -124,7 +122,7 @@ function AgentText({ text, live }: { text: string; live?: boolean }) {
 							]
 				}
 			>
-				<Markdown text={text} extra={fixed} live={live} />
+				<Markdown text={text} fixed live={live} />
 			</Held>
 			{selecting && <SelectText text={text} onClose={() => setSelecting(false)} />}
 		</>

@@ -4,7 +4,7 @@ export { Button, IconButton } from './button';
 export { Card, ErrorText, Note } from './card';
 export { Chip } from './chip';
 export { choose, type Choice } from './choose';
-export { Code, languageOf } from './code';
+export { Code } from './code';
 export { ask, confirm } from './confirm';
 export { Counts } from './counts';
 export { Alone, Empty, LoadState } from './empty';

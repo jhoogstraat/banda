@@ -14,15 +14,15 @@
 	import MenuItem from '#lib/ui/menu-item.svelte';
 	import Menu from '#lib/ui/menu.svelte';
 	import Code, { save } from './code.svelte';
-	import { nest, parse, plain, safeLink, type Token, type Tokens } from './markdown.js';
+	import { nest, plain, reader, safeLink, type Token, type Tokens } from './markdown.js';
 
 	// Agent text, a pull request's description or a comment. It is untrusted: tokens become elements here, never HTML
 	// strings, and a picture from another site, which would learn who looks at it (and whatever an injected prompt put
 	// into its address), loads only once someone asks for it. `live`: the text is still being written.
 	let { text, live = false, class: className = '' }: { text: string; live?: boolean; class?: string } = $props();
 
-	let was: Token[] = [];
-	const blocks = $derived((was = parse(text, live, was)));
+	const read = reader();
+	const blocks = $derived(read(text, live));
 	let root = $state<HTMLElement>();
 	let wide = $state<Tokens.Table>();
 

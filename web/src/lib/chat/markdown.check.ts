@@ -1,6 +1,6 @@
 // Run: node src/lib/chat/markdown.check.ts
 import assert from 'node:assert/strict';
-import { nest, parse, plain, safeLink, type Token } from './markdown.ts';
+import { nest, plain, reader, safeLink, type Token } from './markdown.ts';
 
 // A tree as text: tag(children), for comparing.
 const show = (tokens: Token[]): string =>
@@ -14,7 +14,7 @@ const show = (tokens: Token[]): string =>
 			return name === 'text' ? plain((t as { text: string }).text) : name;
 		})
 		.join('');
-const md = (text: string, live = false) => show(parse(text, live));
+const md = (text: string, live = false) => show(reader()(text, live));
 
 assert.equal(md('a **b** &amp; c'), 'paragraph(a strong(b) & c)');
 assert.equal(md('<b onclick="x()">bold</b> x'), 'paragraph(b(bold) x)');
@@ -32,10 +32,60 @@ assert.equal(md('so **', true), 'paragraph(so )');
 assert.equal(md('see [the docs](https://exa', true), 'paragraph(see the docs)');
 assert.equal(md('```\na ** b', true), 'code');
 
-const first = parse('one\n\ntwo');
-const second = parse('one\n\ntwo three', false, first);
+const read = reader();
+const first = read('one\n\ntwo');
+const second = read('one\n\ntwo three');
 assert.equal(second[0], first[0], 'an unchanged block stays the same object');
 assert.notEqual(second[1], first[1]);
+
+read('<details>\n\none', true);
+assert.equal(show(read('<details>\n\none two\n\n</details>\n\nend')), 'details(paragraph(one two))paragraph(end)', 'an element grows with what is written into it');
+
+// Whatever was written so far reads as if it was read whole.
+const text = `# Title
+
+A paragraph that
+goes on, then a list:
+
+- one
+- two
+
+  with a **paragraph**
+
+    and more
+- three
+
+1. a
+
+2. b
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+\`\`\`ts
+const a = 1;
+
+const b = 2;
+\`\`\`
+> quoted
+
+Setext
+------
+<details><summary>More</summary>
+
+hidden
+
+</details>
+
+[^a]: A note
+
+The end\twith a tab.
+`;
+const bit = reader();
+for (let i = 1; i <= text.length; i++) assert.equal(show(bit(text.slice(0, i), true)), md(text.slice(0, i), true), JSON.stringify(text.slice(Math.max(0, i - 40), i)));
+assert.equal(show(bit('other', true)), 'paragraph(other)', 'another text starts over');
+for (const part of ['a\r\n\r\nb', 'a\r\n\r\nb\r\n\r\nc\r\n\r\nd']) assert.equal(show(bit(part, true)), md(part, true));
 
 assert.deepEqual(safeLink('/t/1'), { url: '/t/1' });
 assert.deepEqual(safeLink('https://x.test/a?b=1&amp;c=2'), { url: 'https://x.test/a?b=1&c=2', host: 'x.test' });

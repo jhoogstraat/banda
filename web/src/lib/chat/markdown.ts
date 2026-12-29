@@ -56,11 +56,31 @@ function finish(text: string) {
 	return text.slice(0, at) + end;
 }
 
-/** A text's blocks. `was` is what it gave before: blocks that didn't change stay the same objects. `live`: it is still being written. */
-export function parse(text: string, live = false, was: Token[] = []): Token[] {
-	const all = marked.lexer(live ? finish(text) : text) as Token[];
-	const blocks = nest(all.filter((t) => t.type !== 'note'));
-	return [...blocks, ...all.filter((t) => t.type === 'note')].map((t, i) => (was[i]?.type === t.type && was[i].raw === t.raw ? was[i] : t));
+/**
+ * Reads a text into its blocks, over and over while it is `live`, still being written: then only from its second to last
+ * block on, as what is before that can't change anymore (but for a link's address given later, which the finished text
+ * gets right). Blocks that didn't change stay the same objects.
+ */
+export function reader() {
+	let read = '';
+	let done: MarkedToken[] = [];
+	let was: Token[] = [];
+	return (text: string, live = false): Token[] => {
+		if (!live || !text.startsWith(read)) [read, done] = ['', []];
+		const rest = text.slice(read.length);
+		const tail: MarkedToken[] = marked.lexer(live ? finish(rest) : rest);
+		const all = [...done, ...tail] as Token[];
+		const last = tail.findLastIndex((t) => t.type !== 'space');
+		const settled = tail.slice(0, Math.max(0, tail.findLastIndex((t, i) => i < last && t.type !== 'space')));
+		const raw = settled.map((t) => t.raw).join('');
+		// marked reads a tab or \r as something else, so a block's own text may not be the text's.
+		if (settled.length && rest.startsWith(raw)) {
+			read += raw;
+			done = [...done, ...settled];
+		}
+		const blocks = [...nest(all.filter((t) => t.type !== 'note')), ...all.filter((t) => t.type === 'note')];
+		return (was = blocks.map((t, i) => (was[i]?.type === t.type && was[i].raw === t.raw ? was[i] : t)));
+	};
 }
 
 const tags = new Set('b i em strong s del ins sub sup kbd mark small q p div center blockquote details summary ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tr th td pre code hr br'.split(' '));
@@ -68,9 +88,12 @@ const attribute = (tag: string, name: string) => plain(new RegExp(`\\s${name}\\s
 
 /** Tokens with inline HTML as nested elements, `<img>` and `<a>` as Markdown's own, and GitHub's alerts. A renderer calls it on every token's children. */
 export function nest(tokens: MarkedToken[] | Token[] = []): Token[] {
-	const top = { tag: '', tokens: [] as Token[] };
-	const open = [top];
-	const add = (t: Token) => open.at(-1)!.tokens.push(t);
+	const open = [{ tag: '', raw: '', tokens: [] as Token[] }];
+	// An element's `raw` is all it holds: it says whether the element is still the same.
+	const add = (t: Token) => {
+		open.at(-1)!.tokens.push(t);
+		for (const e of open) e.raw += t.raw;
+	};
 	for (const t of tokens as Token[]) {
 		const alert = t.type === 'blockquote' && /^\s*\[!(note|tip|important|warning|caution)\][ \t]*(?:\n|$)/i.exec(t.text);
 		if (alert) add({ type: 'alert', raw: t.raw, kind: alert[1].toLowerCase(), tokens: marked.lexer(t.text.slice(alert[0].length)) as Token[] });
@@ -90,13 +113,13 @@ export function nest(tokens: MarkedToken[] | Token[] = []): Token[] {
 			} else if (tag === 'img') {
 				add({ type: 'image', raw, href: attribute(raw, 'src'), title: null, text: attribute(raw, 'alt') });
 			} else if (tag === 'a' || tags.has(tag)) {
-				const children: Token[] = [];
-				add(tag === 'a' ? { type: 'link', raw, href: attribute(raw, 'href'), title: null, text: '', tokens: children as MarkedToken[] } : { type: 'element', raw, tag, tokens: children });
-				if (tag !== 'br' && tag !== 'hr') open.push({ tag, tokens: children });
+				const e = { ...(tag === 'a' ? { type: 'link', href: attribute(raw, 'href'), title: null, text: '' } : { type: 'element' }), raw, tag, tokens: [] as Token[] };
+				add(e as Token);
+				if (tag !== 'br' && tag !== 'hr') open.push(e);
 			}
 		}
 	}
-	return top.tokens;
+	return open[0].tokens;
 }
 
 const here = 'https://this.invalid';

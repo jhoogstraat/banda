@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { DiffFile, Note } from '@web/diff.ts';
 import { usePeople } from '@/state/inbox';
 import { useStore, type Store } from '@/state/store';
-import { color, Column, Counts, gutter as edge, hairline, Icon, IconButton, languageOf, radius, Row, space, Tap, Text, touch, type } from '@/ui';
+import { color, Column, Counts, gutter as edge, hairline, Icon, IconButton, radius, Row, space, Tap, Text, touch, type } from '@/ui';
 import { CodeLine, codeLines, useCodeSize, type Lines } from '@/ui/code-lines';
 import type { Row as DiffRow } from './rows';
 
@@ -15,7 +15,7 @@ const known = new WeakMap<DiffFile, Lines>();
 /** A file's lines without their +, - and space, highlighted as they are shown. */
 export function linesOf(file: DiffFile): Lines {
 	let lines = known.get(file);
-	if (!lines) known.set(file, (lines = codeLines(file.lines.map((l) => ((l.new ?? l.old) === undefined ? '' : l.text.slice(1))), languageOf(file.path))));
+	if (!lines) known.set(file, (lines = codeLines(file.lines.map((l) => ((l.new ?? l.old) === undefined ? '' : l.text.slice(1))), file.path)));
 	return lines;
 }
 
