@@ -297,7 +297,8 @@ func (a *App) listInstallations(ctx context.Context) ([]*bandav1.GitHubInstallat
 
 // Access is what the user with this access token may do with a repository:
 // "write", "read" or "" (none, or the app can't see it), as of the last 5
-// minutes. Kept by token, so that a new connection asks GitHub afresh.
+// minutes. Kept by token, so that a new connection asks GitHub afresh, and
+// none isn't kept: it ends as soon as the app is installed there.
 func (a *App) Access(ctx context.Context, access, owner, name string) (string, error) {
 	return a.access.get(access+" "+owner+"/"+name, func() (may string, until time.Time, err error) {
 		var repo struct {
@@ -311,6 +312,8 @@ func (a *App) Access(ctx context.Context, access, owner, name string) (string, e
 			may = "write"
 		} else if repo.Permissions.Pull {
 			may = "read"
+		} else {
+			return "", time.Time{}, err
 		}
 		return may, time.Now().Add(5 * time.Minute), err
 	})

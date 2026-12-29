@@ -177,8 +177,9 @@ func TestManifest(t *testing.T) {
 // What a user's token may do with a repository: push is write, pull read,
 // and a repository the app doesn't reach (404) nothing. Each token asks once
 // per repository within 5 minutes: whoever connected anew gets no old answer.
+// Nothing is asked again each time: the app may be installed by then.
 func TestAccess(t *testing.T) {
-	calls, push := 0, true
+	calls, push, installed := 0, true, false
 	_, base := newFake(t, map[string]any{
 		"GET /api/v3/repos/o/w": func(r *http.Request) (int, any) {
 			calls++
@@ -189,10 +190,16 @@ func TestAccess(t *testing.T) {
 		},
 		"GET /api/v3/repos/o/r": map[string]any{"permissions": map[string]bool{"pull": true}},
 		"GET /api/v3/repos/o/n": map[string]any{"permissions": map[string]bool{}},
+		"GET /api/v3/repos/o/later": func(*http.Request) (int, any) {
+			if !installed {
+				return http.StatusNotFound, map[string]any{"message": "Not Found"}
+			}
+			return http.StatusOK, map[string]any{"permissions": map[string]bool{"push": true}}
+		},
 	})
 	a, ctx := testApp(t, GitHub, base), context.Background()
 	for range 2 {
-		for name, want := range map[string]string{"w": "write", "r": "read", "n": "", "missing": ""} {
+		for name, want := range map[string]string{"w": "write", "r": "read", "n": "", "missing": "", "later": ""} {
 			if got, err := a.Access(ctx, "ghu_x", "o", name); got != want || err != nil {
 				t.Errorf("%s: got %q, %v; want %q", name, got, err, want)
 			}
@@ -200,6 +207,10 @@ func TestAccess(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Errorf("%d calls, want 1", calls)
+	}
+	installed = true
+	if got, err := a.Access(ctx, "ghu_x", "o", "later"); got != "write" || err != nil {
+		t.Errorf("once the app is installed: got %q, %v; want write", got, err)
 	}
 	push = false
 	if got, err := a.Access(ctx, "ghu_new", "o", "w"); got != "read" || err != nil {
