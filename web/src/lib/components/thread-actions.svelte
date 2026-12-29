@@ -22,7 +22,7 @@
 </script>
 
 {#snippet group(n: number)}
-	{#each actions as { menu, icon: Icon, keys, run } (menu)}
+	{#each actions as { label, menu, icon: Icon, keys, run } (label)}
 		{#if menu?.[0] === n}<MenuItem {keys} onclick={run}><Icon /> {menu[1]}</MenuItem>{/if}
 	{/each}
 {/snippet}

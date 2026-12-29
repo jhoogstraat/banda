@@ -53,7 +53,7 @@
 		<span class="min-w-0 flex-1">The agent asks {questions.length > 1 ? `${questions.length} questions` : 'a question'}</span>
 	</div>
 
-	{#each questions as q, i (q.question)}
+	{#each questions as q, i (i)}
 		<fieldset class="space-y-1.5" disabled={!!item.resolved || busy}>
 			<legend class="mb-1.5 flex items-baseline gap-2">
 				{#if q.header}<span class="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{q.header}</span>{/if}
@@ -62,7 +62,7 @@
 			{#if item.resolved}
 				{#if item.resolved.answers[q.question]}<p class="flex items-center gap-1.5 pl-1"><CheckIcon class="size-3.5 text-success-foreground" /> {item.resolved.answers[q.question]}</p>{/if}
 			{:else}
-				{#each q.options as o (o.label)}
+				{#each q.options as o, j (j)}
 					{@const who = voters(item.votes, q, o.label).map(userName)}
 					<label class="flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 transition-colors hover:bg-muted/40 has-[:checked]:border-info/60 has-[:checked]:bg-info/10">
 						<input
