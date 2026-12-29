@@ -1,14 +1,14 @@
-import type { Item, Step, Tool } from './events.ts';
+import type { ItemOf, Step, Tool } from './events.ts';
 import type { Event } from './gen/banda/v1/banda_pb.js';
 
-/** The call a permission request is about, with its whole input: the stream cuts the call's own long strings, and who answers must see all of what runs. */
-export const asked = ({ req, tool, resolved }: Pick<Extract<Item, { kind: 'permission' }>, 'req' | 'tool' | 'resolved'>): Tool => ({
-	...tool,
-	call: { ...tool.call, name: req.toolName, inputJson: resolved?.updatedInputJson || req.inputJson }
+/** The call a permission request is about, with its whole input: the stream cuts long strings of the tool call itself, and who answers must see all of what runs. */
+export const asked = ({ req, resolved }: Pick<ItemOf<'permission'>, 'req' | 'resolved'>) => ({
+	call: { name: req.toolName, inputJson: resolved?.updatedInputJson || req.inputJson }
 });
+type Call = { call: Pick<Tool['call'], 'name' | 'inputJson'> };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function input(tool: Tool): Record<string, any> {
+export function input(tool: Call): Record<string, any> {
 	try {
 		const v = JSON.parse(tool.call.inputJson);
 		return v && typeof v === 'object' ? v : {};
@@ -46,7 +46,7 @@ function hunk(a: unknown, b: unknown) {
 }
 
 // The diff an Edit, MultiEdit or Write makes, or undefined for other tools.
-export function diff(tool: Tool): string[] | undefined {
+export function diff(tool: Call): string[] | undefined {
 	const i = input(tool);
 	const edits =
 		tool.call.name === 'Write'

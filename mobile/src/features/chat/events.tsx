@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { lineText, loginNeeded, mentionLine, noPush } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
-import { ChecksState, PullState } from '@web/gen/banda/v1/banda_pb.js';
+import { AutoPushState, ChecksState, PullState } from '@web/gen/banda/v1/banda_pb.js';
 import { inbox, usePeople } from '@/state/inbox';
 import { openHref } from '@/state/links';
 import { useStore } from '@/state/store';
@@ -19,7 +19,7 @@ export function EventLine({ item }: { item: Item }) {
 		const { before, subject, after, href } = mention;
 		const [icon, tone] = lookOf(item);
 		return (
-			<Line icon={icon} iconTone={tone} mark={item.kind === 'lineage' && <StatusDot status={item.update.status} />} href={href}>
+			<Line icon={icon} iconTone={tone} mark={item.kind === 'lineageUpdate' && <StatusDot status={item.value.status} />} href={href}>
 				{before}
 				{!!subject && <Text kind="sub" weight="600">{subject}</Text>}
 				{after}
@@ -29,10 +29,12 @@ export function EventLine({ item }: { item: Item }) {
 	switch (item.kind) {
 		case 'turn':
 			return <Divider text={lineText(item, name)} tone={item.turn.isError ? 'destructive' : 'muted'} diff={item.diff && !item.turn.isError} />;
-		case 'push':
-			return item.unavailable ? <NoPush text={item.text} /> : <Divider text={lineText(item, name)} tone={item.pushed ? 'muted' : 'warning'} />;
+		case 'autoPush': {
+			const { state, detail } = item.value;
+			return state === AutoPushState.UNAVAILABLE ? <NoPush text={detail} /> : <Divider text={lineText(item, name)} tone={state === AutoPushState.PUSHED ? 'muted' : 'warning'} />;
+		}
 		case 'notice':
-			return <Notice text={item.text} />;
+			return <Notice text={item.value.text} />;
 	}
 	return <Divider text={lineText(item, name)} />;
 }
@@ -49,13 +51,13 @@ function lookOf(item: Item): Look {
 	switch (item.kind) {
 		case 'overlap':
 			return ['exclamationmark.triangle', 'warning'];
-		case 'port':
+		case 'portOpened':
 			return ['macwindow'];
-		case 'fork':
+		case 'forkNote':
 			return ['arrow.triangle.branch'];
-		case 'pullRequest': {
-			const p = item.changed.pullRequest!;
-			if (item.changed.change.startsWith('checks_')) return p.checks === ChecksState.FAILING ? failing : ['checkmark.circle', 'success'];
+		case 'pullRequestChanged': {
+			const p = item.value.pullRequest!;
+			if (item.value.change.startsWith('checks_')) return p.checks === ChecksState.FAILING ? failing : ['checkmark.circle', 'success'];
 			return pulls[p.state] ?? ['arrow.triangle.pull', 'success'];
 		}
 	}

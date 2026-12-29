@@ -11,10 +11,28 @@
 	import { api } from '#lib/api.js';
 	import type { Tool } from '#lib/events.js';
 	import { icons } from '#lib/tool-icons.js';
-	import { describe, diff, exitCode, input, lines } from '#lib/tools.js';
+	import { describe, diff, exitCode, inFull, input, lines } from '#lib/tools.js';
 	import Self from './tool-call.svelte';
 
-	let { tool }: { tool: Tool } = $props();
+	let { tool: streamed }: { tool: Tool } = $props();
+
+	// The stream cuts large inputs and outputs; this loads both events in full.
+	let whole = $state.raw<Pick<Tool, 'call' | 'result'>>();
+	const tool = $derived({ ...streamed, ...whole, result: whole?.result ?? streamed.result });
+	const cut = $derived(streamed.cut && (!whole || (!whole.result && !!streamed.result))); // a result that came later may be cut again
+	let loading = $state(false);
+	let error = $state('');
+	async function loadAll() {
+		loading = true;
+		error = '';
+		try {
+			whole = await inFull(streamed, async (seq) => (await api.history({ threadId: page.params.id!, beforeSeq: seq + 1n, limit: 1, full: true })).events[0]);
+			full = true;
+		} catch (e) {
+			error = (e as Error).message;
+		}
+		loading = false;
+	}
 
 	const name = $derived(tool.call.name);
 	const result = $derived(tool.result);
@@ -28,26 +46,6 @@
 	const FOLD = 20;
 	let full = $state(false);
 
-	// The stream cuts large inputs and outputs; this loads both events in full.
-	let loading = $state(false);
-	let error = $state('');
-	async function loadAll() {
-		loading = true;
-		try {
-			for (const seq of [tool.seq, tool.resultSeq]) {
-				if (!seq) continue;
-				const [e] = (await api.history({ threadId: page.params.id!, beforeSeq: seq + 1n, limit: 1, full: true })).events;
-				if (e?.kind.case === 'toolCall') tool.call = e.kind.value;
-				if (e?.kind.case === 'toolResult') tool.result = e.kind.value;
-			}
-			tool.cut = false;
-			full = true;
-			error = '';
-		} catch (e) {
-			error = (e as Error).message;
-		}
-		loading = false;
-	}
 	const tone = (l: string) =>
 		l === '@@'
 			? 'text-muted-foreground'
@@ -89,7 +87,7 @@
 		{/if}
 		<ChevronRightIcon class="size-3.5 shrink-0 text-muted-foreground transition-transform {open ? 'rotate-90' : ''}" />
 	{/snippet}
-	{#if tool.cut}
+	{#if cut}
 		<button class="px-1 text-xs text-muted-foreground hover:text-foreground" disabled={loading} onclick={loadAll}>
 			{loading ? 'Loading…' : 'Cut at 4 KB · load all'}
 		</button>

@@ -123,7 +123,7 @@ mobile/
 - The native bars take light or dark from the navigation's `ThemeProvider` (`src/app/_layout.tsx`), not from the system.
 - What an agent wrote is not trusted: its links open through `openHref`, a preview's page runs in a web view that gets no token and no way into the app, and the terminal's web view only draws bytes and reports keys. A picture from another site, which would learn who looks, loads once tapped. What a tool was called with may have any shape: read it through `src/lib/tools.ts`, which turns it into text.
 - The stream cuts a tool call's strings at 4 KB. An approval shows the request's own input (`asked` in `tools.ts`), and says so when it shows only the start of it.
-- `events.ts` changes the chat in place. The chat store gives React a new wrapper for each item whose content changed and the same one otherwise (`src/state/chat-view.ts`), so a long chat re-renders only what changed.
+- `events.ts` replaces an item when it changes and keeps the others, so a long chat re-renders only what changed.
 - Colors come from `src/ui/theme.ts`, never from a literal in a screen.
 - Components read a store with `useStore(store, pick)`. The React Compiler is on: it memoizes by itself (no `useMemo` or `useCallback` for speed), and it knows a hook only by a name like `useX`; it would cache a method such as `store.use()`.
 - Errors use the API's sentence, next to what failed, with the action that fixes it (principle 7).

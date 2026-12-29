@@ -6,7 +6,7 @@ import { api } from '@/api/client';
 import { Output } from '@/features/cards';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { fixable, itemsOf } from '@/state/thread';
+import { fixable } from '@/state/thread';
 import { Button, Card, Column, ErrorText, Icon, Row, space, Text, useCall } from '@/ui';
 import { useOpen, useOwner } from './open';
 
@@ -18,7 +18,7 @@ export function Stopped() {
 	const { id, state } = useOpen();
 	const owner = useOwner();
 	const { name } = usePeople();
-	const { reason, step, ownerId, onrepo } = useStore(state, (s) => ({ reason: s.reason, step: failedStep(itemsOf(s), s.reason), ownerId: s.thread?.ownerId ?? '', onrepo: fixable(s) }));
+	const { reason, step, ownerId, onrepo } = useStore(state, (s) => ({ reason: s.reason, step: failedStep(s.rows, s.reason), ownerId: s.thread?.ownerId ?? '', onrepo: fixable(s) }));
 	const { busy, error, run } = useCall();
 	const says = !owner
 		? `Only ${name(ownerId)} can retry this thread.`

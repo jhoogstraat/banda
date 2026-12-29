@@ -16,7 +16,7 @@
 	// The owner opens a pull request for the thread's pushed branch, prefilled from the thread's title and the
 	// agent's last reply (summary), with reviewers and labels from the repository's lists, or links the one
 	// already open for the branch.
-	let { open = $bindable(false), thread, summary, ondone }: { open: boolean; thread: Thread; summary: string; ondone: () => void } = $props();
+	let { open = $bindable(false), thread, summary }: { open: boolean; thread: Thread; summary: string } = $props();
 
 	let title = $state('');
 	let body = $state('');
@@ -42,7 +42,6 @@
 		try {
 			await call();
 			open = false;
-			ondone();
 		} catch (err) {
 			error = ConnectError.from(err).rawMessage;
 		} finally {

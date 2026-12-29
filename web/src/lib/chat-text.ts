@@ -29,30 +29,31 @@ export const lineageVerb = { [Status.STARTING]: 'was spawned', [Status.AWAITING_
 
 /** An event that is one line across the chat, as a sentence; '' for the kinds that show more than a line. */
 export function lineText(item: Item, name: Name): string {
+	const who = name(item.actor);
 	switch (item.kind) {
 		case 'turn':
 			return item.turn.isError ? `Turn failed: ${item.turn.error}` : `Turn finished in ${took(Number(item.turn.durationMs))} · ${usd(item.turn.costUsd)}`;
-		case 'push':
-			return item.text.replaceAll('`', '');
-		case 'mode': {
-			const who = name(item.actor);
-			if (item.reason) return `Chat mode: ${who} ${item.reason}, so the agent answers only @agent`;
-			if (item.actor !== 'system') return item.mode === Mode.CHAT ? `${who} switched to chat mode` : `${who} switched back to agent mode`;
-			return item.mode === Mode.CHAT ? 'Chat mode on' : 'Agent mode';
+		case 'autoPush':
+			return item.value.detail.replaceAll('`', '');
+		case 'modeChanged': {
+			const { mode, reason } = item.value;
+			if (reason) return `Chat mode: ${who} ${reason}, so the agent answers only @agent`;
+			if (item.actor !== 'system') return mode === Mode.CHAT ? `${who} switched to chat mode` : `${who} switched back to agent mode`;
+			return mode === Mode.CHAT ? 'Chat mode on' : 'Agent mode';
 		}
-		case 'settings': {
+		case 'agentSettings': {
 			// The event has the model and effort if they changed, the profile if it did.
-			const s = item.settings;
-			return `${name(item.actor)} switched to ${[s.model && `${s.model} · ${s.effort}`, s.profile && profileLabel(s.profile)].filter(Boolean).join(' · ')}`;
+			const s = item.value;
+			return `${who} switched to ${[s.model && `${s.model} · ${s.effort}`, s.profile && profileLabel(s.profile)].filter(Boolean).join(' · ')}`;
 		}
-		case 'repo':
-			return item.repo.repoUrl ? `${name(item.actor)} added ${projectName(item.repo.repoUrl)} · ${item.repo.baseBranch}` : `${name(item.actor)} removed the repository`;
-		case 'renamed':
-			return `${name(item.actor)} renamed this thread to ${item.title}`;
-		case 'permissionMode':
-			return `${item.actor === 'agent' ? 'The agent' : name(item.actor)} switched to ${permissionLabel(item.mode)}`;
-		case 'revoked':
-			return `${name(item.actor)} no longer always allows ${ruleLabel(item.rule)}`;
+		case 'repoAdded':
+			return item.value.repoUrl ? `${who} added ${projectName(item.value.repoUrl)} · ${item.value.baseBranch}` : `${who} removed the repository`;
+		case 'threadRenamed':
+			return `${who} renamed this thread to ${item.value.title}`;
+		case 'permissionModeChanged':
+			return `${item.actor === 'agent' ? 'The agent' : who} switched to ${permissionLabel(item.value.mode)}`;
+		case 'permissionRevoked':
+			return `${who} no longer always allows ${ruleLabel(item.value.rule)}`;
 	}
 	return '';
 }
@@ -61,21 +62,21 @@ export function lineText(item: Item, name: Name): string {
 export type Mention = { before?: string; subject?: string; after?: string; href?: string };
 export function mentionLine(item: Item, name: Name, threadId: string): Mention | undefined {
 	switch (item.kind) {
-		case 'lineage': {
-			const { title, status, text, threadId: child } = item.update;
+		case 'lineageUpdate': {
+			const { title, status, text, threadId: child } = item.value;
 			const by = status === Status.STARTING && item.actor !== 'agent' ? ` by ${name(item.actor)}` : '';
 			return { subject: title, after: ` ${lineageVerb[status] ?? ''}${by}${text ? `: ${text}` : ''}`, href: `/t/${child}` };
 		}
 		case 'overlap': {
-			const o = item.overlap;
+			const o = item.value;
 			return { before: 'Now overlaps with ', subject: o.title || 'Untitled thread', after: ` by ${name(o.ownerId)}: ${o.paths.join(', ')}`, href: `/t/${o.threadId}` };
 		}
-		case 'pullRequest':
-			return { before: `${changeText(item.changed, item.actor === 'system' ? '' : name(item.actor))}: `, subject: item.changed.pullRequest!.title, href: `/t/${threadId}/pull` };
-		case 'port':
-			return { before: `${item.port.process || 'Something'} is listening on :${item.port.port}`, href: `/t/${threadId}/browser?port=${item.port.port}` };
-		case 'fork': {
-			const { note: n } = item;
+		case 'pullRequestChanged':
+			return { before: `${changeText(item.value, item.actor === 'system' ? '' : name(item.actor))}: `, subject: item.value.pullRequest!.title, href: `/t/${threadId}/pull` };
+		case 'portOpened':
+			return { before: `${item.value.process || 'Something'} is listening on :${item.value.port}`, href: `/t/${threadId}/browser?port=${item.value.port}` };
+		case 'forkNote': {
+			const n = item.value;
 			const who = name(item.actor);
 			if (n.threadId === threadId) return { before: `${who} picked this try.` };
 			return { before: `${who} ${n.picked ? 'picked another try' : `forked this after turn ${n.turn}`}: `, subject: n.title, href: `/t/${n.threadId}` };

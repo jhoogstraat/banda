@@ -248,7 +248,6 @@ test('a thread still loading shows no empty thread, and the team no empty person
 	const page = await alice.page();
 	let release = () => {};
 	const held = new Promise<void>((r) => (release = r));
-	await page.route('**/GetThread', async (route) => (await held, route.continue()));
 	await page.route('**/WatchThread', async (route) => (await held, route.continue()));
 	await page.goto(`/t/${t.id}`);
 	await expect(page.getByRole('button', { name: 'Toggle right pane' })).toBeVisible();

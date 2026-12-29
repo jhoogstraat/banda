@@ -28,24 +28,34 @@
 	import Button from '#lib/ui/button.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { api } from '#lib/api.js';
+	import { repoFixable } from '#lib/chat-text.js';
 	import { message, reviewText } from '#lib/compose.js';
 	import type { Comment } from '#lib/diff.js';
-	import { apply, itemAt, newChat, prepend, typingNow, type Chat, type Item } from '#lib/events.js';
-	import { SetupState, Status, type Attachment, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { apply, itemAt, newChat, older, typingNow, type ItemOf } from '#lib/events.js';
+	import { Status, type Attachment, type Event, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { ui, visited } from '#lib/shortcuts.svelte.js';
-	import { threads, userName } from '#lib/threads.svelte.js';
+	import { keepOpen } from '#lib/stream.js';
+	import { meet, threads, userName } from '#lib/threads.svelte.js';
 
 	// The layout re-creates this page for every thread, so the id never changes.
 	const id = page.params.id!;
 	visited(id);
 
 	let thread = $state<Thread>();
-	const chat = $state<Chat>(newChat());
+	// Events fold into `latest`; the page shows it as `chat` a moment later, so a burst (a replay, streamed words) is one render.
+	const latest = newChat();
+	let chat = $state.raw({ ...latest });
+	const items = $derived(chat.items);
+	let showing: ReturnType<typeof setTimeout> | undefined;
+	function showChat() {
+		clearTimeout(showing);
+		showing = undefined;
+		chat = { ...latest };
+	}
 	// Opening replays only the last TAIL events; older ones load a page at a time when scrolling up.
 	const TAIL = 500;
 	const PAGE = 500;
-	let oldest = $state(0n); // the oldest loaded event's seq; history starts at 1
 	let loadingOlder = $state(false);
 	let scroller = $state<HTMLElement | null>(null);
 	// The right pane opens when asked for, or for the first port that starts listening while the page is open.
@@ -53,8 +63,8 @@
 	let tab = $state('diff');
 	let previewPort = $state<number>();
 	let autoOpened = false;
-	// Events after the replay: the first presence event follows it (the server sends it on joining).
-	let live = $state(false);
+	// The replay is over: the first presence event follows it (the server sends it on joining), and has at least me.
+	const live = $derived(chat.present.length > 0);
 	const mobile = new IsMobile();
 	let asked = $state<Asked>(); // the dialog that is open
 	// Bumped when the diff changed, for the Diff and Files tabs. Not by the replay: they load what is current.
@@ -69,17 +79,13 @@
 	let offline = $state(false);
 	// GetThread said there is no such thread (or none the viewer may open).
 	let missing = $state(false);
-	// Why the thread couldn't be loaded yet; retried every 2 s, or now from the page.
+	// Why the thread couldn't be loaded yet; the stream tries again by itself, or at once with `restart`.
 	let loadError = $state('');
+	let restart = () => {};
 	const failed = $derived(!thread && !!loadError);
-	let closed = false;
+	const ctrl = new AbortController(); // ends with the page
 	const owner = $derived(!!threads.me && threads.me.id === thread?.ownerId);
-	// The repository's checkout failed (a wrong URL or base branch): the owner may still change or remove it.
-	const repoFixable = $derived.by(() => {
-		if (!owner || thread?.status !== Status.ERRORED || !thread.repoUrl || !reason.startsWith('Setup failed')) return false;
-		const setup = chat.items.findLast((i) => i.kind === 'setup');
-		return setup?.kind === 'setup' && setup.steps.some((s) => s.id === 'checkout' && s.state === SetupState.FAILED);
-	});
+	const fixable = $derived(repoFixable(thread, threads.me?.id, items, reason));
 	// Ticks so typing expires; `others` drops the viewer from presence and typing.
 	let now = $state(Date.now());
 	const others = (ids: string[]) => ids.filter((u) => u !== threads.me?.id);
@@ -110,30 +116,6 @@
 		focus = c;
 	}
 
-	// A failed load tries again: a quiet thread sends no event that would refresh it. Before the thread
-	// first loads, the page shows the failure instead of an empty thread; after, the composer's error line.
-	async function load() {
-		clearTimeout(timer);
-		try {
-			thread = await api.getThread({ threadId: id });
-			if (error === loadError) error = '';
-			loadError = '';
-		} catch (e) {
-			const code = ConnectError.from(e).code;
-			if (code === Code.NotFound || code === Code.PermissionDenied) return void (missing = true);
-			loadError = (e as Error).message;
-			if (thread) error = loadError;
-			if (!closed) timer = setTimeout(load, 2000);
-		}
-	}
-
-	// Coalesces the burst of status events that a replay produces into one GetThread.
-	let timer: ReturnType<typeof setTimeout>;
-	const refresh = () => {
-		clearTimeout(timer);
-		timer = setTimeout(load, 200);
-	};
-
 	// Marks the thread read while it is on screen, after a burst of events or when the tab comes back.
 	let readTimer: ReturnType<typeof setTimeout>;
 	const markRead = () => {
@@ -141,7 +123,7 @@
 		readTimer = setTimeout(() => {
 			if (document.hidden) return;
 			api.setView({ threadId: id, read: true }).catch(() => {});
-			localStorage.setItem(seenKey, String(chat.seq));
+			localStorage.setItem(seenKey, String(latest.seq));
 		}, 500);
 	};
 
@@ -153,7 +135,7 @@
 	$effect(() => {
 		if (!live || marked) return;
 		marked = true;
-		if (!seen || seen < oldest || page.url.hash) return;
+		if (!seen || seen < chat.oldest || page.url.hash) return;
 		newFrom = chat.items.find((i) => i.key > seen)?.key;
 		if (newFrom) setTimeout(() => document.querySelector(`[data-key="${newFrom}"]`)?.scrollIntoView({ block: 'start' }));
 	});
@@ -176,9 +158,9 @@
 		focus = { path, body: '', startLine: 0, endLine: 0, old: false, code: '' }; // no line: the file itself
 	});
 	$effect(() => {
-		if (target === undefined || !oldest) return;
-		if (target < oldest) {
-			loadOlder(Math.min(1000, Number(oldest - target) + 20)); // runs again once `oldest` moved
+		if (target === undefined || !chat.oldest) return;
+		if (target < chat.oldest) {
+			loadOlder(Math.min(1000, Number(chat.oldest - target) + 20)); // runs again once it is loaded
 			return;
 		}
 		const i = itemAt(chat, target);
@@ -191,56 +173,51 @@
 	});
 
 	async function watch(signal: AbortSignal) {
-		let seq = 0n;
-		while (!signal.aborted && !missing) {
-			chat.streaming = ''; // deltas are not replayed, drop a half-finished bubble
-			try {
-				for await (const { event } of api.watchThread({ threadId: id, afterSeq: seq, tail: TAIL }, { signal })) {
-					if (!event) continue;
-					offline = false;
-					if (event.context) {
-						apply(chat, event);
-						continue;
-					}
-					if (event.seq) {
-						if (!oldest) oldest = event.seq;
-						seq = event.seq;
-						markRead();
-					}
-					apply(chat, event);
-					if (event.kind.case === 'presenceChanged') live = true;
-					// On phones the pane covers the chat: only the link in the chat opens it there.
-					if (event.kind.case === 'portOpened' && live && !autoOpened && !paneOpen && !mobile.current) {
-						autoOpened = true;
-						show('browser', event.kind.value.port);
-					}
-					if (event.kind.case === 'diffChanged' && live) diffVersion++;
-					if (event.kind.case === 'lineageUpdate') lineage++;
-					if (event.kind.case === 'pullRequestChanged') {
-						prVersion++;
-						refresh();
-					}
-					if (event.kind.case === 'statusChanged') reason = event.kind.value.reason;
-					if (['diffChanged', 'statusChanged', 'modeChanged', 'turnRequest', 'turnRequestResolved', 'notice', 'agentSettings', 'permissionModeChanged', 'permissionRequested', 'permissionResolved', 'forkNote', 'permissionRevoked', 'autoPush', 'overlap', 'handoffOffered', 'handoffResolved', 'repoAdded', 'threadRenamed'].includes(event.kind.case!)) refresh();
-				}
-			} catch {
-				if (signal.aborted) return;
+		latest.streaming = ''; // deltas are not replayed, drop a half-finished bubble
+		try {
+			for await (const { event, thread: changed } of api.watchThread({ threadId: id, afterSeq: latest.seq, tail: TAIL }, { signal })) {
+				offline = false;
+				if (changed) thread = changed;
+				if (event) hear(event);
 			}
-			offline = !missing;
-			await new Promise((r) => setTimeout(r, 1000));
+		} catch (e) {
+			const { code, rawMessage } = ConnectError.from(e);
+			if (code === Code.NotFound || code === Code.PermissionDenied) {
+				missing = true;
+				ctrl.abort(); // nothing to watch
+			} else loadError = rawMessage;
 		}
 	}
 
+	function hear(event: Event) {
+		const news = latest.present.length > 0;
+		apply(latest, event);
+		showing ??= setTimeout(showChat, news ? 16 : 50);
+		if (event.context) return;
+		if (event.seq) markRead();
+		meet([event.actor]);
+		const k = event.kind;
+		// On phones the pane covers the chat: only the link in the chat opens it there.
+		if (k.case === 'portOpened' && news && !autoOpened && !paneOpen && !mobile.current) {
+			autoOpened = true;
+			show('browser', k.value.port);
+		}
+		if (k.case === 'diffChanged' && news) diffVersion++;
+		if (k.case === 'lineageUpdate') lineage++;
+		if (k.case === 'pullRequestChanged') prVersion++;
+		if (k.case === 'statusChanged') reason = k.value.reason;
+	}
+
 	async function loadOlder(limit = PAGE) {
-		if (loadingOlder || oldest <= 1n || !scroller) return;
+		if (loadingOlder || latest.oldest <= 1n || !scroller) return;
 		loadingOlder = true;
 		try {
-			const { events } = await api.history({ threadId: id, beforeSeq: oldest, limit });
+			const { events } = await api.history({ threadId: id, beforeSeq: latest.oldest, limit });
 			const el = scroller;
 			const height = el.scrollHeight;
 			const top = el.scrollTop;
-			prepend(chat, events);
-			oldest = events[0]?.seq ?? 1n;
+			older(latest, events);
+			showChat();
 			await tick();
 			// Keep what the reader sees in place, unless the browser's scroll anchoring already did.
 			if (el.scrollTop === top) el.scrollTop = top + el.scrollHeight - height;
@@ -261,15 +238,15 @@
 	};
 
 	$effect(() => {
-		const ctrl = new AbortController();
-		load();
-		watch(ctrl.signal);
+		keepOpen(ctrl.signal, watch, () => (offline = true), (now) => {
+			restart = now;
+			return () => {};
+		});
 		const tick = setInterval(() => (now = Date.now()), 1000);
 		return () => {
-			closed = true;
 			ctrl.abort();
-			clearTimeout(timer);
 			clearTimeout(readTimer);
+			clearTimeout(showing);
 			clearInterval(tick);
 		};
 	});
@@ -278,18 +255,17 @@
 		try {
 			await call;
 			error = '';
-			refresh();
 			return true;
 		} catch (e) {
 			error = (e as Error).message;
-			refresh(); // drops what the page showed ahead of the call (the model chip)
 			return false;
 		}
 	}
 
-	function setAgent(change: { model?: string; effort?: string; profile?: string }) {
+	async function setAgent(change: { model?: string; effort?: string; profile?: string }) {
+		const was = $state.snapshot(thread!);
 		Object.assign(thread!, change); // the chip shows the choice right away
-		act(api.updateThread({ threadId: id, ...change }));
+		if (!(await act(api.updateThread({ threadId: id, ...change })))) Object.assign(thread!, { model: was.model, effort: was.effort, profile: was.profile });
 	}
 	// Shared by the buttons and the command palette.
 	// The agent's latest reply: a pull request's description to start from.
@@ -314,7 +290,7 @@
 	const togglePane = () => (paneOpen = !paneOpen);
 	const ask = (dialog: Asked) => (asked = dialog);
 	const close = () => (asked = undefined);
-	const actions = $derived(thread ? threadActions(thread, owner, repoFixable, { act, ask, show, togglePane }) : []);
+	const actions = $derived(thread ? threadActions(thread, owner, fixable, { act, ask, show, togglePane }) : []);
 	$effect(() => {
 		ui.commands = actions;
 		// When the next thread page has already registered its own, leave them.
@@ -327,7 +303,7 @@
 
 	let composer = $state<Composer>();
 	// Use as draft: the proposal's text and files go into the composer, its comments join the pending review there, as copies to edit.
-	function draft({ text, review, attachments }: Extract<Item, { kind: 'message' }>) {
+	function draft({ text, review, attachments }: ItemOf<'message'>) {
 		const comments = review.map(({ path, startLine, endLine, old, code, body }) => ({ path, startLine, endLine, old, code, body }));
 		pending = [...pending, ...comments.filter((c) => !pending.some((p) => JSON.stringify(p) === JSON.stringify(c)))];
 		composer?.useAsDraft(text, attachments);
@@ -336,7 +312,6 @@
 	async function send(text: string, attachments: Attachment[]) {
 		const review = $state.snapshot(pending);
 		await api.sendMessage({ threadId: id, message: { ...post(review.length ? reviewText(text, toAgent) : text, review), attachments } });
-		refresh();
 		typedAt = 0;
 		if (review.length) {
 			pending = [];
@@ -359,14 +334,14 @@
 		<LoadState title="Thread not found" description="It doesn't exist, it was deleted, or the link is wrong." />
 	{:else if failed}
 		<PageHeader />
-		<LoadState title="Couldn't load this thread" description={loadError} retry={load} />
+		<LoadState title="Couldn't load this thread" description={loadError} retry={() => restart()} />
 	{:else}
-		<ThreadHeader {thread} {owner} offline={offline && !missing} {here} {actions} {act} {ask} {show} {togglePane} {paneOpen} />
+		<ThreadHeader {thread} {owner} {offline} {here} {actions} {act} {ask} {show} {togglePane} {paneOpen} />
 		<SubThreads threadId={id} version={lineage} />
 		<Overlaps overlaps={thread?.overlaps ?? []} />
 
 		<Scroller bind:ref={scroller} onscroll={onScroll}>
-			{#if oldest > 1n}
+			{#if chat.oldest > 1n}
 				<Button variant="ghost" size="sm" class="self-center text-muted-foreground" disabled={loadingOlder} onclick={() => loadOlder()}>
 					{#if loadingOlder}<LoaderIcon class="size-4 shrink-0 animate-spin" /> Loading earlier messages…{:else}Load earlier messages{/if}
 				</Button>
@@ -384,7 +359,7 @@
 					{/each}
 				</div>
 			{/if}
-			{#each chat.items as item (item.key)}
+			{#each items as item (item.key)}
 				{#if item.key === newFrom}
 					<div role="separator" class="flex items-center gap-3 text-xs font-medium text-info-foreground">
 						<div class="h-px flex-1 bg-info/40"></div>
@@ -421,7 +396,7 @@
 			{:else if thread?.status === Status.SUSPENDED}
 				<div class="flex items-center gap-2 text-sm text-muted-foreground"><PauseIcon class="size-4" /> Environment paused. Sending a message resumes it.</div>
 			{:else if thread?.status === Status.ERRORED}
-				<ThreadError {thread} {owner} {reason} {chat} retry={() => act(retry(thread!))} onterminal={() => show('terminal')} onrepo={repoFixable ? () => ask('repo') : undefined} />
+				<ThreadError {thread} {owner} {reason} {chat} retry={() => act(retry(thread!))} onterminal={() => show('terminal')} onrepo={fixable ? () => ask('repo') : undefined} />
 			{:else if live && !chat.items.length}
 				<h3 class="p-8 text-center text-sm font-medium">No messages yet</h3>
 			{/if}
@@ -448,4 +423,4 @@
 {:else if thread && asked === 'rename'}
 	<RenameDialog {thread} onclose={close} />
 {/if}
-{#if thread}<PullRequestDialog bind:open={() => asked === 'pull', (open) => !open && close()} {thread} summary={lastReply} ondone={refresh} />{/if}
+{#if thread}<PullRequestDialog bind:open={() => asked === 'pull', (open) => !open && close()} {thread} summary={lastReply} />{/if}

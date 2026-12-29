@@ -6,7 +6,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { api } from '#lib/api.js';
 	import { answerOf, freeVotes, permissionOutcome, questionsOf, voters, type Question } from '#lib/chat-text.js';
-	import type { Item } from '#lib/events.js';
+	import type { ItemOf } from '#lib/events.js';
 	import { PermissionDecision } from '#lib/gen/banda/v1/banda_pb.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 
@@ -19,7 +19,7 @@
 		ownerName,
 		act
 	}: {
-		item: Extract<Item, { kind: 'permission' }>;
+		item: ItemOf<'permission'>;
 		threadId: string;
 		can: boolean;
 		ownerName: string;

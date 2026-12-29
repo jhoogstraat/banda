@@ -60,10 +60,11 @@
 		if (noRepo && tab === 'diff') tab = 'files';
 		opened[tab] = true;
 	});
-	// Loaded while the pane is open, and again whenever it changed.
+	// Loaded once the pane is open, and again whenever it changed.
 	let diff = $state<string>();
 	$effect(() => {
 		diffVersion;
+		if (!open || noRepo) return;
 		const ctrl = new AbortController();
 		let retry: ReturnType<typeof setTimeout>;
 		const load = () =>

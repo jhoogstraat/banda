@@ -11,6 +11,7 @@
 	import { NativeSelect, NativeSelectOption } from '#lib/components/ui/native-select/index.js';
 	import { api } from '#lib/api.js';
 	import { pickPort } from '#lib/preview.js';
+	import { keepOpen } from '#lib/stream.js';
 	import { Status, type PreviewPort } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// The app running in the thread's environment, framed from the preview origin (see internal/api/preview.go).
@@ -28,22 +29,17 @@
 
 	$effect(() => {
 		const ctrl = new AbortController();
-		const signal = ctrl.signal;
-		(async () => {
-			while (!signal.aborted) {
-				try {
-					for await (const res of api.previewWatch({ threadId }, { signal })) {
-						if (res.running === undefined) continue; // a keepalive
-						[running, ports, error] = [res.running, res.ports, ''];
-						if (!ports.some((p) => p.port === port)) port = pickPort(ports);
-					}
-				} catch (e) {
-					if (signal.aborted) return;
-					error = ConnectError.from(e).rawMessage;
+		keepOpen(ctrl.signal, async (signal) => {
+			try {
+				for await (const res of api.previewWatch({ threadId }, { signal })) {
+					if (res.running === undefined) continue; // a keepalive
+					[running, ports, error] = [res.running, res.ports, ''];
+					if (!ports.some((p) => p.port === port)) port = pickPort(ports);
 				}
-				await new Promise((r) => setTimeout(r, 2000));
+			} catch (e) {
+				if (!signal.aborted) error = ConnectError.from(e).rawMessage;
 			}
-		})();
+		});
 		return () => ctrl.abort();
 	});
 

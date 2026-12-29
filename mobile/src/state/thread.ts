@@ -4,11 +4,10 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { useFocusEffect } from 'expo-router';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
-import { apply, itemAt, newChat, prepend, type Chat } from '@web/events.ts';
+import { apply, itemAt, newChat, older, type Chat, type Item } from '@web/events.ts';
 import { Mode, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { repoFixable } from '@web/chat-text.ts';
 import { retryText } from '@web/compose.ts';
-import { rows, type Row } from './chat-view';
 import { inbox } from './inbox';
 import { seen } from './prefs';
 import { createStore, type Store } from './store';
@@ -24,7 +23,7 @@ export type ThreadState = {
 	thread?: Thread;
 	/** The stream sent `thread`: it is no longer the list's copy. */
 	loaded?: boolean;
-	rows: Row[];
+	rows: Item[];
 	streaming: string;
 	plan: PlanItem[];
 	commands: SlashCommand[];
@@ -94,20 +93,21 @@ export class OpenThread {
 			const s = this.state.get();
 			let newFrom = s.newFrom;
 			if (s.live && !newFrom && this.seen) {
-				if (this.seen >= Number(s.oldest)) newFrom = c.items.find((i) => i.key > this.seen)?.key;
+				if (this.seen >= Number(c.oldest)) newFrom = c.items.find((i) => i.key > this.seen)?.key;
 				this.seen = 0; // marked once, on opening
 			}
 			this.state.set({
 				ready: s.live,
 				newFrom,
-				rows: rows(c, s.rows),
+				oldest: c.oldest,
+				rows: c.items,
 				streaming: c.streaming,
 				plan: c.plan,
 				commands: c.commands,
 				retry: retryText(c.retry),
 				waiting: c.waiting,
 				present: c.present,
-				typing: { ...c.typing }
+				typing: c.typing
 			});
 		}, this.state.get().live ? 50 : 150);
 	};
@@ -115,13 +115,12 @@ export class OpenThread {
 	private watch() {
 		this.watching = true;
 		const { chat, state } = this;
-		let seq = 0n;
 		keepOpen(
 			this.ctrl.signal,
 			async (signal) => {
 				chat.streaming = ''; // deltas aren't replayed: drop a half-finished text
 				try {
-					for await (const { event, thread } of api.watchThread({ threadId: this.id, afterSeq: seq, tail: TAIL }, { signal })) {
+					for await (const { event, thread } of api.watchThread({ threadId: this.id, afterSeq: chat.seq, tail: TAIL }, { signal })) {
 						state.set({ offline: false });
 						if (thread) {
 							this.sent = thread;
@@ -131,11 +130,7 @@ export class OpenThread {
 						apply(chat, event);
 						this.flush();
 						if (event.context) continue;
-						if (event.seq) {
-							if (!state.get().oldest) state.set({ oldest: event.seq });
-							seq = event.seq;
-							this.markRead();
-						}
+						if (event.seq) this.markRead();
 						const kind = event.kind;
 						if (kind.case === 'presenceChanged') state.set({ live: true });
 						if (kind.case === 'diffChanged' && state.get().live) state.set({ diff: state.get().diff + 1 }); // not by the replay: what loads it gets the current one
@@ -172,8 +167,8 @@ export class OpenThread {
 		this.state.set({ loadingOlder: true });
 		try {
 			const { events } = await api.history({ threadId: this.id, beforeSeq: oldest, limit });
-			prepend(this.chat, events);
-			this.state.set({ oldest: events[0]?.seq ?? 1n, rows: rows(this.chat, this.state.get().rows) });
+			older(this.chat, events);
+			this.state.set({ oldest: this.chat.oldest, rows: this.chat.items });
 		} catch (e) {
 			this.state.set({ error: errorText(e) });
 		} finally {
@@ -268,6 +263,5 @@ export const closeThreads = () => [...open.values()].forEach((t) => t.close());
 
 export const isOwner = (t?: Thread) => !!t && t.ownerId === inbox.get().me?.id;
 
-export const itemsOf = (s: ThreadState) => s.rows.map((r) => r.item);
 /** I may still change or remove the thread's repository: it was never checked out. */
-export const fixable = (s: ThreadState) => repoFixable(s.thread, inbox.get().me?.id, itemsOf(s), s.reason);
+export const fixable = (s: ThreadState) => repoFixable(s.thread, inbox.get().me?.id, s.rows, s.reason);

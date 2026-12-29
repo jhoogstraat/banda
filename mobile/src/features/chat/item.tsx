@@ -18,10 +18,10 @@ import { Steps } from './tool';
 export const FeedItem = memo(function FeedItem({ row: { row, live }, flash }: { row: FeedRow; flash: boolean }) {
 	const isNew = useStore(useOpen().state, (s) => s.newFrom === row.key);
 	return (
-		<View style={[styles.row, { paddingTop: spaceAbove(row.item) }]}>
+		<View style={[styles.row, { paddingTop: spaceAbove(row) }]}>
 			{isNew && <NewSince />}
 			<View style={[styles.item, flash && styles.flash]}>
-				<Content item={row.item} live={live} />
+				<Content item={row} live={live} />
 			</View>
 		</View>
 	);
@@ -36,11 +36,11 @@ function spaceAbove(item: Item) {
 		case 'permission':
 			return item.resolved ? space.xs : space.m;
 		case 'steps':
-		case 'lineage':
+		case 'lineageUpdate':
 		case 'overlap':
-		case 'pullRequest':
-		case 'port':
-		case 'fork':
+		case 'pullRequestChanged':
+		case 'portOpened':
+		case 'forkNote':
 			return space.xs;
 		default:
 			return space.m;
@@ -88,7 +88,7 @@ function Request({ item }: { item: Extract<Item, { kind: 'request' | 'permission
 function ApproveAll({ last }: { last: bigint }) {
 	const open = useOpen();
 	const owner = useOwner();
-	const waiting = useStore(open.state, (s) => s.rows.flatMap(({ item: i }) => (i.kind === 'request' && !i.resolved ? [i.seq] : [])));
+	const waiting = useStore(open.state, (s) => s.rows.flatMap((i) => (i.kind === 'request' && !i.resolved ? [i.seq] : [])));
 	const { busy, error, run } = useCall();
 	if (!owner || waiting.length < 2 || waiting.at(-1) !== last) return null;
 	// In the order they were posted; stops at the first that fails.

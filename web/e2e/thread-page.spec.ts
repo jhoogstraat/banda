@@ -337,10 +337,10 @@ test('a thread page whose first loads fail (the thread, who is signed in) shows 
 	const alice = as('alice');
 	const t = await alice.ready();
 	const page = await alice.page();
-	// Longer than the replay's refresh: only a retry brings the thread. From the first load, however long
+	// Only a retry brings the thread. From the first load, however long
 	// the page takes to start (over 3 s on Actions).
 	let [down, failed] = [0, 0];
-	await page.route(/\/banda\.v1\.(ThreadService\/GetThread|UserService\/Me)$/, (route) => {
+	await page.route(/\/banda\.v1\.(ThreadService\/WatchThread|UserService\/Me)$/, (route) => {
 		down ||= Date.now() + 3000;
 		return Date.now() < down ? (failed++, route.fulfill({ status: 503, body: 'down' })) : route.fallback();
 	});
@@ -382,13 +382,13 @@ test('a thread that fails to load says why and loads on Try again', async ({ as 
 	const alice = as('alice');
 	const t = await alice.ready();
 	const page = await alice.page();
-	const getThread = /\/banda\.v1\.ThreadService\/GetThread$/;
-	await page.route(getThread, (route) => route.fulfill({ status: 503, body: 'down' }));
+	const watchThread = /\/banda\.v1\.ThreadService\/WatchThread$/;
+	await page.route(watchThread, (route) => route.fulfill({ status: 503, body: 'down' }));
 	await page.goto(`/t/${t.id}`);
 	await expect(page.getByRole('heading', { name: "Couldn't load this thread" })).toBeVisible();
 	await expect(composer(page)).toHaveCount(0);
-	await page.unroute(getThread);
-	// The page also tries again by itself every 2 s, and on a slow machine that can come first and take the button away.
+	await page.unroute(watchThread);
+	// The page also tries again by itself every second, and on a slow machine that can come first and take the button away.
 	await page.getByRole('button', { name: 'Try again' }).click({ timeout: 2000 }).catch(() => {});
 	await expect(page.getByRole('heading', { name: (await t.get()).title })).toBeVisible();
 	await expect(composer(page)).toBeVisible();

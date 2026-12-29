@@ -18,6 +18,7 @@
 	import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
 	import { Status, type RaceEntry, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { message, reviewText } from '#lib/compose.js';
+	import { keepOpen } from '#lib/stream.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { ago } from '#lib/utils.js';
 
@@ -70,29 +71,28 @@
 			} catch {}
 		}, 250);
 	}
-	async function watch(id: string, signal: AbortSignal) {
+	function watch(id: string, signal: AbortSignal) {
 		let seq = 0n;
-		while (!signal.aborted) {
-			try {
-				for await (const { event } of api.watchThread({ threadId: id, afterSeq: seq, tail: 1 }, { signal })) {
-					if (!event) continue;
-					if (event.seq) seq = event.seq;
-					const k = event.kind;
-					if (k.case === 'agentTextDelta') streaming[id] = (streaming[id] ?? '') + k.value.text;
-					if (k.case === 'agentText') streaming[id] = '';
-					if (['agentText', 'turnEnded', 'diffChanged', 'statusChanged', 'agentSettings', 'forkNote'].includes(k.case!)) refresh(id);
-				}
-			} catch {
-				if (signal.aborted) return;
+		keepOpen(signal, async (signal) => {
+			streaming[id] = ''; // deltas aren't replayed: drop a half-written reply
+			for await (const { event } of api.watchThread({ threadId: id, afterSeq: seq, tail: 1 }, { signal })) {
+				if (!event) continue;
+				if (event.seq) seq = event.seq;
+				const k = event.kind;
+				if (k.case === 'agentTextDelta') streaming[id] += k.value.text;
+				if (k.case === 'agentText') streaming[id] = '';
+				if (['agentText', 'turnEnded', 'diffChanged', 'statusChanged', 'agentSettings', 'forkNote'].includes(k.case!)) refresh(id);
 			}
-			await new Promise((r) => setTimeout(r, 1000));
-		}
+		});
 	}
 	const watched = $derived(entries.map((e) => e.thread!.id).join(','));
 	$effect(() => {
 		const ctrl = new AbortController();
 		for (const id of watched.split(',').filter(Boolean)) watch(id, ctrl.signal);
-		return () => ctrl.abort();
+		return () => {
+			ctrl.abort();
+			Object.values(timers).forEach(clearTimeout);
+		};
 	});
 
 	async function pick(id: string) {

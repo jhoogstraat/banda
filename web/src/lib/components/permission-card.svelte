@@ -11,7 +11,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { api } from '#lib/api.js';
 	import { permissionOutcome } from '#lib/chat-text.js';
-	import type { Item } from '#lib/events.js';
+	import type { ItemOf } from '#lib/events.js';
 	import { PermissionDecision, PermissionMode } from '#lib/gen/banda/v1/banda_pb.js';
 	import { narrowRule, ruleLabel } from '#lib/permissions.js';
 	import { userName } from '#lib/threads.svelte.js';
@@ -28,7 +28,7 @@
 		ownerName,
 		act
 	}: {
-		item: Extract<Item, { kind: 'permission' }>;
+		item: ItemOf<'permission'>;
 		threadId: string;
 		owner: boolean;
 		trusted: boolean;

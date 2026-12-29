@@ -34,8 +34,8 @@ assert.deepEqual(lines(undefined), []);
 // An approval shows the request's own input, whole, and once answered what it ran with.
 const cut = call('Bash', { command: 'echo a' });
 const req = { toolName: 'Bash', inputJson: '{"command":"echo a; rm b"}' };
-assert.equal(input(asked({ req, tool: cut } as never)).command, 'echo a; rm b');
-assert.equal(input(asked({ req, tool: cut, resolved: { updatedInputJson: '{"command":"echo c"}' } } as never)).command, 'echo c');
+assert.equal(input(asked({ req } as never)).command, 'echo a; rm b');
+assert.equal(input(asked({ req, resolved: { updatedInputJson: '{"command":"echo c"}' } } as never)).command, 'echo c');
 
 const q = { question: 'Which?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: 'the first' }] };
 assert.deepEqual(questionsOf(JSON.stringify({ questions: [q] })), [q]);

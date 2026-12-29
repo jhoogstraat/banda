@@ -4,8 +4,9 @@
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import Button from '#lib/ui/button.svelte';
+	import { failedStep } from '#lib/chat-text.js';
 	import type { Chat } from '#lib/events.js';
-	import { SetupState, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { userName } from '#lib/threads.svelte.js';
 
 	// Why an errored thread stopped, from its latest status change (`reason`) and, for a failed setup step,
@@ -21,11 +22,7 @@
 		onrepo
 	}: { thread: Thread; owner: boolean; reason: string; chat: Chat; retry: () => void; onterminal: () => void; onrepo?: () => void } = $props();
 
-	const step = $derived.by(() => {
-		if (!reason.startsWith('Setup failed')) return;
-		const setup = chat.items.findLast((i) => i.kind === 'setup');
-		return setup?.kind === 'setup' ? setup.steps.find((s) => s.state === SetupState.FAILED) : undefined;
-	});
+	const step = $derived(failedStep(chat.items, reason));
 	const tail = $derived(step?.output.trimEnd().split('\n').slice(-12).join('\n') ?? '');
 </script>
 

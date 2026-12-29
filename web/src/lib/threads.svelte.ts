@@ -5,6 +5,7 @@ import { type Decision, type Thread, type User } from './gen/banda/v1/banda_pb.j
 import { alerts, families, sectionOf, type Alert, type AlertKind, type Family, type Inbox } from './inbox';
 import { boardGroup as groupAt, projectOf, projectName, waitingFor } from './projects';
 import { show } from './show';
+import { keepOpen } from './stream';
 
 export { lastActive, noRepo, projectName, projectOf, type BoardGroups } from './projects';
 
@@ -43,6 +44,15 @@ export async function loadPeople() {
 	subscribePush();
 }
 
+// Someone who signed in for the first time since the people were loaded: their threads and posts need a name.
+const met = new Set<string>();
+export function meet(ids: string[]) {
+	const strangers = ids.filter((id) => !/^(agent|system)/.test(id) && !met.has(id) && !threads.users.some((u) => u.id === id));
+	if (!strangers.length || !threads.users.length) return;
+	strangers.forEach((id) => met.add(id)); // asked for once: who left Banda has no name to find
+	loadPeople().catch(() => strangers.forEach((id) => met.delete(id)));
+}
+
 // The thread on screen counts as read: the page marks it read as events arrive.
 export const unread = (t: Thread) => t.unread && page.params.id !== t.id;
 
@@ -57,26 +67,22 @@ export const waiting = (t: Thread) => waitingFor(t, threads.me?.id, userName);
 
 // Keeps the sidebar live: InboxWatch sends it whenever it changes. Reconnects
 // keep the last snapshot, so what changed while offline still notifies.
-export async function watchInbox(signal: AbortSignal) {
+export function watchInbox(signal: AbortSignal) {
 	let prev: Inbox | undefined;
 	let heard = Date.now();
-	while (!signal.aborted) {
-		try {
-			for await (const res of api.inboxWatch({}, { signal })) {
-				const asleep = Date.now() - heard > 60_000;
-				heard = Date.now();
-				if (res.loginNeeded === undefined) continue; // a keepalive
-				const was = prev;
-				prev = res;
-				Object.assign(threads, { list: res.threads, mentioned: res.mentioned, decisions: res.decisions, loginNeeded: res.loginNeeded });
-				// A page that slept (a phone's, in the background) doesn't repeat on waking what was pushed meanwhile.
-				if (was && !(asleep && threads.pushEndpoint)) alerts(was, res, userName).forEach(notify);
-			}
-		} catch {
-			if (signal.aborted) return;
+	keepOpen(signal, async (signal) => {
+		for await (const res of api.inboxWatch({}, { signal })) {
+			const asleep = Date.now() - heard > 60_000;
+			heard = Date.now();
+			if (res.loginNeeded === undefined) continue; // a keepalive
+			const was = prev;
+			prev = res;
+			Object.assign(threads, { list: res.threads, mentioned: res.mentioned, decisions: res.decisions, loginNeeded: res.loginNeeded });
+			meet(res.mentioned.map((t) => t.ownerId));
+			// A page that slept (a phone's, in the background) doesn't repeat on waking what was pushed meanwhile.
+			if (was && !(asleep && threads.pushEndpoint)) alerts(was, res, userName).forEach(notify);
 		}
-		await new Promise((r) => setTimeout(r, 1000));
-	}
+	});
 }
 
 // Shows an alert unless it is for the page on screen. With a push subscription the API sends it as well, and show()
@@ -220,16 +226,17 @@ export const sidebarOrder = () => [threads.mentioned.filter(matches), ...Object.
 
 // Keeps a team board live: `on` gets each TeamWatch snapshot (everyone's recent, unsettled threads with who is in
 // them), and undefined while reconnecting.
-export async function watchTeam(signal: AbortSignal, on: (threads?: Thread[]) => void) {
-	while (!signal.aborted) {
-		try {
-			for await (const res of api.teamWatch({}, { signal })) if (res.board) on(res.board.threads);
-		} catch {
-			if (signal.aborted) return;
-		}
-		on(undefined);
-		await new Promise((r) => setTimeout(r, 1000));
-	}
-}
+export const watchTeam = (signal: AbortSignal, on: (threads?: Thread[]) => void) =>
+	keepOpen(
+		signal,
+		async (signal) => {
+			for await (const res of api.teamWatch({}, { signal })) {
+				if (!res.board) continue; // a keepalive
+				meet(res.board.threads.map((t) => t.ownerId));
+				on(res.board.threads);
+			}
+		},
+		() => on(undefined)
+	);
 
 export const boardGroup = (t: Thread) => groupAt(t, threads.now);

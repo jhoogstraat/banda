@@ -31,12 +31,12 @@ const line = (item: unknown) => {
 	const l = mentionLine(item as Item, (id) => id, 't1')!;
 	return [`${l.before ?? ''}${l.subject ?? ''}${l.after ?? ''}`, l.href];
 };
-assert.deepEqual(line({ kind: 'lineage', actor: 'ann', update: { threadId: 'c', title: 'Build', status: Status.STARTING, text: '' } }), ['Build was spawned by ann', '/t/c']);
-assert.deepEqual(line({ kind: 'lineage', actor: 'agent', update: { threadId: 'c', title: 'Build', status: Status.AWAITING_INPUT, text: 'Done' } }), ['Build finished: Done', '/t/c']);
-assert.deepEqual(line({ kind: 'overlap', overlap: { threadId: 'o', title: '', ownerId: 'bob', paths: ['a', 'b'] } }), ['Now overlaps with Untitled thread by bob: a, b', '/t/o']);
-assert.deepEqual(line({ kind: 'port', port: { port: 3000, process: '' } }), ['Something is listening on :3000', '/t/t1/browser?port=3000']);
-assert.deepEqual(line({ kind: 'fork', actor: 'ann', note: { threadId: 'f', title: 'Other way', turn: 2, picked: false } }), ['ann forked this after turn 2: Other way', '/t/f']);
-assert.deepEqual(line({ kind: 'fork', actor: 'ann', note: { threadId: 't1', title: 'This', picked: true } }), ['ann picked this try.', undefined]);
+assert.deepEqual(line({ kind: 'lineageUpdate', actor: 'ann', value: { threadId: 'c', title: 'Build', status: Status.STARTING, text: '' } }), ['Build was spawned by ann', '/t/c']);
+assert.deepEqual(line({ kind: 'lineageUpdate', actor: 'agent', value: { threadId: 'c', title: 'Build', status: Status.AWAITING_INPUT, text: 'Done' } }), ['Build finished: Done', '/t/c']);
+assert.deepEqual(line({ kind: 'overlap', value: { threadId: 'o', title: '', ownerId: 'bob', paths: ['a', 'b'] } }), ['Now overlaps with Untitled thread by bob: a, b', '/t/o']);
+assert.deepEqual(line({ kind: 'portOpened', value: { port: 3000, process: '' } }), ['Something is listening on :3000', '/t/t1/browser?port=3000']);
+assert.deepEqual(line({ kind: 'forkNote', actor: 'ann', value: { threadId: 'f', title: 'Other way', turn: 2, picked: false } }), ['ann forked this after turn 2: Other way', '/t/f']);
+assert.deepEqual(line({ kind: 'forkNote', actor: 'ann', value: { threadId: 't1', title: 'This', picked: true } }), ['ann picked this try.', undefined]);
 
 assert.deepEqual(noPush('To push, connect GitHub in Settings').action?.href, '/settings#github');
 assert.equal(noPush('To push, connect GitHub in Settings').says, 'To push, connect GitHub');

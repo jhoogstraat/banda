@@ -70,7 +70,7 @@ export function Feed({ at, top, bottom, covered }: Props) {
 					keyExtractor={(r) => r.id}
 					renderItem={({ item, extraData }) => <FeedItem row={item} flash={item.row.key === extraData} />}
 					extraData={mark}
-					getItemType={(r) => r.row.item.kind}
+					getItemType={(r) => r.row.kind}
 					estimatedItemSize={90}
 					drawDistance={600}
 					{...(start < 0 ? { initialScrollAtEnd: true } : { initialScrollIndex: { index: start, viewPosition: 0.4 } })}
@@ -129,7 +129,7 @@ function useShownField(list: RefObject<LegendListRef | null>, top: number, botto
 }
 
 /** A card a person may be typing into: it keeps its text while it is scrolled away. */
-const asks = ({ row: { item: i } }: FeedRow) => (i.kind === 'request' || i.kind === 'permission') && !i.resolved;
+const asks = ({ row: i }: FeedRow) => (i.kind === 'request' || i.kind === 'permission') && !i.resolved;
 
 const ToEnd = ({ news, onPress }: { news: boolean; onPress: () => void }) => (
 	<Glass interactive style={styles.glass}>

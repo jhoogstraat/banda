@@ -1,5 +1,6 @@
 <script lang="ts">
 	// One item of a thread's chat (see events.ts).
+	import type { Component } from 'svelte';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
 	import AppWindowIcon from '@lucide/svelte/icons/app-window';
 	import CheckIcon from '@lucide/svelte/icons/check';
@@ -33,14 +34,13 @@
 	import Fold from '#lib/ui/fold.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { api } from '#lib/api.js';
-	import { clock, lineageVerb, lineText, loginNeeded, requestOutcome } from '#lib/chat-text.js';
+	import { clock, handoffOutcome, lineText, loginNeeded, mentionLine, noPush, requestOutcome } from '#lib/chat-text.js';
 	import { tone, where, type Comment } from '#lib/diff.js';
-	import type { Item } from '#lib/events.js';
+	import type { Item, ItemOf } from '#lib/events.js';
 	import { forgeAction } from '#lib/forge.js';
-	import { SetupState, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
+	import { AutoPushState, SetupState, Status, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
 	import { threads, userName } from '#lib/threads.svelte.js';
 	import { checkStates, pullStates } from '#lib/pullrequest-looks.js';
-	import { changeText } from '#lib/pullrequests.js';
 
 	let {
 		item,
@@ -66,7 +66,7 @@
 		// Opens a tab of the right pane: "diff", or "browser" on a port. Without it (no pane) the chat has no such links.
 		onshow?: (tab: string, port?: number) => void;
 		// Puts a proposal into the owner's composer. Without it (no composer) proposals have no "Use as draft".
-		ondraft?: (m: Extract<Item, { kind: 'message' }>) => void;
+		ondraft?: (m: ItemOf<'message'>) => void;
 	} = $props();
 
 	// The owner's optional note when declining a turn request, behind its note button.
@@ -77,6 +77,18 @@
 		for (const r of waiting) if (r.kind !== 'request' || !(await act(api.resolveTurn({ threadId, requestSeq: r.seq, approve: true })))) return;
 	}
 	const folded = $state<Record<number, boolean>>({}); // the code of review comments
+
+	// A quiet line about another thread, the pull request or a port.
+	const mention = $derived(mentionLine(item, userName, threadId));
+	function lookOf(item: Item): [Component<{ class?: string }>, string?] {
+		if (item.kind === 'overlap') return [GitMergeConflictIcon, 'text-warning-foreground'];
+		if (item.kind === 'portOpened') return [AppWindowIcon];
+		if (item.kind === 'forkNote') return [GitForkIcon];
+		if (item.kind !== 'pullRequestChanged') return [GitBranchPlusIcon];
+		const p = item.value.pullRequest!;
+		const look = item.value.change.startsWith('checks_') ? checkStates[p.checks] : pullStates[p.state];
+		return [look.icon, look.class];
+	}
 </script>
 
 {#snippet reviewCards(review: Comment[])}
@@ -199,9 +211,7 @@
 		{#if item.offer.note}<p class="whitespace-pre-wrap"><MentionText text={item.offer.note} /></p>{/if}
 		{#if item.offer.noBriefing}<p class="text-xs text-muted-foreground">No briefing: {item.offer.noBriefing}.</p>{/if}
 		{#if r}
-			<p class="text-xs text-muted-foreground">
-				{userName(r.by)} {r.accepted ? 'accepted' : r.by === item.offer.toUserId ? 'declined' : 'cancelled the handoff'}
-			</p>
+			<p class="text-xs text-muted-foreground">{handoffOutcome(item.offer, r, userName)}</p>
 		{:else if open && threads.me?.id === item.offer.toUserId}
 			{@const briefing = thread?.status === Status.WORKING}
 			<div class="flex flex-wrap items-center gap-2">
@@ -237,45 +247,34 @@
 	{:else}
 		{@render divider(lineText(item, userName), undefined, item.diff && onshow ? ['View diff', () => onshow('diff')] : undefined)}
 	{/if}
-{:else if item.kind === 'lineage'}
-	{@const u = item.update}
-	<a href="/t/{u.threadId}" class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
-		<GitBranchPlusIcon class="size-3.5 shrink-0" />
-		<StatusDot status={u.status} />
-		<span class="truncate"><span class="font-medium text-foreground">{u.title}</span> {lineageVerb[u.status]}{u.status === Status.STARTING && item.actor !== 'agent' ? ` by ${userName(item.actor)}` : ''}{u.text ? `: ${u.text}` : ''}</span>
-	</a>
-{:else if item.kind === 'overlap'}
-	{@const o = item.overlap}
-	<a href="/t/{o.threadId}" class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground hover:text-foreground">
-		<GitMergeConflictIcon class="size-3.5 shrink-0 text-warning-foreground" />
-		<span class="truncate">Now overlaps with <span class="font-medium text-foreground">{o.title || 'Untitled thread'}</span> by {userName(o.ownerId)}: <span class="font-mono">{o.paths.join(', ')}</span></span>
-	</a>
-{:else if item.kind === 'pullRequest'}
-	{@const p = item.changed.pullRequest!}
-	{@const look = item.changed.change.startsWith('checks_') ? checkStates[p.checks] : pullStates[p.state]}
-	<div class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-		<look.icon class="size-3.5 shrink-0 {look.class}" />
-		<span class="truncate"
-			>{changeText(item.changed, item.actor === 'system' ? '' : userName(item.actor))}: <span class="font-medium text-foreground">{p.title}</span></span
-		>
-		{#if onshow}<button class="shrink-0 underline-offset-2 hover:text-foreground hover:underline pointer-coarse:py-2.5" onclick={() => onshow('pull')}>View</button>{/if}
-	</div>
-{:else if item.kind === 'notice' && item.text.startsWith('No identity tokens:')}
+{:else if mention}
+	{@const [Icon, look] = lookOf(item)}
+	{@const inPane = item.kind === 'pullRequestChanged' ? (['View', 'pull'] as const) : item.kind === 'portOpened' ? (['Open preview', 'browser', item.value.port] as const) : undefined}
+	{@const href = inPane ? undefined : mention.href}
+	<svelte:element this={href ? 'a' : 'div'} {href} class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground {href ? 'hover:text-foreground' : ''}">
+		<Icon class="size-3.5 shrink-0 {look}" />
+		{#if item.kind === 'lineageUpdate'}<StatusDot status={item.value.status} />{/if}
+		<span class="truncate">{mention.before}{#if mention.subject}<span class="font-medium text-foreground">{mention.subject}</span>{/if}{mention.after}</span>
+		{#if inPane && onshow}
+			<button class="shrink-0 font-medium text-foreground underline-offset-4 hover:underline pointer-coarse:py-2.5" onclick={() => onshow(inPane[1], inPane[2])}>{inPane[0]}</button>
+		{/if}
+	</svelte:element>
+{:else if item.kind === 'notice' && item.value.text.startsWith('No identity tokens:')}
 	<!-- Workload identity refused for the owner (internal/api/identity.go): a calm line, as for a push that can't happen. -->
 	<div class="flex items-start gap-2 text-xs text-warning-foreground">
 		<KeyRoundIcon class="mt-px size-3.5 shrink-0" />
-		<span class="min-w-0 flex-1">{item.text}</span>
+		<span class="min-w-0 flex-1">{item.value.text}</span>
 	</div>
-{:else if item.kind === 'notice' && item.text.startsWith('Context compacted')}
+{:else if item.kind === 'notice' && item.value.text.startsWith('Context compacted')}
 	<!-- Claude Code summarized the conversation (cmd/runner/claude.go, compact_boundary): a quiet line, nothing to do. -->
 	<div class="flex items-center gap-2 text-xs text-muted-foreground">
 		<FoldVerticalIcon class="size-3.5 shrink-0" />
-		<span class="min-w-0 flex-1">{item.text}</span>
+		<span class="min-w-0 flex-1">{item.value.text}</span>
 	</div>
 {:else if item.kind === 'notice'}
-	<div class="rounded-lg border px-4 py-3 text-sm {loginNeeded(item.text) ? 'border-attention/40 bg-attention/5 highlighter:border-border highlighter:bg-card' : 'border-warning/40 bg-warning/10'}">
-		<Markdown text={item.text} />
-		{#if owner && loginNeeded(item.text)}
+	<div class="rounded-lg border px-4 py-3 text-sm {loginNeeded(item.value.text) ? 'border-attention/40 bg-attention/5 highlighter:border-border highlighter:bg-card' : 'border-warning/40 bg-warning/10'}">
+		<Markdown text={item.value.text} />
+		{#if owner && loginNeeded(item.value.text)}
 			<Button size="sm" class="mt-2" onclick={onlogin}>Log in to Claude Code</Button>
 		{/if}
 	</div>
@@ -306,47 +305,23 @@
 			</Fold>
 		{/each}
 	</div>
-{:else if item.kind === 'push' && item.unavailable}
+{:else if item.kind === 'autoPush' && item.value.state === AutoPushState.UNAVAILABLE}
+	{@const { says, action } = noPush(item.value.detail)}
 	<!-- Only the owner can fix it, so only the owner is told, once (see events.ts). -->
 	{#if owner}
 		<div class="flex items-center gap-2 text-xs text-warning-foreground">
 			<CloudOffIcon class="size-3.5 shrink-0" />
-			{#if forgeAction(item.text)}
-				<!-- The button names the action, so the line needn't say where. -->
-				<span class="min-w-0 flex-1">{item.text.replaceAll('`', '').replace(/https?:\/\/\S+\/installations\/new/, 'GitHub').replace(/ in Settings\b/i, '')}</span>
-				<ForgeAction message={item.text} thread={thread ?? { id: threadId, repoUrl: '' }} />
-			{:else if item.text.includes('GIT_TOKEN')}
-				<span class="min-w-0 flex-1">This thread's work only lives in its environment: pushing to origin needs a GIT_TOKEN.</span>
-				<Button size="xs" variant="outline" href="/settings?secret=GIT_TOKEN#secrets">Add GIT_TOKEN in Settings</Button>
+			<span class="min-w-0 flex-1">{says}</span>
+			{#if action && !forgeAction(item.value.detail)}
+				<Button size="xs" variant="outline" href={action.href}>{action.label}</Button>
 			{:else}
-				<span class="min-w-0 flex-1">{item.text.replaceAll('`', '')}</span>
+				<ForgeAction message={item.value.detail} thread={thread ?? { id: threadId, repoUrl: '' }} />
 			{/if}
 		</div>
 	{/if}
-{:else if item.kind === 'push'}
-	{@render divider(lineText(item, userName), item.pushed ? 'text-muted-foreground' : 'text-warning-foreground')}
-{:else if item.kind === 'port'}
-	{@const p = item.port}
-	<div class="flex items-center gap-2 text-xs text-muted-foreground">
-		<AppWindowIcon class="size-3.5 shrink-0" />
-		<span>{p.process || 'Something'} is listening on :{p.port}</span>
-		{#if onshow}<button class="font-medium text-foreground underline-offset-4 hover:underline pointer-coarse:py-2.5" onclick={() => onshow('browser', p.port)}>Open preview</button>{/if}
-	</div>
-{:else if item.kind === 'fork'}
-	{@const n = item.note}
-	<div class="flex items-center gap-3 text-xs text-muted-foreground">
-		<div class="h-px flex-1 bg-border"></div>
-		<GitForkIcon class="size-3.5" />
-		<span>
-			{userName(item.actor)}
-			{#if !n.picked}forked this after turn {n.turn}:
-			{:else if n.threadId === threadId}picked this try.
-			{:else}picked another try:{/if}
-			{#if n.threadId !== threadId}<a class="underline" href="/t/{n.threadId}">{n.title}</a>{/if}
-		</span>
-		<div class="h-px flex-1 bg-border"></div>
-	</div>
+{:else if item.kind === 'autoPush'}
+	{@render divider(lineText(item, userName), item.value.state === AutoPushState.PUSHED ? 'text-muted-foreground' : 'text-warning-foreground')}
 {:else}
-	<!-- mode, settings, repo, renamed, permissionMode, revoked -->
+	<!-- The kinds that are only a sentence (see lineText). -->
 	{@render divider(lineText(item, userName))}
 {/if}
