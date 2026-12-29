@@ -96,7 +96,7 @@ func (p *permissions) agentMode(e *bandav1.Event) *bandav1.Event {
 		return nil
 	}
 	p.mode = "plan"
-	return &bandav1.Event{Kind: &bandav1.Event_PermissionModeChanged{PermissionModeChanged: &bandav1.PermissionModeChanged{Mode: bandav1.PermissionMode_PERMISSION_MODE_PLAN}}}
+	return event(&bandav1.PermissionModeChanged{Mode: bandav1.PermissionMode_PERMISSION_MODE_PLAN})
 }
 
 // apply turns a command from the API into the lines for claude's stdin: the

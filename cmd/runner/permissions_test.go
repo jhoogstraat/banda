@@ -124,9 +124,9 @@ func TestPermissionInputs(t *testing.T) {
 
 func TestAgentEntersPlanMode(t *testing.T) {
 	p := newPermissions()
-	call := &bandav1.Event{Kind: &bandav1.Event_ToolCall{ToolCall: &bandav1.ToolCall{Id: "t1", Name: "EnterPlanMode"}}}
+	call := event(&bandav1.ToolCall{Id: "t1", Name: "EnterPlanMode"})
 	result := func(isErr bool) *bandav1.Event {
-		return &bandav1.Event{Kind: &bandav1.Event_ToolResult{ToolResult: &bandav1.ToolResult{ToolCallId: "t1", IsError: isErr}}}
+		return event(&bandav1.ToolResult{ToolCallId: "t1", IsError: isErr})
 	}
 	if p.agentMode(call) != nil || p.agentMode(result(true)) != nil {
 		t.Fatal("a refused EnterPlanMode changed the mode")

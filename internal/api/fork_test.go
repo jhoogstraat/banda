@@ -53,10 +53,10 @@ func TestForkPrompt(t *testing.T) {
 func TestHandoffPrompt(t *testing.T) {
 	ev := func(seq int64, actor string, e *bandav1.Event) *bandav1.Event { e.Seq, e.Actor = seq, actor; return e }
 	events := []*bandav1.Event{
-		ev(1, "u1", &bandav1.Event{Kind: &bandav1.Event_Message{Message: &bandav1.Message{Text: "add a file"}}}),
-		ev(2, "agent", &bandav1.Event{Kind: &bandav1.Event_AgentText{AgentText: &bandav1.AgentText{Text: "Added it."}}}),
-		ev(3, "u1", &bandav1.Event{Kind: &bandav1.Event_HandoffOffered{HandoffOffered: &bandav1.HandoffOffered{ToUserId: "u2", Note: "tests next"}}}),
-		ev(5, "agent", &bandav1.Event{Kind: &bandav1.Event_AgentText{AgentText: &bandav1.AgentText{Text: "Done: the file. Next: tests."}}}),
+		ev(1, "u1", event("", &bandav1.Message{Text: "add a file"})),
+		ev(2, "agent", event("", &bandav1.AgentText{Text: "Added it."})),
+		ev(3, "u1", event("", &bandav1.HandoffOffered{ToUserId: "u2", Note: "tests next"})),
+		ev(5, "agent", event("", &bandav1.AgentText{Text: "Done: the file. Next: tests."})),
 	}
 	names := map[string]string{"u1": "Ann", "u2": "Bob"}
 	got := handoffPrompt(names, store.Thread{State: thread.State{OwnerID: "u1"}, ID: "t1", Title: "Add a file", Branch: "banda/t1"}, events, events[2], "u2")

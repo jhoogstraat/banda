@@ -11,30 +11,11 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
-
-// Every kind of event and command is found by the type of its message.
-func TestSetKind(t *testing.T) {
-	for _, m := range []proto.Message{&bandav1.Event{}, &bandav1.ConnectResponse{}} {
-		seen := map[protoreflect.FullName]bool{"google.protobuf.Empty": true}
-		fields := m.ProtoReflect().Descriptor().Oneofs().ByName("kind").Fields()
-		for i := range fields.Len() {
-			name := fields.Get(i).Message().FullName()
-			if seen[name] && name != "google.protobuf.Empty" {
-				t.Errorf("%T has two kinds of %s", m, name)
-			}
-			seen[name] = true
-		}
-	}
-	if e := event("ann", &bandav1.Notice{Text: "hi"}); e.Actor != "ann" || e.GetNotice().GetText() != "hi" {
-		t.Errorf("got %v", e)
-	}
-}
 
 // running stores a thread of alice's and connects a runner to it.
 func running(t *testing.T, s *Service, th store.Thread) *conn {

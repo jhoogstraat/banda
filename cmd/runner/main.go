@@ -19,10 +19,12 @@ import (
 	"syscall"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
+	"github.com/jhoogstraat/banda/internal/kind"
 )
 
 var (
@@ -95,8 +97,8 @@ func run(ctx context.Context) error {
 	}
 	defer stream.Close()
 	r.stream = stream
-	if err := r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Hello{Hello: &bandav1.Hello{
-		ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN"), LoginUserId: loginUser}}}); err != nil {
+	if err := r.send(message(&bandav1.Hello{
+		ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN"), LoginUserId: loginUser})); err != nil {
 		return err
 	}
 	if loginUser != "" {
@@ -167,7 +169,7 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 		go func() {
 			pushed := r.push(ctx, false)
 			if k.Push.Suspend {
-				answer(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pushed{Pushed: pushed}})
+				answer(message(pushed))
 			} else { // the Push button's answer
 				r.notice(pushNotice(pushed))
 			}
@@ -191,6 +193,13 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 	}
 }
 
+// message and event wrap what the runner sends.
+func message(of proto.Message) *bandav1.ConnectRequest {
+	return kind.Set(&bandav1.ConnectRequest{}, of)
+}
+
+func event(of proto.Message) *bandav1.Event { return kind.Set(&bandav1.Event{}, of) }
+
 func (r *runner) send(m *bandav1.ConnectRequest) error {
 	r.sendMu.Lock()
 	defer r.sendMu.Unlock()
@@ -199,15 +208,15 @@ func (r *runner) send(m *bandav1.ConnectRequest) error {
 
 func (r *runner) event(e *bandav1.Event) error {
 	scrub(e)
-	return r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Event{Event: e}})
+	return r.send(message(e))
 }
 
 func (r *runner) notice(text string) error {
-	return r.event(&bandav1.Event{Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}})
+	return r.event(event(&bandav1.Notice{Text: text}))
 }
 
 func (r *runner) loginStatus(ok bool) error {
-	return r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_LoginStatus{LoginStatus: &bandav1.LoginStatus{Harness: "claude", LoggedIn: ok}}})
+	return r.send(message(&bandav1.LoginStatus{Harness: "claude", LoggedIn: ok}))
 }
 
 func (r *runner) sendDiff(ctx context.Context) error {
@@ -219,5 +228,5 @@ func (r *runner) sendDiff(ctx context.Context) error {
 		log.Print("diff: ", err)
 		return nil
 	}
-	return r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Diff{Diff: &bandav1.Diff{Diff: clean(d)}}})
+	return r.send(message(&bandav1.Diff{Diff: clean(d)}))
 }

@@ -20,6 +20,8 @@ import (
 	"time"
 	"uuid"
 
+	"google.golang.org/protobuf/proto"
+
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
@@ -99,6 +101,7 @@ var authErrors = map[string]bool{"authentication_failed": true, "oauth_org_not_a
 // calls and results are kept, tagged with the parent call, so the chat can nest
 // them. Its prompt, text and deltas are dropped; the Task result has its answer.
 func translate(l line) (events []*bandav1.Event) {
+	add := func(kind proto.Message) { events = append(events, event(kind)) }
 	sub := l.ParentToolUseID != nil
 	parent := ""
 	if sub {
@@ -107,7 +110,7 @@ func translate(l line) (events []*bandav1.Event) {
 	switch l.Type {
 	case "stream_event":
 		if !sub && l.Event.Type == "content_block_delta" && l.Event.Delta.Type == "text_delta" {
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_AgentTextDelta{AgentTextDelta: &bandav1.AgentTextDelta{Text: l.Event.Delta.Text}}})
+			add(&bandav1.AgentTextDelta{Text: l.Event.Delta.Text})
 		}
 	case "assistant", "user":
 		var blocks []block
@@ -120,15 +123,15 @@ func translate(l line) (events []*bandav1.Event) {
 			}
 			switch b.Type {
 			case "text":
-				events = append(events, &bandav1.Event{Kind: &bandav1.Event_AgentText{AgentText: &bandav1.AgentText{Text: b.Text}}})
+				add(&bandav1.AgentText{Text: b.Text})
 			case "thinking":
 				if b.Thinking != "" {
-					events = append(events, &bandav1.Event{Kind: &bandav1.Event_AgentThinking{AgentThinking: &bandav1.AgentThinking{Text: b.Thinking}}})
+					add(&bandav1.AgentThinking{Text: b.Thinking})
 				}
 			case "tool_use":
-				events = append(events, &bandav1.Event{Kind: &bandav1.Event_ToolCall{ToolCall: &bandav1.ToolCall{Id: b.ID, Name: b.Name, InputJson: string(b.Input), ParentToolCallId: parent}}})
+				add(&bandav1.ToolCall{Id: b.ID, Name: b.Name, InputJson: string(b.Input), ParentToolCallId: parent})
 			case "tool_result":
-				events = append(events, &bandav1.Event{Kind: &bandav1.Event_ToolResult{ToolResult: &bandav1.ToolResult{ToolCallId: b.ToolUseID, Output: text(b.Content), IsError: b.IsError}}})
+				add(&bandav1.ToolResult{ToolCallId: b.ToolUseID, Output: text(b.Content), IsError: b.IsError})
 			}
 		}
 		var task struct {
@@ -136,7 +139,7 @@ func translate(l line) (events []*bandav1.Event) {
 			TaskID string          `json:"taskId"`
 		}
 		if json.Unmarshal(l.ToolUseResult, &task) == nil && (task.Task != nil || task.TaskID != "") {
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_PlanChanged{PlanChanged: &bandav1.PlanChanged{Items: plan()}}})
+			add(&bandav1.PlanChanged{Items: plan()})
 		}
 	case "result":
 		if sub {
@@ -147,24 +150,24 @@ func translate(l line) (events []*bandav1.Event) {
 		if l.IsError {
 			te.Error = l.Result
 		}
-		events = append(events, &bandav1.Event{Kind: &bandav1.Event_TurnEnded{TurnEnded: te}})
+		add(te)
 	case "system":
 		if l.Subtype == "compact_boundary" {
 			why := ""
 			if l.CompactMetadata.Trigger == "auto" {
 				why = " (it was full)"
 			}
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{
-				Text: "Context compacted" + why + ": the agent now works from a summary of the conversation before this point."}}})
+			add(&bandav1.Notice{
+				Text: "Context compacted" + why + ": the agent now works from a summary of the conversation before this point."})
 		}
 		if l.Subtype == "api_retry" {
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_AgentRetrying{AgentRetrying: &bandav1.AgentRetrying{
-				Attempt: l.Attempt, MaxRetries: l.MaxRetries, Error: l.Error, ErrorStatus: l.ErrorStatus}}})
+			add(&bandav1.AgentRetrying{
+				Attempt: l.Attempt, MaxRetries: l.MaxRetries, Error: l.Error, ErrorStatus: l.ErrorStatus})
 		}
 	case "control_request": // the CLI asks the host
 		if r := l.Request; r.Subtype == "can_use_tool" {
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_PermissionRequested{PermissionRequested: &bandav1.PermissionRequested{
-				Id: l.RequestID, ToolCallId: r.ToolUseID, ToolName: r.ToolName, InputJson: string(r.Input), Reason: cmp.Or(r.DecisionReason, r.Description)}}})
+			add(&bandav1.PermissionRequested{
+				Id: l.RequestID, ToolCallId: r.ToolUseID, ToolName: r.ToolName, InputJson: string(r.Input), Reason: cmp.Or(r.DecisionReason, r.Description)})
 		}
 	case "control_response":
 		if cs := l.Response.Response.Commands; cs != nil { // initialize's reply
@@ -172,11 +175,11 @@ func translate(l line) (events []*bandav1.Event) {
 			for _, c := range cs {
 				sc.Commands = append(sc.Commands, &bandav1.SlashCommand{Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint})
 			}
-			events = append(events, &bandav1.Event{Kind: &bandav1.Event_SlashCommands{SlashCommands: sc}})
+			add(sc)
 		}
 	case "control_cancel_request":
-		events = append(events, &bandav1.Event{Kind: &bandav1.Event_PermissionResolved{PermissionResolved: &bandav1.PermissionResolved{
-			Id: l.RequestID, Decision: bandav1.PermissionDecision_PERMISSION_DECISION_CANCELED}}})
+		add(&bandav1.PermissionResolved{
+			Id: l.RequestID, Decision: bandav1.PermissionDecision_PERMISSION_DECISION_CANCELED})
 	}
 	return events
 }

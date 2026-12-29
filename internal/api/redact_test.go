@@ -18,14 +18,13 @@ func TestRedactRunner(t *testing.T) {
 	s.handedOut.remember("t1", tok, time.Now().Add(time.Hour)) // after a rotation: both
 	s.handedOut.remember("t1", "expired-0123456789", time.Now().Add(-time.Second))
 
-	tool := &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Event{Event: &bandav1.Event{Kind: &bandav1.Event_ToolResult{
-		ToolResult: &bandav1.ToolResult{Output: "password=" + tok + "\nold=" + old + " expired-0123456789"}}}}}
+	tool := &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Event{Event: event("", &bandav1.ToolResult{Output: "password=" + tok + "\nold=" + old + " expired-0123456789"})}}
 	s.redactRunner("t1", r, tool)
 	if got := tool.GetEvent().GetToolResult().Output; got != "password=[redacted]\nold=[redacted] expired-0123456789" {
 		t.Errorf("tool output: %q", got)
 	}
 	for i, c := range [][2]string{{"it is " + tok[:9], "it is "}, {tok[9:] + ".", "[redacted]."}} { // streamed text cuts it anywhere
-		delta := &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Event{Event: &bandav1.Event{Kind: &bandav1.Event_AgentTextDelta{AgentTextDelta: &bandav1.AgentTextDelta{Text: c[0]}}}}}
+		delta := &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Event{Event: event("", &bandav1.AgentTextDelta{Text: c[0]})}}
 		s.redactRunner("t1", r, delta)
 		if got := delta.GetEvent().GetAgentTextDelta().Text; got != c[1] {
 			t.Errorf("delta %d: %q", i, got)
@@ -36,7 +35,7 @@ func TestRedactRunner(t *testing.T) {
 	if got := string(term.GetTerminalOutput().Data); got != "x[redacted]" {
 		t.Errorf("terminal: %q", got)
 	}
-	text := &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Event{Event: &bandav1.Event{Kind: &bandav1.Event_AgentText{AgentText: &bandav1.AgentText{Text: tok}}}}}
+	text := &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Event{Event: event("", &bandav1.AgentText{Text: tok})}}
 	s.redactRunner("t2", r, text)
 	if text.GetEvent().GetAgentText().Text != tok {
 		t.Error("another thread's text was redacted")

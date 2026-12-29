@@ -95,7 +95,7 @@ func (r *runner) prepare(ctx context.Context) error {
 }
 
 // login waits for the subscription login, or checks for the API key or the
-// team's identity token, which comes with the runner's first fetch.
+// team's identity token, which the API sends once the runner is connected.
 func (s setup) login(ctx context.Context) error {
 	if teamToken != "" {
 		for range 60 {
@@ -193,7 +193,7 @@ func (s setup) report(id, title string, state bandav1.SetupState, out string) {
 	if out = clean(out); len(out) > maxOutput { // clean first: a cut could split a secret
 		out = "…" + out[len(out)-maxOutput:]
 	}
-	s.event(&bandav1.Event{Kind: &bandav1.Event_SetupStep{SetupStep: &bandav1.SetupStep{Id: id, Title: title, State: state, Output: out}}})
+	s.event(event(&bandav1.SetupStep{Id: id, Title: title, State: state, Output: out}))
 }
 
 // runGroup runs a bash command in the checkout in its own process group. On

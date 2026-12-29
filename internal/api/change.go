@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/internal/kind"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
@@ -109,8 +109,8 @@ func (c *change) emit(actor string, kind proto.Message) *bandav1.Event {
 // tell sends the runner a message, if one is connected.
 func (c *change) tell(msg *bandav1.ConnectResponse) { c.tells = append(c.tells, msg) }
 
-func event(actor string, kind proto.Message) *bandav1.Event {
-	return setKind(&bandav1.Event{Actor: actor}, kind)
+func event(actor string, of proto.Message) *bandav1.Event {
+	return kind.Set(&bandav1.Event{Actor: actor}, of)
 }
 
 // ephemeral is an event that is shown but never stored.
@@ -120,22 +120,8 @@ func ephemeral(id, actor string, kind proto.Message) *bandav1.Event {
 	return e
 }
 
-func command(kind proto.Message) *bandav1.ConnectResponse {
-	return setKind(&bandav1.ConnectResponse{}, kind)
-}
-
-// setKind sets the field of msg's oneof that holds messages like kind. No two
-// do, but for the Empty ones, which are set by name.
-func setKind[M proto.Message](msg M, kind proto.Message) M {
-	m := msg.ProtoReflect()
-	fields := m.Descriptor().Oneofs().ByName("kind").Fields()
-	for i := range fields.Len() {
-		if fields.Get(i).Message() == kind.ProtoReflect().Descriptor() {
-			m.Set(fields.Get(i), protoreflect.ValueOfMessage(kind.ProtoReflect()))
-			return msg
-		}
-	}
-	panic(fmt.Sprintf("%T is no kind of %T", kind, msg))
+func command(of proto.Message) *bandav1.ConnectResponse {
+	return kind.Set(&bandav1.ConnectResponse{}, of)
 }
 
 // lose: the environment is gone, and with it the turns but the kept ones, whose

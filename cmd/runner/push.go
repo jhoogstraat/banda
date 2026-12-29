@@ -35,7 +35,7 @@ func (r *runner) push(ctx context.Context, turnEnd bool) *bandav1.AutoPush {
 	now := pushBranch(ctx, turnEnd)
 	if !proto.Equal(now, r.lastPush) {
 		r.lastPush = now
-		r.event(&bandav1.Event{Kind: &bandav1.Event_AutoPush{AutoPush: now}})
+		r.event(event(now))
 	}
 	return now
 }

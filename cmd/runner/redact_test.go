@@ -36,8 +36,8 @@ func TestScrub(t *testing.T) {
 	t.Setenv("GIT_TOKEN", "ghp_secretsecret")
 	t.Setenv("BANDA_SECRET_NAMES", "PIN")
 	t.Setenv("PIN", "4711")
-	e := &bandav1.Event{Kind: &bandav1.Event_PermissionRequested{PermissionRequested: &bandav1.PermissionRequested{Id: "a4711", ToolCallId: "b4711",
-		ToolName: "mcp__4711", InputJson: `{"command":"git push https://x:ghp_secretsecret@host"}`, Reason: "uses ghp_secretsecret"}}}
+	e := event(&bandav1.PermissionRequested{Id: "a4711", ToolCallId: "b4711",
+		ToolName: "mcp__4711", InputJson: `{"command":"git push https://x:ghp_secretsecret@host"}`, Reason: "uses ghp_secretsecret"})
 	scrub(e)
 	r := e.GetPermissionRequested()
 	if text := r.ToolName + r.InputJson + r.Reason; strings.Contains(text, "ghp_") || strings.Contains(text, "4711") {

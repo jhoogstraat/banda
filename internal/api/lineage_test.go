@@ -10,10 +10,10 @@ import (
 
 func TestLineageStatus(t *testing.T) {
 	status := func(s bandav1.Status, reason string) *bandav1.Event {
-		return &bandav1.Event{Kind: &bandav1.Event_StatusChanged{StatusChanged: &bandav1.StatusChanged{Status: s, Reason: reason}}}
+		return event("", &bandav1.StatusChanged{Status: s, Reason: reason})
 	}
 	ended := func(err string) *bandav1.Event {
-		return &bandav1.Event{Kind: &bandav1.Event_TurnEnded{TurnEnded: &bandav1.TurnEnded{IsError: err != "", Error: err}}}
+		return event("", &bandav1.TurnEnded{IsError: err != "", Error: err})
 	}
 	tests := []struct {
 		name   string

@@ -41,7 +41,7 @@ func files(ctx context.Context, req *bandav1.FileRequest) *bandav1.ConnectReques
 	} else if err != nil {
 		res.Error = clean(err.Error())
 	}
-	return &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_FileResponse{FileResponse: res}}
+	return message(res)
 }
 
 // list returns the tracked and unignored files that still exist, sorted. A

@@ -62,7 +62,7 @@ func (r *runner) reportPorts(ctx context.Context) {
 	for first := true; ; first = false {
 		ports := listening()
 		if first || !slices.EqualFunc(ports, last, func(a, b *bandav1.PreviewPort) bool { return a.Port == b.Port && a.Process == b.Process }) {
-			if r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_PreviewPorts{PreviewPorts: &bandav1.PreviewPorts{Ports: ports}}}) != nil {
+			if r.send(message(&bandav1.PreviewPorts{Ports: ports})) != nil {
 				return
 			}
 			last = ports

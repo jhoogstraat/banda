@@ -79,7 +79,7 @@ func (t *terminal) open(o *bandav1.TerminalOpen) {
 }
 
 func output(o *bandav1.TerminalOutput) *bandav1.ConnectRequest {
-	return &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_TerminalOutput{TerminalOutput: o}}
+	return message(o)
 }
 
 func (t *terminal) input(data []byte) {

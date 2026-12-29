@@ -55,7 +55,7 @@ func (r *runner) drive(ctx context.Context) error {
 			a.write(l)
 		}
 		if first {
-			err = r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Ready{Ready: &bandav1.Ready{NewSession: claude.newSession}}})
+			err = r.send(message(&bandav1.Ready{NewSession: claude.newSession}))
 		}
 		if err == nil {
 			err = r.relay(ctx, a, running)
