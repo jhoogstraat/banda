@@ -186,7 +186,7 @@ func (s setup) report(id, title string, state bandav1.SetupState, out string) {
 	if state == bandav1.SetupState_SETUP_STATE_SKIPPED && !s.fresh {
 		return
 	}
-	if out = redact(out); len(out) > maxOutput { // redact first: a cut could split a secret
+	if out = clean(out); len(out) > maxOutput { // clean first: a cut could split a secret
 		out = "…" + out[len(out)-maxOutput:]
 	}
 	s.send(&bandav1.Event{Kind: &bandav1.Event_SetupStep{SetupStep: &bandav1.SetupStep{Id: id, Title: title, State: state, Output: out}}})

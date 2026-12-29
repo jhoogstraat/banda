@@ -87,5 +87,5 @@ func redactWith(it *idTokens, s string) string {
 	old := ids
 	ids = it
 	defer func() { ids = old }()
-	return redact(s)
+	return clean(s)
 }

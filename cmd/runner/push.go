@@ -115,7 +115,7 @@ func diff(ctx context.Context) (string, error) {
 	if len(out) > max {
 		out = out[:max] + "\n… diff truncated at 1 MiB"
 	}
-	return out, err // redact makes it valid UTF-8
+	return out, err // clean makes it valid UTF-8
 }
 
 // copyIndex copies git's index with its time. It knows the files' sizes and

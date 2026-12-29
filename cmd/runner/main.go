@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/internal/redact"
 	"github.com/jhoogstraat/banda/internal/tunnel"
 )
 
@@ -115,7 +116,7 @@ func run(ctx context.Context) error {
 			log.Print("diff: ", err)
 			return nil
 		}
-		return sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Diff{Diff: &bandav1.Diff{Diff: redact(d)}}})
+		return sendReq(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Diff{Diff: &bandav1.Diff{Diff: clean(d)}}})
 	}
 	term := &terminal{send: sendReq}
 	if loginUser != "" {
@@ -227,6 +228,7 @@ func run(ctx context.Context) error {
 		}
 	}()
 	perms := newPermissions()
+	var deltas redact.Stream
 	for first := true; ; first = false {
 		running := want.get()
 		if claude, err = startClaude(ctx, running); err != nil {
@@ -314,6 +316,10 @@ func run(ctx context.Context) error {
 					}
 					if r := e.GetPermissionResolved(); r != nil {
 						perms.drop(r.Id)
+					}
+					deltas.Event(e, append(secretValues(), tokenStarts...), clean)
+					if d := e.GetAgentTextDelta(); d != nil && d.Text == "" {
+						continue
 					}
 					if err := send(e); err != nil {
 						return err

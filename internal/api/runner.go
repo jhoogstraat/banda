@@ -15,6 +15,7 @@ import (
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
+	"github.com/jhoogstraat/banda/internal/redact"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 	"github.com/jhoogstraat/banda/internal/tunnel"
@@ -38,6 +39,8 @@ type runner struct {
 	// seen holds the ports this connection reported so far (nil before the
 	// first report); only its receive loop uses it.
 	seen map[uint32]bool
+	// deltas holds back a credential cut in two; as seen, for the receive loop.
+	deltas redact.Stream
 }
 
 func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServiceConnectServerStream) error {
@@ -134,7 +137,7 @@ func (s *Service) Connect(ctx context.Context, stream bandav1connect.RunnerServi
 		if err != nil {
 			return nil
 		}
-		s.redactRunner(id, msg)
+		s.redactRunner(id, r, msg)
 		switch k := msg.Kind.(type) {
 		case *bandav1.ConnectRequest_Ready:
 			if err := s.ready(bg, id, r, k.Ready.NewSession); err != nil {

@@ -27,6 +27,13 @@ test('the owner’s secrets are in the environment (no API key), and redacted fr
 		expect(diff).not.toContain(secret);
 		expect(diff).toContain('[redacted]');
 	});
+	await test.step('a reply that spells one out is redacted while it streams', async () => {
+		t.watch();
+		await t.turn(() => t.send('e2e-spell e2e-noop'));
+		const shown = () => t.seen.map((e) => (e.kind.case === 'agentTextDelta' ? e.kind.value.text : '')).join('');
+		await expect.poll(shown).toContain('It is [redacted].');
+		expect(shown()).not.toContain('e2e-secret');
+	});
 	await test.step('no secret value reached the database', async () => {
 		expect(await sql(`select count(*) from events where body::text like '%${secret}%'`)).toBe('0');
 	});

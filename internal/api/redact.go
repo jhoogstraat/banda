@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"strings"
 	"sync"
 	"time"
@@ -9,6 +8,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
+	"github.com/jhoogstraat/banda/internal/redact"
 )
 
 // handedOut remembers, per thread, the git credentials GitCredential gave
@@ -72,67 +72,19 @@ func (h *handedOut) live(thread string) []string {
 // agent text), terminal output, diffs, files. Preview traffic passes as it
 // is: it isn't stored, and changing its bytes would break the app.
 // ponytail: a token split across two terminal chunks slips through; buffer a token's length if that matters.
-func (s *Service) redactRunner(thread string, msg *bandav1.ConnectRequest) {
+func (s *Service) redactRunner(thread string, r *runner, msg *bandav1.ConnectRequest) {
 	if msg.GetHttpTunnel() != nil {
 		return
 	}
-	if values := s.handedOut.live(thread); len(values) > 0 {
-		scrubMessage(msg.ProtoReflect(), values)
-	}
-}
-
-func scrubMessage(m protoreflect.Message, values []string) {
-	var later []func() // a message isn't changed while it is ranged over
-	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
-		switch {
-		case fd.IsList():
-			l := v.List()
-			for i := range l.Len() {
-				if x, ok := scrubValue(fd, l.Get(i), values); ok {
-					l.Set(i, x)
-				}
-			}
-		case fd.IsMap():
-			mp := v.Map()
-			mp.Range(func(k protoreflect.MapKey, x protoreflect.Value) bool {
-				if y, ok := scrubValue(fd.MapValue(), x, values); ok {
-					later = append(later, func() { mp.Set(k, y) })
-				}
-				return true
-			})
-		default:
-			if x, ok := scrubValue(fd, v, values); ok {
-				later = append(later, func() { m.Set(fd, x) })
-			}
+	values := s.handedOut.live(thread)
+	clean := func(s string) string {
+		for _, v := range values {
+			s = strings.ReplaceAll(s, v, "[redacted]")
 		}
-		return true
-	})
-	for _, f := range later {
-		f()
+		return s
 	}
-}
-
-// scrubValue is v without values, and whether it changed (messages change in place).
-func scrubValue(fd protoreflect.FieldDescriptor, v protoreflect.Value, values []string) (protoreflect.Value, bool) {
-	switch fd.Kind() {
-	case protoreflect.StringKind:
-		s, changed := v.String(), false
-		for _, x := range values {
-			if strings.Contains(s, x) {
-				s, changed = strings.ReplaceAll(s, x, "[redacted]"), true
-			}
-		}
-		return protoreflect.ValueOfString(s), changed
-	case protoreflect.BytesKind:
-		b, changed := v.Bytes(), false
-		for _, x := range values {
-			if bytes.Contains(b, []byte(x)) {
-				b, changed = bytes.ReplaceAll(b, []byte(x), []byte("[redacted]")), true
-			}
-		}
-		return protoreflect.ValueOfBytes(b), changed
-	case protoreflect.MessageKind, protoreflect.GroupKind:
-		scrubMessage(v.Message(), values)
+	r.deltas.Event(msg.GetEvent(), values, clean)
+	if len(values) > 0 {
+		redact.Message(msg, func(_ protoreflect.Name, s string) string { return clean(s) })
 	}
-	return v, false
 }

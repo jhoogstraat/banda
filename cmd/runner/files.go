@@ -39,7 +39,7 @@ func files(ctx context.Context, r *bandav1.FileRequest, send func(*bandav1.Conne
 	if errors.Is(err, fs.ErrNotExist) {
 		res.Error = "not found"
 	} else if err != nil {
-		res.Error = redact(err.Error())
+		res.Error = clean(err.Error())
 	}
 	send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_FileResponse{FileResponse: res}})
 }
@@ -107,7 +107,7 @@ func read(root *os.Root, path string, res *bandav1.FileResponse) error {
 		b = b[:maxFile]
 	}
 	if res.Binary = bytes.IndexByte(b[:min(len(b), 8<<10)], 0) >= 0; !res.Binary {
-		res.Content = redact(string(b))
+		res.Content = clean(string(b))
 	}
 	return nil
 }
