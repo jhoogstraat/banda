@@ -8,7 +8,6 @@ import (
 	"time"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
@@ -55,14 +54,9 @@ func (s *Service) noticeOverlaps(ctx context.Context, id string) {
 }
 
 func (s *Service) postOverlap(ctx context.Context, id string, o *bandav1.Overlap) {
-	_, events, err := s.store.Update(ctx, id, func(*store.Store, *store.Thread) ([]*bandav1.Event, error) {
-		return []*bandav1.Event{{Actor: "system", Kind: &bandav1.Event_Overlap{Overlap: o}}}, nil
-	})
-	if err != nil {
+	if err := s.post(ctx, id, "system", o); err != nil {
 		slog.Error("post overlap", "thread", id, "with", o.ThreadId, "err", err)
-		return
 	}
-	s.broadcast(id, events)
 }
 
 // overlapLine describes an overlap for the agent and transcripts.

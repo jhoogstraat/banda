@@ -10,7 +10,6 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/jhoogstraat/banda/internal/store"
-	"github.com/jhoogstraat/banda/internal/thread"
 )
 
 // Who may do what: everyone signed in reads every thread (events, files,
@@ -33,10 +32,17 @@ func (s *Service) owned(ctx context.Context, id string) (store.Thread, error) {
 // runnerThread returns the thread if token is its runner token.
 func (s *Service) runnerThread(ctx context.Context, id, token string) (store.Thread, error) {
 	t, err := s.store.Get(ctx, id)
-	if errors.Is(err, store.ErrNotFound) || err == nil && (t.RunnerHash == "" || subtle.ConstantTimeCompare([]byte(t.RunnerHash), []byte(store.TokenHash(token))) != 1) {
-		return t, connect.NewError(connect.CodeUnauthenticated, "unknown thread or bad token")
+	if errors.Is(err, store.ErrNotFound) || err == nil && !isRunner(t, token) {
+		return t, errBadToken
 	}
 	return t, err
+}
+
+var errBadToken = connect.NewError(connect.CodeUnauthenticated, "unknown thread or bad token")
+
+// isRunner reports whether token is t's runner token.
+func isRunner(t store.Thread, token string) bool {
+	return t.RunnerHash != "" && subtle.ConstantTimeCompare([]byte(t.RunnerHash), []byte(store.TokenHash(token))) == 1
 }
 
 // Errors maps what handlers return to what clients see; see publicError.
@@ -52,37 +58,18 @@ func Errors() connect.ServerInterceptor {
 // internalErrors counts the errors clients saw as CodeInternal (/metrics).
 var internalErrors atomic.Int64
 
-// codes are the errors clients may see, with their code.
-var codes = map[error]connect.Code{
-	store.ErrNotFound:     connect.CodeNotFound,
-	store.ErrNoAttachment: connect.CodeNotFound,
-	store.ErrNoAppSession: connect.CodeNotFound,
-	thread.ErrForbidden:   connect.CodePermissionDenied,
-	thread.ErrNotReady:    connect.CodeFailedPrecondition,
-	thread.ErrNoRequest:   connect.CodeFailedPrecondition,
-	thread.ErrNoHandoff:   connect.CodeFailedPrecondition,
-	thread.ErrHandoff:     connect.CodeInvalidArgument,
-	thread.ErrBusy:        connect.CodeFailedPrecondition,
-	thread.ErrRepoKept:    connect.CodeFailedPrecondition,
-	thread.ErrNoTrust:     connect.CodeFailedPrecondition,
-	thread.ErrOnLogin:     connect.CodeFailedPrecondition,
-
-	context.Canceled:         connect.CodeCanceled, // the client went away
-	context.DeadlineExceeded: connect.CodeDeadlineExceeded,
-}
-
-// publicError passes a *connect.Error on and gives a known error its code.
-// Anything else, e.g. a database error, is logged with the call (op) and
-// becomes a generic CodeInternal.
+// publicError passes a *connect.Error on. Anything else, e.g. a database error,
+// is logged with the call (op) and becomes a generic CodeInternal.
 func publicError(ctx context.Context, op string, err error) error {
 	var ce *connect.Error
 	if err == nil || errors.As(err, &ce) {
 		return err
 	}
-	for known, code := range codes {
-		if errors.Is(err, known) {
-			return connect.NewError(code, known.Error())
-		}
+	if errors.Is(err, context.Canceled) { // the client went away
+		return connect.NewError(connect.CodeCanceled, "canceled")
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return connect.NewError(connect.CodeDeadlineExceeded, "deadline exceeded")
 	}
 	internalErrors.Add(1)
 	slog.Error("internal error", "op", op, "user", user(ctx), "err", err)

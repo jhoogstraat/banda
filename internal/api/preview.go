@@ -76,16 +76,16 @@ func (s *Service) PreviewWatch(ctx context.Context, req *bandav1.ThreadRef, stre
 	var last *bandav1.PreviewWatchResponse
 	for {
 		s.mu.Lock()
-		r := s.runners[id]
+		l := s.liveLocked(id)
+		r := l.conn
 		res := &bandav1.PreviewWatchResponse{Running: proto.Bool(r != nil)}
 		if r != nil {
 			res.Ports = r.ports
 		}
-		changed := s.previews[id]
-		if changed == nil {
-			changed = make(chan struct{})
-			s.previews[id] = changed
+		if l.preview == nil {
+			l.preview = make(chan struct{})
 		}
+		changed := l.preview
 		s.mu.Unlock()
 		if last == nil || !proto.Equal(res, last) {
 			if err := stream.Send(res); err != nil {
@@ -102,14 +102,6 @@ func (s *Service) PreviewWatch(ctx context.Context, req *bandav1.ThreadRef, stre
 			}
 		case <-changed:
 		}
-	}
-}
-
-// previewChanged wakes the thread's PreviewWatch streams. Call with s.mu held.
-func (s *Service) previewChanged(id string) {
-	if ch := s.previews[id]; ch != nil {
-		close(ch)
-		delete(s.previews, id)
 	}
 }
 
@@ -162,10 +154,7 @@ func (s *Service) proxyPreview(w http.ResponseWriter, r *http.Request) {
 		previewPage(w, http.StatusUnauthorized, "Open this preview from its thread in Banda.")
 		return
 	}
-	s.mu.Lock()
-	running := s.runners[id] != nil
-	s.mu.Unlock()
-	if !running { // never wakes the environment
+	if s.connected(id) == nil { // never wakes the environment
 		previewPage(w, http.StatusServiceUnavailable, "The environment is not running. Open the thread in Banda to wake it.")
 		return
 	}
@@ -227,15 +216,13 @@ func (s *Service) dialPreview(ctx context.Context, _, addr string) (net.Conn, er
 		return nil, err
 	}
 	p, _ := strconv.Atoi(port)
-	s.mu.Lock()
-	r := s.runners[id]
-	s.mu.Unlock()
+	r := s.connected(id)
 	if r == nil {
 		return nil, errNotRunning
 	}
 	tid := rand.Text()
 	c := r.tunnels.Open(tid)
-	if !r.send(&bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_HttpTunnel{HttpTunnel: &bandav1.HttpTunnel{Id: tid, Port: uint32(p)}}}) {
+	if !r.send(command(&bandav1.HttpTunnel{Id: tid, Port: uint32(p)})) {
 		c.Close()
 		return nil, errNotRunning
 	}

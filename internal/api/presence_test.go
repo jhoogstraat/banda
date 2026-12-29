@@ -37,7 +37,7 @@ func TestPresence(t *testing.T) {
 		t.Fatalf("bob leaves: %v", u)
 	}
 	s.unwatch("t", alice)
-	if len(s.watchers) != 0 {
-		t.Fatalf("presence left behind: %v", s.watchers)
+	if u := s.present("t"); len(u) != 0 {
+		t.Fatalf("presence left behind: %v", u)
 	}
 }

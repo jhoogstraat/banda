@@ -15,7 +15,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
-	"google.golang.org/protobuf/proto"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 	"github.com/jhoogstraat/banda/gen/banda/v1/bandav1connect"
@@ -136,7 +135,7 @@ func TestRacePickSettles(t *testing.T) {
 	put(t, s, store.Thread{ID: "won", RaceID: "r", EnvPushed: true, State: paused})
 	put(t, s, store.Thread{ID: "lost", RaceID: "r", EnvPushed: true, State: paused})
 	ctx := WithUser(t.Context(), "alice")
-	if _, err := s.SetView(ctx, &bandav1.SetViewRequest{ThreadId: "won", Settled: proto.Bool(true)}); err != nil {
+	if _, err := s.SetView(ctx, &bandav1.SetViewRequest{ThreadId: "won", Settled: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	if get(t, s, "won").EnvDeleteAt == nil {
@@ -219,11 +218,11 @@ func TestWatchThreadSendsTheThread(t *testing.T) {
 	if res, err := stream.Receive(); err != nil || res.GetThread().GetTitle() != "Old" {
 		t.Fatalf("the thread comes first, got %v, %v", res, err)
 	}
-	if _, err := s.UpdateThread(WithUser(ctx, "alice"), &bandav1.UpdateThreadRequest{ThreadId: "t", Title: proto.String("New")}); err != nil {
+	if _, err := s.UpdateThread(WithUser(ctx, "alice"), &bandav1.UpdateThreadRequest{ThreadId: "t", Title: new("New")}); err != nil {
 		t.Fatal(err)
 	}
 	next("renamed", func(th *bandav1.Thread) bool { return th.Title == "New" })
-	if _, err := bob.SetView(ctx, &bandav1.SetViewRequest{ThreadId: "t", Settled: proto.Bool(true)}); err != nil {
+	if _, err := bob.SetView(ctx, &bandav1.SetViewRequest{ThreadId: "t", Settled: new(true)}); err != nil {
 		t.Fatal(err)
 	}
 	next("settled by the viewer", func(th *bandav1.Thread) bool { return th.Settled })

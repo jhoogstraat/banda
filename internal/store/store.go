@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"connectrpc.com/connect/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -32,7 +33,7 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-var ErrNotFound = errors.New("thread not found")
+var ErrNotFound = connect.NewError(connect.CodeNotFound, "thread not found")
 
 // Thread is a row of threads: a field is the column of its name, or of its db
 // tag (see columns). Fields tagged store:"read" aren't written through it.
@@ -60,9 +61,13 @@ type Thread struct {
 	Additions, Deletions int
 	DeliveredSeq         int64
 	LastSeq              int64      `store:"read"` // Update maintains it
-	AutoPush             string     // bandav1.AutoPushState name; see SetAutoPush
-	EnvDeleteAt          *time.Time // see SetEnvDeleteAt
+	AutoPush             string     // bandav1.AutoPushState name
+	EnvDeleteAt          *time.Time // when the environment is deleted, if it is
+	EnvDeleted           bool       // the chat was told that it was
 	EnvPushed            bool       // all work was on origin when the environment was suspended
+	// SessionMoved: the environment starts without the thread's Claude session,
+	// or its latest turns, so the next prompt brings the conversation.
+	SessionMoved bool
 	// PermissionMode is "bypass", "ask", "accept_edits" or "plan".
 	PermissionMode string
 	Permissions    map[string]string // pending requests: id -> tool name
@@ -72,11 +77,11 @@ type Thread struct {
 	RaceID         string     // shared by threads started together
 	ParentID       string     // the thread this one was spawned from
 	WakeParent     bool       // its reports start a turn of the parent's agent
-	WokeParent     *time.Time `db:"woke_parent_at"` // when it last did; see SetWokeParent
+	WokeParent     *time.Time `db:"woke_parent_at"` // when it last did
 	Handoffs       int        // accepted handoffs; each starts a new Claude Code session
 	CreatedAt      time.Time  `store:"read"`
 	UpdatedAt      time.Time  `store:"read"` // when an event was last stored
-	EnvStartedAt   time.Time  // when provision last started the environment
+	EnvStartedAt   time.Time  // when the environment was last started
 	Activity       *bandav1.TeamActivity
 
 	// Not of threads: set only by the lists and GetFor. The first three are the
@@ -456,12 +461,6 @@ func (s *Store) StatusCounts(ctx context.Context) (map[string]int, error) {
 	return counts, err
 }
 
-// SetWokeParent records that the sub-thread just started a turn of its parent's agent.
-func (s *Store) SetWokeParent(ctx context.Context, id string) error {
-	_, err := s.db.Exec(ctx, `UPDATE threads SET woke_parent_at = now() WHERE id = $1`, id)
-	return err
-}
-
 // Pushed reports whether the thread's branch was ever pushed to origin.
 func (s *Store) Pushed(ctx context.Context, id string) (bool, error) {
 	var ok bool
@@ -631,49 +630,14 @@ func (s *Store) events(ctx context.Context, query string, args ...any) ([]*banda
 	return pgx.CollectRows(rows, pgx.RowTo[*bandav1.Event])
 }
 
-func (s *Store) SetAutoPush(ctx context.Context, id, state string) error {
-	_, err := s.db.Exec(ctx, `UPDATE threads SET auto_push = $2 WHERE id = $1`, id, state)
-	return err
-}
-
-// SetEnvDeleteAt records when the environment is deleted; nil when it isn't.
-func (s *Store) SetEnvDeleteAt(ctx context.Context, id string, at *time.Time) error {
-	_, err := s.db.Exec(ctx, `UPDATE threads SET env_delete_at = $2 WHERE id = $1`, id, at)
-	return err
-}
-
-// ResetEnv forgets a deletion and what was pushed, and notes the time: the environment is (re)started.
-func (s *Store) ResetEnv(ctx context.Context, id string) error {
-	_, err := s.db.Exec(ctx, `UPDATE threads SET env_delete_at = NULL, env_pushed = false, env_deleted = false, env_started_at = now() WHERE id = $1`, id)
-	return err
-}
-
-// IdlePushed returns the threads suspended with all their work on origin,
-// without a scheduled deletion and unchanged since before.
-func (s *Store) IdlePushed(ctx context.Context, before time.Time) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT id FROM threads
-		WHERE status = 'suspended' AND env_pushed AND repo_url <> '' AND env_delete_at IS NULL AND updated_at < $1`, before)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
-// Starting returns the threads whose environment is starting.
-func (s *Store) Starting(ctx context.Context) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT id FROM threads WHERE status = 'starting'`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
-}
-
-// ClaimDeleted returns the threads whose environment was deleted since the
-// last call, by any API.
-func (s *Store) ClaimDeleted(ctx context.Context) ([]string, error) {
-	rows, err := s.db.Query(ctx, `UPDATE threads SET env_deleted = true WHERE env_delete_at <= now() AND NOT env_deleted RETURNING id`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+// Due returns the threads the sweep looks at: starting ones, those idle since
+// before idle, those whose environment was deleted but not said so, and those
+// suspended with their work on origin whose deletion isn't scheduled, without
+// activity since before pushed.
+func (s *Store) Due(ctx context.Context, idle, pushed time.Time) ([]Thread, error) {
+	rows, _ := s.db.Query(ctx, `SELECT `+cols+` FROM threads t WHERE t.status = 'starting'
+		OR t.status IN ('awaiting_input', 'errored') AND t.updated_at < $1
+		OR t.env_delete_at <= now() AND NOT t.env_deleted
+		OR t.status = 'suspended' AND t.env_pushed AND t.env_delete_at IS NULL AND t.updated_at < $2`, idle, pushed)
+	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[Thread])
 }

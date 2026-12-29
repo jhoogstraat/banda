@@ -180,41 +180,6 @@ func (s *Store) CheckLoginToken(ctx context.Context, userID, token string) bool 
 	return want != nil && token != "" && subtle.ConstantTimeCompare([]byte(*want), []byte(TokenHash(token))) == 1
 }
 
-// DropRunnerToken invalidates the thread's runner token, for a handoff: the
-// old owner's pod must not act for the thread, or mint tokens naming the new
-// owner, before provision gives the new pod its own.
-func (s *Store) DropRunnerToken(ctx context.Context, id string) error {
-	_, err := s.db.Exec(ctx, `UPDATE threads SET runner_hash = '' WHERE id = $1`, id)
-	return err
-}
-
-// NewRunnerToken gives the thread a new runner token, for a pod started
-// with the API key or not. Only its hash is kept; with it, whether that pod,
-// the only one whose runner can connect, has the key (State.EnvAPIKey), and
-// whether it moved off the previous pod's Claude config dir, which holds the
-// session (a thread with no runner token yet, or after a handoff, has none).
-// The runner alone can't tell: moving back, it finds the session as it was.
-func (s *Store) NewRunnerToken(ctx context.Context, id string, apiKey bool) (string, error) {
-	token := rand.Text()
-	_, err := s.db.Exec(ctx, `UPDATE threads SET runner_hash = $2, env_api_key = $3,
-		session_moved = session_moved OR (runner_hash <> '' AND env_api_key <> $3) WHERE id = $1`, id, TokenHash(token), apiKey)
-	return token, err
-}
-
-// SetSessionMoved makes the next prompt carry the conversation: the thread's
-// environment started without its session.
-func (s *Store) SetSessionMoved(ctx context.Context, id string) error {
-	_, err := s.db.Exec(ctx, `UPDATE threads SET session_moved = true WHERE id = $1`, id)
-	return err
-}
-
-// TakeSessionMoved reports whether the thread's Claude session lacks what
-// happened in it, since the last call.
-func (s *Store) TakeSessionMoved(ctx context.Context, id string) (bool, error) {
-	tag, err := s.db.Exec(ctx, `UPDATE threads SET session_moved = false WHERE id = $1 AND session_moved`, id)
-	return tag.RowsAffected() > 0, err
-}
-
 // TokenHash is what the database keeps of a runner's or the phone app's token.
 func TokenHash(token string) string {
 	sum := sha256.Sum256([]byte(token))

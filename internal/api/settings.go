@@ -125,24 +125,19 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 	if method == "api_key" { // environments started on the subscription restart on the key
 		for _, t := range threads {
 			if !t.EnvAPIKey && t.Status == thread.AwaitingInput { // a working one at its turn's end
-				go s.restartOnKey(context.WithoutCancel(ctx), t.ID)
+				go s.rest(context.WithoutCancel(ctx), t.ID)
 			}
 		}
 		s.wakeInboxes()
 		return &emptypb.Empty{}, nil
 	}
-	name := or(s.names(ctx)[u], u)
 	for _, t := range threads {
 		if t.APIKey || t.Requests == 0 && !t.Trusted { // on the team's identity still
 			continue
 		}
-		_, stored, err := s.store.Update(ctx, t.ID, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-			return withdrawTurns(ctx, tx, t, name)
-		})
-		if err != nil {
+		if _, err := s.change(ctx, t.ID, (*change).withdrawTurns); err != nil {
 			return nil, err
 		}
-		s.broadcast(t.ID, stored)
 	}
 	s.wakeInboxes()
 	return &emptypb.Empty{}, nil
@@ -226,16 +221,13 @@ func (s *Service) UpdateMe(ctx context.Context, req *bandav1.UpdateMeRequest) (*
 	return &emptypb.Empty{}, err
 }
 
-// loginKey is how a user's login runner is keyed in runners and terminals,
+// loginKey is how a user's login environment is keyed in Service.lives,
 // next to thread ids (which never contain a colon).
 func loginKey(userID string) string { return sandbox.LoginPrefix + userID }
 
 // startLogin starts or resumes the user's login environment.
 func (s *Service) startLogin(ctx context.Context, u string) error {
-	s.mu.Lock()
-	_, up := s.runners[loginKey(u)]
-	s.mu.Unlock()
-	if up {
+	if s.connected(loginKey(u)) != nil {
 		return nil
 	}
 	// Suspended, never started, or stuck: a fresh pod.
@@ -243,8 +235,9 @@ func (s *Service) startLogin(ctx context.Context, u string) error {
 }
 
 func (s *Service) loginUsed(userID string) {
+	l := s.live(loginKey(userID))
 	s.mu.Lock()
-	s.loginLastUsed[userID] = time.Now()
+	l.terminal = time.Now()
 	s.mu.Unlock()
 }
 
@@ -253,8 +246,8 @@ func (s *Service) loginUsed(userID string) {
 func (s *Service) suspendIdleLogins(ctx context.Context) {
 	var idle []string
 	s.mu.Lock()
-	for key := range s.runners {
-		if u, ok := strings.CutPrefix(key, sandbox.LoginPrefix); ok && s.terminals[key] == nil && time.Since(s.loginLastUsed[u]) > s.LoginIdle {
+	for key, l := range s.lives {
+		if u, ok := strings.CutPrefix(key, sandbox.LoginPrefix); ok && l.conn != nil && l.conn.term == nil && time.Since(l.terminal) > s.LoginIdle {
 			idle = append(idle, u)
 		}
 	}

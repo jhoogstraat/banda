@@ -3,9 +3,10 @@ package storetest
 
 import (
 	"context"
-	"fmt"
+	"crypto/rand"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func URL(t *testing.T) string {
 		missing("no Postgres at %s: %v", server, err)
 	}
 	t.Cleanup(func() { admin.Close(context.Background()) })
-	name := fmt.Sprintf("banda_test_%d_%d", os.Getpid(), time.Now().UnixNano())
+	name := "banda_test_" + strings.ToLower(rand.Text())
 	if _, err := admin.Exec(context.Background(), "CREATE DATABASE "+name); err != nil {
 		t.Fatal(err)
 	}

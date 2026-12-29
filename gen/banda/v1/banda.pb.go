@@ -7240,6 +7240,8 @@ func (x *WatchThreadResponse) GetThread() *Thread {
 // Runner -> API.
 type ConnectRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// Set on the answer to the ConnectResponse with this request_id.
+	RequestId string `protobuf:"bytes,16,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// Types that are valid to be assigned to Kind:
 	//
 	//	*ConnectRequest_Hello
@@ -7286,6 +7288,13 @@ func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ConnectRequest.ProtoReflect.Descriptor instead.
 func (*ConnectRequest) Descriptor() ([]byte, []int) {
 	return file_banda_v1_banda_proto_rawDescGZIP(), []int{88}
+}
+
+func (x *ConnectRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
 }
 
 func (x *ConnectRequest) GetKind() isConnectRequest_Kind {
@@ -7792,7 +7801,6 @@ func (x *Diff) GetDiff() string {
 // The answer to a FileRequest.
 type FileResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Paths         []string               `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
 	Truncated     bool                   `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	Content       string                 `protobuf:"bytes,4,opt,name=content,proto3" json:"content,omitempty"`
@@ -7830,13 +7838,6 @@ func (x *FileResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use FileResponse.ProtoReflect.Descriptor instead.
 func (*FileResponse) Descriptor() ([]byte, []int) {
 	return file_banda_v1_banda_proto_rawDescGZIP(), []int{95}
-}
-
-func (x *FileResponse) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
 }
 
 func (x *FileResponse) GetPaths() []string {
@@ -7877,6 +7878,9 @@ func (x *FileResponse) GetError() string {
 // API -> runner.
 type ConnectResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// Set if the API waits for an answer: to a ping (pong), a Push before a
+	// suspend (pushed) and a FileRequest (file_response).
+	RequestId string `protobuf:"bytes,17,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// Types that are valid to be assigned to Kind:
 	//
 	//	*ConnectResponse_Prompt
@@ -7924,6 +7928,13 @@ func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ConnectResponse.ProtoReflect.Descriptor instead.
 func (*ConnectResponse) Descriptor() ([]byte, []int) {
 	return file_banda_v1_banda_proto_rawDescGZIP(), []int{96}
+}
+
+func (x *ConnectResponse) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
 }
 
 func (x *ConnectResponse) GetKind() isConnectResponse_Kind {
@@ -8497,7 +8508,6 @@ func (x *TerminalInput) GetRows() uint32 {
 // Lists the checkout's files, or reads `path` from it.
 type FileRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	List          bool                   `protobuf:"varint,3,opt,name=list,proto3" json:"list,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -8532,13 +8542,6 @@ func (x *FileRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use FileRequest.ProtoReflect.Descriptor instead.
 func (*FileRequest) Descriptor() ([]byte, []int) {
 	return file_banda_v1_banda_proto_rawDescGZIP(), []int{103}
-}
-
-func (x *FileRequest) GetRequestId() string {
-	if x != nil {
-		return x.RequestId
-	}
-	return ""
 }
 
 func (x *FileRequest) GetPath() string {
@@ -12810,8 +12813,10 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\baccepted\x18\x02 \x01(\bR\baccepted\"f\n" +
 	"\x13WatchThreadResponse\x12%\n" +
 	"\x05event\x18\x01 \x01(\v2\x0f.banda.v1.EventR\x05event\x12(\n" +
-	"\x06thread\x18\x02 \x01(\v2\x10.banda.v1.ThreadR\x06thread\"\xcd\x04\n" +
-	"\x0eConnectRequest\x12'\n" +
+	"\x06thread\x18\x02 \x01(\v2\x10.banda.v1.ThreadR\x06thread\"\xec\x04\n" +
+	"\x0eConnectRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x10 \x01(\tR\trequestId\x12'\n" +
 	"\x05hello\x18\x01 \x01(\v2\x0f.banda.v1.HelloH\x00R\x05hello\x12'\n" +
 	"\x05ready\x18\x04 \x01(\v2\x0f.banda.v1.ReadyH\x00R\x05ready\x12'\n" +
 	"\x05event\x18\x02 \x01(\v2\x0f.banda.v1.EventH\x00R\x05event\x12$\n" +
@@ -12845,16 +12850,16 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\x06exited\x18\x02 \x01(\bR\x06exited\x12\x18\n" +
 	"\awaiting\x18\x03 \x01(\tR\awaiting\"\x1a\n" +
 	"\x04Diff\x12\x12\n" +
-	"\x04diff\x18\x01 \x01(\tR\x04diff\"\xa9\x01\n" +
-	"\fFileResponse\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
+	"\x04diff\x18\x01 \x01(\tR\x04diff\"\x8a\x01\n" +
+	"\fFileResponse\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\x12\x1c\n" +
 	"\ttruncated\x18\x03 \x01(\bR\ttruncated\x12\x18\n" +
 	"\acontent\x18\x04 \x01(\tR\acontent\x12\x16\n" +
 	"\x06binary\x18\x05 \x01(\bR\x06binary\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\tR\x05error\"\xc5\x05\n" +
-	"\x0fConnectResponse\x12*\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\"\xe4\x05\n" +
+	"\x0fConnectResponse\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x11 \x01(\tR\trequestId\x12*\n" +
 	"\x06prompt\x18\x01 \x01(\v2\x10.banda.v1.PromptH\x00R\x06prompt\x12,\n" +
 	"\x04stop\x18\x02 \x01(\v2\x16.google.protobuf.EmptyH\x00R\x04stop\x12$\n" +
 	"\x04push\x18\x03 \x01(\v2\x0e.banda.v1.PushH\x00R\x04push\x12=\n" +
@@ -12899,10 +12904,8 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\rTerminalInput\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12\x12\n" +
 	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
-	"\x04rows\x18\x03 \x01(\rR\x04rows\"T\n" +
-	"\vFileRequest\x12\x1d\n" +
-	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\x12\x12\n" +
+	"\x04rows\x18\x03 \x01(\rR\x04rows\"5\n" +
+	"\vFileRequest\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x12\n" +
 	"\x04list\x18\x03 \x01(\bR\x04list\"\x82\x01\n" +
 	"\n" +

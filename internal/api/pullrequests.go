@@ -232,27 +232,20 @@ func (s *Service) storePullRequest(ctx context.Context, t store.Thread, old, cur
 		what = changes(old.Summary, cur.Summary)
 	}
 	if len(what) > 0 {
-		_, events, err := s.store.Update(ctx, t.ID, func(*store.Store, *store.Thread) ([]*bandav1.Event, error) {
-			var out []*bandav1.Event
-			for _, c := range what {
-				out = append(out, &bandav1.Event{Actor: actor, Kind: &bandav1.Event_PullRequestChanged{
-					PullRequestChanged: &bandav1.PullRequestChanged{PullRequest: cur.Summary, Change: c}}})
+		_, err := s.change(ctx, t.ID, func(c *change) error {
+			for _, w := range what {
+				c.emit(actor, &bandav1.PullRequestChanged{PullRequest: cur.Summary, Change: w})
 			}
-			return out, nil
+			return nil
 		})
-		if err != nil {
-			return err
-		}
-		s.broadcast(t.ID, events)
-		return nil
+		return err
 	}
 	if old != nil && equalIgnoringFetch(old, cur) {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.broadcastLocked(t.ID, []*bandav1.Event{{ThreadId: t.ID, Actor: "system", Kind: &bandav1.Event_PullRequestChanged{
-		PullRequestChanged: &bandav1.PullRequestChanged{PullRequest: cur.Summary}}}})
+	s.broadcastLocked(t.ID, []*bandav1.Event{ephemeral(t.ID, "system", &bandav1.PullRequestChanged{PullRequest: cur.Summary})})
 	for w := range s.inbox { // lists show the summary
 		if w.team || w.ids[t.ID] {
 			w.wake()
@@ -620,7 +613,7 @@ func (s *Service) PollPullRequests(ctx context.Context, watched time.Duration) {
 		byOwner := map[string][]string{} // threads
 		for _, p := range due {
 			s.mu.Lock()
-			seen := len(s.watchers[p.ThreadID]) > 0
+			seen := len(s.present(p.ThreadID)) > 0
 			s.mu.Unlock()
 			every := watched
 			if !seen {

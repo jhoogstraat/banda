@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -19,7 +20,7 @@ type AppSession struct {
 }
 
 // ErrNoAppSession: unknown, expired, signed out or someone else's.
-var ErrNoAppSession = errors.New("no such sign-in of the app")
+var ErrNoAppSession = connect.NewError(connect.CodeNotFound, "no such sign-in of the app")
 
 func (s *Store) CreateAppSession(ctx context.Context, a AppSession) error {
 	_, err := s.db.Exec(ctx, `INSERT INTO app_sessions (id, user_id, token_hash, device, expires_at) VALUES ($1, $2, $3, $4, $5)`,

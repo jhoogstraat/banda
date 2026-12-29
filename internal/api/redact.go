@@ -72,7 +72,7 @@ func (h *handedOut) live(thread string) []string {
 // agent text), terminal output, diffs, files. Preview traffic passes as it
 // is: it isn't stored, and changing its bytes would break the app.
 // ponytail: a token split across two terminal chunks slips through; buffer a token's length if that matters.
-func (s *Service) redactRunner(thread string, r *runner, msg *bandav1.ConnectRequest) {
+func (s *Service) redactRunner(thread string, r *conn, msg *bandav1.ConnectRequest) {
 	if msg.GetHttpTunnel() != nil {
 		return
 	}

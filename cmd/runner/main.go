@@ -159,6 +159,10 @@ func (r *runner) receive(ctx context.Context) {
 
 // take does what the API asks for, without blocking.
 func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
+	answer := func(m *bandav1.ConnectRequest) {
+		m.RequestId = msg.RequestId
+		r.send(m)
+	}
 	switch k := msg.Kind.(type) {
 	case *bandav1.ConnectResponse_IdTokensChanged:
 		select {
@@ -166,7 +170,7 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 		default: // a fetch is due anyway
 		}
 	case *bandav1.ConnectResponse_Ping:
-		go r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pong{Pong: &emptypb.Empty{}}})
+		go answer(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pong{Pong: &emptypb.Empty{}}})
 	case *bandav1.ConnectResponse_Prompt, *bandav1.ConnectResponse_Stop, *bandav1.ConnectResponse_Permission:
 		r.cmds <- msg
 	case *bandav1.ConnectResponse_AgentSettings:
@@ -178,7 +182,7 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 		go func() {
 			pushed := r.push(ctx, false)
 			if k.Push.Suspend {
-				r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pushed{Pushed: pushed}})
+				answer(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_Pushed{Pushed: pushed}})
 			} else { // the Push button's answer
 				r.notice(pushNotice(pushed))
 			}
@@ -195,7 +199,7 @@ func (r *runner) take(ctx context.Context, msg *bandav1.ConnectResponse) {
 		r.term.close()
 	case *bandav1.ConnectResponse_FileRequest:
 		if loginUser == "" { // a login environment has no checkout
-			go r.files(ctx, k.FileRequest)
+			go func() { answer(files(ctx, k.FileRequest)) }()
 		}
 	case *bandav1.ConnectResponse_HttpTunnel:
 		if t := k.HttpTunnel; t.Port != 0 && loginUser == "" { // the API opens a preview connection

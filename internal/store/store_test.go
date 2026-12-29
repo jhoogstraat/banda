@@ -36,7 +36,7 @@ func TestThreadRoundTrip(t *testing.T) {
 	at := time.Now().Truncate(time.Microsecond)
 	want := Thread{State: thread.State{OwnerID: "alice", Status: thread.Working, Mode: thread.AgentMode, Turns: 2, Requests: 1, Trusted: true, EnvAPIKey: true, HandoffTo: "bob"},
 		ID: "t", Title: "T", RepoURL: "r", BaseBranch: "main", Branch: "b", Model: "m", Effort: "e", Profile: "spec", PendingPrompt: "p", TeamIdentity: true,
-		PendingImages: []string{"i"}, PendingTeammate: true, RunnerHash: "h", Additions: 1, Deletions: 2, DeliveredSeq: 3, AutoPush: "x", EnvDeleteAt: &at, EnvPushed: true,
+		PendingImages: []string{"i"}, PendingTeammate: true, RunnerHash: "h", Additions: 1, Deletions: 2, DeliveredSeq: 3, AutoPush: "x", EnvDeleteAt: &at, EnvDeleted: true, EnvPushed: true, SessionMoved: true,
 		PermissionMode: "ask", Permissions: map[string]string{"1": "Bash"}, AllowedTools: []string{"Edit"}, ForkTurn: 4, RaceID: "race", ParentID: "parent",
 		WakeParent: true, WokeParent: &at, Handoffs: 5, EnvStartedAt: at, Activity: &bandav1.TeamActivity{Text: "a"}}
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[Thread]()) { // a new field must be covered here
@@ -90,14 +90,15 @@ func TestUpdate(t *testing.T) {
 	}
 	created, _ := s.Get(ctx, "t")
 
-	// Changes in place, a write through tx to a column fn leaves alone, and a diff.
+	// Changes in place, and a diff.
 	diff := "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-a\n+b\n+c\n"
 	got, events, err := s.Update(ctx, "t", func(tx *Store, t *Thread) ([]*bandav1.Event, error) {
 		t.Permissions["1"], t.Status = "Bash", thread.Working
 		if changed, err := tx.SetDiff(ctx, t, diff); err != nil || !changed {
 			return nil, errors.Join(err, errors.New("the diff is new"))
 		}
-		return nil, tx.SetAutoPush(ctx, t.ID, "pushed")
+		t.AutoPush = "pushed"
+		return nil, nil
 	})
 	if err != nil || len(events) != 0 {
 		t.Fatal(events, err)

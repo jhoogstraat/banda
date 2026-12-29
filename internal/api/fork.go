@@ -30,7 +30,7 @@ func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.
 	if err != nil {
 		return nil, err
 	}
-	events, err := s.transcript(ctx, src.ID)
+	events, err := spoken(ctx, s.store, src.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,12 +60,13 @@ func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.
 	if err != nil {
 		return nil, err
 	}
-	var notes []*bandav1.Event
-	for _, t := range forks {
-		notes = append(notes, &bandav1.Event{Actor: by, Kind: &bandav1.Event_ForkNote{ForkNote: &bandav1.ForkNote{
-			ThreadId: t.ID, Title: t.Title, Turn: int32(turn)}}})
-	}
-	if _, err := s.apply(context.WithoutCancel(ctx), src.ID, nil, notes...); err != nil {
+	_, err = s.change(ctx, src.ID, func(c *change) error {
+		for _, t := range forks {
+			c.emit(by, &bandav1.ForkNote{ThreadId: t.ID, Title: t.Title, Turn: int32(turn)})
+		}
+		return nil
+	})
+	if err != nil {
 		slog.Error("note forks", "thread", src.ID, "err", err)
 	}
 	return threadList(forks), nil
@@ -112,14 +113,13 @@ func (s *Service) RacePick(ctx context.Context, req *bandav1.ThreadRef) (*emptyp
 		return nil, err
 	}
 	for _, t := range tries {
-		note := &bandav1.Event{Actor: by, Kind: &bandav1.Event_ForkNote{ForkNote: &bandav1.ForkNote{ThreadId: won.ID, Title: won.Title, Picked: true}}}
-		if _, err := s.apply(ctx, t.ID, nil, note); err != nil {
+		if err := s.post(ctx, t.ID, by, &bandav1.ForkNote{ThreadId: won.ID, Title: won.Title, Picked: true}); err != nil {
 			return nil, err
 		}
 		if t.CheckOwner(by) != nil {
 			continue
 		}
-		if err := s.settle(ctx, t.ID, t.ID != won.ID); err != nil {
+		if _, err := s.SetView(ctx, &bandav1.SetViewRequest{ThreadId: t.ID, Settled: new(t.ID != won.ID)}); err != nil {
 			return nil, err
 		}
 	}
@@ -169,13 +169,13 @@ func forkPrompt(names map[string]string, src store.Thread, turn int, events []*b
 // transcriptKinds are the kinds of events conversation uses.
 var transcriptKinds = []string{"message", "agentText", "turnRequest", "turnRequestResolved"}
 
-// transcript is the thread's latest messages and replies, enough of them for conversation: pages
+// spoken is the thread's latest messages and replies, enough of them for conversation: pages
 // from the newest back, as a long thread's are thousands.
-func (s *Service) transcript(ctx context.Context, id string) ([]*bandav1.Event, error) {
+func spoken(ctx context.Context, st *store.Store, id string) ([]*bandav1.Event, error) {
 	const page = 200
 	var events []*bandav1.Event
 	for before, size := int64(math.MaxInt64), 0; size <= maxTranscript; {
-		got, err := s.store.LatestOf(ctx, id, before, page, transcriptKinds...)
+		got, err := st.LatestOf(ctx, id, before, page, transcriptKinds...)
 		if err != nil || len(got) == 0 {
 			return events, err
 		}

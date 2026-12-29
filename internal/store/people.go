@@ -88,26 +88,6 @@ func (s *Store) Mention(ctx context.Context, threadID string, seq int64, poster 
 	return nil
 }
 
-// Idle returns threads waiting for input (or stuck starting or errored)
-// with no activity since before.
-func (s *Store) Idle(ctx context.Context, before time.Time) ([]string, error) {
-	rows, err := s.db.Query(ctx, `SELECT id FROM threads
-		WHERE status IN ('awaiting_input', 'starting', 'errored') AND updated_at < $1`, before)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
-
 // EnsureUser adds a user known only by id (dev auth) without touching
 // existing names.
 func (s *Store) EnsureUser(ctx context.Context, id string) error {

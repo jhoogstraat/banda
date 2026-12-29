@@ -42,14 +42,10 @@ func TestPreviewProxy(t *testing.T) {
 	_, port, _ := net.SplitHostPort(app.Listener.Addr().String())
 
 	s := New(nil, nil)
-	r := &runner{ch: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{})}
+	r := newConn()
 	pod := tunnel.NewMux(func(m *bandav1.HttpTunnel) error { r.tunnels.Deliver(m); return nil })
-	r.tunnels = tunnel.NewMux(func(m *bandav1.HttpTunnel) error {
-		r.ch <- &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_HttpTunnel{HttpTunnel: m}}
-		return nil
-	})
 	go func() {
-		for msg := range r.ch {
+		for msg := range r.out {
 			m := msg.GetHttpTunnel()
 			if m.Port == 0 {
 				pod.Deliver(m)
@@ -68,7 +64,7 @@ func TestPreviewProxy(t *testing.T) {
 			}()
 		}
 	}()
-	s.runners["th"] = r
+	s.attach("th", nil, r)
 	preview := httptest.NewServer(s.PreviewHandler())
 	defer preview.Close()
 
@@ -127,7 +123,7 @@ func TestPreviewProxy(t *testing.T) {
 		t.Errorf("upgraded connection got %q", line)
 	}
 
-	delete(s.runners, "th")
+	s.detach("th", r)
 	if res, _ := get("/", cookie); res.StatusCode != http.StatusServiceUnavailable {
 		t.Errorf("without a runner: %d", res.StatusCode)
 	}

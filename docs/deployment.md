@@ -55,7 +55,7 @@ From an empty cluster to a signed-in team. You need:
 
 4. Open `https://banda.example.com` and sign in. Before the first thread, each teammate connects Claude Code once (**Connect** above the composer): it opens Claude Code's login in a terminal, and the login is shared by all their threads. Then [usage.md](usage.md). Each thread's pod starts in the namespace `banda`: `kubectl -n banda get pods`.
 
-Upgrades: `helm upgrade banda oci://ghcr.io/jhoogstraat/charts/banda -n banda -f banda.values.yaml --version <new>`.
+Upgrades: `helm upgrade banda oci://ghcr.io/jhoogstraat/charts/banda -n banda -f banda.values.yaml --version <new>`. Running environments keep the runner of the image they started with, and an older one can't show files, or push before it is paused, until the environment restarts.
 
 ### Without Helm
 

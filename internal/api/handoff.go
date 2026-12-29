@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
-	"slices"
+	"math"
 	"strings"
 
 	"connectrpc.com/connect/v2"
@@ -33,49 +33,26 @@ func (s *Service) offer(ctx context.Context, id, by, actor, to, note string) err
 	if names[to] == "" {
 		return connect.NewError(connect.CodeInvalidArgument, "no such teammate")
 	}
-	var effect thread.Effect
-	var prompt string
-	var images []string
-	unlock := s.lockDelivery(id)
-	var stored []*bandav1.Event
-	err := retryStale(func() error {
-		u, err := s.readUnseen(ctx, id, nil)
+	_, err := s.change(ctx, id, func(c *change) error {
+		briefing, err := c.Offer(by, to)
 		if err != nil {
 			return err
 		}
-		_, stored, err = s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-			next, eff, err := thread.Apply(t.State, thread.Offer{By: by, To: to})
-			if err != nil {
-				return nil, err
-			}
-			effect = eff
-			offer := &bandav1.HandoffOffered{ToUserId: to, Note: note}
-			if eff == thread.StartTurn {
-				if err := u.fresh(t); err != nil {
-					return nil, err
-				}
-				prompt, images = turnPrompt(t, eff, names, u.events, by, false, &bandav1.Message{Text: briefingRequest(names, by, to, note)}, u.texts)
-			} else if actor == by {
-				offer.NoBriefing = map[thread.Status]string{thread.Working: "the agent is working", thread.Suspended: "the environment is paused",
-					thread.Starting: "the environment is starting", thread.Errored: "the environment is unavailable"}[t.Status]
-			}
-			events := append([]*bandav1.Event{{Actor: actor, Kind: &bandav1.Event_HandoffOffered{HandoffOffered: offer}}}, stateEvents(t.State, next)...)
-			t.State = next
-			return events, nil
-		})
-		return err
+		offer := &bandav1.HandoffOffered{ToUserId: to, Note: note}
+		c.emit(actor, offer)
+		if briefing {
+			return c.startTurn(by, &bandav1.Message{Text: briefingRequest(names, by, to, note)}, false)
+		}
+		if actor == by {
+			offer.NoBriefing = map[thread.Status]string{thread.Working: "the agent is working", thread.Suspended: "the environment is paused",
+				thread.Starting: "the environment is starting", thread.Errored: "the environment is unavailable"}[c.Status]
+		}
+		return nil
 	})
-	if err != nil {
-		unlock()
-		return err
+	if err == nil {
+		s.pokeInbox(to)
 	}
-	s.broadcast(id, stored)
-	if effect == thread.StartTurn {
-		s.deliver(ctx, id, prompt, images, false)
-	}
-	unlock()
-	s.pokeInbox(to)
-	return nil
+	return err
 }
 
 // briefingRequest asks the agent, as the owner's last turn, to brief the
@@ -90,93 +67,61 @@ func briefingRequest(names map[string]string, from, to, note string) string {
 }
 
 func (s *Service) HandoffAnswer(ctx context.Context, req *bandav1.HandoffAnswerRequest) (*emptypb.Empty, error) {
-	if req.Accept {
-		return &emptypb.Empty{}, s.acceptHandoff(ctx, req.ThreadId)
-	}
-	return &emptypb.Empty{}, s.endHandoff(ctx, req.ThreadId)
-}
-
-func (s *Service) acceptHandoff(ctx context.Context, id string) error {
-	by, names := user(ctx), s.names(ctx)
-	var from string
-	_, stored, err := s.store.Update(ctx, id, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		next, _, err := thread.Apply(t.State, thread.Accept{By: by})
-		if err != nil {
-			return nil, err
-		}
-		events, err := tx.EventsOf(ctx, t.ID, 0, append(slices.Clone(transcriptKinds), "handoffOffered")...)
-		if err != nil {
-			return nil, err
-		}
-		offer := lastOffer(events)
-		// With the owner, under the row lock: the old pod's token stops working
-		// now, not once provision gets to it.
-		if err := tx.DropRunnerToken(ctx, t.ID); err != nil {
-			return nil, err
-		}
-		from = t.OwnerID
-		// The conversation holds every message so far, also one waiting for a start.
-		t.PendingPrompt, t.PendingImages, t.PendingTeammate = handoffPrompt(names, *t, events, offer, by), nil, false
-		t.DeliveredSeq = t.LastSeq + 1 // the event stored next
-		t.AllowedTools = nil           // "always allow" was the old owner's choice, for their environment
-		t.Handoffs++
-		out := append([]*bandav1.Event{{Actor: by, Kind: &bandav1.Event_HandoffResolved{HandoffResolved: &bandav1.HandoffResolved{
-			OfferSeq: offer.GetSeq(), Accepted: true}}}}, stateEvents(t.State, next)...)
-		st, err := tx.Settings(ctx, by, harness)
-		if err != nil {
-			return nil, err
-		}
-		t.State = next
-		t.TeamIdentity = false // the new owner's choice, as trust is
-		t.APIKey = st.AuthMethod == "api_key"
-		withdrawn, err := withdrawTurns(ctx, tx, t, or(names[by], by))
-		return append(out, withdrawn...), err
-	})
-	if err != nil {
-		return err
-	}
-	s.broadcast(id, stored)
-	s.unpark(ctx, id) // the old owner's snooze or settle
-	s.do(ctx, id, thread.Provision)
-	s.pokeInbox(by, from)
-	return nil
-}
-
-// endHandoff withdraws the offer: its recipient declines it, or the owner cancels it.
-func (s *Service) endHandoff(ctx context.Context, id string) error {
 	by := user(ctx)
-	var to string
-	_, stored, err := s.store.Update(ctx, id, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		to = t.HandoffTo
-		next, _, err := thread.Apply(t.State, thread.Withdraw{By: by})
+	var before store.Thread
+	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
+		before = *c.Thread
+		offers, err := c.tx.LatestOf(ctx, c.ID, math.MaxInt64, 1, "handoffOffered")
 		if err != nil {
-			return nil, err
+			return err
 		}
-		events, err := tx.EventsOf(ctx, t.ID, 0, "handoffOffered")
-		if err != nil {
-			return nil, err
+		var offer *bandav1.Event
+		if len(offers) > 0 {
+			offer = offers[0]
 		}
-		t.State = next
-		return []*bandav1.Event{{Actor: by, Kind: &bandav1.Event_HandoffResolved{HandoffResolved: &bandav1.HandoffResolved{
-			OfferSeq: lastOffer(events).GetSeq()}}}}, nil
+		if req.Accept {
+			err = c.acceptHandoff(by, offer)
+		} else {
+			err = c.Withdraw(by) // its recipient declines it, or the owner cancels it
+		}
+		c.emit(by, &bandav1.HandoffResolved{OfferSeq: offer.GetSeq(), Accepted: req.Accept})
+		return err
 	})
+	if err != nil {
+		return nil, err
+	}
+	if req.Accept {
+		s.park(ctx, req.ThreadId, "") // the old owner's snooze or settle
+	}
+	s.pokeInbox(before.OwnerID, before.HandoffTo)
+	return &emptypb.Empty{}, nil
+}
+
+// acceptHandoff makes `by` the owner. The old pod's runner token stops working
+// with that, not once the new environment gets its own.
+func (c *change) acceptHandoff(by string, offer *bandav1.Event) error {
+	from := *c.Thread
+	if err := c.Accept(by); err != nil {
+		return err
+	}
+	events, err := spoken(c.ctx, c.tx, c.ID)
 	if err != nil {
 		return err
 	}
-	s.broadcast(id, stored)
-	s.pokeInbox(to)
-	return nil
-}
-
-// lastOffer is the latest HandoffOffered event among events, or nil.
-func lastOffer(events []*bandav1.Event) *bandav1.Event {
-	var offer *bandav1.Event
-	for _, e := range events {
-		if e.GetHandoffOffered() != nil {
-			offer = e
-		}
+	st, err := c.tx.Settings(c.ctx, by, harness)
+	if err != nil {
+		return err
 	}
-	return offer
+	// The conversation holds every message so far, also one waiting for a start.
+	c.PendingPrompt, c.PendingImages, c.PendingTeammate = handoffPrompt(c.names(), from, events, offer, by), nil, false
+	c.DeliveredSeq = c.LastSeq + 1 // the event stored next
+	c.AllowedTools = nil           // "always allow" was the old owner's choice, for their environment
+	c.TeamIdentity = false         // the new owner's choice, as trust is
+	c.APIKey = st.AuthMethod == "api_key"
+	c.Handoffs++
+	c.RunnerHash, c.SessionMoved = "", false // a new session on purpose: the prompt brings the conversation
+	c.restart()
+	return c.withdrawTurns()
 }
 
 // handoffPrompt is the new owner's first prompt: the thread, the conversation

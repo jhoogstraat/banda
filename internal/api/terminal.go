@@ -13,7 +13,7 @@ import (
 	"github.com/jhoogstraat/banda/internal/thread"
 )
 
-// terminalKey is how the target's runner is keyed in runners and terminals.
+// terminalKey is how the target's runner is keyed in Service.lives.
 // Only a thread's owner may use its terminal; a login terminal is the caller's own.
 func (s *Service) terminalKey(ctx context.Context, target *bandav1.TerminalTarget) (string, store.Thread, error) {
 	switch k := target.GetKind().(type) {
@@ -55,30 +55,31 @@ func (s *Service) OpenTerminal(ctx context.Context, req *bandav1.OpenTerminalReq
 // terminal opens a terminal on the runner connected as key and streams its
 // output until it exits or the client goes away.
 func (s *Service) terminal(ctx context.Context, key string, open *bandav1.TerminalOpen, send func(*bandav1.TerminalOutput) error) error {
-	if err := s.waitRunner(ctx, key, func(why string) error { return send(&bandav1.TerminalOutput{Waiting: why}) }); err != nil {
+	r, err := s.waitRunner(ctx, key, func(why string) error { return send(&bandav1.TerminalOutput{Waiting: why}) })
+	if err != nil {
 		return err
 	}
 
 	// A new terminal replaces the previous one, whose stream then ends.
 	ch := make(chan *bandav1.TerminalOutput, 64)
 	s.mu.Lock()
-	if old := s.terminals[key]; old != nil {
-		close(old)
+	if r.term != nil {
+		close(r.term)
 	}
-	s.terminals[key] = ch
+	r.term = ch
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		mine := s.terminals[key] == ch
+		mine := r.term == ch
 		if mine {
-			delete(s.terminals, key)
+			r.term = nil
 		}
 		s.mu.Unlock()
 		if mine { // the client went away or the terminal ended
-			s.sendRunner(key, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalClose{TerminalClose: &emptypb.Empty{}}})
+			r.send(terminalClose)
 		}
 	}()
-	if !s.sendRunner(key, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalOpen{TerminalOpen: open}}) {
+	if !r.send(command(open)) {
 		return errNotRunning
 	}
 
@@ -87,6 +88,8 @@ func (s *Service) terminal(ctx context.Context, key string, open *bandav1.Termin
 	for {
 		select {
 		case <-ctx.Done():
+			return nil
+		case <-r.done: // the terminal died with the runner
 			return nil
 		case <-tick.C:
 			if err := send(&bandav1.TerminalOutput{}); err != nil {
@@ -103,11 +106,22 @@ func (s *Service) terminal(ctx context.Context, key string, open *bandav1.Termin
 	}
 }
 
-// closeTerminal ends key's terminal stream, if any. s.mu must be held.
-func (s *Service) closeTerminal(key string) {
-	if term := s.terminals[key]; term != nil {
-		close(term)
-		delete(s.terminals, key)
+var terminalClose = &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalClose{TerminalClose: &emptypb.Empty{}}}
+
+// terminalOutput hands r's output to the terminal open on it. One that is too
+// slow is dropped like a lagging watcher, and its shell ended.
+func (s *Service) terminalOutput(r *conn, o *bandav1.TerminalOutput) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r.term == nil {
+		return
+	}
+	select {
+	case r.term <- o:
+	default:
+		close(r.term)
+		r.term = nil
+		go r.send(terminalClose)
 	}
 }
 
@@ -116,47 +130,8 @@ func (s *Service) WriteTerminal(ctx context.Context, req *bandav1.WriteTerminalR
 	if err != nil {
 		return nil, err
 	}
-	if !s.sendRunner(key, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_TerminalInput{TerminalInput: req.Input}}) {
+	if !s.send(key, command(req.Input)) {
 		return nil, errNotRunning
 	}
 	return &emptypb.Empty{}, nil
-}
-
-// waitRunner waits for the runner connected as key to connect, telling
-// waiting what its environment waits on every StartPoll (see
-// sandbox.Waiting). It fails with the reason once the environment can't
-// start, or StartDeadline after it began waiting: the thread's own start ends
-// by its watch, and a login environment has no other.
-func (s *Service) waitRunner(ctx context.Context, key string, waiting func(string) error) error {
-	deadline, last := time.Now().Add(s.StartDeadline), ""
-	for next := time.Now(); ; {
-		s.mu.Lock()
-		_, ok := s.runners[key]
-		s.mu.Unlock()
-		if ok {
-			return nil
-		}
-		if time.Now().After(next) {
-			next = time.Now().Add(s.StartPoll)
-			why, failed, err := s.sandboxes.Waiting(ctx, key, true)
-			if err != nil {
-				return err
-			}
-			if failed {
-				return connect.NewError(connect.CodeFailedPrecondition, why)
-			}
-			last = or(why, last)
-			if time.Now().After(deadline) {
-				return connect.NewError(connect.CodeFailedPrecondition, s.tooLong(last))
-			}
-			if err := waiting(or(why, "Starting the environment…")); err != nil {
-				return err
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return errNotRunning
-		case <-time.After(500 * time.Millisecond):
-		}
-	}
 }

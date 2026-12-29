@@ -3,10 +3,7 @@
 package api
 
 import (
-	"context"
 	"crypto/rand"
-	"errors"
-	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -14,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -72,44 +68,15 @@ type Service struct {
 	apps         appSessions
 
 	mu sync.Mutex
-	// watchers holds each thread's WatchThread streams.
-	watchers map[string]map[*threadWatcher]struct{}
-	// runners and terminals are keyed by thread id, or loginKey for login
-	// environments.
-	runners map[string]*runner
-	// terminals holds each runner's single terminal subscriber (see terminal).
-	terminals map[string]chan *bandav1.TerminalOutput
-	// starts is when each starting thread's environment was last (re)created,
-	// while a watchStart looks at it.
-	starts map[string]time.Time
-	// waits is what each starting thread's pod waits on, as lists show it (showWaiting).
-	waits map[string]string
-	// loginLastUsed is when each user last had a login terminal.
-	loginLastUsed map[string]time.Time
-	// files holds the requests waiting for a runner's answer (see fileRequest).
-	files map[string]chan *bandav1.FileResponse
-	// pushes holds the suspends waiting for their runner's push (see pushAll).
-	pushes map[string]chan *bandav1.AutoPush
-	// parking holds the threads to suspend once their turn ends, and how
-	// their owner put them away: "snoozed" or "settled" (see park).
-	// ponytail: in memory, an API restart forgets them; the idle sweep still suspends them.
-	parking map[string]string
-	// previews is closed and removed when a thread's preview changes: its
-	// runner came or went, or reported other ports (see PreviewWatch).
-	previews map[string]chan struct{}
-	inbox    map[*inboxWatcher]struct{}
+	// lives holds what runs, by thread id, or loginKey for login environments.
+	lives map[string]*live
+	inbox map[*inboxWatcher]struct{}
 	// pushWatchers: the users whose inbox push.go watches; active: which of
 	// their tabs are in use, on which path (ReportActive).
 	pushWatchers map[string]bool
 	active       map[string]map[string]activity
-	// reports holds the latest lineage report of each thread until it is done.
-	reports map[string]chan struct{}
-	// idTokens holds each thread's latest minted tokens, and idTokensDue
-	// whether an IdTokensChanged is waiting to go out (see identity.go).
-	idTokens    map[string]mintedTokens
+	// idTokensDue: a message to fetch tokens is waiting to go out (see identity.go).
 	idTokensDue bool
-	// deliveries holds a mutex per thread, see lockDelivery.
-	deliveries sync.Map
 
 	tokens forgeTokens
 	// handedOut: the git credentials each thread's runner got, redacted from what it sends (redact.go).
@@ -130,19 +97,11 @@ func New(st *store.Store, sb *sandbox.Client) *Service {
 	s := &Service{
 		store:        st,
 		sandboxes:    sb,
-		watchers:     map[string]map[*threadWatcher]struct{}{},
-		runners:      map[string]*runner{},
-		terminals:    map[string]chan *bandav1.TerminalOutput{},
-		files:        map[string]chan *bandav1.FileResponse{},
-		pushes:       map[string]chan *bandav1.AutoPush{},
-		parking:      map[string]string{},
-		previews:     map[string]chan struct{}{},
+		lives:        map[string]*live{},
 		inbox:        map[*inboxWatcher]struct{}{},
 		pushWatchers: map[string]bool{},
 		active:       map[string]map[string]activity{},
-		reports:      map[string]chan struct{}{},
 		apps:         appSessions{codes: map[string]appCode{}, streams: map[*appStream]struct{}{}},
-		idTokens:     map[string]mintedTokens{},
 		tokens:       forgeTokens{m: map[string]cachedToken{}, backoff: map[string]time.Time{}},
 		forges:       newForges(sb),
 
@@ -155,128 +114,12 @@ func New(st *store.Store, sb *sandbox.Client) *Service {
 		WatchBuffer:        256,
 		Keepalive:          25 * time.Second,
 		IDTokenRefresh:     5 * time.Minute,
-		loginLastUsed:      map[string]time.Time{},
-		starts:             map[string]time.Time{},
-		waits:              map[string]string{},
 		StartPoll:          2 * time.Second,
 		StartDeadline:      10 * time.Minute,
 		previewKey:         signer(rand.Text()),
 	}
 	s.previewProxy = &http.Transport{DialContext: s.dialPreview, MaxIdleConnsPerHost: 8, IdleConnTimeout: time.Minute, DisableCompression: true}
 	return s
-}
-
-// apply runs an action (nil = none) through the state machine and stores the
-// given events plus any status/mode change, then fans them out.
-func (s *Service) apply(ctx context.Context, id string, a thread.Action, events ...*bandav1.Event) (thread.Effect, error) {
-	return s.applyBecause(ctx, id, a, "", events...)
-}
-
-// applyBecause is apply with a reason for the status change.
-func (s *Service) applyBecause(ctx context.Context, id string, a thread.Action, reason string, events ...*bandav1.Event) (thread.Effect, error) {
-	var effect thread.Effect
-	_, stored, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if a == nil {
-			return events, nil
-		}
-		next, eff, err := thread.Apply(t.State, a)
-		if err != nil {
-			return nil, err
-		}
-		effect = eff
-		changes := stateEvents(t.State, next)
-		for _, c := range changes {
-			if sc := c.GetStatusChanged(); sc != nil {
-				sc.Reason = reason
-			}
-		}
-		out := append(events, changes...)
-		t.State = next
-		return out, nil
-	})
-	if err != nil {
-		return thread.None, err
-	}
-	s.broadcast(id, stored)
-	return effect, nil
-}
-
-// do carries out an effect, also when the caller goes away meanwhile: the
-// thread's new state is stored. StartTurn needs a prompt, so callers handle it.
-func (s *Service) do(ctx context.Context, id string, e thread.Effect) {
-	ctx = context.WithoutCancel(ctx)
-	switch e {
-	case thread.StopTurn:
-		s.sendRunner(id, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Stop{Stop: &emptypb.Empty{}}})
-	case thread.Provision:
-		if t, err := s.store.Get(ctx, id); err == nil {
-			s.provision(ctx, t)
-		}
-	case thread.SuspendEnv:
-		pushed := s.pushAll(id)
-		time.Sleep(s.SuspendPause)
-		// Under the thread's lock: a post or wake since Suspend wins, and its
-		// environment stays up.
-		_, _, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-			if t.Status != thread.Suspended {
-				return nil, errResumed
-			}
-			t.EnvPushed = pushed && t.RepoURL != "" // without a repository the work lives only in the volume
-			return nil, s.sandboxes.Suspend(ctx, id)
-		})
-		if err == nil {
-			s.scheduleDelete(ctx, id)
-		} else if !errors.Is(err, errResumed) {
-			slog.Error("suspend sandbox", "thread", id, "err", err)
-		}
-	}
-}
-
-var errResumed = errors.New("resumed while suspending")
-
-// pushAll has the thread's runner push once more, after any push still
-// running, and reports whether all its work is on origin. Without a runner,
-// or an answer within a minute, nobody knows.
-func (s *Service) pushAll(id string) bool {
-	ch := make(chan *bandav1.AutoPush, 1)
-	s.mu.Lock()
-	r := s.runners[id]
-	s.pushes[id] = ch
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		if s.pushes[id] == ch {
-			delete(s.pushes, id)
-		}
-		s.mu.Unlock()
-	}()
-	if r == nil || !r.send(&bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_Push{Push: &bandav1.Push{Suspend: true}}}) {
-		return false
-	}
-	select {
-	case p := <-ch:
-		return p.State == bandav1.AutoPushState_AUTO_PUSH_STATE_PUSHED
-	case <-r.done: // e.g. a post restarted the environment
-	case <-time.After(time.Minute):
-	}
-	return false
-}
-
-func messageEvent(by string, m *bandav1.Message) *bandav1.Event {
-	return &bandav1.Event{Actor: by, Kind: &bandav1.Event_Message{Message: m}}
-}
-
-func stateEvents(old, next thread.State) []*bandav1.Event {
-	var out []*bandav1.Event
-	if old.Status != next.Status {
-		out = append(out, &bandav1.Event{Actor: "system", Kind: &bandav1.Event_StatusChanged{
-			StatusChanged: &bandav1.StatusChanged{Status: statusToProto[next.Status]}}})
-	}
-	if old.Mode != next.Mode {
-		out = append(out, &bandav1.Event{Actor: "system", Kind: &bandav1.Event_ModeChanged{
-			ModeChanged: &bandav1.ModeChanged{Mode: modeToProto[next.Mode]}}})
-	}
-	return out
 }
 
 var (

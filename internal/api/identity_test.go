@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
 
 func TestAudienceFile(t *testing.T) {
@@ -59,23 +57,23 @@ func TestIdentityRefusal(t *testing.T) {
 
 // Changes within a second reach each runner as one IdTokensChanged.
 func TestIdTokensChangedCoalesces(t *testing.T) {
-	s := &Service{runners: map[string]*runner{}}
-	r := &runner{ch: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{})}
-	s.runners["thread"] = r
-	s.runners[loginKey("ana")] = &runner{ch: make(chan *bandav1.ConnectResponse, 16), done: make(chan struct{})}
+	s := New(nil, nil)
+	r, login := newConn(), newConn()
+	s.attach("thread", nil, r)
+	s.attach(loginKey("ana"), nil, login)
 	for range 10 {
 		s.idTokensChanged()
 	}
 	time.Sleep(1500 * time.Millisecond)
-	if n := len(r.ch); n != 1 {
+	if n := len(r.out); n != 1 {
 		t.Fatalf("%d messages, want 1", n)
 	}
-	if n := len(s.runners[loginKey("ana")].ch); n != 0 {
+	if n := len(login.out); n != 0 {
 		t.Fatalf("the login environment got %d", n)
 	}
 	s.idTokensChanged()
 	time.Sleep(1500 * time.Millisecond)
-	if n := len(r.ch); n != 2 {
+	if n := len(r.out); n != 2 {
 		t.Fatalf("%d messages after a later change, want 2", n)
 	}
 }

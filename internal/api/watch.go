@@ -2,9 +2,7 @@ package api
 
 import (
 	"context"
-	"maps"
 	"math"
-	"slices"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -133,111 +131,11 @@ func (s *Service) WatchThread(ctx context.Context, req *bandav1.WatchThreadReque
 	}
 }
 
-// signal wakes a loop that waits for it; waking twice is waking once.
-type signal chan struct{}
-
-func (s signal) wake() {
-	select {
-	case s <- struct{}{}:
-	default:
-	}
-}
-
-// threadWatcher is one WatchThread stream.
-type threadWatcher struct {
-	user   string
-	events chan *bandav1.Event
-	behind signal // an event didn't fit into events
-	dirty  signal // the thread may have changed, for this user
-}
-
 // threadDelay coalesces the changes of a thread into one that viewers get.
 const threadDelay = 200 * time.Millisecond
-
-// watch subscribes to a thread's events as user. Everyone, the new watcher
-// included, then gets the current presence.
-func (s *Service) watch(id, user string) *threadWatcher {
-	w := &threadWatcher{user, make(chan *bandav1.Event, s.WatchBuffer), make(signal, 1), make(signal, 1)}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.watchers[id] == nil {
-		s.watchers[id] = map[*threadWatcher]struct{}{}
-	}
-	s.watchers[id][w] = struct{}{}
-	s.broadcastLocked(id, []*bandav1.Event{s.presence(id)})
-	s.presenceChanged()
-	return w
-}
-
-func (s *Service) unwatch(id string, w *threadWatcher) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.watchers[id], w)
-	if len(s.watchers[id]) == 0 {
-		delete(s.watchers, id)
-	}
-	if slices.Contains(s.present(id), w.user) {
-		return // another tab of the same user is still here
-	}
-	s.broadcastLocked(id, []*bandav1.Event{s.presence(id)})
-	s.presenceChanged()
-}
-
-// present are the users with the thread open, sorted. Callers hold mu.
-func (s *Service) present(id string) []string {
-	users := map[string]bool{}
-	for w := range s.watchers[id] {
-		users[w.user] = true
-	}
-	return slices.Sorted(maps.Keys(users))
-}
-
-// presence is the ephemeral PresenceChanged event for a thread. Callers hold mu.
-func (s *Service) presence(id string) *bandav1.Event {
-	return &bandav1.Event{ThreadId: id, Time: timestamppb.Now(), Actor: "system",
-		Kind: &bandav1.Event_PresenceChanged{PresenceChanged: &bandav1.PresenceChanged{UserIds: s.present(id)}}}
-}
 
 func (s *Service) SendTyping(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
 	s.broadcast(req.ThreadId, []*bandav1.Event{{ThreadId: req.ThreadId, Time: timestamppb.Now(), Actor: user(ctx),
 		Kind: &bandav1.Event_Typing{Typing: &emptypb.Empty{}}}})
 	return &emptypb.Empty{}, nil
-}
-
-// broadcast fans events out. A watcher that cannot keep up misses them and
-// catches up from the store.
-// ponytail: in-memory fan-out, single API replica; Postgres LISTEN/NOTIFY for more.
-func (s *Service) broadcast(id string, events []*bandav1.Event) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.inboxChanged(id, events)
-	s.broadcastLocked(id, events)
-	s.reportToParent(id, events)
-}
-
-func (s *Service) broadcastLocked(id string, events []*bandav1.Event) {
-	changed := slices.ContainsFunc(events, changesThread)
-	for w := range s.watchers[id] {
-		for _, e := range events {
-			select {
-			case w.events <- e:
-			default:
-				w.behind.wake()
-			}
-		}
-		if changed {
-			w.dirty.wake()
-		}
-	}
-}
-
-// changesThread: a stored event may come with a change of the thread, unless
-// it is one of the many of a running turn.
-func changesThread(e *bandav1.Event) bool {
-	switch e.Kind.(type) {
-	case *bandav1.Event_AgentText, *bandav1.Event_AgentThinking, *bandav1.Event_ToolCall, *bandav1.Event_ToolResult,
-		*bandav1.Event_PlanChanged, *bandav1.Event_SlashCommands:
-		return false
-	}
-	return e.Seq != 0
 }

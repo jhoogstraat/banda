@@ -25,8 +25,8 @@ const (
 // files answers a request from the web UI to list or read the checkout. Paths
 // go through os.Root, which refuses absolute paths, ".." and symlinks that
 // leave the checkout: the owner's Claude login lives outside of it.
-func (r *runner) files(ctx context.Context, req *bandav1.FileRequest) {
-	res := &bandav1.FileResponse{RequestId: req.RequestId}
+func files(ctx context.Context, req *bandav1.FileRequest) *bandav1.ConnectRequest {
+	res := &bandav1.FileResponse{}
 	root, err := os.OpenRoot(work)
 	if err == nil {
 		defer root.Close()
@@ -41,7 +41,7 @@ func (r *runner) files(ctx context.Context, req *bandav1.FileRequest) {
 	} else if err != nil {
 		res.Error = clean(err.Error())
 	}
-	r.send(&bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_FileResponse{FileResponse: res}})
+	return &bandav1.ConnectRequest{Kind: &bandav1.ConnectRequest_FileResponse{FileResponse: res}}
 }
 
 // list returns the tracked and unignored files that still exist, sorted. A

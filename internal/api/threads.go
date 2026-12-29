@@ -4,20 +4,16 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"log/slog"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/types/known/emptypb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
-	"github.com/jhoogstraat/banda/internal/sandbox"
 	"github.com/jhoogstraat/banda/internal/store"
 	"github.com/jhoogstraat/banda/internal/thread"
 )
@@ -90,7 +86,7 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	if err := checkProfile(t.Profile); err != nil {
 		return nil, err
 	}
-	started := make([]store.Thread, len(tries))
+	started, tokens := make([]store.Thread, len(tries)), make([]string, len(tries))
 	events := make([][]*bandav1.Event, len(tries))
 	ctx = context.WithoutCancel(ctx) // a closed tab must not leave them half started
 	err = s.store.Tx(ctx, func(tx *store.Store) error {
@@ -110,11 +106,14 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 			}
 			var err error
 			started[i], events[i], err = tx.Update(ctx, next.ID, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-				if first == nil {
-					return nil, nil
+				c := change{Thread: t}
+				if first != nil {
+					c.emit(by, first)
+					c.DeliveredSeq = c.LastSeq + 1 // the pending prompt holds it
 				}
-				t.DeliveredSeq = t.LastSeq + 1 // the pending prompt holds it
-				return []*bandav1.Event{messageEvent(by, first)}, nil
+				c.restart()
+				tokens[i] = c.token
+				return c.events, nil
 			})
 			if err != nil {
 				return err
@@ -128,7 +127,7 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 	var wg sync.WaitGroup
 	for i, t := range started {
 		s.broadcast(t.ID, events[i])
-		wg.Go(func() { s.provision(ctx, t) })
+		wg.Go(func() { s.provision(ctx, t.ID, tokens[i]) })
 	}
 	wg.Wait()
 	return started, nil
@@ -178,155 +177,6 @@ func checkRepoURL(repo string) error {
 	return nil
 }
 
-func (s *Service) provision(ctx context.Context, t store.Thread) {
-	// Ensure also cancels a scheduled deletion, or recreates a deleted environment.
-	if err := s.store.ResetEnv(ctx, t.ID); err != nil {
-		slog.Error("cancel environment deletion", "thread", t.ID, "err", err)
-	}
-	// Ensure replaces a running pod; its runner's disconnect is expected, and
-	// everything bound to that runner ends now.
-	s.mu.Lock()
-	if r := s.runners[t.ID]; r != nil {
-		r.tunnels.CloseAll()
-	}
-	delete(s.runners, t.ID)
-	delete(s.waits, t.ID)
-	s.closeTerminal(t.ID)
-	s.previewChanged(t.ID)
-	s.mu.Unlock()
-	st, err := s.store.Settings(ctx, t.OwnerID, harness)
-	var secrets []string
-	if err == nil {
-		secrets, err = s.store.SecretNames(ctx, t.OwnerID)
-	}
-	var git store.GitIdentity // the owner's: after a handoff, the new owner's
-	if err == nil {
-		git, err = s.store.GitIdentity(ctx, t.OwnerID)
-	}
-	if err == nil {
-		method := st.AuthMethod
-		if t.TeamIdentity {
-			method = sandbox.AuthTeam
-		}
-		var token string // a new one for every pod: an old pod's can't connect any more
-		if token, err = s.store.NewRunnerToken(ctx, t.ID, method != "subscription"); err == nil {
-			err = s.sandboxes.Ensure(ctx, t, token, method, secrets, git)
-		}
-	}
-	if err != nil {
-		slog.Error("provision sandbox", "thread", t.ID, "err", err)
-		s.applyBecause(ctx, t.ID, thread.EnvLost{}, reasonProvision)
-		return
-	}
-	s.watchStart(t.ID)
-}
-
-// watchStart looks at a starting thread's pod every StartPoll until the
-// runner connects or the thread leaves starting: viewers get what
-// Kubernetes says it waits on (EnvWaiting, ephemeral like the agent's
-// retries), and a start that can't succeed by itself ends as errored with
-// that reason (see sandbox.Waiting), as does one without a runner
-// StartDeadline after it began, by the store's clock so an API restart
-// doesn't renew it. One watch per thread; a new start resets its clock, so the
-// pod from before it isn't judged.
-func (s *Service) watchStart(id string) {
-	s.mu.Lock()
-	_, watched := s.starts[id]
-	s.starts[id] = time.Now()
-	s.mu.Unlock()
-	if !watched {
-		go s.watchStarting(context.Background(), id)
-	}
-}
-
-func (s *Service) watchStarting(ctx context.Context, id string) {
-	last := "" // what Kubernetes last said, for the deadline's message
-	for {
-		time.Sleep(s.StartPoll)
-		s.mu.Lock()
-		since := s.starts[id]
-		_, up := s.runners[id]
-		s.mu.Unlock()
-		t, err := s.store.Get(ctx, id)
-		if err != nil || t.Status != thread.Starting {
-			s.mu.Lock()
-			done := s.starts[id].Equal(since) // else it started again since: look again
-			if done {
-				delete(s.starts, id)
-				delete(s.waits, id)
-			}
-			s.mu.Unlock()
-			if done {
-				return
-			}
-			continue
-		}
-		if up {
-			s.showWaiting(id, "") // its setup still runs
-			continue
-		}
-		if time.Since(since) < s.StartPoll {
-			continue
-		}
-		why, failed, err := s.sandboxes.Waiting(ctx, id, false)
-		if err != nil {
-			slog.Error("look at starting environment", "thread", id, "err", err)
-		}
-		last = or(why, last)
-		if !failed && time.Since(t.EnvStartedAt) > s.StartDeadline {
-			why, failed = s.tooLong(last), true
-		}
-		if failed {
-			_, events, err := s.store.Update(ctx, id, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-				if t.Status != thread.Starting {
-					return nil, errUnchanged
-				}
-				return envLost(t, 0, why), nil
-			})
-			if err != nil && err != errUnchanged {
-				slog.Error("store failed start", "thread", id, "err", err)
-			}
-			s.broadcast(id, events)
-			continue // the next look ends the watch
-		}
-		if err == nil {
-			s.showWaiting(id, why)
-		}
-	}
-}
-
-// showWaiting tells viewers what a starting thread waits on: its page every
-// time, for those who just came, and the lists when that changed.
-func (s *Service) showWaiting(id, why string) {
-	s.mu.Lock()
-	changed := s.waits[id] != why
-	if why != "" {
-		s.waits[id] = why
-	} else {
-		delete(s.waits, id)
-	}
-	if changed {
-		for w := range s.watchers[id] {
-			w.dirty.wake()
-		}
-		for w := range s.inbox {
-			if w.team || w.ids[id] {
-				w.wake()
-			}
-		}
-	}
-	s.mu.Unlock()
-	if changed || why != "" {
-		s.broadcast(id, []*bandav1.Event{{ThreadId: id, Actor: "system", Time: timestamppb.Now(),
-			Kind: &bandav1.Event_EnvWaiting{EnvWaiting: &bandav1.EnvWaiting{Reason: why}}}})
-	}
-}
-
-// tooLong is why a start ended at StartDeadline, given what Kubernetes last said.
-func (s *Service) tooLong(why string) string {
-	return "The environment didn't start within " + strings.Replace(s.StartDeadline.String(), "m0s", "m", 1) + ": " + or(why, "its runner never connected")
-}
-
 // listed are threads as lists show them.
 func (s *Service) listed(threads []store.Thread) []*bandav1.Thread {
 	s.mu.Lock()
@@ -334,7 +184,7 @@ func (s *Service) listed(threads []store.Thread) []*bandav1.Thread {
 	list := threadList(threads).Threads
 	for i, t := range threads {
 		if t.Status == thread.Starting {
-			list[i].EnvWaiting = s.waits[t.ID]
+			list[i].EnvWaiting = s.liveLocked(t.ID).waiting
 		}
 	}
 	return list
@@ -400,111 +250,91 @@ func (s *Service) UpdateThread(ctx context.Context, req *bandav1.UpdateThreadReq
 			return nil, err
 		}
 	}
-	var owner string // for withdrawn requests; not looked up under the thread's lock
-	if req.TeamIdentity != nil {
-		owner = or(s.names(ctx)[by], by)
-	}
-	var settings *bandav1.AgentSettings
-	t, stored, err := s.store.Update(ctx, req.ThreadId, func(tx *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
-		if err := t.CheckOwner(by); err != nil {
-			return nil, err
+	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
+		if err := c.CheckOwner(by); err != nil {
+			return err
 		}
-		var events []*bandav1.Event
-		if req.Title != nil && name != t.Title {
-			t.Title = name
-			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_ThreadRenamed{ThreadRenamed: &bandav1.ThreadRenamed{Title: name}}})
+		if req.Title != nil && name != c.Title {
+			c.Title = name
+			c.emit(by, &bandav1.ThreadRenamed{Title: name})
 		}
-		if req.Mode != nil && mode != t.Mode {
-			t.Mode = mode
-			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_ModeChanged{ModeChanged: &bandav1.ModeChanged{Mode: *req.Mode}}})
+		if req.Mode != nil && mode != c.Mode {
+			c.Mode = mode
+			c.emit(by, &bandav1.ModeChanged{Mode: *req.Mode})
 		}
-		if settings = setAgent(t, req); settings != nil {
-			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_AgentSettings{AgentSettings: settings}})
+		if changed := c.setAgent(req); changed != nil {
+			c.emit(by, changed)
+			c.tell(command(agentSettings(c.Thread))) // without a runner the next start picks them up
 		}
-		if req.PermissionMode != nil && permissions != t.PermissionMode {
-			t.PermissionMode = permissions
-			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_PermissionModeChanged{PermissionModeChanged: &bandav1.PermissionModeChanged{Mode: *req.PermissionMode}}})
+		if req.PermissionMode != nil && permissions != c.PermissionMode {
+			c.PermissionMode = permissions
+			c.emit(by, &bandav1.PermissionModeChanged{Mode: *req.PermissionMode})
+			c.configure()
 		}
-		if req.TeamIdentity != nil && *req.TeamIdentity != t.TeamIdentity {
-			moved, err := setTeamIdentity(ctx, tx, t, *req.TeamIdentity, owner)
-			if err != nil {
-				return nil, err
+		if req.TeamIdentity != nil && *req.TeamIdentity != c.TeamIdentity {
+			if err := c.setTeamIdentity(*req.TeamIdentity); err != nil {
+				return err
 			}
-			events = append(events, moved...)
 		}
-		if req.Trusted != nil {
-			next, _, err := thread.Apply(t.State, thread.Trust{By: by, Trusted: *req.Trusted})
-			if err != nil {
-				return nil, err
+		if req.Trusted != nil && *req.Trusted != c.Trusted {
+			if err := c.Trust(*req.Trusted); err != nil {
+				return err
 			}
-			t.State = next
 			text := "Teammates' turns need the owner's approval again."
 			if *req.Trusted {
 				text = "Teammates can now run the agent without the owner's approval."
 			}
-			events = append(events, &bandav1.Event{Actor: by, Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}})
+			c.emit(by, &bandav1.Notice{Text: text})
 		}
-		return events, nil
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.broadcast(t.ID, stored)
-	// Without a runner the next start picks both up.
-	if settings != nil {
-		s.sendRunner(t.ID, &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_AgentSettings{AgentSettings: agentSettings(t)}})
-	}
-	if req.PermissionMode != nil {
-		s.configure(t)
-	}
 	if req.Trusted != nil || req.TeamIdentity != nil {
 		s.wakeInboxes()
-	}
-	// An idle environment restarts now, a working one at its turn's end if it
-	// started on the subscription, else at its next start.
-	if req.TeamIdentity != nil && t.Status == thread.AwaitingInput {
-		ctx = context.WithoutCancel(ctx)
-		if effect, err := s.apply(ctx, t.ID, thread.Suspend{}); err == nil {
-			s.do(ctx, t.ID, effect)
-		}
 	}
 	return &emptypb.Empty{}, nil
 }
 
 // setAgent sets the model, effort and profile req names and returns what
 // changed, for the chat's divider: model and effort together, or nil.
-func setAgent(t *store.Thread, req *bandav1.UpdateThreadRequest) *bandav1.AgentSettings {
-	model, effort, profile := or(req.GetModel(), t.Model), or(req.GetEffort(), t.Effort), or(req.GetProfile(), t.Profile)
+func (c *change) setAgent(req *bandav1.UpdateThreadRequest) *bandav1.AgentSettings {
+	model, effort, profile := or(req.GetModel(), c.Model), or(req.GetEffort(), c.Effort), or(req.GetProfile(), c.Profile)
 	changed := &bandav1.AgentSettings{}
-	if model != t.Model || effort != t.Effort {
+	if model != c.Model || effort != c.Effort {
 		changed.Model, changed.Effort = model, effort
 	}
-	if profile != t.Profile {
+	if profile != c.Profile {
 		changed.Profile = profile
 	}
 	if changed.Model == "" && changed.Profile == "" {
 		return nil
 	}
-	t.Model, t.Effort, t.Profile = model, effort, profile
+	c.Model, c.Effort, c.Profile = model, effort, profile
 	return changed
 }
 
 // setTeamIdentity moves the thread between the team's Console identity and its
 // owner's own login. On the team's, teammates' turns can run, as on an API key;
-// leaving it withdraws them.
-func setTeamIdentity(ctx context.Context, tx *store.Store, t *store.Thread, on bool, owner string) ([]*bandav1.Event, error) {
-	st, err := tx.Settings(ctx, t.OwnerID, harness)
+// leaving it withdraws them. An idle environment is paused for it now; a
+// working one at its turn's end if it started on the subscription, else at its
+// next start.
+func (c *change) setTeamIdentity(on bool) error {
+	st, err := c.tx.Settings(c.ctx, c.OwnerID, harness)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	t.TeamIdentity, t.APIKey = on, on || st.AuthMethod == "api_key"
+	c.TeamIdentity, c.APIKey = on, on || st.AuthMethod == "api_key"
 	text := "This thread runs on its owner's own Claude login again."
 	if on {
 		text = "This thread runs on the team's Console account now: teammates can request turns."
 	}
-	events := []*bandav1.Event{{Actor: t.OwnerID, Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: text}}}}
-	withdrawn, err := withdrawTurns(ctx, tx, t, owner)
-	return append(events, withdrawn...), err
+	c.emit(c.OwnerID, &bandav1.Notice{Text: text})
+	if c.Status == thread.AwaitingInput {
+		c.Suspend()
+	}
+	return c.withdrawTurns()
 }
 
 // wakeInboxes refreshes every inbox and open thread: trust or a login
@@ -516,24 +346,22 @@ func (s *Service) wakeInboxes() {
 	for w := range s.inbox {
 		w.wake()
 	}
-	for _, ws := range s.watchers {
-		for w := range ws {
+	for _, l := range s.lives {
+		for w := range l.watchers {
 			w.dirty.wake()
 		}
 	}
 }
 
 func (s *Service) Interrupt(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
-	effect, err := s.apply(ctx, req.ThreadId, thread.Interrupt{By: user(ctx)})
-	if err != nil {
-		return nil, err
-	}
-	s.do(ctx, req.ThreadId, effect)
-	return &emptypb.Empty{}, nil
-}
-
-func agentSettings(t store.Thread) *bandav1.AgentSettings {
-	return &bandav1.AgentSettings{Model: t.Model, Effort: t.Effort, Profile: t.Profile}
+	by := user(ctx)
+	_, err := s.change(ctx, req.ThreadId, func(c *change) error {
+		if c.Status == thread.Working { // it stays that until the agent reports the turn as ended
+			c.tell(stop)
+		}
+		return c.CheckOwner(by)
+	})
+	return &emptypb.Empty{}, err
 }
 
 // profiles are the agent's profiles. Their texts are the runner's
@@ -545,13 +373,4 @@ func checkProfile(p string) error {
 		return connect.NewError(connect.CodeInvalidArgument, "the profile must be engineer, spec, devops or business")
 	}
 	return nil
-}
-
-func (s *Service) Retry(ctx context.Context, req *bandav1.ThreadRef) (*emptypb.Empty, error) {
-	effect, err := s.apply(ctx, req.ThreadId, thread.Retry{By: user(ctx)})
-	if err != nil {
-		return nil, err
-	}
-	s.do(ctx, req.ThreadId, effect)
-	return &emptypb.Empty{}, nil
 }

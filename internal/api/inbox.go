@@ -207,8 +207,8 @@ func (s *Service) pokeInbox(users ...string) {
 			w.wake()
 		}
 	}
-	for _, ws := range s.watchers {
-		for w := range ws {
+	for _, l := range s.lives {
+		for w := range l.watchers {
 			if slices.Contains(users, w.user) {
 				w.dirty.wake()
 			}

@@ -43,7 +43,7 @@ func (s *Service) spawn(ctx context.Context, parent store.Thread, owner, actor s
 		BaseBranch: base, Model: parent.Model, Effort: parent.Effort, Profile: or(req.Profile, parent.Profile),
 		PermissionMode: parent.PermissionMode, WakeParent: wake}, by, req) // an agent's sub-thread asks no less than it does
 	for _, child := range children {
-		s.lineage(context.WithoutCancel(ctx), child, actor, bandav1.Status_STATUS_STARTING, "")
+		s.lineage(ctx, child, actor, &bandav1.LineageUpdate{ThreadId: child.ID, Title: child.Title, Status: bandav1.Status_STATUS_STARTING})
 	}
 	return children, err
 }
@@ -75,58 +75,32 @@ func (s *Service) checkFanOut(ctx context.Context, parent store.Thread) error {
 const maxLineage = 200
 
 // lineage posts a LineageUpdate about child into its parent's chat.
-func (s *Service) lineage(ctx context.Context, child store.Thread, actor string, status bandav1.Status, text string) {
-	_, events, err := s.store.Update(ctx, child.ParentID, func(*store.Store, *store.Thread) ([]*bandav1.Event, error) {
-		return []*bandav1.Event{{Actor: actor, Kind: &bandav1.Event_LineageUpdate{LineageUpdate: &bandav1.LineageUpdate{
-			ThreadId: child.ID, Title: child.Title, Status: status, Text: text}}}}, nil
-	})
-	if err != nil {
+func (s *Service) lineage(ctx context.Context, child store.Thread, actor string, u *bandav1.LineageUpdate) {
+	if err := s.post(ctx, child.ParentID, actor, u); err != nil {
 		slog.Error("report to parent thread", "thread", child.ID, "parent", child.ParentID, "err", err)
-		return
 	}
-	s.broadcast(child.ParentID, events)
 }
 
-// reportToParent tells a sub-thread's parent when the sub-thread finished
-// its turns or failed, and wakes the parent's agent if the sub-thread asks
-// for it. Called by broadcast, holding s.mu, for every batch of events.
-func (s *Service) reportToParent(id string, events []*bandav1.Event) {
+// reportToParent tells the parent of t, if it has one, when these events of
+// its last change mean that it finished its turns or failed, and wakes the
+// parent's agent if t asks for it.
+func (s *Service) reportToParent(ctx context.Context, t store.Thread, events []*bandav1.Event) {
 	status, text := lineageStatus(events)
-	if status == bandav1.Status_STATUS_UNSPECIFIED {
+	if status == bandav1.Status_STATUS_UNSPECIFIED || t.ParentID == "" {
 		return
 	}
-	// After the report of the batch before, so "finished" and "failed" keep their order.
-	prev, done := s.reports[id], make(chan struct{})
-	s.reports[id] = done
-	go func() {
-		defer func() {
-			close(done)
-			s.mu.Lock()
-			if s.reports[id] == done {
-				delete(s.reports, id)
-			}
-			s.mu.Unlock()
-		}()
-		if prev != nil {
-			<-prev
+	if text == "" {
+		last, err := s.store.LastAgentText(ctx, t.ID)
+		if err != nil {
+			slog.Error("last agent text", "thread", t.ID, "err", err)
 		}
-		ctx := context.Background()
-		t, err := s.store.Get(ctx, id)
-		if err != nil || t.ParentID == "" {
-			return
-		}
-		if text == "" {
-			last, err := s.store.LastAgentText(ctx, id)
-			if err != nil {
-				slog.Error("last agent text", "thread", id, "err", err)
-			}
-			text = firstLine(last, maxLineage)
-		}
-		s.lineage(ctx, t, "system", status, text)
-		if t.WakeParent {
-			s.wakeParent(ctx, t, &bandav1.LineageUpdate{ThreadId: t.ID, Title: t.Title, Status: status, Text: text})
-		}
-	}()
+		text = firstLine(last, maxLineage)
+	}
+	u := &bandav1.LineageUpdate{ThreadId: t.ID, Title: t.Title, Status: status, Text: text}
+	s.lineage(ctx, t, "system", u)
+	if t.WakeParent {
+		s.wakeParent(ctx, t, u)
+	}
 }
 
 // wakeParent starts a turn of the parent's agent about a report u of child,
@@ -148,7 +122,7 @@ func (s *Service) wakeParent(ctx context.Context, child store.Thread, u *bandav1
 		slog.Warn("wake parent thread", "thread", child.ID, "parent", child.ParentID, "err", err)
 		return
 	}
-	if err := s.store.SetWokeParent(ctx, child.ID); err != nil {
+	if _, err := s.change(ctx, child.ID, func(c *change) error { c.WokeParent = new(time.Now()); return nil }); err != nil {
 		slog.Error("record parent wake", "thread", child.ID, "err", err)
 	}
 }

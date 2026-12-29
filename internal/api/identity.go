@@ -38,10 +38,7 @@ func (s *Service) IdTokens(ctx context.Context, req *bandav1.RunnerAuth) (*banda
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	_, up := s.runners[t.ID]
-	s.mu.Unlock()
-	if !up {
+	if s.connected(t.ID) == nil {
 		return nil, errNotRunning
 	}
 	auds, err := s.store.Audiences(ctx)
@@ -65,8 +62,9 @@ func (s *Service) IdTokens(ctx context.Context, req *bandav1.RunnerAuth) (*banda
 		key += "\x00" + a.Audience
 	}
 	now := time.Now()
+	l := s.live(t.ID)
 	s.mu.Lock()
-	m := s.idTokens[t.ID]
+	m := l.tokens
 	s.mu.Unlock()
 	if m.key == key && now.Sub(m.at) < s.IDTokenRefresh {
 		return m.res, nil
@@ -81,7 +79,7 @@ func (s *Service) IdTokens(ctx context.Context, req *bandav1.RunnerAuth) (*banda
 		res.Tokens = append(res.Tokens, &bandav1.IdToken{Audience: a.Audience, File: audienceFile(a.Audience), Token: tok, ExpiresAt: timestamppb.New(exp)})
 	}
 	s.mu.Lock()
-	s.idTokens[t.ID] = mintedTokens{key: key, at: now, res: res}
+	l.tokens = mintedTokens{key: key, at: now, res: res}
 	s.mu.Unlock()
 	return res, nil
 }
@@ -113,15 +111,15 @@ func identityRefusal(email string, verified, shared bool) string {
 // refuseIdTokens tells the thread's chat why it gets no tokens, once per
 // reason, and forgets its cached set (tokens a pod already has run out within 15 minutes).
 func (s *Service) refuseIdTokens(ctx context.Context, id, why string) {
+	l := s.live(id)
 	s.mu.Lock()
-	seen := s.idTokens[id].refused == why
-	s.idTokens[id] = mintedTokens{refused: why}
+	seen := l.tokens.refused == why
+	l.tokens = mintedTokens{refused: why}
 	s.mu.Unlock()
 	if seen {
 		return
 	}
-	e := &bandav1.Event{Actor: "system", Kind: &bandav1.Event_Notice{Notice: &bandav1.Notice{Text: why}}}
-	if _, err := s.apply(ctx, id, nil, e); err != nil {
+	if err := s.post(ctx, id, "system", &bandav1.Notice{Text: why}); err != nil {
 		slog.Error("report refused identity tokens", "thread", id, "err", err)
 	}
 }
@@ -204,13 +202,12 @@ func (s *Service) idTokensChanged() {
 	}
 	s.idTokensDue = true
 	time.AfterFunc(time.Second, func() {
-		msg := &bandav1.ConnectResponse{Kind: &bandav1.ConnectResponse_IdTokensChanged{IdTokensChanged: &emptypb.Empty{}}}
 		s.mu.Lock()
-		defer s.mu.Unlock()
 		s.idTokensDue = false
-		for key, r := range s.runners {
-			if !strings.HasPrefix(key, sandbox.LoginPrefix) {
-				go r.send(msg) // may wait for a slow runner; not under mu
+		s.mu.Unlock()
+		for id, r := range s.runners() {
+			if !isLogin(id) {
+				go r.send(fetchTokens) // may wait for a slow runner
 			}
 		}
 	})

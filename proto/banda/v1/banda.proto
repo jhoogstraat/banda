@@ -1148,6 +1148,8 @@ message WatchThreadResponse {
 
 // Runner -> API.
 message ConnectRequest {
+  // Set on the answer to the ConnectResponse with this request_id.
+  string request_id = 16;
   oneof kind {
     // First message on every connection.
     Hello hello = 1;
@@ -1208,7 +1210,6 @@ message Diff {
 
 // The answer to a FileRequest.
 message FileResponse {
-  string request_id = 1;
   repeated string paths = 2;
   bool truncated = 3;
   string content = 4;
@@ -1218,6 +1219,9 @@ message FileResponse {
 
 // API -> runner.
 message ConnectResponse {
+  // Set if the API waits for an answer: to a ping (pong), a Push before a
+  // suspend (pushed) and a FileRequest (file_response).
+  string request_id = 17;
   oneof kind {
     Prompt prompt = 1;
     google.protobuf.Empty stop = 2;
@@ -1289,7 +1293,6 @@ message TerminalInput {
 
 // Lists the checkout's files, or reads `path` from it.
 message FileRequest {
-  string request_id = 1;
   string path = 2;
   bool list = 3;
 }

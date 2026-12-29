@@ -44,12 +44,4 @@ func (s *Service) ListUsers(ctx context.Context, _ *emptypb.Empty) (*bandav1.Lis
 	return res, nil
 }
 
-// names maps user ids to display names.
-func (s *Service) names(ctx context.Context) map[string]string {
-	users, _ := s.store.Users(ctx)
-	m := map[string]string{}
-	for _, u := range users {
-		m[u.ID] = u.Name
-	}
-	return m
-}
+func (s *Service) names(ctx context.Context) map[string]string { return names(ctx, s.store) }

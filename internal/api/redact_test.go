@@ -12,7 +12,7 @@ import (
 // runner sends back: a turn's tool output, its text, terminal output. Other
 // threads, expired credentials and preview traffic are left alone.
 func TestRedactRunner(t *testing.T) {
-	s, r := &Service{}, &runner{}
+	s, r := &Service{}, &conn{}
 	const tok, old = "0123456789abcdef0123456789abcdef", "fedcba9876543210fedcba9876543210"
 	s.handedOut.remember("t1", old, time.Now().Add(time.Hour))
 	s.handedOut.remember("t1", tok, time.Now().Add(time.Hour)) // after a rotation: both

@@ -388,10 +388,7 @@ func (s *Service) GitCredential(ctx context.Context, req *bandav1.RunnerAuth) (*
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	_, up := s.runners[t.ID]
-	s.mu.Unlock()
-	if !up {
+	if s.connected(t.ID) == nil {
 		return nil, errNotRunning
 	}
 	res, err := s.gitCredential(ctx, t)

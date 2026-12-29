@@ -146,7 +146,7 @@ func main() {
 		mux.Handle("/", spa(dir))
 	}
 
-	go svc.SuspendIdle(ctx, idle, sweep)
+	go svc.Sweep(ctx, idle, sweep)
 	go svc.PollPullRequests(ctx, poll)
 	check("web push", svc.StartPush(ctx))
 	go serve("preview", svc.Preview.Addr, svc.PreviewHandler())

@@ -3120,6 +3120,13 @@ export declare const WatchThreadResponseSchema: GenMessage<WatchThreadResponse>;
  */
 export declare type ConnectRequest = Message$1<"banda.v1.ConnectRequest"> & {
   /**
+   * Set on the answer to the ConnectResponse with this request_id.
+   *
+   * @generated from field: string request_id = 16;
+   */
+  requestId: string;
+
+  /**
    * @generated from oneof banda.v1.ConnectRequest.kind
    */
   kind: {
@@ -3354,11 +3361,6 @@ export declare const DiffSchema: GenMessage<Diff>;
  */
 export declare type FileResponse = Message$1<"banda.v1.FileResponse"> & {
   /**
-   * @generated from field: string request_id = 1;
-   */
-  requestId: string;
-
-  /**
    * @generated from field: repeated string paths = 2;
    */
   paths: string[];
@@ -3396,6 +3398,14 @@ export declare const FileResponseSchema: GenMessage<FileResponse>;
  * @generated from message banda.v1.ConnectResponse
  */
 export declare type ConnectResponse = Message$1<"banda.v1.ConnectResponse"> & {
+  /**
+   * Set if the API waits for an answer: to a ping (pong), a Push before a
+   * suspend (pushed) and a FileRequest (file_response).
+   *
+   * @generated from field: string request_id = 17;
+   */
+  requestId: string;
+
   /**
    * @generated from oneof banda.v1.ConnectResponse.kind
    */
@@ -3670,11 +3680,6 @@ export declare const TerminalInputSchema: GenMessage<TerminalInput>;
  * @generated from message banda.v1.FileRequest
  */
 export declare type FileRequest = Message$1<"banda.v1.FileRequest"> & {
-  /**
-   * @generated from field: string request_id = 1;
-   */
-  requestId: string;
-
   /**
    * @generated from field: string path = 2;
    */
