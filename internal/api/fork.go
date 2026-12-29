@@ -149,21 +149,19 @@ const maxTranscript = 40 << 10
 // conversation (people's messages and the agent's replies) and the new
 // instruction, or without one a request to sum up.
 func forkPrompt(names map[string]string, src store.Thread, turn int, events []*bandav1.Event, instruction string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "This thread is a fork of Banda thread %s (%q), made after its turn %d. ", src.ID, src.Title, turn)
+	intro := fmt.Sprintf("This thread is a fork of Banda thread %s (%q), made after its turn %d. ", src.ID, src.Title, turn)
 	if src.RepoURL == "" {
-		b.WriteString("Neither thread has a repository and that thread's files stayed in its environment: you start in an empty folder. ")
+		intro += "Neither thread has a repository and that thread's files stayed in its environment: you start in an empty folder. "
 	} else {
-		fmt.Fprintf(&b, "Your branch already holds that thread's changes, committed on top of %s. ", src.BaseBranch)
+		intro += fmt.Sprintf("Your branch already holds that thread's changes, committed on top of %s. ", src.BaseBranch)
 	}
-	b.WriteString("Its conversation so far:\n\n")
-	b.WriteString(conversation(names, events))
-	b.WriteString("\n\n---\n\n")
-	if instruction == "" {
-		instruction = "Sum up in a few lines where the work stands, then wait for instructions."
-	}
-	b.WriteString(instruction)
-	return b.String()
+	return newSession(intro+"Its conversation so far:", names, events, or(instruction, "Sum up in a few lines where the work stands, then wait for instructions."))
+}
+
+// newSession is the first prompt of a session that takes a conversation over:
+// where it comes from, the conversation and what to do now.
+func newSession(intro string, names map[string]string, events []*bandav1.Event, now string) string {
+	return intro + "\n\n" + conversation(names, events) + "\n\n---\n\n" + now
 }
 
 // transcriptKinds are the kinds of events conversation uses.

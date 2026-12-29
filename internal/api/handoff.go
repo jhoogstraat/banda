@@ -131,20 +131,21 @@ func handoffPrompt(names map[string]string, t store.Thread, events []*bandav1.Ev
 			said = append(said, e)
 		}
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "This is Banda thread %s (%q) on branch %s. %s handed it over to %s, who you work for from now on. "+
-		"This is a new Claude Code session: the checkout holds all the work so far. The conversation so far (people's messages and your replies, without tool calls):\n\n",
-		t.ID, t.Title, t.Branch, actorName(names, t.OwnerID), actorName(names, to))
-	b.WriteString(conversation(names, said))
+	recipient := actorName(names, to)
+	intro := fmt.Sprintf("This is Banda thread %s (%q) on branch %s. %s handed it over to %s, who you work for from now on. "+
+		"This is a new Claude Code session: the checkout holds all the work so far. The conversation so far (people's messages and your replies, without tool calls):",
+		t.ID, t.Title, t.Branch, actorName(names, t.OwnerID), recipient)
+	now := fmt.Sprintf("Tell %s in a line or two that you have the context, then wait for instructions.", recipient)
 	note := offer.GetHandoffOffered().GetNote()
-	if strings.HasPrefix(offer.GetActor(), "agent:") { // the agent's own briefing
+	fromAgent := strings.HasPrefix(offer.GetActor(), "agent:")
+	if fromAgent { // the agent's own briefing
 		briefing = append([]string{note}, briefing...)
-	} else if note != "" {
-		fmt.Fprintf(&b, "\n\n%s's note on the handover: %s", actorName(names, t.OwnerID), note)
 	}
 	if len(briefing) > 0 {
-		fmt.Fprintf(&b, "\n\n---\n\nYour briefing for %s, written before the handover:\n\n%s", actorName(names, to), strings.Join(briefing, "\n\n"))
+		now = fmt.Sprintf("Your briefing for %s, written before the handover:\n\n%s\n\n---\n\n%s", recipient, strings.Join(briefing, "\n\n"), now)
 	}
-	fmt.Fprintf(&b, "\n\n---\n\nTell %s in a line or two that you have the context, then wait for instructions.", actorName(names, to))
-	return b.String()
+	if note != "" && !fromAgent {
+		now = fmt.Sprintf("%s's note on the handover: %s\n\n---\n\n%s", actorName(names, t.OwnerID), note, now)
+	}
+	return newSession(intro, names, said, now)
 }

@@ -419,13 +419,7 @@ func transcript(names map[string]string, events []*bandav1.Event, limit int) str
 	for _, e := range events {
 		switch k := e.Kind.(type) {
 		case *bandav1.Event_Message:
-			lines = append(lines, actorName(names, e.Actor)+": "+messageText(k.Message)+attached(k.Message))
-		case *bandav1.Event_LineageUpdate:
-			lines = append(lines, lineageLine(k.LineageUpdate))
-		case *bandav1.Event_Overlap:
-			lines = append(lines, overlapLine(names, k.Overlap))
-		case *bandav1.Event_PullRequestChanged:
-			lines = append(lines, pullRequestLine(k.PullRequestChanged))
+			lines = append(lines, postLine(names, e.Actor, messageText(k.Message)+attached(k.Message)))
 		case *bandav1.Event_TurnRequest:
 			lines = append(lines, actorName(names, e.Actor)+" (asks the agent, needs the owner's approval): "+messageText(k.TurnRequest.GetMessage())+attached(k.TurnRequest.GetMessage()))
 		case *bandav1.Event_TurnRequestResolved:
@@ -448,6 +442,10 @@ func transcript(names map[string]string, events []*bandav1.Event, limit int) str
 			lines = append(lines, line)
 		case *bandav1.Event_Notice:
 			lines = append(lines, "notice: "+k.Notice.Text)
+		default:
+			if line := newsLine(names, e); line != "" {
+				lines = append(lines, line)
+			}
 		}
 	}
 	return strings.Join(lines[max(0, len(lines)-limit):], "\n")

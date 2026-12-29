@@ -135,8 +135,8 @@ func (c *change) run(p prompt) error {
 		if err != nil {
 			return err
 		}
-		p.text = "This thread moved to a new Claude Code session: the checkout holds all the work so far. The conversation so far (people's messages and your replies):\n\n" +
-			conversation(c.names(), events) + "\n\n---\n\n" + p.text
+		p.text = newSession("This thread moved to a new Claude Code session: the checkout holds all the work so far. The conversation so far (people's messages and your replies):",
+			c.names(), events, p.text)
 	}
 	files, err := c.tx.Attachments(c.ctx, lastImages(p.images), true)
 	if err != nil {
