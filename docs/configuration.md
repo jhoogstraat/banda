@@ -1,59 +1,103 @@
 # Configuration
 
-The API reads its settings from environment variables; in the cluster the chart sets them from its [values](../deploy/helm/banda/values.yaml) (`api.env` for anything without a value of its own). Deploying is in [deployment.md](deployment.md).
+The API reads its settings from environment variables. In a cluster the chart sets them from its [values](../deploy/helm/banda/values.yaml); one without a value of its own goes into `api.env`. In dev, put them before the task: `DEV_AUTH=1 mise run api`. A value that can't be read stops the API with an error. Installing is in [deployment.md](deployment.md).
+
+What a team sets up in the app needs no setting: the GitHub App and GitLab applications ([usage](usage.md#github-and-gitlab)), secrets, and token audiences.
 
 ## Sign in
 
-The cluster runs [Dex](https://dexidp.io), a local OIDC provider, reached through the web server at `/dex` (in the cluster, through the API: see [deployment.md](deployment.md)). Sign in as `alice`, `bob` or `carol` (`@example.com`) with the password `password`. `DEV_AUTH=1 mise run api` skips sign-in and trusts the `X-Banda-User` header instead (default user `dev`).
+Any OIDC provider works. Register `$PUBLIC_URL/auth/callback` as its redirect URI.
 
-To use another OIDC provider, set these before `mise run api` (or when running `cmd/api`) and register `$PUBLIC_URL/auth/callback` as its redirect URI:
+| Variable | Chart | Meaning |
+|---|---|---|
+| `PUBLIC_URL` | `publicUrl`, or from `ingress.host` | Where browsers reach Banda, default `http://localhost:5173`. GitHub (`/github/…`) and GitLab (`/gitlab/callback`) return there too, and it is the issuer of [workload identity](#workload-identity). |
+| `OIDC_ISSUER` | `oidc.issuer` | Issuer URL, which serves `/.well-known/openid-configuration`. Without it the API starts only with `DEV_AUTH=1`. |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | `oidc.clientId`, `oidc.clientSecret` | The client's credentials. |
+| `OIDC_PROVIDER_NAME` | `oidc.providerName` | "Sign in with …" on Banda's sign-in page, default `SSO`. |
+| `SESSION_SECRET` | `sessionSecret`, generated | Signs the session cookie. Empty: a random one, so sessions end when the API restarts. Changing it signs every browser out, but no phone ([when someone leaves](deployment.md#when-someone-leaves)). |
+| `DEX_URL` | set with `dex.enabled` | A bundled [Dex](https://dexidp.io), e.g. `http://dex.banda.svc:5556`, whose issuer is `$PUBLIC_URL/dex` ([deployment](deployment.md#sign-in-with-the-bundled-dex)). |
+| `APP_REDIRECTS` | | Addresses the [phone app](mobile.md#sign-in) may also sign in at: comma-separated, exact, `exp://` or `exps://`, e.g. an Expo tunnel's `exp://abc-anonymous-8081.exp.direct/--/signin`. Only needed for Expo Go on Android with an app loaded from outside the private network. |
+| `DEV_AUTH` | `api.devAuth` | `1` skips sign-in and trusts the `X-Banda-User` header (default user `dev`). For local experiments only. |
 
-| Variable | Meaning |
-|---|---|
-| `OIDC_ISSUER` | Issuer URL, which serves `/.well-known/openid-configuration`. Enables sign-in. |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Client credentials. |
-| `PUBLIC_URL` | Origin the browser uses, default `http://localhost:5173`. The GitHub App's flows return there too (`/github/app`, `/github/callback`, `/github/installed`), and GitLab's (`/gitlab/callback`), with or without OIDC. |
-| `SESSION_SECRET` | Signs the session cookie. If empty, a random one is used and sessions end when the API restarts. Changing it signs every browser out, but no phone ([when someone leaves](deployment.md#when-someone-leaves)). |
-| `OIDC_PROVIDER_NAME` | The provider's name on Banda's sign-in page ("Sign in with Okta"), default `SSO`. Chart: `oidc.providerName`. |
-| `APP_REDIRECTS` | Addresses the [phone app](mobile.md#sign-in) may also sign in at, comma-separated and exact, e.g. an Expo tunnel's `exp://abc-anonymous-8081.exp.direct/--/signin`. `exp://` and `exps://` only. Only needed for Expo Go on Android with an app loaded from outside the private network. |
+In dev, Dex has the users `alice`, `bob` and `carol` (`@example.com`), password `password`.
 
-Signed out, any page goes to Banda's sign-in page (`/signin`), which sends you to the provider and back to that page. A failed sign-in returns there with the reason, and signing out lands there too. The bundled Dex wears Banda's look (the chart's `files/dex`: three templates and a theme over the image's own), and the theme picked in Settings: it is served on Banda's origin, so it reads the same browser storage.
+## The API
 
-Without `OIDC_ISSUER` the API only starts with `DEV_AUTH=1`. Other API settings: `DATABASE_URL`, `KUBE_CONTEXT` (the kubeconfig context of an API outside the cluster; empty, the default, is the current one; mise sets `kind-banda`), `SANDBOX_NAMESPACE`, `SANDBOX_IMAGE`, `RUNNER_API_URL`, `IDLE_SUSPEND_AFTER` (default `30m`, checked every `IDLE_SWEEP_EVERY`, default `1m`), `LOGIN_IDLE_AFTER` (default `10m`: login environments without a terminal), `START_DEADLINE` (default `10m`: how long an environment may take until its runner connects, also a login environment's while its terminal waits; then the start ends as errored with Retry, and a runner that connects later still rescues the thread), `DELETE_SETTLED_AFTER` (default `168h`: settled environments whose work is pushed), `DELETE_IDLE_AFTER` (default `720h`: suspended environments, settled or not, whose work was all on origin and whose thread had no activity that long; `0` never), `MAX_SUBTHREAD_DEPTH` (default `3`) and `MAX_AGENT_THREADS` (default `8`: agents' sub-threads, see [PLAN.md](../PLAN.md)), `OVERLAP_WINDOW` (default `168h`: how recently two threads must have changed for shared files to count as an overlap; `0` turns overlaps off), `SANDBOX_EGRESS_ALLOW` (comma-separated CIDRs sandboxes may reach besides the internet, such as production; see Sandbox isolation), `DEX_URL` (a bundled Dex, e.g. `http://dex.banda.svc:5556`, whose issuer is `$PUBLIC_URL/dex`: the API serves it at `/dex/` and reaches it there directly; the chart sets it), `FORGE_HOSTS` and `PULL_REQUEST_POLL` (see [usage.md](usage.md#github-and-gitlab)), `TEST_SUSPEND_PAUSE` (tests only: holds every suspend between the thread's status and its pod), `TEST_PUSH_WAIT` (tests only: a duration that replaces every wait of web push), `TEST_FORGE_URL` (tests only: a fake forge API in place of every forge's, on 127.0.0.1, ::1 or localhost, or the API doesn't start), `TEST_GITHUB_APP_SECRET` (tests only: the GitHub App's Secret instead of `banda-github-app`, for APIs side by side in one namespace; it must start with `banda-github-app`), `TEST_GITLAB_APP_SECRET` (tests only: the prefix of the GitLab applications' Secrets instead of `banda-gitlab-app-`, for APIs side by side in one namespace; it must start with `banda-gitlab-app`), `EXPO_PUSH` (`1`: alerts reach the phone app while it is closed, through Expo's push service, which can read their action and thread title; off by default, see [mobile.md](mobile.md#notifications)), `TEST_PUSH_URL` (tests only: a fake push service whose endpoints are allowed besides the real ones, and which stands in for Expo's, on 127.0.0.1, ::1 or localhost, or the API doesn't start), `TEST_KEEPALIVE_EVERY` (tests only: how often server streams send a keepalive, default `25s`), `ADDR` (default `:8787`), `METRICS_ADDR` (Prometheus metrics at `/metrics` on a listener of their own, e.g. `:9090`; empty, the default, serves none; the chart sets `:9090`, see [deployment](deployment.md)), `WEB_DIR` (serve a web build), `WATCH_BUFFER` (default `256`: events a thread stream may lag behind before it catches up from the database; small for tests).
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | the dev Postgres | Your own Postgres instead of the chart's ([deployment](deployment.md#postgres)). |
+| `ADDR` | `:8787` | Where the API and the runners' stream are served. |
+| `PREVIEW_ADDR` | `:8788` | Where the Browser tab's origin is served. |
+| `PREVIEW_URL` | Banda's host with that port | What browsers use for it (chart: `previewUrl`, or from `ingress.previewHost`). Keep it on Banda's site, another port or a sibling subdomain such as `preview.banda.example.com`: it signs in with a SameSite cookie. Previewed apps run code from the sandboxes, so outside a trusted LAN use https and a sibling subdomain ([risk 6](../PLAN.md#open-risks)). |
+| `METRICS_ADDR` | none; the chart's `:9090` | Prometheus metrics at `/metrics` ([monitoring](deployment.md#monitoring)). |
+| `WEB_DIR` | none; set in the image | Serves this web build. |
+| `EXPO_PUSH` | off | `1`: alerts reach the phone app while it is closed, through Expo's push service, which can read their action and thread title ([mobile](mobile.md#notifications)). |
+| `KUBE_CONTEXT` | the current one | The kubeconfig context of an API outside the cluster; mise sets `kind-banda`. |
+| `WATCH_BUFFER` | `256` | Events a thread's stream may lag behind before it catches up from the database. |
 
-What each environment may take, as Kubernetes quantities (the chart's `sandboxes` values): `SANDBOX_CPU` (default `4`), `SANDBOX_MEMORY` (`8Gi`) and `SANDBOX_SCRATCH` (`10Gi`, disk outside the volumes) limit a thread's pod; `SANDBOX_HOME_SIZE` (`10Gi`) is its volume, the checkout and home directory; `LOGIN_CPU` (`1`), `LOGIN_MEMORY` (`1Gi`) and `LOGIN_SCRATCH` (`1Gi`) limit a login environment; `CLAUDE_VOLUME_SIZE` (`1Gi`) is each user's Claude Code login and config volume. Limits apply from each pod's next start, volume sizes only to volumes created afterwards. Requests stay small (50m CPU, 128Mi memory and scratch), so the limits can't go below them; a bad value stops the API with an error.
+`TEST_…` variables are for the tests; `cmd/api/main.go` says what they do.
 
-`CLAUDE_VOLUME_STORAGE_CLASS` (the chart's `sandboxes.claudeVolumeStorageClass`) is the StorageClass of those Claude Code volumes, for a cluster with several nodes: they are then ReadWriteMany, and a person's environments run on any node. Empty, the default, they are ReadWriteOnce in the default class, and a person's environments on their subscription share one node. Check a class with `deploy/check-shared-storage.sh` before you set it, and set it before people log in: it applies to volumes created afterwards ([deployment](deployment.md), "Volumes"). A class the cluster doesn't have shows only on the first environment, which waits for its volume.
+## Environments
 
-`SANDBOX_NODE_SELECTOR` (the chart's `sandboxes.nodeSelector`) keeps environments on nodes with those labels: comma-separated `label=value` pairs, such as `kubernetes.io/hostname=node-1`; empty, the default, any node. Because the requests are small, the scheduler places environments by how little the nodes have requested, not by what they have free, so on a cluster whose nodes differ in size this is how they stay on the one with room. It applies from each pod's next start; a bad pair stops the API with an error.
+Settings apply from an environment's next start, volume sizes and classes to volumes made afterwards.
 
-The Browser tab shows apps running in a thread's environment from a second origin: `PREVIEW_ADDR` (default `:8788`) is where the API serves it, `PREVIEW_URL` the URL browsers use for it, by default the host they reach Banda on with that port. Keep it on the same site as Banda (another port, or a sibling subdomain such as `preview.banda.example.com`): the preview signs in with a SameSite cookie. Previewed apps run code from the sandboxes on that site; outside a trusted LAN serve Banda over https (its cookies are then `__Host-`) with the preview on a sibling subdomain.
+| Variable | Default | Meaning |
+|---|---|---|
+| `IDLE_SUSPEND_AFTER` | `30m` | An environment pauses after this long without activity. |
+| `IDLE_SWEEP_EVERY` | `1m` | How often the API looks for what to pause or delete. |
+| `LOGIN_IDLE_AFTER` | `10m` | The same for a login environment without a terminal. |
+| `START_DEADLINE` | `10m` | How long a start may take before it fails with what Kubernetes last said. A runner that connects later still rescues the thread. |
+| `DELETE_SETTLED_AFTER` | `168h` | A settled thread's environment is deleted after this, if all its work is on origin. |
+| `DELETE_IDLE_AFTER` | `720h` | The same for any paused thread without activity; `0` never. |
+| `MAX_SUBTHREAD_DEPTH` | `3` | How deep agents' sub-threads nest. |
+| `MAX_AGENT_THREADS` | `8` | How many threads started by agents run at once per person. A finished one counts until it pauses. |
+| `OVERLAP_WINDOW` | `168h` | How recently two threads must have changed to count as overlapping; `0` turns that off. |
+
+What each may take, as Kubernetes quantities. [Sizing](deployment.md#sizing) says what they are based on. Requests are 50m CPU and 128Mi memory and scratch, so a limit can't be lower.
+
+| Variable | Chart (`sandboxes.`) | Default | Limits |
+|---|---|---|---|
+| `SANDBOX_CPU`, `SANDBOX_MEMORY` | `cpu`, `memory` | `4`, `8Gi` | a thread's pod |
+| `SANDBOX_SCRATCH` | `scratch` | `10Gi` | its disk outside the volumes |
+| `SANDBOX_HOME_SIZE` | `homeSize` | `10Gi` | its volume: the checkout and home directory |
+| `LOGIN_CPU`, `LOGIN_MEMORY`, `LOGIN_SCRATCH` | `login.cpu`, `.memory`, `.scratch` | `1`, `1Gi`, `1Gi` | a login environment |
+| `CLAUDE_VOLUME_SIZE` | `claudeVolumeSize` | `1Gi` | each person's Claude Code login and config |
+
+Where they run:
+
+| Variable | Chart | Meaning |
+|---|---|---|
+| `CLAUDE_VOLUME_STORAGE_CLASS` | `sandboxes.claudeVolumeStorageClass` | For more than one node: a StorageClass many nodes can mount at once, for the Claude volumes. Empty: ReadWriteOnce in the default class, and a person's environments on their subscription share one node. Check the class and set it before people log in ([volumes](deployment.md#volumes)). One the cluster doesn't have shows only on the first environment, which waits for its volume. |
+| `SANDBOX_NODE_SELECTOR` | `sandboxes.nodeSelector` | Keeps environments on nodes with these labels: `label=value`, comma-separated. Empty: any node. Useful when nodes differ in size: requests are so small that the scheduler can't tell which node has room. |
+| `SANDBOX_NAMESPACE`, `SANDBOX_IMAGE`, `RUNNER_API_URL` | set by the chart | Where sandboxes run, their image, and where their runners reach the API. |
+| `SANDBOX_EGRESS_ALLOW` | `egressAllow` | Private ranges sandboxes may reach, see below. |
 
 ## Sandbox isolation
 
-Sandboxes run the repo's code and the agent, so NetworkPolicies let them reach only DNS, the internet and the API (`deploy/helm/banda/templates/policies.yaml`), and Postgres and Dex take connections only from the API and from outside the cluster (their templates); the chart installs them, in dev through `mise run up`. An API on this machine (`mise run api`) must listen on a port in 8700–8999 for sandboxes in `banda` to reach it.
+Sandboxes run the repository's code and the agent, so NetworkPolicies let them reach only DNS, the internet over IPv4 and the API's runner port, and let nothing connect to them. The chart installs them; the cluster's CNI has to enforce them, and `podCIDR` has to be the cluster's pod network.
 
-Private networks, such as production or a private git host, are closed too until `SANDBOX_EGRESS_ALLOW` lists them: comma-separated CIDRs (`10.20.0.0/16,10.30.1.5/32`; NetworkPolicies can't name hosts). The API applies them when it starts, as the NetworkPolicy `sandboxes-allow` in `SANDBOX_NAMESPACE` (the chart's `egressAllow`); empty removes it, and a bad CIDR stops the API with an error. Postgres, Dex and the API in the cluster (except on its runner port) still refuse sandboxes inside an allowed range, and the Kubernetes API and kubelets refuse them without a token. Everything else in the range is open, so allow only what agents need: a range over the cluster's own networks opens its other pods and NodePorts, and in dev one over `host.containers.internal` (192.168.127.254) the host's ports, Postgres's among them. For a production Kubernetes cluster, keep it separate from Banda's: put a kubeconfig for it in a secret and allow its API server's address if that is private. Don't give sandboxes a service account in Banda's cluster.
+Private networks, such as production or a private git host, stay closed until `SANDBOX_EGRESS_ALLOW` lists them: comma-separated CIDRs (`10.20.0.0/16,10.30.1.5/32`; NetworkPolicies can't name hosts). The API applies them when it starts, as the policy `sandboxes-allow`; empty removes it.
 
-For a shared deployment install the chart ([deployment.md](deployment.md)): no NodePorts, a generated Postgres password, never `api.devAuth`, a CNI that enforces NetworkPolicy, and your cluster's pod network in `podCIDR` instead of kind's (`10.244.0.0/16`). With the bundled Postgres the API connects as `banda_api`, which owns its database but isn't a superuser ([deployment.md](deployment.md#postgres)); with your own database, give it such a role too. See [PLAN.md](../PLAN.md), open risk 9.
+**Everything in an allowed range is open**, except Postgres, Dex and the API, which refuse sandboxes themselves. So allow only what agents need. A range over the cluster's own networks opens its other pods, NodePorts and the Kubernetes API (without a token). In dev, one over `host.containers.internal` (192.168.127.254) opens the Mac's ports.
 
-## GitHub App
+For a production Kubernetes cluster, keep it apart from Banda's, put a kubeconfig for it in a secret (better one with [workload identity](#workload-identity)) and allow its API server's address if that is private. Don't give sandboxes a service account in Banda's cluster.
 
-Set up from Settings ([usage.md](usage.md#the-github-app)); nothing to configure but `PUBLIC_URL`, which GitHub sends browsers back to, and `FORGE_HOSTS` for a GitHub Enterprise Server. Its keys are in the Secret `banda-github-app` in `SANDBOX_NAMESPACE`, users' tokens in `banda-forge-<hash>` there: the API reads, writes and deletes them (the chart's Role), no pod mounts them. To make the app by hand instead, see [deployment.md](deployment.md#github-app).
-
-## GitLab application
-
-Set up from Settings ([usage.md](usage.md#gitlab)), one per GitLab host: gitlab.com, and self-hosted ones named in `FORGE_HOSTS` as `gitlab`. Nothing to configure but `PUBLIC_URL`, whose `/gitlab/callback` is the application's Redirect URI. Its ID and secret are in the Secret `banda-gitlab-app-<host>` (a `host:port` from `FORGE_HOSTS` as `<host>-<port>`) in `SANDBOX_NAMESPACE`, users' tokens of both grants in their `banda-forge-<hash>` there: only the API reads them, no pod mounts them. To make it by hand instead, see [deployment.md](deployment.md#gitlab-application). Postgres keeps who set it up, and every set up, replace and remove (`gitlab_app_changes`), which Settings shows.
+What the network can't protect from is in [PLAN.md, open risks](../PLAN.md#open-risks).
 
 ## Self-hosted forges
 
-`FORGE_HOSTS` names self-hosted forges as `host=github` or `host=gitlab`, comma-separated (`FORGE_HOSTS=git.corp.example=gitlab,ghe.corp.example=github`). A forge on a port other than its scheme's default is named with it (`git.corp.example:8443=gitlab`): a repository URL with a non-default port is a known forge only under that exact `host:port`, never as the bare host's or as github.com's or gitlab.com's, so no forge token or git credential goes to another server on the same host.
+github.com and gitlab.com are known. `FORGE_HOSTS` names others: `FORGE_HOSTS=git.corp.example=gitlab,ghe.corp.example=github`.
 
-Banda talks to every forge over `https://<host>`, so a self-hosted one needs https, with a name that both the API and sandboxes resolve to it. Its certificate has to be trusted on both sides: from a private authority, set `SSL_CERT_FILE` on the API, and build `SANDBOX_IMAGE` on Banda's image with the authority added (`update-ca-certificates`). A forge on a private address also needs that address in `SANDBOX_EGRESS_ALLOW`, or git in sandboxes can't reach it.
+- **A port** other than the scheme's default makes it another server: name it with the port (`git.corp.example:8443=gitlab`). A repository URL with a port matches only that, so no token goes to another server on the same host.
+- **https** is needed, with a name that both the API and the sandboxes resolve.
+- **A private certificate authority** has to be trusted on both sides: set `SSL_CERT_FILE` on the API, and build a `SANDBOX_IMAGE` on Banda's with the authority added (`update-ca-certificates`).
+- **A private address** also has to be in `SANDBOX_EGRESS_ALLOW`, or git in the sandboxes can't reach it.
+
+`PULL_REQUEST_POLL` (default `30s`) is how often the API asks for a pull request someone has open; others ten times less often.
 
 ## Team Console identity
 
-A thread can run Claude Code on the team's Claude Console account instead of its owner's login, so that teammates can run the agent there (the thread's **…** menu). It uses Anthropic's [Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation): the pod holds Banda's identity token for at most 15 minutes and the CLI exchanges it for a Console token, so no API key enters a pod. Only threads on it get the token, and only their pods get these settings.
+A thread can run Claude Code on the team's Claude Console account instead of its owner's login, so that teammates can run the agent there ([usage](usage.md#teammates)). It uses Anthropic's [Workload Identity Federation](https://platform.claude.com/docs/en/manage-claude/workload-identity-federation): the CLI in the pod exchanges Banda's 15-minute identity token for a Console token, so no API key enters a pod.
 
 1. In the Console, under **Settings › Workload identity federation**, choose **Connect workload › Custom OIDC**. You need the admin or owner role.
 2. Issuer URL `PUBLIC_URL`. Its discovery must be on public https, port 443. Otherwise use JWKS mode `inline` with the keys from `$PUBLIC_URL/.well-known/jwks.json`, and update them when Banda's keys rotate.
@@ -67,29 +111,30 @@ A thread can run Claude Code on the team's Claude Console account instead of its
 | `CLAUDE_TEAM_SERVICE_ACCOUNT_ID` | The service account, `svac_…` |
 | `CLAUDE_TEAM_WORKSPACE_ID` | Only for a rule on several workspaces |
 
-The team's token has no `jti`: Anthropic takes each `jti` once, and `claude` exchanges the same file again after a restart. The token's 15 minutes bound a replay instead. Usage is billed to the rule's workspace. A linked Team plan's monthly API credits cover the Agent SDK and `claude -p` "with an API key from your linked Claude Console organization"; Anthropic's page doesn't say whether that includes federated tokens, so check the balance after a first turn. Team credits are pooled, capped at $500 a month, and expire with the billing cycle.
+Usage is billed to the rule's workspace. A linked Team plan's monthly API credits cover `claude -p` "with an API key from your linked Claude Console organization"; Anthropic's page doesn't say whether that includes federated tokens, so check the balance after a first turn. Team credits are pooled, capped at $500 a month, and expire with the billing cycle.
 
 ## Workload identity
 
-Banda is an OIDC issuer of short-lived identity tokens for each running thread, as GitHub Actions is for its jobs: a secret manager or cloud that trusts Banda gives a thread's agent access as its owner, so the team fetches secrets at run time instead of pasting long-lived credentials into Settings ([PLAN.md](../PLAN.md), "Workload identity"). It needs no setting of its own:
+Banda is an OIDC issuer of short-lived tokens for each running thread, as GitHub Actions is for its jobs. A secret manager or cloud that trusts Banda gives a thread's agent access as its owner, so the team fetches secrets at run time instead of pasting them into Settings. It is off until someone adds an audience under **Settings › Workload identity**, which also has the recipes below filled in with this Banda's values and your email.
 
-- **Issuer** `PUBLIC_URL` without a trailing slash. Discovery is at `$PUBLIC_URL/.well-known/openid-configuration` and the public keys at `$PUBLIC_URL/.well-known/jwks.json`, unauthenticated (the dev server proxies them, the chart's ingress routes them to the API). AWS and Google Cloud fetch it over the internet, on https with a valid certificate: Google Cloud refuses self-signed ones, AWS needs a thumbprint for a CA it doesn't know, and its provider URL should have no port. Kubernetes needs https but takes a private CA (`certificateAuthority`), and so do OpenBao/Vault (`oidc_discovery_ca_pem`, `jwks_ca_pem`) and Infisical (**CA Certificate**). A vault on the team's network can also trust plain http, or the keys themselves.
-- **Keys** RS256 (RSA-2048) in the Secret `banda-identity` in `SANDBOX_NAMESPACE`, created on the API's first start; rotation is in [deployment.md](deployment.md#rotating-the-identity-keys).
-- **Audiences** are a team setting: **Settings › Workload identity**. None means off. Each audience's token is in every running thread at `/run/banda/id-tokens/<audience>` (the scheme dropped, characters other than letters, digits, `.`, `_` and `-` as `_`; Settings shows each path), in memory, refreshed every 5 minutes and within seconds of a change; `BANDA_ID_TOKEN_DIR` names the directory. Login environments get none.
-- **Claims** `iss`, `aud`, `sub` (`user:<owner's sign-in email>`), `iat`, `nbf`, `exp` (15 minutes), `jti`, `email`, `email_verified` (always `true`), `thread`, `repo` (`github.com/acme/api`, with a non-default port `git.example:2222/acme/api`; empty without a repository, for a local `file://` one and for anything with other characters than letters, digits and `._/-`) and `branch`. After a handoff the next token names the new owner.
-- **Whom tokens name.** The owner's sign-in email, only if the identity provider vouched for it and no other Banda user signed in with the same one: an `email_verified` claim of `false` at sign-in, or a shared email, gets no tokens, and the thread's chat says why. A provider that sends no `email_verified` (Entra ID) is trusted, as Kubernetes does. A user signed in without an email (dev auth) gets no tokens either.
-- **Bind policies to `aud` and `sub` or `email`**, and `email_verified` where the target can. `repo` and `branch` only narrow: they are what the thread was created with, and anyone signed in can create a thread naming any repository, so a policy on `repo` alone admits every teammate. Every recipe below binds the person.
+- **Issuer**: `PUBLIC_URL` without a trailing slash. Discovery is at `/.well-known/openid-configuration`, the public keys at `/.well-known/jwks.json`, both without a sign-in.
+- **Who has to reach it**: AWS and Google Cloud fetch it over the internet, on https with a valid certificate. Google Cloud refuses self-signed ones; AWS needs a thumbprint for a CA it doesn't know, and a provider URL without a port. Kubernetes needs https but takes a private CA (`certificateAuthority`), as do OpenBao/Vault (`oidc_discovery_ca_pem`, `jwks_ca_pem`) and Infisical (**CA Certificate**). A vault can also use plain http, or the keys themselves.
+- **Tokens**: one per audience in every running thread, at `/run/banda/id-tokens/<audience>` (without the scheme; characters other than letters, digits, `.`, `_` and `-` become `_`). In memory, valid 15 minutes, renewed every 5 and within seconds of a change. `BANDA_ID_TOKEN_DIR` names the folder.
+- **Claims**: `iss`, `aud`, `sub` (`user:<owner's email>`), `iat`, `nbf`, `exp`, `jti`, `email`, `email_verified` (always `true`), `thread`, `repo` (`github.com/acme/api`, or with a port `git.example:2222/acme/api`; empty without a repository, for a local one, and for one with unusual characters) and `branch`. After a handoff the next token names the new owner.
+- **Whom they name**: the owner's sign-in email. No tokens if the provider says it isn't verified, if another Banda user has the same one, or without an email; the thread's chat says why. A provider that doesn't send `email_verified` (Entra ID) is trusted.
+- **Bind policies to `aud` and to `sub` or `email`**, and `email_verified` where the target can. `repo` and `branch` only narrow: anyone signed in can create a thread naming any repository, so a policy on `repo` alone admits every teammate.
+- **Keys**: RS256, in the Secret `banda-identity`; [rotating them](deployment.md#rotating-the-identity-keys).
 
-Settings has the recipes below with this Banda's issuer, an audience, its token path, a repository and your email filled in, and a copy button on each step. The OpenBao, Kubernetes and Infisical recipes were rehearsed on 2026-10-30 from real threads against OpenBao 2.7.2, Kubernetes 1.37 and a self-hosted Infisical, with `PUBLIC_URL` on https behind a private CA: own and team paths allowed, someone else's refused, as were a wrong audience, a wrong repository, a bad signature and an expired token. That ran on a dev cluster with a throwaway CA, not an ingress with a real certificate. The OpenBao and Kubernetes verifiers also went through a key rotation. **AWS and Google Cloud have not run**: they need real accounts, so those recipes are only compared with the providers' documentation.
-
-A vault, Infisical or API server on a private address also needs `SANDBOX_EGRESS_ALLOW`: sandboxes reach only the internet by default. OpenBao and Vault take `oidc_discovery_url` or `jwks_url`, over https or plain http; Kubernetes only https.
+A target on a private address also has to be in `SANDBOX_EGRESS_ALLOW`.
 
 | Target | How it trusts Banda | In the thread |
 |---|---|---|
 | OpenBao / Vault | `bao auth enable jwt`, `auth/jwt/config` with `oidc_discovery_url` and `bound_issuer` (or `jwt_validation_pubkeys`, the PEM keys Settings shows, when the vault can't reach Banda or the issuer is plain http, where discovery would let anyone on the path swap the keys), a role with `bound_audiences`, `user_claim=email` and `bound_claims` on `email_verified` and `repo`, and a policy templated on the entity alias (the email) so each person reads their own path | `bao write auth/jwt/login role=banda jwt=@/run/banda/id-tokens/<audience>`; `BAO_ADDR` as a team secret; `mise use -g openbao` in `.banda/setup.sh`, as thread images have no `bao` |
-| Infisical | A machine identity with OIDC Auth: discovery URL and issuer `PUBLIC_URL`, subject `user:<email>`, the audience, optionally the `repo` claim | `infisical login --method=oidc-auth --machine-identity-id=… --jwt="$(cat <file>)"` (`--oidc-jwt` is the deprecated name); `mise use -g infisical` in `.banda/setup.sh`, `INFISICAL_API_URL` as a team secret for a self-hosted one. Set the identity's Access Token TTL: the default is 30 days |
+| Infisical | A machine identity with OIDC Auth: discovery URL and issuer `PUBLIC_URL`, subject `user:<email>`, the audience, optionally the `repo` claim. Set its Access Token TTL: the default is 30 days | `infisical login --method=oidc-auth --machine-identity-id=… --jwt="$(cat <file>)"` (`--oidc-jwt` is the deprecated name); `mise use -g infisical` in `.banda/setup.sh`, `INFISICAL_API_URL` as a team secret for a self-hosted one |
 | AWS | An IAM OIDC provider for the issuer with the audience as client ID, a role whose trust policy checks `<host>:aud` and `<host>:sub`, and an inline policy as narrow as the work (the recipe: `secretsmanager:GetSecretValue` on `secret:users/<email>/*` and `secret:team/*`) | `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE=<file>` as personal secrets: the SDKs and CLI refresh by themselves |
 | Google Cloud | A Workload Identity Federation pool and OIDC provider (issuer, allowed audience, `google.subject=assertion.sub`, an attribute condition on `email_verified` and `repo`), `secretAccessor` on single secrets (not the project) for `principal://…/subject/user:<email>`, or `principalSet://…/banda/*` for a team secret | A credential config file with `--credential-source-file=<file>`: no secret in it, but keep it out of the repository. Its content as the team secret `GOOGLE_CREDENTIAL_CONFIG`, written to `~/.config/banda/gcp.json` by `.banda/setup.sh`, and `GOOGLE_APPLICATION_CREDENTIALS` pointing there as a team secret |
 | Kubernetes | Structured authentication (`--authentication-config`, 1.30+): the issuer, the audience, username from `email` with the prefix `banda:`, validation rules on `email_verified` and `repo`; RBAC on `banda:<email>` | A kubeconfig with `tokenFile: <file>`, kept out of the repository the same way: the team secret `KUBECONFIG_YAML`, written to `~/.config/banda/kubeconfig` by `.banda/setup.sh`, and `KUBECONFIG` pointing there; `mise use -g kubectl` in the same script |
 
-Verifiers may accept a token briefly past `exp`: OpenBao still took one 5 seconds after it and refused it after 60, AWS documents up to 5 minutes for clock skew, and Kubernetes and Infisical refused at once. Tokens are readable by the agent in the pod, which acts for its owner; so is whatever they fetch. See [PLAN.md](../PLAN.md), open risk 5, for what this protects against and what not.
+**What was tried** (2026-10-30, from real threads, on a dev cluster with a throwaway CA): OpenBao 2.7.2, Kubernetes 1.37 and a self-hosted Infisical. Own and team paths were allowed; someone else's, a wrong audience, a wrong repository, a bad signature and an expired token were refused. OpenBao and Kubernetes also went through a key rotation. **AWS and Google Cloud have not run**: those recipes are only compared with the providers' documentation.
+
+A verifier may take a token briefly past `exp`: OpenBao still did 5 seconds after and not after 60, and AWS documents up to 5 minutes. The agent can read the tokens and whatever they fetch ([risk 5](../PLAN.md#open-risks)).
