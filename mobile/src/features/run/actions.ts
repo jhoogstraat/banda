@@ -5,7 +5,7 @@ import { api } from '@/api/client';
 import { errorText } from '@/api/error';
 import { openHref } from '@/state/links';
 import { settle, snooze } from '@/state/shelve';
-import { openThread, repoFixable } from '@/state/thread';
+import { fixable, openThread } from '@/state/thread';
 import { haptic, type SFSymbol } from '@/ui';
 import { Mode, Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { noun } from '@web/pullrequests.ts';
@@ -63,7 +63,7 @@ export function threadActions(t: Thread, me: string | undefined, where: 'list' |
 		{ id: 'spawn', title: 'Spawn a sub-thread', icon: 'plus.square.on.square', run: page('spawn') },
 		owner && { id: 'rename', title: 'Rename', icon: 'pencil', run: () => rename(t, where) },
 		owner && !t.handoffTo && { id: 'handoff', title: 'Hand off to a teammate', icon: 'person.line.dotted.person', run: page('handoff') },
-		owner && (!t.repoUrl || (!!open && repoFixable(open.state.get()))) && { id: 'repo', title: t.repoUrl ? 'Change the repository' : 'Add a repository', icon: 'folder.badge.plus', run: page('repo') }
+		owner && (!t.repoUrl || (!!open && fixable(open.state.get()))) && { id: 'repo', title: t.repoUrl ? 'Change the repository' : 'Add a repository', icon: 'folder.badge.plus', run: page('repo') }
 	];
 	const away: (Action | false)[] = [
 		{ id: 'snooze', title: snoozed ? `Snoozed until ${when(timestampDate(t.snoozedUntil!))}` : 'Snooze', icon: 'moon.zzz', run: page('snooze') },

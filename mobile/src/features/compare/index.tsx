@@ -12,7 +12,7 @@ import { ago, usd } from '@web/format.ts';
 import { Status, type RaceEntry, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { raceTitle } from '@web/inbox.ts';
 import { diffStats, differences, isPicked, judgePrompt, seconds, tryLabels } from '@web/race.ts';
-import { Alone, Button, ButtonRow, Card, Chip, choose, color, Empty, ErrorText, gutter, Icon, LoadState, Markdown, Row, SectionTitle, Separator, Shelf, space, StatusDot, StatusMark, Text, useCall } from '@/ui';
+import { Alone, Button, Card, Chip, choose, color, Empty, ErrorText, gutter, Icon, ListRow, LoadState, Markdown, Row, SectionTitle, Separator, Shelf, space, StatusDot, StatusMark, Text, useCall } from '@/ui';
 
 /** The tries of a race (?race=) or any threads (?ids=a,b) against each other; without either, the recent races. */
 export function CompareScreen() {
@@ -44,7 +44,7 @@ function Races() {
 				{races.map((r, i) => (
 					<View key={r[0].raceId}>
 						{i > 0 && <Separator />}
-						<Row
+						<ListRow
 							title={raceTitle(r[0])}
 							subtitle={[`${r.length} tries`, r[0].ownerId !== me?.id && name(r[0].ownerId), ago(r[0].createdAt, now)].filter(Boolean).join(' · ')}
 							trailing={
@@ -273,11 +273,11 @@ function Try({ entry: e, label, stats: s, reply, picked, mine, busy, pick }: Try
 					Working on it…
 				</Text>
 			) : null}
-			<ButtonRow>
+			<Row wrap>
 				<Button title="Open" small onPress={() => router.push(`/t/${t.id}`)} />
 				{t.repoUrl && s.files > 0 && <Button title="Changes" icon="plus.forwardslash.minus" small onPress={() => router.push(`/t/${t.id}/diff`)} />}
 				{mine && !picked && !t.settled && <Button title="Pick this one" icon="trophy" small look="filled" busy={busy} onPress={pick} />}
-			</ButtonRow>
+			</Row>
 			{!t.repoUrl && (
 				<View style={styles.line}>
 					<Icon name="info.circle" size={13} tone="muted" />

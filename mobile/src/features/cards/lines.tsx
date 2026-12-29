@@ -1,38 +1,32 @@
 import { use, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { color, haptic, radius, space, Text, type Tone } from '@/ui';
-import { Hold } from './hold';
+import { StyleSheet, View } from 'react-native';
+import { color, haptic, Hold, radius, space, Tap, Text, type Tone } from '@/ui';
 
 /** Long outputs show their first lines; "Show more" renders the rest. */
-export const FOLD = 20;
+const FOLD = 20;
 // One native text lays out all its lines at once: long ones go in pieces.
 const PIECE = 200;
 
 const pieces = (lines: string[]) => Array.from({ length: Math.ceil(lines.length / PIECE) }, (_, i) => lines.slice(i * PIECE, (i + 1) * PIECE).join('\n'));
 
-export function More({ hidden, onPress }: { hidden: number; onPress: () => void }) {
+/** The first of many lines, and what shows how many are left out until a tap. */
+function useFolded(lines: string[], full: boolean) {
 	const hold = use(Hold);
-	return (
-		<Pressable
-			accessibilityRole="button"
-			onPress={() => {
-				haptic.pick();
-				hold();
-				onPress();
-			}}
-			style={({ pressed }) => [styles.more, pressed && { opacity: 0.6 }]}
-		>
+	const [all, setAll] = useState(full);
+	const shown = all ? lines : lines.slice(0, FOLD);
+	const more = shown.length < lines.length && (
+		<Tap onPress={() => (haptic.pick(), hold(), setAll(true))} style={styles.more}>
 			<Text kind="foot" tone="muted" weight="600">
-				Show {hidden} more lines
+				Show {lines.length - shown.length} more lines
 			</Text>
-		</Pressable>
+		</Tap>
 	);
+	return [shown, more] as const;
 }
 
 /** What a command or a tool printed, folded to its first lines. */
 export function Output({ lines, tone = 'default', full = false, prompt, end }: { lines: string[]; tone?: Tone; full?: boolean; /** The command above it. */ prompt?: string; /** "exit 1", under it. */ end?: string }) {
-	const [all, setAll] = useState(full);
-	const shown = all ? lines : lines.slice(0, FOLD);
+	const [shown, more] = useFolded(lines, full);
 	return (
 		<View style={[styles.box, tone === 'destructive' && { backgroundColor: color.destructiveSoft }]}>
 			<View style={styles.pad}>
@@ -50,7 +44,7 @@ export function Output({ lines, tone = 'default', full = false, prompt, end }: {
 					</Text>
 				))}
 			</View>
-			{lines.length > shown.length && <More hidden={lines.length - shown.length} onPress={() => setAll(true)} />}
+			{more}
 			{!!end && (
 				<Text kind="code" tone={end === 'exit 0' ? 'muted' : 'destructive'} style={styles.end}>
 					{end}
@@ -67,8 +61,7 @@ const looks = {
 
 /** The lines of a small diff: "+added", "-removed", " kept", "@@" between hunks. */
 export function EditLines({ lines, full = false }: { lines: string[]; full?: boolean }) {
-	const [all, setAll] = useState(full);
-	const shown = all ? lines : lines.slice(0, FOLD);
+	const [shown, more] = useFolded(lines, full);
 	return (
 		<View style={styles.box}>
 			<View style={styles.diff}>
@@ -81,7 +74,7 @@ export function EditLines({ lines, full = false }: { lines: string[]; full?: boo
 					);
 				})}
 			</View>
-			{lines.length > shown.length && <More hidden={lines.length - shown.length} onPress={() => setAll(true)} />}
+			{more}
 		</View>
 	);
 }

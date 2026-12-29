@@ -7,7 +7,7 @@ import { api } from '@/api/client';
 import { useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { color, Empty, gutter, Icon, Row, space, Text } from '@/ui';
+import { color, Empty, gutter, Icon, ListRow, space, Text } from '@/ui';
 import { EnvironmentState } from '@/ui/environment';
 import { ThreadGate } from '@/ui/thread-gate';
 import { entries, search, type Entry } from './tree';
@@ -63,7 +63,7 @@ function Files({ open, thread }: { open: OpenThread; thread: Thread }) {
 function FileRow({ entry: e, onPress }: { entry: Entry; onPress: (e: Entry) => void }) {
 	const at = e.name.lastIndexOf('/') + 1;
 	return (
-		<Row
+		<ListRow
 			style={{ paddingLeft: gutter + Math.min(e.depth, 8) * space.l }}
 			accessibilityLabel={e.folder ? `${e.name}, folder, ${e.open ? 'open' : 'closed'}` : e.path}
 			leading={

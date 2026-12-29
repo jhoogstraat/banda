@@ -1,8 +1,7 @@
-// node src/features/composer/post.check.ts: suggestions while typing, what a post says it does, and a failed post's return.
+// Suggestions while typing, what a post says it does, a failed post's return and the mentions in a text.
 import assert from 'node:assert/strict';
-import { complete, suggest } from '../../../../web/src/lib/compose.ts';
-import type { SlashCommand, User } from '../../../../web/src/lib/gen/banda/v1/banda_pb.js';
-import { outcome, putBack } from './post.ts';
+import { complete, mentions, outcome, putBack, suggest } from './compose.ts';
+import type { SlashCommand, User } from './gen/banda/v1/banda_pb.js';
 
 const commands = [{ name: 'compact' }, { name: 'review' }] as SlashCommand[];
 const people = [{ id: 'a', name: 'alice' }, { id: 'v', name: 'Ada van Dam' }] as User[];
@@ -35,4 +34,8 @@ const box = (text: string, review: never[] = []) => ({ text, files: [], review }
 assert.equal(putBack(box(''), box('first')).text, 'first');
 assert.equal(putBack(box('second'), box('first')).text, 'first\nsecond');
 assert.equal(putBack(box('second'), box('')).text, 'second', 'a message of files alone');
-console.log('post ok');
+
+assert.deepEqual(mentions('hi @bobby and @bob, @agent go', ['bob', 'bobby', '']), ['hi ', '@bobby', ' and ', '@bob', ', ', '@agent', ' go']);
+assert.deepEqual(mentions('see @agents', []), ['see @agents'], 'another word');
+assert.deepEqual(mentions('a@b (c)', ['x (y)']), ['a@b (c)']);
+console.log('compose ok');

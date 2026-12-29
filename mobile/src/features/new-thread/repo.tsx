@@ -6,7 +6,7 @@ import { inbox, projects } from '@/state/inbox';
 import { openInstead } from '@/state/links';
 import { useStore } from '@/state/store';
 import { pause, useLoad } from '@/state/use-load';
-import { ErrorText, gutter, haptic, Icon, Note, Row, SectionTitle, Separator, space } from '@/ui';
+import { ErrorText, gutter, haptic, Icon, Note, ListRow, SectionTitle, Separator, space } from '@/ui';
 import { forgeName } from '@web/forge.ts';
 import { noRepo, projectName } from '@web/projects.ts';
 import { pickRepo, useChoices } from './choices';
@@ -39,7 +39,7 @@ export function RepoScreen() {
 		router.back();
 	}
 	const row = (url: string, title: string, note?: string) => (
-		<Row key={url} icon={url === noRepo ? 'folder' : 'shippingbox'} title={title} subtitle={note} trailing={url === repoUrl ? <Icon name="checkmark" size={15} /> : undefined} onPress={() => pick(url)} />
+		<ListRow key={url} icon={url === noRepo ? 'folder' : 'shippingbox'} title={title} subtitle={note} trailing={url === repoUrl ? <Icon name="checkmark" size={15} /> : undefined} onPress={() => pick(url)} />
 	);
 
 	return (
@@ -49,7 +49,7 @@ export function RepoScreen() {
 				<Stack.Toolbar.Button icon="xmark" accessibilityLabel="Close" onPress={() => router.back()} />
 			</Stack.Toolbar>
 			<Stack.SearchBar placeholder="Search yours, or a URL" autoCapitalize="none" hideWhenScrolling={false} onChangeText={(e) => setQuery(e.nativeEvent.text)} onSearchButtonPress={() => isUrl && pick(typed)} />
-			{isUrl && <Row icon="link" title={`Use ${typed}`} lines={2} onPress={() => pick(typed)} />}
+			{isUrl && <ListRow icon="link" title={`Use ${typed}`} lines={2} onPress={() => pick(typed)} />}
 			{!typed && row(noRepo, 'No repository', 'The agent works in an empty folder')}
 			{listed.length > 0 && <SectionTitle title="Projects" />}
 			{listed.map((url) => row(url, projectName(url)))}
@@ -59,7 +59,7 @@ export function RepoScreen() {
 			{!!mine?.connectHost && (
 				<>
 					<Separator />
-					<Row
+					<ListRow
 						icon="person.crop.circle.badge.plus"
 						title={`Connect ${forgeName(mine.connectForge)} to list your repositories on ${mine.connectHost}`}
 						lines={3}

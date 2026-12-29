@@ -6,7 +6,8 @@ import Storage from 'expo-sqlite/kv-store';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
 import { apply, itemAt, newChat, prepend, type Chat } from '@web/events.ts';
-import { Mode, SetupState, Status, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { Mode, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { repoFixable } from '@web/chat-text.ts';
 import { retryText } from '@web/compose.ts';
 import { rows, type Row } from './chat-view';
 import { inbox } from './inbox';
@@ -286,9 +287,6 @@ export const closeThreads = () => [...open.values()].forEach((t) => t.close());
 
 export const isOwner = (t?: Thread) => !!t && t.ownerId === inbox.get().me?.id;
 
-/** The repository's checkout failed (a wrong URL or base branch): the owner may still change or remove it. */
-export function repoFixable(s: ThreadState) {
-	if (!isOwner(s.thread) || s.thread?.status !== Status.ERRORED || !s.thread.repoUrl || !s.reason.startsWith('Setup failed')) return false;
-	const setup = s.rows.findLast((r) => r.item.kind === 'setup')?.item;
-	return setup?.kind === 'setup' && setup.steps.some((x) => x.id === 'checkout' && x.state === SetupState.FAILED);
-}
+export const itemsOf = (s: ThreadState) => s.rows.map((r) => r.item);
+/** I may still change or remove the thread's repository: it was never checked out. */
+export const fixable = (s: ThreadState) => repoFixable(s.thread, inbox.get().me?.id, itemsOf(s), s.reason);

@@ -5,7 +5,7 @@ import type { Item } from '@web/events.ts';
 import { api } from '@/api/client';
 import { Bubble, RequestCard } from '@/features/cards';
 import { useStore } from '@/state/store';
-import { Button, color, ErrorText, gutter, haptic, Held, Markdown, radius, SelectText, space, Text, useCall } from '@/ui';
+import { Button, color, ErrorText, gutter, haptic, Held, Markdown, radius, Row, SelectText, space, Text, useCall } from '@/ui';
 import { toDraft } from './draft';
 import { EventLine } from './events';
 import type { FeedRow } from './feed-rows';
@@ -132,13 +132,13 @@ function AgentText({ text, live }: { text: string; live?: boolean }) {
 }
 
 const NewSince = () => (
-	<View style={styles.since} accessible accessibilityLabel="New since you last looked">
+	<Row gap={space.m} style={styles.since} accessible accessibilityLabel="New since you last looked">
 		<View style={styles.rule} />
 		<Text kind="foot" tone="info" weight="600">
 			New since you last looked
 		</Text>
 		<View style={styles.rule} />
-	</View>
+	</Row>
 );
 
 const styles = StyleSheet.create({
@@ -146,6 +146,6 @@ const styles = StyleSheet.create({
 	item: { gap: space.s },
 	flash: { backgroundColor: color.infoSoft, borderRadius: radius.m, borderCurve: 'continuous', margin: -space.s, padding: space.s },
 	all: { marginTop: space.xs },
-	since: { flexDirection: 'row', alignItems: 'center', gap: space.m, paddingBottom: space.m },
+	since: { paddingBottom: space.m },
 	rule: { flex: 1, height: 1, backgroundColor: color.infoSoft }
 });

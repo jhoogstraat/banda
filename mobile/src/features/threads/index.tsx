@@ -8,7 +8,7 @@ import { useStore } from '@/state/store';
 import { families, raceTitle, size, type Family } from '@web/inbox.ts';
 import { matches, noRepo, projectName, projectOf } from '@web/projects.ts';
 import type { SearchResult, Thread } from '@web/gen/banda/v1/banda_pb.js';
-import { Button, color, Empty, gutter, Icon, LoadState, Row, SectionTitle, Separator, Shelf, Text } from '@/ui';
+import { Button, color, Empty, gutter, Icon, LoadState, ListRow, SectionTitle, Separator, Shelf, Text } from '@/ui';
 import { projectMenu } from '@/ui/project-menu';
 import { ThreadRow } from './thread-row';
 
@@ -117,11 +117,11 @@ export function ThreadsScreen() {
 						case 'shelf':
 							return <Shelf title={l.title} count={l.count} open={l.open} onToggle={() => toggleShelf(l.id)} />;
 						case 'login':
-							return <Row title="Log in to Claude" subtitle="Your agents can’t run until you do." leading={<Icon name="key" size={18} tone="attention" />} chevron onPress={() => router.push('/settings/claude')} />;
+							return <ListRow title="Log in to Claude" subtitle="Your agents can’t run until you do." leading={<Icon name="key" size={18} tone="attention" />} chevron onPress={() => router.push('/settings/claude')} />;
 						case 'hit':
 							return <SearchHit hit={l.hit} />;
 						case 'more':
-							return <Row title="Search all messages" icon="magnifyingglass" chevron onPress={() => router.push(`/search?${new URLSearchParams({ q: l.query, ...(project && { repo: project }) })}`)} />;
+							return <ListRow title="Search all messages" icon="magnifyingglass" chevron onPress={() => router.push(`/search?${new URLSearchParams({ q: l.query, ...(project && { repo: project }) })}`)} />;
 						case 'thread':
 							return (
 								<ThreadRow

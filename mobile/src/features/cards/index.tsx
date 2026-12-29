@@ -4,10 +4,11 @@ import { PermissionCard } from './permission';
 import { QuestionCard } from './question';
 import { TurnCard } from './turn';
 
+export { Spinner, Waiting } from './answer';
 export { Bubble } from './bubble';
-export { Hold } from './hold';
 export { EditLines, Output } from './lines';
 export { MentionText } from './mention-text';
+export { ReviewComment } from './review';
 
 /** A request that waits on a person, as the chat and Decisions both show it: a tool to allow, a plan, questions, a teammate's turn. */
 export function RequestCard({ item, thread }: { item: Extract<Item, { kind: 'permission' | 'request' }>; thread: Thread }) {

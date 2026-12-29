@@ -1,4 +1,4 @@
-import { PermissionMode } from './gen/banda/v1/banda_pb.js';
+import { PermissionMode, type Thread } from './gen/banda/v1/banda_pb.js';
 
 // The composer chip's labels for the thread's permission mode, in menu order.
 export const permissionModes: Record<string, PermissionMode> = {
@@ -30,3 +30,16 @@ export function narrowRule(tool: string, args: Record<string, any>): string {
 // How a rule reads in a button or the Allowed list: "npm test …", "edits in src/".
 export const ruleLabel = (rule: string) =>
 	rule.replace(/^Bash\((.*):\*\)$/, '$1 …').replace(/^Edit\((.*)\/\*\*\)$/, 'edits in $1/');
+
+/** Who may answer the agent's request: the owner, and once teammates are trusted anyone; a plan only the owner. */
+export const mayAnswer = (t: Pick<Thread, 'ownerId' | 'trusted'>, me: string | undefined, tool = '') => t.ownerId === me || (t.trusted && tool !== 'ExitPlanMode');
+
+/** The input the owner may change before allowing a call: the command, or the new text of an edit. */
+export const editable: Record<string, string | undefined> = { Bash: 'command', Edit: 'new_string', Write: 'content' };
+
+/** The call's input with what the owner made of that part of it, as JSON; '' if they changed nothing. */
+export function changedInput(tool: string, inputJson: string, text?: string) {
+	const field = editable[tool];
+	const input = JSON.parse(inputJson || '{}');
+	return !field || text === undefined || text === input[field] ? '' : JSON.stringify({ ...input, [field]: text });
+}

@@ -5,7 +5,7 @@ import { Mergeable, PullState, type PullRequest, type PullRequestSummary, type T
 import { live, mergeText, methodLabels, noun, ref } from '@web/pullrequests.ts';
 import { api } from '@/api/client';
 import { usePeople } from '@/state/inbox';
-import { Button, ButtonRow, Card, Chip, ChoiceMenu, confirm, gutter, Note, space, Text } from '@/ui';
+import { Button, Card, Chip, ChoiceMenu, confirm, gutter, Note, Row, space, Text } from '@/ui';
 import type { Pull } from './use-pull';
 
 /** Whether it can go in, and the owner's way to do it. */
@@ -43,14 +43,14 @@ export function Merge({ pr, s, thread, owner, pull: { act, busy } }: { pr: PullR
 			) : s.state === PullState.DRAFT ? (
 				<Button look="filled" title="Ready for review" busy={busy} onPress={() => act(api.pullRequestUpdate({ threadId, draft: false }))} />
 			) : (
-				<ButtonRow style={styles.row}>
+				<Row wrap style={styles.row}>
 					<Button look="filled" title="Merge" busy={busy} disabled={conflicts || !method} onPress={merge} style={styles.merge} />
 					{pr.mergeMethods.length > 1 && (
 						<ChoiceMenu value={method} options={pr.mergeMethods.map((m) => [m, label(m)])} onPick={setPicked} accessibilityLabel={`Merge method: ${label(method)}`}>
 							<Chip label={label(method)} trailing="chevron.up.chevron.down" />
 						</ChoiceMenu>
 					)}
-				</ButtonRow>
+				</Row>
 			)}
 		</Card>
 	);

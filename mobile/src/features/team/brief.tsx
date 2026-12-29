@@ -6,7 +6,7 @@ import { errorText } from '@/api/error';
 import { usePeople } from '@/state/inbox';
 import { ago, since } from '@web/format.ts';
 import type { BriefItem, BriefResponse } from '@web/gen/banda/v1/banda_pb.js';
-import { Button, Card, ErrorText, gutter, Row, Shelf, space, Text } from '@/ui';
+import { Button, Card, ErrorText, gutter, ListRow, Shelf, space, Text } from '@/ui';
 
 /** Coming back to the tab this much later is another visit; sooner, the brief stays as it was read. */
 const visit = 30 * 60_000;
@@ -62,7 +62,7 @@ export function Brief({ now }: { now: number }) {
 					<Shelf title={title} count={list.length} open={open === title} onToggle={() => setOpen(open === title ? '' : title)} />
 					{open === title &&
 						(all.includes(title) ? list : list.slice(0, shown)).map((i) => (
-							<Row
+							<ListRow
 								key={i.threadId}
 								title={
 									<Text kind="sub" weight="600" oneLine>

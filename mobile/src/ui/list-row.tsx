@@ -29,7 +29,7 @@ type Props = {
 };
 
 /** A list row: one or two lines, something before and after. */
-export function Row({ title, subtitle, leading, icon, trailing, chevron, tone = 'default', muted, lines = 1, onPress, onLongPress, disabled, style, ...a11y }: Props) {
+export function ListRow({ title, subtitle, leading, icon, trailing, chevron, tone = 'default', muted, lines = 1, onPress, onLongPress, disabled, style, ...a11y }: Props) {
 	const cut = lines === 1 ? { oneLine: true } : { numberOfLines: lines };
 	const inner = (
 		<>

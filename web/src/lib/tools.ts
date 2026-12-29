@@ -1,4 +1,5 @@
-import type { Item, Tool } from './events.ts';
+import type { Item, Step, Tool } from './events.ts';
+import type { Event } from './gen/banda/v1/banda_pb.js';
 
 /** The call a permission request is about, with its whole input: the stream cuts the call's own long strings, and who answers must see all of what runs. */
 export const asked = ({ req, tool, resolved }: Pick<Extract<Item, { kind: 'permission' }>, 'req' | 'tool' | 'resolved'>): Tool => ({
@@ -122,5 +123,27 @@ export function describe(tool: Tool): { label: string; detail: string; meta: str
 		label: tool.call.name,
 		detail: text(i.file_path ?? i.command ?? i.pattern ?? i.url ?? i.query ?? i.path ?? i.description),
 		meta: ''
+	};
+}
+
+/** Several steps in a row as one line: how many tools, the latest one, how many failed and whether one still runs. */
+export function summary(steps: Step[]) {
+	const tools = steps.filter((s): s is Tool => s.kind === 'tool');
+	const last = tools.at(-1);
+	const { label, detail } = last ? describe(last) : { label: '', detail: '' };
+	return {
+		title: last ? `Used ${plural(tools.length, 'tool')}` : 'Thought',
+		latest: `${label} ${detail}`.trim(),
+		failed: tools.filter((t) => t.result?.isError).length,
+		running: tools.some((t) => !t.result)
+	};
+}
+
+/** A call and its result as they were: the stream cuts long ones. `event` loads one in full. */
+export async function inFull(tool: Tool, event: (seq: bigint) => Promise<Event | undefined>): Promise<Pick<Tool, 'call' | 'result'>> {
+	const [call, result] = await Promise.all([tool.seq, tool.resultSeq].map((seq) => (seq ? event(seq) : undefined)));
+	return {
+		call: call?.kind.case === 'toolCall' ? call.kind.value : tool.call,
+		result: result?.kind.case === 'toolResult' ? result.kind.value : tool.result
 	};
 }

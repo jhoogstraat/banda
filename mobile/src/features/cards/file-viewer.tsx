@@ -7,7 +7,7 @@ import type { Attachment } from '@web/gen/banda/v1/banda_pb.js';
 import { errorText } from '@/api/error';
 import { downloaded, fileSource } from '@/api/files';
 import { useLoad } from '@/state/use-load';
-import { Code, color, haptic, Icon, IconButton, LoadState, space, Text, touch, type SFSymbol } from '@/ui';
+import { Code, color, haptic, Icon, IconButton, LoadState, Row, space, Tap, Text, touch, type SFSymbol } from '@/ui';
 
 export const isPicture = (f: Attachment) => f.mediaType.startsWith('image/');
 
@@ -55,13 +55,13 @@ function Pictures({ files, first, onClose }: { files: Attachment[]; first: Attac
 				onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / width))}
 				renderItem={({ item }) => <Picture file={item} width={width} height={height} onZoom={setZoomed} onFail={(why) => fail(item.id, why)} onClose={onClose} />}
 			/>
-			<View style={[styles.bar, styles.over, { paddingTop: insets.top }]}>
-				<Text kind="sub" numberOfLines={1} style={[styles.name, styles.onDark]}>
+			<Row gap={0} style={[styles.bar, styles.over, { paddingTop: insets.top }]}>
+				<Text kind="sub" numberOfLines={1} fill style={styles.onDark}>
 					{failed[file.id] || [files.length > 1 && `${at + 1} of ${files.length}`, file.name].filter(Boolean).join(' · ')}
 				</Text>
 				<OnDark icon="square.and.arrow.up" label="Share or save" onPress={async () => fail(file.id, await share(file))} />
 				<OnDark icon="xmark" label="Close" onPress={onClose} />
-			</View>
+			</Row>
 		</View>
 	);
 }
@@ -116,13 +116,13 @@ function TextFile({ file, onClose }: { file: Attachment; onClose: () => void }) 
 	}, [file.id]);
 	return (
 		<View style={styles.page}>
-			<View style={styles.bar}>
-				<Text kind="heading" numberOfLines={1} style={styles.name}>
+			<Row gap={0} style={styles.bar}>
+				<Text kind="heading" numberOfLines={1} fill>
 					{file.name}
 				</Text>
 				{text !== undefined && <IconButton icon="square.and.arrow.up" label="Share or save" onPress={() => share(file)} />}
 				<IconButton icon="xmark" label="Close" onPress={onClose} />
-			</View>
+			</Row>
 			{text === undefined ? (
 				<LoadState error={error} retry={reload} />
 			) : (
@@ -135,18 +135,17 @@ function TextFile({ file, onClose }: { file: Attachment; onClose: () => void }) 
 }
 
 const OnDark = ({ icon, label, onPress }: { icon: SFSymbol; label: string; onPress: () => void }) => (
-	<Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.button}>
+	<Tap label={label} onPress={onPress} style={styles.button}>
 		<Icon name={icon} size={18} color={color.onScrim} />
-	</Pressable>
+	</Tap>
 );
 
 const styles = StyleSheet.create({
 	dark: { backgroundColor: color.photo },
 	onDark: { color: color.onScrim },
 	fill: { flex: 1 },
-	bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.s },
+	bar: { paddingLeft: space.l, paddingRight: space.s },
 	over: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: color.scrim },
-	name: { flex: 1 },
 	button: { width: touch, height: touch, alignItems: 'center', justifyContent: 'center' },
 	page: { flex: 1, backgroundColor: color.bg, paddingTop: space.s },
 	text: { padding: space.l }

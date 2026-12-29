@@ -9,10 +9,9 @@ import { composeOf, onWrite, take } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { isOwner, type OpenThread } from '@/state/thread';
-import { AttachMenu, Attachments, Chip, color, ErrorText, Glass, hairline, haptic, IconButton, space, Text, touch, type } from '@/ui';
-import { complete, message, placeholder, reviewText, suggest, type Suggestion } from '@web/compose.ts';
+import { AttachMenu, Attachments, Chip, color, ErrorText, Glass, hairline, haptic, IconButton, Row, space, Text, touch, type } from '@/ui';
+import { complete, message, outcome, placeholder, putBack, reviewText, suggest, type Suggestion } from '@web/compose.ts';
 import { Mode, Status } from '@web/gen/banda/v1/banda_pb.js';
-import { outcome, putBack } from './post';
 import { Review } from './review';
 import { Suggestions } from './suggestions';
 import { Typing } from './typing';
@@ -105,10 +104,10 @@ export function Composer({ open, onHeight }: { open: OpenThread; onHeight: (heig
 				<Typing open={open} />
 				<Glass style={styles.pill}>
 					{!!error && (
-						<View style={styles.error}>
+						<Row gap={0} style={styles.error}>
 							<ErrorText text={error} style={styles.fill} />
 							<IconButton icon="xmark" label="Dismiss" size={12} tone="muted" onPress={() => open.state.set({ error: '', loadError: '' })} />
-						</View>
+						</Row>
 					)}
 					<Review list={review} ask={ask} onAsk={setAsks} onChange={(review) => box.set({ review })} />
 					<Attachments files={files} onRemove={(key) => removeFile(box, key)} onRetry={(f) => retryUpload(box, f)} />
@@ -133,7 +132,7 @@ export function Composer({ open, onHeight }: { open: OpenThread; onHeight: (heig
 							maxFontSizeMultiplier={2}
 							style={[styles.input, { maxHeight: height * 0.28 }, tall ? [styles.above, { marginBottom: row }] : styles.beside]}
 						/>
-						<View style={[styles.tools, { height: row }]} pointerEvents="box-none">
+						<Row style={[styles.tools, { height: row }]} pointerEvents="box-none">
 							<AttachMenu onPick={async (source) => open.state.set({ error: await attachFrom(box, source) })} />
 							{tall && thread && (
 								<Chip
@@ -161,7 +160,7 @@ export function Composer({ open, onHeight }: { open: OpenThread; onHeight: (heig
 							) : (
 								<IconButton icon="arrow.up" label="Send" look="filled" size={17} busy={sending} disabled={!ready} onPress={send} style={styles.send} />
 							)}
-						</View>
+						</Row>
 					</View>
 				</Glass>
 			</View>
@@ -173,7 +172,7 @@ const styles = StyleSheet.create({
 	dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 	margin: { paddingHorizontal: space.m, gap: space.s },
 	pill: { overflow: 'hidden', borderWidth: hairline, borderColor: color.border },
-	error: { flexDirection: 'row', alignItems: 'center', paddingLeft: space.l, paddingRight: space.xs, paddingTop: space.s },
+	error: { paddingLeft: space.l, paddingRight: space.xs, paddingTop: space.s },
 	fill: { flex: 1 },
 	chip: { flexShrink: 1, alignSelf: 'center' },
 	does: { paddingHorizontal: space.l, paddingTop: space.m },
@@ -181,6 +180,6 @@ const styles = StyleSheet.create({
 	input: { ...type.body, lineHeight: undefined, color: color.fg, minHeight: 52, paddingTop: 15, paddingBottom: 15 },
 	beside: { marginLeft: touch + space.xs, marginRight: 116 },
 	above: { marginHorizontal: space.l, paddingBottom: space.s },
-	tools: { position: 'absolute', left: space.xs, right: space.s, bottom: space.xs, flexDirection: 'row', alignItems: 'center', gap: space.s },
+	tools: { position: 'absolute', left: space.xs, right: space.s, bottom: space.xs },
 	send: { marginLeft: space.xs }
 });

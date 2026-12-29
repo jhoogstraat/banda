@@ -6,7 +6,7 @@ import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
 import { team, useTeam } from '@/state/team';
 import { boardCounts, boardPeople, projectOf } from '@web/projects.ts';
-import { Avatar, gutter, haptic, Icon, IconButton, LoadState, Row, Shelf, space, Text } from '@/ui';
+import { Avatar, gutter, haptic, Icon, IconButton, LoadState, ListRow, Shelf, space, Text } from '@/ui';
 import { projectMenu } from '@/ui/project-menu';
 import { BoardGroup } from './board-row';
 import { Brief } from './brief';
@@ -49,7 +49,7 @@ export function TeamScreen() {
 							const none = !p.needs.length && !p.working.length && !p.done.length && !p.older.length;
 							return (
 								<View key={p.id} style={styles.person}>
-									<Row
+									<ListRow
 										title={<Text kind="heading">{who}</Text>}
 										subtitle={boardCounts(p) || undefined}
 										leading={<Avatar name={name(p.id)} size={36} />}

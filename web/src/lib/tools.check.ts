@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { questionsOf } from './chat-text.ts';
 import type { Tool } from './events.ts';
-import { asked, describe, diff, input, lines, rel } from './tools.ts';
+import { asked, describe, diff, input, lines, rel, inFull, summary } from './tools.ts';
 
 const call = (name: string, args: unknown, output?: string) =>
 	({ kind: 'tool', call: { id: 't', name, inputJson: typeof args === 'string' ? args : JSON.stringify(args) }, result: output === undefined ? undefined : { output, isError: false }, children: [], seq: 1n }) as unknown as Tool;
@@ -44,5 +44,16 @@ assert.deepEqual(questionsOf('{"questions":[{"question":7,"options":["A",{"label
 	{ question: '7', header: undefined, multiSelect: false, options: [{ label: 'A' }, { label: '2', description: undefined }, { label: '', description: undefined }] }
 ]);
 assert.deepEqual(questionsOf('{"questions":[{"question":"a","options":"x"}]}')[0].options, []);
+
+// Several steps fold into one line.
+const step = (name: string, input: unknown, isError?: boolean) => ({ ...call(name, input), result: isError === undefined ? undefined : { isError, output: 'Exit code 1' } }) as never;
+assert.deepEqual(summary([step('Read', { file_path: 'a.ts' }, false), { kind: 'thinking', text: 'hm' }, step('Bash', { command: 'ls' }, true), step('Bash', { command: 'pwd' })]), { title: 'Used 3 tools', latest: '$ pwd', failed: 1, running: true });
+assert.deepEqual(summary([{ kind: 'thinking', text: 'hm' }]), { title: 'Thought', latest: '', failed: 0, running: false });
+
+// What the stream cut is loaded again; what can't be keeps what there is.
+const known = { ...cut, seq: 4n, resultSeq: 5n, result: { output: 'cut', isError: false } } as never;
+const whole = await inFull(known, async (seq) => (seq === 4n ? { kind: { case: 'toolCall', value: { id: 't', name: 'Bash', inputJson: '{"command":"all of it"}' } } } : undefined) as never);
+assert.equal(input({ ...cut, ...whole } as never).command, 'all of it');
+assert.equal(whole.result?.output, 'cut');
 
 console.log('tools ok');
