@@ -17,14 +17,15 @@ type Props = Pick<TapProps, 'href' | 'hint'> & {
 /** A comment on lines of the diff: which, how they read, and what it says of them. */
 export function ReviewComment({ comment: c, open: start = false, onRemove, children, ...link }: Props) {
 	const [open, setOpen] = useState(start);
+	const lines = (
+		<Text kind="code" numberOfLines={1} ellipsizeMode="head">
+			{where(c)}
+		</Text>
+	);
 	return (
 		<View style={styles.card}>
 			<Row gap={0} style={styles.head}>
-				<Tap {...link} disabled={!link.href} accessibilityRole={link.href ? 'link' : 'text'} style={styles.where}>
-					<Text kind="code" numberOfLines={1} ellipsizeMode="head">
-						{where(c)}
-					</Text>
-				</Tap>
+				{link.href ? <Tap {...link} style={styles.where}>{lines}</Tap> : <View style={styles.where}>{lines}</View>}
 				{!!c.code && <IconButton icon={open ? 'chevron.down' : 'chevron.right'} size={11} tone="muted" label="Toggle the code" onPress={() => setOpen(!open)} />}
 				{onRemove && <IconButton icon="xmark" size={12} tone="muted" label={`Remove the comment on ${where(c)}`} onPress={onRemove} />}
 			</Row>

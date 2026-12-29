@@ -8,6 +8,7 @@ import { apply, itemAt, newChat, older, type Chat, type Item } from '@web/events
 import { type Live, Mode, type PlanItem, type SlashCommand, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { repoFixable } from '@web/chat-text.ts';
 import { retryText } from '@web/compose.ts';
+import { undo } from '@web/projects.ts';
 import { inbox } from './inbox';
 import { seen } from './prefs';
 import { createStore, type Store } from './store';
@@ -190,17 +191,22 @@ export class OpenThread {
 			return true;
 		} catch (e) {
 			this.state.set({ error: errorText(e) });
-			this.revert();
 			return false;
 		}
 	};
 
-	/** Shows a change right away; the stream confirms it, `revert` takes it back when its call failed. */
+	/** Shows a change right away; the stream confirms it. Returns how to take it back when its call failed: what else changed meanwhile stays. */
 	assume = (change: Partial<Thread>) => {
-		const { thread } = this.state.get();
-		if (thread) this.state.set({ thread: { ...thread, ...change } });
+		const show = (change: Partial<Thread>) => {
+			const { thread } = this.state.get();
+			if (thread) this.state.set({ thread: { ...thread, ...change } });
+		};
+		show(change);
+		return () => {
+			const { thread } = this.state.get();
+			if (thread && this.sent) show(undo(thread, change, this.sent));
+		};
 	};
-	revert = () => this.sent && this.state.set({ thread: this.sent });
 
 	interrupt = () => this.act(() => api.interrupt({ threadId: this.id }));
 	toggleMode = () => this.act(() => api.updateThread({ threadId: this.id, mode: this.state.get().thread?.mode === Mode.AGENT ? Mode.CHAT : Mode.AGENT }));

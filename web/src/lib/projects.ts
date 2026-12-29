@@ -115,3 +115,7 @@ export const searchKinds: [string, string, SearchKind][] = [
 	['agent', 'Agent replies', SearchKind.AGENT],
 	['code', 'Tool calls and reviews', SearchKind.CODE]
 ];
+
+/** What takes back a refused change: its keys as they were (`was`), but not one that is something else by now. */
+export const undo = <T extends object>(now: T, change: Partial<T>, was: T) =>
+	Object.fromEntries((Object.keys(change) as (keyof T)[]).filter((k) => now[k] === change[k]).map((k) => [k, was[k]])) as Partial<T>;

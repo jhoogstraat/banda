@@ -84,6 +84,12 @@ The end\twith a tab.
 `;
 const bit = reader();
 for (let i = 1; i <= text.length; i++) assert.equal(show(bit(text.slice(0, i), true)), md(text.slice(0, i), true), JSON.stringify(text.slice(Math.max(0, i - 40), i)));
+const late = reader();
+late('see [docs][1]\n\nb\n\nc', true);
+const whole = 'see [docs][1]\n\nb\n\nc\n\n[1]: https://x.test/a';
+late(whole, true);
+assert.equal(show(late(whole)), md(whole), 'a link whose address comes last');
+assert.ok(md(whole).includes('link'));
 assert.equal(show(bit('other', true)), 'paragraph(other)', 'another text starts over');
 for (const part of ['a\r\n\r\nb', 'a\r\n\r\nb\r\n\r\nc\r\n\r\nd']) assert.equal(show(bit(part, true)), md(part, true));
 

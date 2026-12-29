@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { StyleSheet, useColorScheme, View } from 'react-native';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useNavigationContainerRef } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -13,7 +13,7 @@ import { setNavigation } from '@/state/links';
 import { settings, sheets, type SettingsPage, type SheetPage } from '@/state/pages';
 import '@/state/prefs'; // applies the appearance before the first frame
 import { useStore } from '@/state/store';
-import { color } from '@/ui';
+import { color, Empty } from '@/ui';
 
 export { ErrorBoundary } from '@/ui/page-error';
 
@@ -25,7 +25,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 const sheet = { presentation: 'formSheet', sheetGrabberVisible: true, sheetAllowedDetents: [0.6, 1] as number[], headerTransparent: false, headerStyle: { backgroundColor: color.grouped as string }, contentStyle: { backgroundColor: color.grouped } } as const;
 
 export default function Root() {
-	const signedIn = useStore(session, (s) => s.current?.id);
+	const { signedIn, outdated } = useStore(session, (s) => ({ signedIn: s.current?.id, outdated: s.outdated }));
 	const dark = useColorScheme() === 'dark';
 	const navigation = useNavigationContainerRef();
 	useEffect(() => setNavigation(navigation), [navigation]);
@@ -69,11 +69,19 @@ export default function Root() {
 							<Stack.Screen name="t/[id]/[sheet]" options={({ route }) => ({ ...sheet, title: sheets[(route.params as { sheet: SheetPage }).sheet] })} />
 						</Stack.Protected>
 					</Stack>
+					{/* Over the pages, not instead of them: they are as they were once the server answers again. */}
+					{signedIn && outdated && (
+						<View style={styles.outdated} accessibilityViewIsModal>
+							<Empty icon="arrow.down.circle" title="Update the Banda app" text="Your team’s Banda is newer than this app. Close the app in the app switcher and open it again to load the update. You stay signed in, and the text you were writing is kept." />
+						</View>
+					)}
 				</ThemeProvider>
 			</KeyboardProvider>
 		</GestureHandlerRootView>
 	);
 }
+
+const styles = StyleSheet.create({ outdated: { ...StyleSheet.absoluteFill, justifyContent: 'center', backgroundColor: color.bg } });
 
 function Notifications() {
 	useNotifications();

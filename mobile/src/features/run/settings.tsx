@@ -18,8 +18,8 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 	const { error, run } = useCall();
 
 	async function update(change: Partial<Pick<Thread, 'model' | 'effort' | 'profile' | 'permissionMode' | 'teamIdentity' | 'trusted' | 'allowedTools'>>, call = () => api.updateThread({ threadId, ...change })) {
-		open.assume(change);
-		if (!(await run(call, { always: true }))) open.revert();
+		const takeBack = open.assume(change);
+		if (!(await run(call, { always: true }))) takeBack();
 	}
 	const mayRevoke = owner || t.trusted;
 	const profile = profiles.find((p) => p.name === t.profile) ?? profiles[0];

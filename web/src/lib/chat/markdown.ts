@@ -59,7 +59,7 @@ function finish(text: string) {
 /**
  * Reads a text into its blocks, over and over while it is `live`, still being written: then only from its second to last
  * block on, as what is before that can't change anymore (but for a link's address given later, which the finished text
- * gets right). Blocks that didn't change stay the same objects.
+ * gets right, in blocks that are all new). Blocks that didn't change stay the same objects.
  */
 export function reader() {
 	let read = '';
@@ -68,7 +68,7 @@ export function reader() {
 	return (text: string, live = false): Token[] => {
 		if (!live || !text.startsWith(read)) [read, done] = ['', []];
 		const rest = text.slice(read.length);
-		const tail: MarkedToken[] = marked.lexer(live ? finish(rest) : rest);
+		const tail = marked.lexer(live ? finish(rest) : rest);
 		const all = [...done, ...tail] as Token[];
 		const last = tail.findLastIndex((t) => t.type !== 'space');
 		const settled = tail.slice(0, Math.max(0, tail.findLastIndex((t, i) => i < last && t.type !== 'space')));
@@ -79,7 +79,8 @@ export function reader() {
 			done = [...done, ...settled];
 		}
 		const blocks = [...nest(all.filter((t) => t.type !== 'note')), ...all.filter((t) => t.type === 'note')];
-		return (was = blocks.map((t, i) => (was[i]?.type === t.type && was[i].raw === t.raw ? was[i] : t)));
+		const same = live || !Object.keys(tail.links).length;
+		return (was = blocks.map((t, i) => (same && was[i]?.type === t.type && was[i].raw === t.raw ? was[i] : t)));
 	};
 }
 

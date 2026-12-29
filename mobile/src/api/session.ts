@@ -25,12 +25,14 @@ function load(): Session | undefined {
 	}
 }
 
-export const session = createStore<{ current?: Session; lastServer: string; ended: boolean }>({
+export const session = createStore<{ current?: Session; lastServer: string; ended: boolean; outdated: boolean }>({
 	current: load(),
 	// Offered on the sign-in page.
 	lastServer: SecureStore.getItem(serverKey) ?? '',
 	// The server ended the session (revoked or expired): the sign-in page says so.
-	ended: false
+	ended: false,
+	// The server refuses this version of the app: it asks for the update.
+	outdated: false
 });
 
 export const server = () => session.get().current?.server ?? '';

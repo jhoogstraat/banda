@@ -1,29 +1,39 @@
-import { Code, ConnectError, createClient, type Interceptor } from '@connectrpc/connect';
+import { createClient, type Interceptor } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 import { fetch } from 'expo/fetch';
 import { SettingsService, ThreadService, UserService } from '@web/gen/banda/v1/banda_pb.js';
+import { refusal } from './error';
 import { authHeaders, forgetSession, server, session } from './session';
 
-// The session ended (revoked on another device, or its 30 days are over): back to the sign-in page. A call sent with
-// an earlier session says nothing about the current one.
-const signedOut: Interceptor = (next) => async (req) => {
+// The session ended (revoked on another device, or its 30 days are over): back to the sign-in page. Or the app is too old
+// for the server: it says so, until a call works again. A call sent with an earlier session says nothing about the current one.
+const refused: Interceptor = (next) => async (req) => {
 	const token = session.get().current?.token;
-	const check = (e: unknown) => {
-		if (ConnectError.from(e).code === Code.Unauthenticated && token === session.get().current?.token) forgetSession(true);
+	const check = (e?: unknown) => {
+		if (token !== session.get().current?.token) return e;
+		const why = e && refusal(e);
+		if (why === 'signedOut') forgetSession(true);
+		else if (why || !e) session.set({ outdated: !!why });
 		return e;
 	};
 	try {
 		const res = await next(req);
-		return res.stream ? { ...res, message: watched(res.message, check) } : res;
+		if (res.stream) return { ...res, message: watched(res.message, check) };
+		check();
+		return res;
 	} catch (e) {
 		throw check(e);
 	}
 };
 
 /** A stream fails while it is read, not when it is opened. */
-async function* watched<T>(messages: AsyncIterable<T>, check: (e: unknown) => unknown) {
+async function* watched<T>(messages: AsyncIterable<T>, check: (e?: unknown) => unknown) {
 	try {
-		for await (const m of messages) yield m; // Hermes' `yield*` throws an error of its own in place of the stream's
+		// Not `yield*`: Hermes' throws an error of its own in place of the stream's.
+		for await (const m of messages) {
+			check();
+			yield m;
+		}
 	} catch (e) {
 		throw check(e);
 	}
@@ -37,7 +47,7 @@ const send = ((url: string, init: RequestInit) => {
 	return fetch(server() + url, { ...init, headers, credentials: 'omit' } as Parameters<typeof fetch>[1]);
 }) as unknown as typeof globalThis.fetch;
 
-const transport = createConnectTransport({ baseUrl: '', fetch: send, interceptors: [signedOut] });
+const transport = createConnectTransport({ baseUrl: '', fetch: send, interceptors: [refused] });
 export const api = createClient(ThreadService, transport);
 export const userApi = createClient(UserService, transport);
 export const settingsApi = createClient(SettingsService, transport);

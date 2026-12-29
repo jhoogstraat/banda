@@ -20,10 +20,16 @@ answers[3](new Error('offline'));
 await loads[0];
 assert.deepEqual(r.get(), { data: 'new', error: 'offline' });
 
+// Trying again shows as loading, not as the last failure.
+loads = [r.load()];
+assert.equal(r.get().error, '');
+answers[4]('again');
+await loads[0];
+
 // What answers after a sign-out isn't for the next person.
 loads = [r.load()];
 r.clear();
-answers[4]('theirs');
+answers[5]('theirs');
 await loads[0];
 assert.deepEqual(r.get(), { data: undefined, error: '' });
 console.log('ok');

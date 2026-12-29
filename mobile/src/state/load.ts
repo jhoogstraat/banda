@@ -13,6 +13,7 @@ export function resource<T>(fetch: (signal: AbortSignal) => Promise<T>) {
 		async load() {
 			ctrl.abort();
 			const { signal } = (ctrl = new AbortController());
+			set({ error: '' }); // it says how this load went, not the last one
 			try {
 				const data = await fetch(signal);
 				if (!signal.aborted) set({ data, error: '' });

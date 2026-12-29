@@ -6,7 +6,7 @@ import type { SecretInfo } from '@web/gen/banda/v1/banda_pb.js';
 import { since } from '@web/format.ts';
 import { secretNameProblem } from '@web/settings.ts';
 import { ask, choose, color, confirm, useCall } from '@/ui';
-import { ActRow, FormPage, GoRow, Group, Problem, TextRow } from '@/ui/form';
+import { ActRow, FormPage, GoRow, Group, Loading, Problem, TextRow } from '@/ui/form';
 
 type Props = {
 	title: string;
@@ -56,6 +56,7 @@ export function SecretsForm({ title, note, start = '', secrets, loadError, reloa
 				<ActRow title="Add" disabled={!name.trim() || !value} busy={running === 'add'} onPress={add} />
 				<Problem text={error} />
 			</Group>
+			{!secrets && !loadError && <Group><Loading /></Group>}
 			{!!secrets?.length && (
 				<Group title="Set">
 					{secrets.map((s) => (

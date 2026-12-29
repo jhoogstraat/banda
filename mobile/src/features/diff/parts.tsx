@@ -19,7 +19,7 @@ export function linesOf(file: DiffFile): Lines {
 	return lines;
 }
 
-const counts = (f: DiffFile) => `${f.add} added, ${f.del} removed`;
+const counts = (f: DiffFile) => (f.add || f.del) > 0 && `${f.add} added, ${f.del} removed`;
 
 export const FileHeader = memo(function FileHeader({ file, open, notes, shared, onPress }: Omit<Extract<DiffRow, { type: 'file' }>, 'type' | 'key'> & { onPress: (f: DiffFile) => void }) {
 	const name = file.path.slice(file.path.lastIndexOf('/') + 1);

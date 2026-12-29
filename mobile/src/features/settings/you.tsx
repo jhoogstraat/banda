@@ -22,12 +22,14 @@ export function ClaudeScreen() {
 	const { data: res, error: loadError } = useResource(settings);
 	return (
 		<FormPage error={res ? '' : loadError}>
-			{res?.accounts.map((a) => <Account key={a.harness} account={a} named={res.accounts.length > 1} />)}
-			{res && !res.accounts.length && (
-				<Group>
-					<Hint>No accounts.</Hint>
-				</Group>
-			)}
+			{res &&
+				(res.accounts.length ? (
+					res.accounts.map((a) => <Account key={a.harness} account={a} named={res.accounts.length > 1} />)
+				) : (
+					<Group>
+						<Hint>No accounts.</Hint>
+					</Group>
+				))}
 		</FormPage>
 	);
 }

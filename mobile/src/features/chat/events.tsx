@@ -117,8 +117,8 @@ function Divider({ text, tone = 'muted', diff }: { text: string; tone?: Tone; di
 type LineProps = { icon: SFSymbol; tone?: Tone; iconTone?: Tone; mark?: ReactNode; children: ReactNode; href?: string; action?: ReactNode };
 
 /** An event as a quiet line behind its icon. `href` opens what it is about. */
-const Line = ({ icon, tone = 'muted', iconTone = tone, mark, children, href, action }: LineProps) => (
-	<Tap href={href as '/'} disabled={!href} accessibilityRole={href ? 'link' : 'text'} accessible={!action} hitSlop={{ top: 6, bottom: 6 }}>
+function Line({ icon, tone = 'muted', iconTone = tone, mark, children, href, action }: LineProps) {
+	const line = (
 		<Row top style={styles.line}>
 			<Icon name={icon} size={14} tone={iconTone} style={styles.icon} />
 			{mark && <View style={styles.mark}>{mark}</View>}
@@ -130,8 +130,9 @@ const Line = ({ icon, tone = 'muted', iconTone = tone, mark, children, href, act
 			</Column>
 			{!!href && <Icon name="chevron.right" size={11} tone="muted" style={styles.icon} />}
 		</Row>
-	</Tap>
-);
+	);
+	return href ? <Tap href={href as '/'} hitSlop={{ top: 6, bottom: 6 }}>{line}</Tap> : line;
+}
 
 const styles = StyleSheet.create({
 	rule: { flex: 1, minWidth: space.m, height: hairline, backgroundColor: color.border },

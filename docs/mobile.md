@@ -97,6 +97,7 @@ The session cookie belongs to browsers, so the app gets a token of its own, as a
 - **Tokens** are random; Postgres keeps their SHA-256, the user, the device's name and the expiry: 30 days after the sign-in, not extended by use, so a person removed from the identity provider loses the app too, [at once](deployment.md#when-someone-leaves) if whoever runs Banda sees to it.
 - **Signed-in phones** are listed in Settings (web and app) and can be signed out there, which also ends their open streams and their push subscription. Signing out in the app does the same for itself.
 - Drafts wait on the phone for whoever wrote them to sign in again; another person's sign-in deletes them.
+- **An app too old for its server** is refused with `FailedPrecondition` and "Update the Banda app" (`refusal` in `src/api/error.ts` goes by those words, so they stay). The app then shows how to update over whatever page is open, until a call works again. It stays signed in.
 - A bearer token wins over any cookie the phone's networking adds.
 - The app sends the server's address as `Origin`, from which `PreviewOpen` derives the preview's address.
 

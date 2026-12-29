@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { BriefResponseSchema, Status, ThreadSchema } from './gen/banda/v1/banda_pb.js';
-import { branchOf, briefSections, matches, nameOf, noRepo, projectsOf } from './projects.ts';
+import { branchOf, briefSections, matches, nameOf, noRepo, projectsOf, undo } from './projects.ts';
 
 const t = { title: 'Fix the login', repoUrl: 'https://github.com/acme/shop.git' };
 const found = (text: string, project = '') => matches(t, { project, text });
@@ -25,4 +25,9 @@ assert.deepEqual(briefSections(brief).map(([title]) => title), ['Finished', 'Set
 const on = (baseBranch: string, at: number, status = Status.SUSPENDED, repoUrl = 'a') => create(ThreadSchema, { baseBranch, repoUrl, status, createdAt: timestampFromMs(at) });
 const threads = [on('old', 1), on('new', 2), on('typo', 3, Status.ERRORED), on('other', 4, Status.SUSPENDED, 'b'), { ...on('banda/parent', 5), parentId: 'p' }];
 assert.deepEqual(['a', 'b', 'c'].map((repoUrl) => branchOf(threads, repoUrl)), ['new', 'other', 'main']);
+
+// A refused change takes back what it set, not what was picked meanwhile, there or beside it.
+const was = { model: 'a', effort: 'low' };
+assert.deepEqual(undo({ model: 'b', effort: 'high' }, { model: 'b' }, was), { model: 'a' });
+assert.deepEqual(undo({ model: 'c', effort: 'low' }, { model: 'b' }, was), {});
 console.log('ok');
