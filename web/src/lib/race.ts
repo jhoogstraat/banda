@@ -1,7 +1,9 @@
 // The tries of a race side by side: what tells them apart, what differs and what a judge gets to read. Shared with the
 // mobile app.
 import type { DiffFile } from './diff';
-import type { Event, RaceEntry, Thread } from './gen/banda/v1/banda_pb.js';
+import type { Client } from '@connectrpc/connect';
+import type { RaceEntry, Thread, ThreadService } from './gen/banda/v1/banda_pb.js';
+import type { keepOpen } from './stream';
 
 export const seconds = (ms: bigint) => {
 	const s = Math.round(Number(ms) / 1000);
@@ -15,9 +17,56 @@ export function races(threads: Thread[]) {
 	return [...by.values()];
 }
 
-/** After this event a try reads differently beside the others: it has to be loaded again. */
-export const changesTry = (kind: Event['kind']) =>
-	kind.case === 'agentText' || kind.case === 'turnEnded' || kind.case === 'diffChanged' || kind.case === 'statusChanged' || kind.case === 'agentSettings' || kind.case === 'forkNote';
+/** After these events a try reads differently beside the others: it is loaded again. */
+const changing = new Set<string | undefined>(['agentText', 'turnEnded', 'diffChanged', 'statusChanged', 'agentSettings', 'forkNote']);
+
+type Watching = {
+	api: Pick<Client<typeof ThreadService>, 'watchThread' | 'raceCompare'>;
+	open: typeof keepOpen;
+	/** A try changed: how it is now. */
+	changed: (entry: RaceEntry) => void;
+	/** The replies being written, by thread; '' once one is an event. A burst of words, in any of them, is one call. */
+	writing: (replies: Record<string, string>) => void;
+};
+
+/** Keeps the tries `ids` live, by one watch each, until the returned function runs. */
+export function watchTries(ids: string[], { api, open, changed, writing }: Watching) {
+	const ctrl = new AbortController();
+	const timers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
+	let replies: Record<string, string> = {};
+	const write = (id: string, text: string) => {
+		replies = { ...replies, [id]: text };
+		timers.write ??= setTimeout(() => {
+			timers.write = undefined;
+			writing(replies);
+		}, 50);
+	};
+	const reload = async (id: string) => {
+		try {
+			const [entry] = (await api.raceCompare({ threadIds: [id] }, { signal: ctrl.signal })).entries;
+			if (entry && !ctrl.signal.aborted) changed(entry);
+		} catch {} // the next change asks again
+	};
+	for (const id of ids) {
+		let seq = 0n;
+		open(ctrl.signal, async (signal) => {
+			write(id, ''); // deltas aren't replayed: drop a half-written reply
+			for await (const { event } of api.watchThread({ threadId: id, afterSeq: seq, tail: 1 }, { signal })) {
+				if (!event) continue;
+				if (event.seq) seq = event.seq;
+				if (event.kind.case === 'agentTextDelta') write(id, replies[id] + event.kind.value.text);
+				if (event.kind.case === 'agentText') write(id, '');
+				if (!changing.has(event.kind.case)) continue;
+				clearTimeout(timers[id]);
+				timers[id] = setTimeout(() => reload(id), 250);
+			}
+		});
+	}
+	return () => {
+		ctrl.abort();
+		Object.values(timers).forEach(clearTimeout);
+	};
+}
 
 // A try is told apart by its model and effort; the same settings get a number.
 export function tryLabels(entries: RaceEntry[]) {

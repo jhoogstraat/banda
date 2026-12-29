@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import { raceTitle } from '#lib/inbox.js';
-	import { changesTry, diffStats, differences, isPicked, judgePrompt, races as racesOf, seconds, tryLabels } from '#lib/race.js';
+	import { diffStats, differences, isPicked, judgePrompt, races as racesOf, seconds, tryLabels, watchTries } from '#lib/race.js';
 	import { usd } from '#lib/format.js';
 	import { page } from '$app/state';
 	import { Code, ConnectError } from '@connectrpc/connect';
@@ -56,40 +56,18 @@
 		load();
 	});
 
-	// Live: one watch per try. What changes a column reloads just that try.
-	const timers: Record<string, ReturnType<typeof setTimeout>> = {};
-	function refresh(id: string) {
-		clearTimeout(timers[id]);
-		timers[id] = setTimeout(async () => {
-			try {
-				const [e] = (await api.raceCompare({ threadIds: [id] })).entries;
-				const i = entries.findIndex((x) => x.thread!.id === id);
-				if (i >= 0) entries[i] = e;
-			} catch {}
-		}, 250);
-	}
-	function watch(id: string, signal: AbortSignal) {
-		let seq = 0n;
-		keepOpen(signal, async (signal) => {
-			streaming[id] = ''; // deltas aren't replayed: drop a half-written reply
-			for await (const { event } of api.watchThread({ threadId: id, afterSeq: seq, tail: 1 }, { signal })) {
-				if (!event) continue;
-				if (event.seq) seq = event.seq;
-				const k = event.kind;
-				if (k.case === 'agentTextDelta') streaming[id] += k.value.text;
-				if (k.case === 'agentText') streaming[id] = '';
-				if (changesTry(k)) refresh(id);
-			}
-		});
-	}
 	const watched = $derived(entries.map((e) => e.thread!.id).join(','));
 	$effect(() => {
-		const ctrl = new AbortController();
-		for (const id of watched.split(',').filter(Boolean)) watch(id, ctrl.signal);
-		return () => {
-			ctrl.abort();
-			Object.values(timers).forEach(clearTimeout);
-		};
+		if (!watched) return;
+		return watchTries(watched.split(','), {
+			api,
+			open: keepOpen,
+			writing: (replies) => (streaming = replies),
+			changed(e) {
+				const i = entries.findIndex((x) => x.thread!.id === e.thread!.id);
+				if (i >= 0) entries[i] = e;
+			}
+		});
 	});
 
 	async function pick(id: string) {

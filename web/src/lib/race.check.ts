@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { create } from '@bufbuild/protobuf';
 import { parseDiff } from './diff.ts';
 import { RaceEntrySchema, ThreadSchema } from './gen/banda/v1/banda_pb.js';
-import { diffStats, differences, isPicked, judgePrompt, races, seconds, tryLabels } from './race.ts';
+import { diffStats, differences, isPicked, judgePrompt, races, seconds, tryLabels, watchTries } from './race.ts';
+import { keepOpen } from './stream.ts';
 
 const thread = (id: string, raceId = '', settled = false) => create(ThreadSchema, { id, raceId, settled, model: 'claude-opus-5-5', effort: id === 'c' ? 'low' : 'high' });
 assert.deepEqual(races([thread('a', 'x'), thread('b', 'y'), thread('c', 'x')]).map((r) => r.map((t) => t.id)), [['a', 'c'], ['b']]);
@@ -25,4 +26,26 @@ assert.deepEqual([seconds(59_400n), seconds(61_000n)], ['59s', '1m 1s']);
 const prompt = judgePrompt(entries, 'the task');
 for (const part of ['the 3 tries of "the task"', 'I am b', '+other', '(no changes)']) assert.ok(prompt.includes(part), part);
 assert.ok(judgePrompt([create(RaceEntrySchema, { thread: thread('a'), diff: 'x'.repeat(40_000) })], 't').length < 32_000);
+
+// Live: words come in bursts, a try that changed is loaded again, and nothing comes after the end.
+const event = (seq: bigint, kind: unknown) => ({ event: { seq, kind } });
+const said: string[] = [];
+const changed: string[] = [];
+const api = {
+	async *watchThread({ threadId, afterSeq }: { threadId: string; afterSeq: bigint }, { signal }: { signal: AbortSignal }) {
+		if (afterSeq) return void (await new Promise((done) => signal.addEventListener('abort', done)));
+		for (const text of ['Hel', 'lo ', threadId]) yield event(0n, { case: 'agentTextDelta', value: { text } });
+		await new Promise((done) => setTimeout(done, 80));
+		yield event(1n, { case: 'agentText', value: {} });
+		yield event(2n, { case: 'turnEnded', value: {} });
+		yield {}; // a keepalive
+	},
+	raceCompare: async ({ threadIds: [id] }: { threadIds: string[] }) => ({ entries: [create(RaceEntrySchema, { thread: thread(id) })] })
+};
+const stop = watchTries(['a', 'b'], { api: api as never, open: keepOpen, changed: (e) => changed.push(e.thread!.id), writing: (r) => said.push(`${r.a}|${r.b}`) });
+await new Promise((done) => setTimeout(done, 500));
+assert.deepEqual([said, changed], [['Hello a|Hello b', '|'], ['a', 'b']]);
+stop();
+await new Promise((done) => setTimeout(done, 100));
+assert.equal(said.length, 2);
 console.log('race ok');

@@ -11,7 +11,7 @@ import { parseDiff } from '@web/diff.ts';
 import { ago, usd } from '@web/format.ts';
 import { Status, type RaceEntry, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { raceTitle } from '@web/inbox.ts';
-import { changesTry, diffStats, differences, isPicked, judgePrompt, races, seconds, tryLabels } from '@web/race.ts';
+import { diffStats, differences, isPicked, judgePrompt, races, seconds, tryLabels, watchTries } from '@web/race.ts';
 import { Alone, Button, Card, Chip, choose, Column, Counts, Empty, ErrorText, gutter, ListRow, LoadState, Markdown, Note, Page, Row, SectionTitle, Separator, Shelf, space, StatusDot, StatusMark, Tap, Text, useCall } from '@/ui';
 
 /** The tries of a race (?race=) or any threads (?ids=a,b) against each other; without either, the recent races. */
@@ -87,49 +87,9 @@ function Tries({ raceId, threadIds }: { raceId: string; threadIds: string[] }) {
 	const [open, setOpen] = useState(true);
 	const { me } = usePeople();
 
-	// Live: one watch per try. What changes a card reloads just that try.
-	const watched = entries?.map((e) => e.thread!.id).join(',') ?? '';
+	const watched = entries?.map((e) => e.thread!.id).join(',');
 	useEffect(() => {
-		const ctrl = new AbortController();
-		const timers: Record<string, ReturnType<typeof setTimeout>> = {};
-		const later = (what: string, ms: number, then: () => void) => {
-			clearTimeout(timers[what]);
-			timers[what] = setTimeout(then, ms);
-		};
-		let writing: Record<string, string> = {};
-		let shown = 0;
-		// A burst of streamed words, in any of them, is one render.
-		const write = (id: string, text: string) => {
-			writing = { ...writing, [id]: text };
-			later('text', Math.max(0, shown + 50 - Date.now()), () => {
-				shown = Date.now();
-				setStreaming(writing);
-			});
-		};
-		for (const id of watched.split(',').filter(Boolean)) {
-			let seq = 0n;
-			const refresh = async () => {
-				try {
-					const [fresh] = (await api.raceCompare({ threadIds: [id] }, { signal: ctrl.signal })).entries;
-					if (fresh) set((all) => all?.map((x) => (x.thread!.id === id ? fresh : x)));
-				} catch {} // the next change asks again
-			};
-			keepOpen(ctrl.signal, async (signal) => {
-				write(id, ''); // deltas aren't replayed: drop a half-finished text
-				for await (const { event } of api.watchThread({ threadId: id, afterSeq: seq, tail: 1 }, { signal })) {
-					if (!event) continue;
-					if (event.seq) seq = event.seq;
-					const k = event.kind;
-					if (k.case === 'agentTextDelta') write(id, (writing[id] ?? '') + k.value.text);
-					if (k.case === 'agentText') write(id, '');
-					if (changesTry(k)) later(id, 250, refresh);
-				}
-			});
-		}
-		return () => {
-			ctrl.abort();
-			Object.values(timers).forEach(clearTimeout);
-		};
+		if (watched) return watchTries(watched.split(','), { api, open: keepOpen, writing: setStreaming, changed: (e) => set((all) => all?.map((x) => (x.thread!.id === e.thread!.id ? e : x))) });
 	}, [watched, set]);
 
 	if (!entries) return <Alone><LoadState error={loadError} retry={reload} /></Alone>;
