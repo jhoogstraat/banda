@@ -8,7 +8,7 @@
 	import Parameters from '#lib/components/parameters.svelte';
 	import Fold from '#lib/ui/fold.svelte';
 	import { page } from '$app/state';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import type { Tool } from '#lib/events.js';
 	import { icons } from '#lib/tool-icons.js';
 	import { describe, diff, exitCode, inFull, input, lines } from '#lib/tools.js';
@@ -29,7 +29,7 @@
 			whole = await inFull(streamed, async (seq) => (await api.history({ threadId: page.params.id!, beforeSeq: seq + 1n, limit: 1, full: true })).events[0]);
 			full = true;
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 		}
 		loading = false;
 	}

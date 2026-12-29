@@ -26,7 +26,7 @@
 	import ThreadHeader from '#lib/components/thread-header.svelte';
 	import ThreadPane from '#lib/components/thread-pane.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import { repoFixable } from '#lib/chat-text.js';
 	import { message, reviewText } from '#lib/compose.js';
 	import type { Comment } from '#lib/diff.js';
@@ -220,7 +220,7 @@
 			// Keep what the reader sees in place, unless the browser's scroll anchoring already did.
 			if (el.scrollTop === top) el.scrollTop = top + el.scrollHeight - height;
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 		} finally {
 			loadingOlder = false;
 		}
@@ -255,7 +255,7 @@
 			error = '';
 			return true;
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 			return false;
 		}
 	}

@@ -13,7 +13,7 @@
 	import PageHeader from '#lib/components/page-header.svelte';
 	import StatusDot from '#lib/components/status-dot.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import { parseDiff, type Comment } from '#lib/diff.js';
 	import { phone } from '#lib/phone.js';
 	import { Status, type RaceEntry, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
@@ -47,7 +47,7 @@
 			error = '';
 		} catch (e) {
 			if (ConnectError.from(e).code === Code.NotFound) missing = true;
-			else error = (e as Error).message;
+			else error = why(e);
 		}
 	}
 	$effect(() => {
@@ -97,7 +97,7 @@
 			await api.racePick({ threadId: id });
 			load();
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 		}
 	}
 
@@ -108,7 +108,7 @@
 			r.pending = [];
 			return true;
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 			return false;
 		}
 	}
@@ -147,7 +147,7 @@
 			const { threads: [judge] } = await api.createThreads({ parentId: base.thread!.id, prompt: judgePrompt(entries, task) });
 			await goto(`/t/${judge.id}`);
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 		} finally {
 			judging = false;
 		}

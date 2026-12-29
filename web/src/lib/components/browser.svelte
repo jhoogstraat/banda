@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { ConnectError } from '@connectrpc/connect';
 	import AppWindowIcon from '@lucide/svelte/icons/app-window';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import PauseIcon from '@lucide/svelte/icons/pause';
@@ -9,7 +8,7 @@
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import Select from '#lib/ui/select.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import { pickPort } from '#lib/preview.js';
 	import { keepOpen } from '#lib/stream.js';
 	import { Status, type PreviewPort } from '#lib/gen/banda/v1/banda_pb.js';
@@ -37,7 +36,7 @@
 					if (!ports.some((p) => p.port === port)) port = pickPort(ports);
 				}
 			} catch (e) {
-				if (!signal.aborted) error = ConnectError.from(e).rawMessage;
+				if (!signal.aborted) error = why(e);
 			}
 		});
 		return () => ctrl.abort();
@@ -48,7 +47,7 @@
 		try {
 			await api.wake({ threadId });
 		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 		}
 		waking = false;
 	}
@@ -60,7 +59,7 @@
 		try {
 			src = (await api.previewOpen({ threadId, port, path })).url;
 		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 		}
 	}
 
@@ -80,7 +79,7 @@
 			w.location.href = (await api.previewOpen({ threadId, port, path })).url;
 		} catch (e) {
 			w.close();
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 		}
 	}
 </script>

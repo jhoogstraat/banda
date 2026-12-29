@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { ComponentProps, Snippet } from 'svelte';
-	import { ConnectError } from '@connectrpc/connect';
 	import Button from './button.svelte';
 	import Dialog from './dialog.svelte';
+	import { why } from '#lib/api.js';
 
 	// A dialog that asks and does one thing: it closes once `run` is done, and says why when that fails.
 	let {
@@ -41,7 +41,7 @@
 			await run();
 			onclose();
 		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 		}
 		busy = false;
 	}

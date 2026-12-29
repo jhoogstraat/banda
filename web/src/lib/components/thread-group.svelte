@@ -9,24 +9,27 @@
 	import { ago } from '#lib/format.js';
 
 	// One group of a person's threads as cards (the team board, a person's page), the first `max` shown until unfolded.
-	let { name, list, max = Infinity }: { name: string; list: Thread[]; max?: number } = $props();
+	// `folded`: a line that says so stands for all of them until then.
+	let { name, list, max = Infinity, folded }: { name: string; list: Thread[]; max?: number; folded?: string } = $props();
 	let all = $state(false);
 	const more = $derived(all ? 0 : list.length - max);
 
 	const doing = (t: Thread) => doingFor(t, threads.me?.id, userName);
 </script>
 
-{#if list.length}
+{#snippet unfold(text: string)}
+	<button class="hit px-1 text-left text-xs text-muted-foreground hover:text-foreground" onclick={() => (all = true)}>{text}</button>
+{/snippet}
+
+{#if list.length && folded && !all}
+	{@render unfold(`${list.length} ${folded}`)}
+{:else if list.length}
 	<section aria-label={name} class="flex flex-col gap-2">
 		<h3 class="px-1 text-xs font-medium text-muted-foreground">
 			{name} <span class="tabular-nums">{list.length}</span>
 		</h3>
 		{#each more > 0 ? list.slice(0, max) : list as t (t.id)}{@render card(t)}{/each}
-		{#if more > 0}
-			<button class="hit px-1 text-left text-xs text-muted-foreground hover:text-foreground" onclick={() => (all = true)}>
-				{more} more
-			</button>
-		{/if}
+		{#if more > 0}{@render unfold(`${more} more`)}{/if}
 	</section>
 {/if}
 

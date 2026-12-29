@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-	import { ConnectError } from '@connectrpc/connect';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import FileDiffIcon from '@lucide/svelte/icons/file-diff';
 	import FileCodeIcon from '@lucide/svelte/icons/file-code';
@@ -19,7 +18,7 @@
 	import Input from '#lib/ui/input.svelte';
 	import Select from '#lib/ui/select.svelte';
 	import Textarea from '#lib/ui/textarea.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import {
 		Mergeable,
 		PullState,
@@ -72,7 +71,7 @@
 			loaded = true;
 			if (pr && !pr.mergeMethods.includes(method)) method = pr.mergeMethods[0] ?? '';
 		} catch (e) {
-			loadError = ConnectError.from(e).rawMessage;
+			loadError = why(e);
 		}
 	}
 	$effect(() => {
@@ -88,7 +87,7 @@
 			error = '';
 			return true;
 		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 			return false;
 		} finally {
 			busy = false;

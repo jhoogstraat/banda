@@ -21,6 +21,9 @@ export const api = createClient(ThreadService, transport);
 export const userApi = createClient(UserService, transport);
 export const settingsApi = createClient(SettingsService, transport);
 
+/** Why something failed, as a person reads it: without the error's code. */
+export const why = (e: unknown) => ConnectError.from(e).rawMessage;
+
 // Uploads a file to attach to a message (see FilesHandler in internal/api).
 export async function upload(file: File): Promise<Attachment> {
 	const res = await fetch(`/files?name=${encodeURIComponent(file.name)}`, {

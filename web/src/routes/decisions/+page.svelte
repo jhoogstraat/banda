@@ -4,7 +4,7 @@
 	import PageHeader from '#lib/components/page-header.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import UserAvatar from '#lib/components/user-avatar.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import { apply, newChat } from '#lib/events.js';
 	import { PermissionDecision, PermissionMode, type Decision } from '#lib/gen/banda/v1/banda_pb.js';
 	import { ui } from '#lib/shortcuts.svelte.js';
@@ -38,7 +38,7 @@
 			done.push(k);
 			return true;
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 			return false;
 		}
 	}

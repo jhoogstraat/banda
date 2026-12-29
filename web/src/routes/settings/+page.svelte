@@ -14,8 +14,7 @@
 	import { forges } from '#lib/forges.svelte.js';
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
-	import { ConnectError } from '@connectrpc/connect';
-	import { api, settingsApi } from '#lib/api.js';
+	import { api, settingsApi, why } from '#lib/api.js';
 	import {
 		AuthMethod,
 		LoginAction,
@@ -109,7 +108,7 @@
 			await api.pushTest({ endpoint: threads.pushEndpoint });
 			pushTested = 'Sent: it shows in a moment.';
 		} catch (e) {
-			pushTested = ConnectError.from(e).rawMessage;
+			pushTested = why(e);
 		}
 	}
 

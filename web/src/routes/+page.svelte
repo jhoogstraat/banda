@@ -2,7 +2,6 @@
 	import ForgeAction from '#lib/components/forge-action.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ConnectError } from '@connectrpc/connect';
 	import BrainIcon from '@lucide/svelte/icons/brain';
 	import ContactRoundIcon from '@lucide/svelte/icons/contact-round';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
@@ -19,7 +18,7 @@
 	import RepoPicker from '#lib/components/repo-picker.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import Popover from '#lib/ui/popover.svelte';
-	import { api, settingsApi } from '#lib/api.js';
+	import { api, settingsApi, why } from '#lib/api.js';
 	import ShieldIcon from '@lucide/svelte/icons/shield';
 	import type { Attachment } from '#lib/gen/banda/v1/banda_pb.js';
 	import { permissionModes } from '#lib/permissions.js';
@@ -65,7 +64,7 @@
 	const checkAccount = () =>
 		settingsApi.getSettings({}).then(
 			({ accounts, threadDefaults }) => ([connect, defaults] = [connectHint(accounts), defaultsOf(threadDefaults)]),
-			(e) => (error = `Couldn't load your defaults, so these are Banda's: ${ConnectError.from(e).rawMessage}`)
+			(e) => (error = `Couldn't load your defaults, so these are Banda's: ${why(e)}`)
 		);
 	let busy = $state(false);
 	let error = $state('');

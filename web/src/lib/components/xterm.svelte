@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { ConnectError } from '@connectrpc/connect';
 	import { FitAddon } from '@xterm/addon-fit';
 	import { Terminal } from '@xterm/xterm';
 	import '@xterm/xterm/css/xterm.css';
 	import Button from '#lib/ui/button.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import type { TerminalTarget } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// A shell in a thread's environment, or the login or logout command in the caller's login environment.
@@ -39,7 +38,7 @@
 				if (r.exited) break;
 			}
 		} catch (e) {
-			if (!mine.signal.aborted) error = ConnectError.from(e).rawMessage;
+			if (!mine.signal.aborted) error = why(e);
 		}
 		if (!mine.signal.aborted) {
 			ended = true;

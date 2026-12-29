@@ -49,8 +49,6 @@
 	const rest = $derived(board ? all.filter((t) => !live.has(t.id)) : []);
 	// ponytail: presence is the board's (threads active this week); someone reading an older thread isn't seen.
 	const here = $derived(board?.find((t) => t.presentUserIds.includes(id)));
-	let older = $state(false);
-	let earlier = $state(false);
 </script>
 
 <div class="flex min-w-0 flex-1 flex-col">
@@ -81,24 +79,10 @@
 					<ThreadGroup name={id === me ? 'Needs you' : 'Needs them'} list={groups.needs} />
 					<ThreadGroup name="Working" list={groups.working} />
 					<ThreadGroup name="Done recently" list={groups.done} />
-					{#if groups.older.length}
-						{#if older}
-							<ThreadGroup name="Paused earlier" list={groups.older} />
-						{:else}
-							<button class="px-1 text-left text-xs text-muted-foreground hover:text-foreground" onclick={() => (older = true)}>
-								{groups.older.length} paused earlier
-							</button>
-						{/if}
-					{/if}
-					{#if rest.length}
-						{#if earlier}
-							<ThreadGroup name="Settled or older" list={rest} />
-						{:else}
-							<button class="px-1 text-left text-xs text-muted-foreground hover:text-foreground" onclick={() => (earlier = true)}>
-								{rest.length} settled or older
-							</button>
-						{/if}
-					{/if}
+					{#key id}
+						<ThreadGroup name="Paused earlier" list={groups.older} folded="paused earlier" />
+						<ThreadGroup name="Settled or older" list={rest} folded="settled or older" />
+					{/key}
 					{#if olderFailed}
 						<p role="alert" class="px-1 text-sm text-destructive">Couldn't load the older threads.</p>
 					{:else if !Object.values(groups).some((l) => l.length) && !rest.length}

@@ -5,7 +5,6 @@
 	import { page } from '$app/state';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { ConnectError } from '@connectrpc/connect';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import ForgeApp from '#lib/components/forge-app.svelte';
@@ -18,7 +17,7 @@
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import Select from '#lib/ui/select.svelte';
-	import { settingsApi } from '#lib/api.js';
+	import { settingsApi, why } from '#lib/api.js';
 	import type { GitHubInstallation } from '#lib/gen/banda/v1/banda_pb.js';
 	import { connected, personalText, reach, removedText } from '#lib/forge.js';
 	import { end, forges, loadForges } from '#lib/forges.svelte.js';
@@ -56,7 +55,7 @@
 		settingsApi
 			.listGitHubInstallations({ fresh: installed })
 			.then((r) => ((installs = r.installations), (installsError = '')))
-			.catch((e) => (installsError = ConnectError.from(e).rawMessage));
+			.catch((e) => (installsError = why(e)));
 	});
 
 	// The create form.
@@ -83,7 +82,7 @@
 			document.body.append(form);
 			form.submit();
 		} catch (err) {
-			error = ConnectError.from(err).rawMessage;
+			error = why(err);
 			creating = false;
 		}
 	}

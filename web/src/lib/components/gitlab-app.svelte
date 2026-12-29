@@ -5,7 +5,6 @@
 	// A team that doesn't use GitLab sees one quiet line until someone opens the walk-through.
 	import { page } from '$app/state';
 	import { timestampDate } from '@bufbuild/protobuf/wkt';
-	import { ConnectError } from '@connectrpc/connect';
 	import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
 	import CopyText from '#lib/components/copy-text.svelte';
 	import ForgeApp from '#lib/components/forge-app.svelte';
@@ -16,7 +15,7 @@
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import Select from '#lib/ui/select.svelte';
-	import { settingsApi } from '#lib/api.js';
+	import { settingsApi, why } from '#lib/api.js';
 	import { gitLabAppsUrl, removedText, shortId, unconnected } from '#lib/forge.js';
 	import { end, forges, loadForges } from '#lib/forges.svelte.js';
 	import { userName } from '#lib/threads.svelte.js';
@@ -75,7 +74,7 @@
 			appId = secret = '';
 			close();
 		} catch (err) {
-			saveError = ConnectError.from(err).rawMessage;
+			saveError = why(err);
 		}
 		await loadForges();
 		saving = false;

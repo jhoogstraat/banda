@@ -7,7 +7,7 @@
 	import SendIcon from '@lucide/svelte/icons/send';
 	import IconButton from '#lib/ui/icon-button.svelte';
 	import Button from '#lib/ui/button.svelte';
-	import { upload } from '#lib/api.js';
+	import { upload, why } from '#lib/api.js';
 	import type { Suggestion } from '#lib/compose.js';
 	import { AttachmentSchema, type Attachment } from '#lib/gen/banda/v1/banda_pb.js';
 	import type { Draft } from './draft.svelte.js';
@@ -91,7 +91,7 @@
 			await send(text, await Promise.all(files.map((f) => (f.file ? upload(f.file) : create(AttachmentSchema, { id: f.id })))));
 			draft.sent(text, files);
 		} catch (e) {
-			error = (e as Error).message;
+			error = why(e);
 			again = false;
 		}
 		busy = false;

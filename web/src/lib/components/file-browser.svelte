@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { ConnectError } from '@connectrpc/connect';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import FilesIcon from '@lucide/svelte/icons/files';
 	import Code from '#lib/chat/code.svelte';
@@ -8,7 +7,7 @@
 	import IconButton from '#lib/ui/icon-button.svelte';
 	import Button from '#lib/ui/button.svelte';
 	import Input from '#lib/ui/input.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import type { ReadFileResponse } from '#lib/gen/banda/v1/banda_pb.js';
 
 	// Read-only: a filterable list of the checkout's files, and one file's content.
@@ -32,7 +31,7 @@
 			({ paths, truncated } = await api.listFiles({ threadId }));
 			error = '';
 		} catch (e) {
-			error = ConnectError.from(e).rawMessage;
+			error = why(e);
 		}
 		loaded = true;
 	}
@@ -42,7 +41,7 @@
 			const res = await api.readFile({ threadId, path });
 			if (open === path) [file, fileError] = [res, ''];
 		} catch (e) {
-			if (open === path) [file, fileError] = [undefined, ConnectError.from(e).rawMessage];
+			if (open === path) [file, fileError] = [undefined, why(e)];
 		}
 	}
 

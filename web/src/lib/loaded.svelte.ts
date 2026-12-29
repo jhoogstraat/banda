@@ -1,4 +1,4 @@
-import { ConnectError } from '@connectrpc/connect';
+import { why } from './api.js';
 
 /** What a page shows of the API, loaded with `get` and again after each change made through `act`. */
 export class Loaded<T> {
@@ -21,7 +21,7 @@ export class Loaded<T> {
 			this.value = value;
 			this.error = '';
 		} catch (e) {
-			this.error = ConnectError.from(e).rawMessage;
+			this.error = why(e);
 		}
 	};
 
@@ -30,7 +30,7 @@ export class Loaded<T> {
 		try {
 			await change;
 		} catch (e) {
-			this.error = ConnectError.from(e).rawMessage;
+			this.error = why(e);
 			return false;
 		}
 		await this.load();

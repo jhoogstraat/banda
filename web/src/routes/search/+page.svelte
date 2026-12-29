@@ -2,13 +2,12 @@
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-	import { ConnectError } from '@connectrpc/connect';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import PageHeader from '#lib/components/page-header.svelte';
 	import SearchHit from '#lib/components/search-hit.svelte';
 	import Input from '#lib/ui/input.svelte';
 	import Select from '#lib/ui/select.svelte';
-	import { api } from '#lib/api.js';
+	import { api, why } from '#lib/api.js';
 	import type { SearchResult } from '#lib/gen/banda/v1/banda_pb.js';
 	import { noRepo, projectName, searchKinds } from '#lib/projects.js';
 	import { projects, threads } from '#lib/threads.svelte.js';
@@ -46,7 +45,7 @@
 				const res = await api.search({ query: q, actor, repoUrl, kind: searchKinds.find(([k]) => k === kind)?.[2], after: day(after), before: day(before, 1), limit: 50 });
 				if (n === asked) [results, error] = [res.results, ''];
 			} catch (e) {
-				if (n === asked) error = ConnectError.from(e).rawMessage;
+				if (n === asked) error = why(e);
 			}
 		}, 200);
 		return () => clearTimeout(timer);

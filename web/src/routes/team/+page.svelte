@@ -4,7 +4,7 @@
 	import UserAvatar from '#lib/components/user-avatar.svelte';
 	import ProjectFilter from '#lib/components/project-filter.svelte';
 	import type { Thread } from '#lib/gen/banda/v1/banda_pb.js';
-	import { boardCounts, boardPeople, projectOf } from '#lib/projects.js';
+	import { boardCounts, boardPeople, projectOf, projectsOf } from '#lib/projects.js';
 	import { threads, userName, watchTeam } from '#lib/threads.svelte.js';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import Brief from '#lib/components/brief.svelte';
@@ -24,17 +24,16 @@
 	});
 
 	const me = $derived(threads.me?.id ?? '');
-	const projects = $derived([...new Set(board.map(projectOf))]);
+	const projects = $derived(projectsOf(board));
 	const shown = $derived(board.filter((t) => !threads.project || projectOf(t) === threads.project));
 
 	const people = $derived(boardPeople(shown, threads.users, me, threads.now));
 	let everyone = $state(false);
 	const quiet = $derived(people.filter((p) => p.quiet).length);
 
-	// Unfolded people (all on wide screens; on a phone only me), unfolded older lists.
+	// Unfolded people (all on wide screens; on a phone only me).
 	const wide = typeof matchMedia !== 'undefined' && matchMedia('(min-width: 768px)').matches;
 	let open = $state<Record<string, boolean>>({});
-	let older = $state<Record<string, boolean>>({});
 </script>
 
 <div class="flex min-w-0 flex-1 flex-col">
@@ -86,16 +85,8 @@
 						<ThreadGroup name={p.id === me ? 'Needs you' : 'Needs them'} list={p.needs} />
 						<ThreadGroup name="Working" list={p.working} />
 						<ThreadGroup name="Done recently" list={p.done} max={3} />
-						{#if p.older.length}
-							{#if older[p.id]}
-								<ThreadGroup name="Paused earlier" list={p.older} />
-							{:else}
-								<button class="px-1 text-left text-xs text-muted-foreground hover:text-foreground" onclick={() => (older[p.id] = true)}>
-									{p.older.length} paused earlier
-								</button>
-							{/if}
-						{/if}
-						{#if loaded && !p.needs.length && !p.working.length && !p.done.length && !p.older.length}
+						<ThreadGroup name="Paused earlier" list={p.older} folded="paused earlier" />
+						{#if !p.needs.length && !p.working.length && !p.done.length && !p.older.length}
 							<p class="px-1 text-xs text-muted-foreground">Nothing this week.</p>
 						{/if}
 					{/if}
