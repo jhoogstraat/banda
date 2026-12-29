@@ -1,10 +1,11 @@
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text as Native, View, type StyleProp, type TextStyle } from 'react-native';
 import { Image } from 'expo-image';
-import { lexer, type Token, type Tokens } from 'marked';
+import type { Token, Tokens } from 'marked';
 import { openHref } from '@/state/links';
 import { Code } from './code';
 import { Icon } from './icon';
+import { blocksOf, growing } from './lex';
 import { Text } from './text';
 import { color, hairline, mono, radius, space, touch, type } from './theme';
 
@@ -149,7 +150,8 @@ const none: Extra = {};
 
 /** Markdown as native text. While a text streams in (`live`), only the block being written renders again. */
 export const Markdown = memo(function Markdown({ text, extra = none, small, live }: { text: string; extra?: Extra; small?: boolean; live?: boolean }) {
-	const blocks = useMemo(() => lexer(text, { gfm: true }).filter((t) => t.type !== 'space'), [text]);
+	const [grow] = useState(growing);
+	const blocks = useMemo(() => (live ? grow : blocksOf)(text), [text, live, grow]);
 	return (
 		<View style={styles.blocks}>
 			{blocks.map((t, i) => (
