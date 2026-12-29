@@ -23,32 +23,32 @@ test('a 20k-event thread: posting, resolving turn requests and forking stay fast
 		return t;
 	};
 	const [t, short] = [await seed(20000), await seed(25)];
-	// The fastest of three, so a busy machine doesn't fail it; they took 140-200 ms each.
-	const fastest = async (call: (i: number) => Promise<unknown>) => {
-		const ms: number[] = [];
-		for (let i = 0; i < 3; i++) {
-			const start = performance.now();
-			await call(i);
-			ms.push(performance.now() - start);
+	// The fastest of five of each, in turns, so a busy moment slows them all; they took 140-200 ms each.
+	const fastest = async (...calls: ((i: number) => Promise<unknown>)[]) => {
+		const ms = calls.map(() => Infinity);
+		for (let i = 0; i < 5; i++) {
+			for (const [n, call] of calls.entries()) {
+				const start = performance.now();
+				await call(i);
+				ms[n] = Math.min(ms[n], Math.round(performance.now() - start));
+			}
 		}
-		return Math.round(Math.min(...ms));
+		return ms;
 	};
-	// As with a fork below, only what the 20k events add counts: a busy machine slows both.
-	const post = (await fastest(() => t.as(bob).send('a note'))) - (await fastest(() => short.as(bob).send('a note')));
-	for (let i = 0; i < 3; i++) await t.as(bob).send('@agent go');
+	// What the 20k events add to a post, and below to a fork, which also starts a thread and its sandbox.
+	const [post, shortPost] = await fastest(() => t.as(bob).send('a note'), () => short.as(bob).send('a note'));
+	for (let i = 0; i < 5; i++) await t.as(bob).send('@agent go');
 	const requests = (await t.events()).filter((e) => e.kind.case === 'turnRequest').map((e) => e.seq);
-	const resolve = await fastest((i) => t.resolve(requests[i], i === 2));
-	// A fork also starts a thread and its sandbox whatever the source's length: only what the 20k events
-	// add counts. That start took 800 ms from the third fork in a row while client-go held the API to 5
-	// Kubernetes requests a second.
-	const long = await fastest(() => alice.threads.fork({ threadId: t.id }));
-	const base = await fastest(() => alice.threads.fork({ threadId: short.id }));
-	expect(base, 'a fork of a one-turn thread').toBeLessThan(300);
-	const fork = long - base;
-	// Against loading all 20k events, so a slower machine (Actions) is measured by its own speed: loading
-	// them all is what each of these did (half a load), now a few ms of 300.
-	const load = await fastest(() => t.events());
-	expect(Math.max(post, resolve, fork) / load, `ms: ${JSON.stringify({ post, resolve, fork, load })}`).toBeLessThan(0.15);
+	const [resolve] = await fastest((i) => t.resolve(requests[i], i === 4));
+	// The start took 800 ms from the third fork in a row while client-go held the API to 5 Kubernetes
+	// requests a second.
+	const [fork, shortFork] = await fastest(() => alice.threads.fork({ threadId: t.id }), () => alice.threads.fork({ threadId: short.id }));
+	expect(shortFork, 'a fork of a one-turn thread').toBeLessThan(300);
+	// Against loading all 20k events, so a slower machine (Actions) is measured by its own speed. A fork,
+	// the slowest of them, adds 0.03 to 0.04 of a load; when it read all events in the API it was 0.23 to 0.39.
+	const [load] = await fastest(() => t.events());
+	const added = { post: post - shortPost, resolve, fork: fork - shortFork };
+	expect(Math.max(...Object.values(added)) / load, `ms: ${JSON.stringify({ ...added, load })}`).toBeLessThan(0.15);
 });
 
 // B14: the runner reports the diff after every turn, and each report was a diffChanged that made every viewer fetch it.
