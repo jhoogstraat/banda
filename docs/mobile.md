@@ -114,7 +114,7 @@ mobile/
   src/app/             routes only: the map above; the settings pages and a thread's sheets are tables (`state/pages.ts`)
   src/api/             transport, session, files
   src/state/           inbox, thread chat, team, users, drafts, preferences
-  src/ui/              the design system: theme, Text, Row, Card, Chip, Glass, Avatar, StatusMark, Markdown, Code
+  src/ui/              the design system: theme, Text, Row and Column, Tap, Fold, Card, Chip, Glass, Avatar, StatusMark, Markdown, Code
   src/features/<area>/ screens and their parts
   src/**/*.check.ts    plain node checks, like the web's
 ```
