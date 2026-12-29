@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -151,15 +150,14 @@ func pullRequestText(pr *bandav1.PullRequest) string {
 	if len(pr.Labels) > 0 {
 		b.WriteString("\nLabels: " + strings.Join(pr.Labels, ", "))
 	}
-	checks := slices.Clone(pr.Checks)
-	slices.SortStableFunc(checks, func(a, c *bandav1.PullRequestCheck) int {
-		failing := func(c *bandav1.PullRequestCheck) bool { return c.State == bandav1.ChecksState_CHECKS_STATE_FAILING }
-		return cmp.Compare(b2i(!failing(a)), b2i(!failing(c)))
-	})
-	if len(checks) > 0 {
+	if len(pr.Checks) > 0 {
 		b.WriteString("\n\nChecks:")
-		for _, c := range checks {
-			fmt.Fprintf(&b, "\n- %s: %s %s", c.Name, c.Status, c.Url)
+	}
+	for _, failing := range []bool{true, false} {
+		for _, c := range pr.Checks {
+			if failing == (c.State == bandav1.ChecksState_CHECKS_STATE_FAILING) {
+				fmt.Fprintf(&b, "\n- %s: %s %s", c.Name, c.Status, c.Url)
+			}
 		}
 	}
 	if len(pr.Reviewers) > 0 {
@@ -425,7 +423,7 @@ func transcript(names map[string]string, events []*bandav1.Event, limit int) str
 		case *bandav1.Event_Message:
 			lines = append(lines, postLine(names, e.Actor, messageText(k.Message)+attached(k.Message)))
 		case *bandav1.Event_TurnRequest:
-			lines = append(lines, actorName(names, e.Actor)+" (asks the agent, needs the owner's approval): "+messageText(k.TurnRequest.GetMessage())+attached(k.TurnRequest.GetMessage()))
+			lines = append(lines, "[Asks the agent, needs the owner's approval] "+postLine(names, e.Actor, messageText(k.TurnRequest.GetMessage())+attached(k.TurnRequest.GetMessage())))
 		case *bandav1.Event_TurnRequestResolved:
 			line := actorName(names, e.Actor) + " approved a request"
 			if r := k.TurnRequestResolved; !r.Approved {
@@ -462,7 +460,6 @@ func attached(m *bandav1.Message) string {
 		s += " [attached: " + a.Name + "]"
 	}
 	return s
-
 }
 
 func (s *Service) threadInfos(ctx context.Context, threads []store.Thread) listOut {
@@ -472,11 +469,4 @@ func (s *Service) threadInfos(ctx context.Context, threads []store.Thread) listO
 			string(t.Status), string(t.Mode), t.RepoURL, t.Branch, t.UpdatedAt, t.ParentID})
 	}
 	return out
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }

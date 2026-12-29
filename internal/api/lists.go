@@ -282,8 +282,6 @@ func (s *Service) sidebar(ctx context.Context, w *list, res *bandav1.WatchThread
 		if needed := st.AuthMethod == "subscription" && st.LoginState == "logged_out"; w.login == nil || *w.login != needed {
 			w.login, res.LoginNeeded = &needed, &needed
 		}
-	}
-	if all {
 		users, err := s.users(ctx)
 		if err != nil {
 			return err

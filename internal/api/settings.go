@@ -111,6 +111,7 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 	if err := s.store.SetAuthMethod(ctx, u, harness, method, key != ""); err != nil {
 		return nil, err
 	}
+	defer s.touchAll("")
 	threads, err := s.store.List(ctx, u, u)
 	if err != nil {
 		return nil, err
@@ -121,7 +122,6 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 				go s.rest(context.WithoutCancel(ctx), t.ID)
 			}
 		}
-		s.touchAll("")
 		return &emptypb.Empty{}, nil
 	}
 	for _, t := range threads {
@@ -132,7 +132,6 @@ func (s *Service) SetAuthMethod(ctx context.Context, req *bandav1.SetAuthMethodR
 			return nil, err
 		}
 	}
-	s.touchAll("")
 	return &emptypb.Empty{}, nil
 }
 
