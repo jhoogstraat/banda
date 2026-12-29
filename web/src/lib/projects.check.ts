@@ -21,8 +21,8 @@ assert.deepEqual(['u1', 'gone', 'agent:0123456789'].map((id) => nameOf(users, id
 const brief = create(BriefResponseSchema, { finished: [{ threadId: 'a' }], settled: [{ threadId: 'b' }] });
 assert.deepEqual(briefSections(brief).map(([title]) => title), ['Finished', 'Settled']);
 
-// The latest thread on the repository says which branch the next one starts from, a failed one doesn't.
+// The latest thread on the repository says which branch the next one starts from; a failed one doesn't, nor a sub-thread, which starts from its parent's.
 const on = (baseBranch: string, at: number, status = Status.SUSPENDED, repoUrl = 'a') => create(ThreadSchema, { baseBranch, repoUrl, status, createdAt: timestampFromMs(at) });
-const threads = [on('old', 1), on('new', 2), on('typo', 3, Status.ERRORED), on('other', 4, Status.SUSPENDED, 'b')];
+const threads = [on('old', 1), on('new', 2), on('typo', 3, Status.ERRORED), on('other', 4, Status.SUSPENDED, 'b'), { ...on('banda/parent', 5), parentId: 'p' }];
 assert.deepEqual(['a', 'b', 'c'].map((repoUrl) => branchOf(threads, repoUrl)), ['new', 'other', 'main']);
 console.log('ok');
