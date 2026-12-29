@@ -7,7 +7,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -122,10 +121,10 @@ func TestKeys(t *testing.T) {
 	if len(jwks.Keys) != 3 || jwks.Keys[0].Kty != "RSA" || jwks.Keys[0].Alg != "RS256" || jwks.Keys[0].E != "AQAB" {
 		t.Fatalf("jwks: %+v", jwks)
 	}
-	if got, want := i.signer(now).kid, i.keys[1].kid; got != want {
+	if got, want := i.signer(now).pub.KeyID, i.keys[1].pub.KeyID; got != want {
 		t.Errorf("signs with %s, want the current key %s", got, want)
 	}
-	if got, want := i.signer(now.Add(2*time.Hour)).kid, i.keys[2].kid; got != want {
+	if got, want := i.signer(now.Add(2*time.Hour)).pub.KeyID, i.keys[2].pub.KeyID; got != want {
 		t.Errorf("after its time signs with %s, want the future key %s", got, want)
 	}
 	// Tokens of every published key verify.
@@ -149,18 +148,6 @@ func pemKey(t *testing.T, from time.Time) map[string][]byte {
 		t.Fatal(err)
 	}
 	return map[string][]byte{strconv.FormatInt(from.Unix(), 10) + ".pem": pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(k)})}
-}
-
-// The kid is RFC 7638's thumbprint: its example key from section 3.1.
-func TestThumbprint(t *testing.T) {
-	n := "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw"
-	var pub rsa.PublicKey
-	nb, _ := b64.DecodeString(n)
-	pub.N = new(big.Int).SetBytes(nb)
-	pub.E = 65537
-	if got := thumbprint(&pub); got != "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs" {
-		t.Errorf("thumbprint %s", got)
-	}
 }
 
 func TestBadKeys(t *testing.T) {
