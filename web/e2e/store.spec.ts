@@ -33,7 +33,8 @@ test('a 20k-event thread: posting, resolving turn requests and forking stay fast
 		}
 		return Math.round(Math.min(...ms));
 	};
-	const post = await fastest(() => t.as(bob).send('a note'));
+	// As with a fork below, only what the 20k events add counts: a busy machine slows both.
+	const post = (await fastest(() => t.as(bob).send('a note'))) - (await fastest(() => short.as(bob).send('a note')));
 	for (let i = 0; i < 3; i++) await t.as(bob).send('@agent go');
 	const requests = (await t.events()).filter((e) => e.kind.case === 'turnRequest').map((e) => e.seq);
 	const resolve = await fastest((i) => t.resolve(requests[i], i === 2));
