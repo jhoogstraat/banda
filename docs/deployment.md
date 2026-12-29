@@ -176,16 +176,18 @@ With `dex.enabled` the chart sets the issuer to `$PUBLIC_URL/dex`, `DEX_URL` to 
 
 ## When someone leaves
 
-Removing them from the identity provider stops new sign-ins. What they have already runs out by itself: a browser's session within 7 days, a phone's within 30 of its sign-in. To end both at once, delete their phones and push subscriptions, change `SESSION_SECRET` (which signs every browser out, theirs included) and restart the API, which also ends the streams they have open:
+Removing them from the identity provider stops new sign-ins. What they have already runs out by itself: a browser's session within 7 days, a phone's within 30 of its sign-in. To end both at once, change `SESSION_SECRET` (which signs every browser out, theirs included), and delete their phones and push subscriptions while the API is stopped: a browser that is still signed in could add both again. Stopping it also ends the streams they have open:
 
 ```sh
 kubectl -n banda exec postgres-0 -- psql -U banda -d banda -c "SELECT id, name, email FROM users"
-kubectl -n banda exec -i postgres-0 -- psql -U banda -d banda -v who=<id> <<'SQL'
+kubectl -n banda patch secret banda-api --type merge -p "{\"stringData\":{\"SESSION_SECRET\":\"$(openssl rand -hex 32)\"}}"
+kubectl -n banda scale deployment/banda-api --replicas=0
+kubectl -n banda wait --for=delete pod -l app=banda-api --timeout=2m
+kubectl -n banda exec -i postgres-0 -- psql -U banda -d banda -v ON_ERROR_STOP=1 -v who=<id> <<'SQL'
 DELETE FROM app_sessions WHERE user_id = :'who';
 DELETE FROM push_subscriptions WHERE user_id = :'who';
 SQL
-kubectl -n banda patch secret banda-api --type merge -p "{\"stringData\":{\"SESSION_SECRET\":\"$(openssl rand -hex 32)\"}}"
-kubectl -n banda rollout restart deployment/banda-api
+kubectl -n banda scale deployment/banda-api --replicas=1
 ```
 
 `SESSION_SECRET` alone doesn't sign phones out: their tokens aren't signed with it.
