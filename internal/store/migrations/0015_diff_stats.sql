@@ -7,5 +7,5 @@ ALTER TABLE threads ADD COLUMN additions int NOT NULL DEFAULT 0,
   ALTER COLUMN title SET DEFAULT '', ALTER COLUMN repo_url SET DEFAULT '',
   ALTER COLUMN base_branch SET DEFAULT '', ALTER COLUMN branch SET DEFAULT '',
   ALTER COLUMN model SET DEFAULT '', ALTER COLUMN effort SET DEFAULT '';
-UPDATE threads SET additions = regexp_count(diff, '^\+(?!\+\+ )', 1, 'n'),
-  deletions = regexp_count(diff, '^-(?!-- )', 1, 'n') WHERE diff <> '';
+UPDATE threads SET additions = (SELECT count(*) FROM regexp_matches(diff, '^\+(?!\+\+ )', 'gn')),
+  deletions = (SELECT count(*) FROM regexp_matches(diff, '^-(?!-- )', 'gn')) WHERE diff <> '';
