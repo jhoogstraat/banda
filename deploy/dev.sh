@@ -311,7 +311,7 @@ sweep() {
 	# Backwards by name: Dex and Postgres are on the network of the first, which goes last.
 	ids=$($C ps -a --filter "label=banda.dev/e2e-run=$1" --format '{{.Names}}' | sort -r) || true
 	# shellcheck disable=SC2086
-	[ -z "$ids" ] || $C rm -f -t 0 $ids >/dev/null || true
+	[ -z "$ids" ] || remove $ids
 	(
 		unset KUBECONFIG
 		KUBE_CONTEXT=kind-banda PSQL=("${KIND_PSQL[@]}")
@@ -322,6 +322,9 @@ sweep() {
 		prune_node
 	) || true
 }
+
+# remove <containers>: at once. Podman's rm would wait for them to stop, and Docker's has no option for that.
+remove() { $C kill "$@" >/dev/null 2>&1 || true; $C rm -f "$@" >/dev/null 2>&1 || true; }
 
 # reap: sweeps the runs of any checkout that ended without doing so (killed, or the Mac went down), and this one's kept world.
 reap() {
@@ -427,7 +430,7 @@ ctr() { $C exec -i banda-control-plane ctr -n k8s.io "$@"; }
 # overlay <image> <base> <dir>: makes <image> in the kind node out of <base>, which it has, and one more layer with
 # <dir>'s usr/: seconds, where building and loading an image of 900 MB takes minutes on a busy machine.
 overlay() {
-	local d t=application/vnd.docker.image.rootfs.diff.tar base config layer manifest
+	local d t=application/vnd.docker.image.rootfs.diff.tar base config owner layer manifest
 	d=$(mktemp -d); mkdir -p "$d/blobs/sha256"
 	# blob <media type>: keeps stdin as a blob and prints its descriptor.
 	blob() {
@@ -440,7 +443,10 @@ overlay() {
 	# Docker may save an index, with the image next to what it says about its build.
 	config=$(jq -r '[.manifests[]? | select(.platform.os == "linux") | .digest][0] // empty' <<<"$base")
 	[ -z "$config" ] || base=$(ctr content get "$config")
-	layer=$(COPYFILE_DISABLE=1 tar --uid 0 --gid 0 -C "$3" -cf - usr | blob $t)
+	owner=--uid=0\ --gid=0 # macOS's tar
+	! tar --version | grep -q GNU || owner=--owner=0\ --group=0
+	# shellcheck disable=SC2086
+	layer=$(COPYFILE_DISABLE=1 tar $owner -C "$3" -cf - usr | blob $t)
 	config=$(ctr content get "$(jq -r .config.digest <<<"$base")" |
 		jq -c --argjson l "$layer" '.rootfs.diff_ids += [$l.digest] | .history += [{created_by: "overlay"}]' | blob "$(jq -r .config.mediaType <<<"$base")")
 	manifest=$(jq -c --argjson c "$config" --argjson l "$layer" '.config = $c | .layers += [$l]' <<<"$base" | blob "$(jq -r .mediaType <<<"$base")")
@@ -472,7 +478,7 @@ go_test() {
 		local port
 		port=$(node web/e2e/ports.ts)
 		# shellcheck disable=SC2064
-		trap "$C rm -f -t 0 banda-test-$$ >/dev/null 2>&1" EXIT
+		trap "remove banda-test-$$" EXIT
 		postgres "banda-test-$$" -p "127.0.0.1:$port:5432"
 		export TEST_DATABASE_URL=postgres://banda:banda@localhost:$port/banda
 	fi
