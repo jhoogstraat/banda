@@ -16,7 +16,7 @@ Everything is a mise task (`mise tasks` lists them), with settings from the envi
 - **`mise run image`** after a change to `cmd/runner` or `deploy/sandbox.Dockerfile`, **`mise run gen`** after one to `proto/`.
 - **Logs** are in `/tmp/banda-run/`.
 - **`mise run clean`** deletes the sandboxes, and their volumes, of threads with a repository nobody touched for `CLEAN_HOURS` (default 24). Without it they stay for days.
-- **`mise run down`** stops the servers and the kind node.
+- **`mise run down`** stops the servers and the kind node, which starts again within a minute. It happens by itself once for `DEV_IDLE_HOURS` (default 4, 0 is never) no thread changed and no sandbox ran.
 - **An API of your own** has to listen on a port in 8700–8999, or sandboxes in the namespace `banda` can't reach it.
 - **`mise run deploy`** runs the API in kind instead, from the chart. Reach it with `kubectl --context kind-banda -n banda port-forward svc/banda-api 8787 8788` at `http://localhost:8787`. Run either this or `mise run api`: they share the database. `mise run up` removes it again.
 - **A token for all of the dev cluster's threads**, below personal and team secrets: `kubectl create secret generic banda-git -n banda --from-literal=GIT_TOKEN=...`
@@ -38,17 +38,27 @@ Everything is a mise task (`mise tasks` lists them), with settings from the envi
 
 ## Tests
 
-**`mise run test`**: Go unit tests. The store's and the threads' use the dev Postgres and skip themselves without it. `TEST_DATABASE_URL` names another, which then has to be there.
+From fast to slow; the first two need no cluster:
+
+| | needs | when |
+|---|---|---|
+| `mise run test` | a throwaway Postgres container | any Go change |
+| `mise run e2e` | three small containers, up in seconds | any behaviour: one spec while working, all before landing |
+| `mise run e2e-kind -- --grep @kind` | the kind cluster | sandboxes, the chart, network policies, volumes |
+
+**`mise run test`**: Go unit tests, with a Postgres in memory that is gone afterwards. `TEST_DATABASE_URL` names another. Arguments go to `go test`.
 
 **`mise run check`**: all that CI checks without a cluster, except for the phone app's part, `mise run mobile-check`. The `*.check.ts` files next to the web's and the app's modules are plain node scripts: `node web/src/lib/events.check.ts` runs one.
 
 **`mise run contract`**: the runner against the real `claude` pinned in the sandbox image (`cmd/runner/contract_test.go`), in a container without network, against a scripted Messages API, without a login. Arguments go to the test binary: `mise run contract -test.run Fold`. `CONTRACT_IMAGE` names an image built already. Run it when you change `CLAUDE_VERSION`, how the runner talks to `claude`, or `deploy/fake-claude`. The fake still differs in one thing: its Agent result lacks the CLI's hand-back frame.
 
-**`mise run e2e`**: the end-to-end suite in `web/e2e` ([Playwright](https://playwright.dev)), API and browser tests with a fake agent (`deploy/fake-claude`).
+**`mise run e2e`**: the end-to-end suite in `web/e2e` ([Playwright](https://playwright.dev)), API and browser tests with a fake agent (`deploy/fake-claude`), without kind.
 
-- **Arguments** go to Playwright: `mise run e2e -- e2e/fork.spec.ts`, `-- -g "race"`, `-- --grep @key` for the main journeys and security guarantees, which is what CI runs on `main`. `E2E_WORKERS` sets the parallelism (default 4); the whole suite took 12 minutes with 6 on an otherwise quiet Mac.
-- **Each run has a world of its own**, named after the checkout: namespace, database, image and APIs. It is deleted afterwards in the background; `E2E_KEEP=1` keeps it. `E2E_IMAGE` names a fake image built already. Only a change to `deploy/sandbox.Dockerfile` or `deploy/e2e-pre-receive` costs an image build.
-- **When one fails**, `pnpm -C web exec playwright show-report` has the trace and the thread's last events. The API's log is in `/tmp/banda-e2e-<run>/`.
+- **Arguments** go to Playwright: `mise run e2e -- e2e/fork.spec.ts`, `-- -g "race"`, `-- --grep @key` for the main journeys and security guarantees, which CI runs on `main`, on kind. `E2E_WORKERS` sets the parallelism (default half the cores, 4 on kind); the whole suite takes 2 to 3 minutes.
+- **Each run has a world of its own**, named after the checkout: a cluster, a database, Dex and two APIs. It is deleted afterwards, also when the run is interrupted; the next run of any checkout clears what a killed one left. `E2E_KEEP=1` keeps it until this checkout's next run and prints how to reach it with `kubectl`.
+- **Its cluster** is `deploy/fakekube`: the Kubernetes API as far as Banda uses it, with each pod a group of processes in namespaces of its own, all in one container. It runs the real API, runner, git and Postgres. The runner, `fake-claude` and `fakekube` are mounted, so only a change to `deploy/sandbox.Dockerfile` or `deploy/e2e-*` builds an image. When Banda uses more of Kubernetes, `fakekube` has to learn it: it answers "not found" for a kind of object it doesn't know, but ignores a field it doesn't know.
+- **`mise run e2e-kind`** runs the suite on the kind cluster, in a namespace of the run's own, and adds the tests tagged `@kind`: those that need network policies, storage classes or other real parts of Kubernetes. Tag a test so only if it can't pass without one. `E2E_IMAGE` names a fake image built already (CI).
+- **When one fails**, `pnpm -C web exec playwright show-report` has the trace and the thread's last events. The API's log is in `/tmp/banda-e2e-<run>/`, each pod's in its `pods/`.
 - **How to write one**: arrange through the API, look through roles and accessible names, wait on facts (a status, an event), never on time. Never mock the API; `page.route` only where one failing call is the point. For timing, use the fake agent's directives (hold a turn, crash, echo the prompt), the holdable git origin, or an API of the test's own.
 - **Forges** are fakes in `web/e2e/forge.ts`, which answer what a real GitLab CE 19.5.3 answered. They approve consents at once, never say `checking` for mergeability and enforce a project's merge rules only when a test sets `blocked`. Test what the web shows for GitLab with a `gitlab.com` repository: `FORGE_HOSTS=github.com=gitlab` keeps GitHub's URLs, which once hid a header that never showed on a real GitLab.
 - **The README's pictures**: `E2E_SCREENSHOTS=1 mise run e2e -- -g "the README"`.

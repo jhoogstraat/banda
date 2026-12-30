@@ -7,7 +7,7 @@
 set -euo pipefail
 N=${1:-20000}
 ID=long$(od -An -N8 -tx8 /dev/urandom | tr -d " ")
-mise exec -- kubectl --context kind-banda -n banda exec -i postgres-0 -- psql -U banda -d "${DB:-banda}" -q -v ON_ERROR_STOP=1 -v id="$ID" -v n="$N" -v owner="${OWNER:-dev}" <<'SQL'
+${E2E_PSQL:-mise exec -- kubectl --context kind-banda -n banda exec -i postgres-0 -- psql} -U banda -d "${DB:-banda}" -q -v ON_ERROR_STOP=1 -v id="$ID" -v n="$N" -v owner="${OWNER:-dev}" <<'SQL'
 BEGIN;
 INSERT INTO users (id, name) VALUES (:'owner', :'owner') ON CONFLICT DO NOTHING;
 INSERT INTO threads (id, owner_id, title, repo_url, base_branch, branch, model, effort, status, mode, runner_token, last_seq)

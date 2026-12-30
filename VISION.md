@@ -55,7 +55,7 @@ When a choice isn't covered by PLAN.md, apply these in order. Earlier ones win.
 6. **Claude Code as it is.** Wrap the real CLI and map its output; don't reimplement the agent, fork its behaviour or hide its features. When Claude Code gains something, Banda should get it nearly for free.
 7. **Honest state.** Every status, error and banner says what is really true and what the person can do about it. No spinners that lie, no "something went wrong".
 8. **Small and boring.** One Go binary, one Postgres, one SPA, Kubernetes for sandboxes. No extra services (search is Postgres, fan-out is in memory until a second replica is needed). Mark each deliberate shortcut with a `ponytail:` comment naming its ceiling.
-9. **Every behaviour is tested end to end.** If it isn't in `mise run e2e` against the real cluster with the fake agent, it isn't done. Bugs come with a failing test first.
+9. **Every behaviour is tested end to end.** If the end-to-end suite with the fake agent doesn't show it, it isn't done. What only a real cluster can prove (network policies, volumes, the sandbox controller) is shown on one. Bugs come with a failing test first.
 
 ### Quick tests for a proposal
 

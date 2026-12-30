@@ -17,7 +17,8 @@
 	let { thread, summary, onclose }: { thread: Thread; summary: string; onclose: () => void } = $props();
 
 	let title = $state(untrack(() => thread.title));
-	let body = $state(untrack(() => summary));
+	let typed = $state<string>(); // until then the summary, which comes with the chat: that may still be loading
+	const body = $derived(typed ?? summary);
 	let draft = $state(false);
 	let reviewers = $state('');
 	let labels = $state<string[]>([]);
@@ -41,7 +42,7 @@
 	{/snippet}
 	<label class="grid gap-1.5 font-medium">Title <Input bind:value={title} required /></label>
 	<label class="grid gap-1.5 font-medium">
-		Description <Textarea bind:value={body} rows={10} class="max-h-[50vh] font-mono text-xs font-normal" placeholder="Markdown" />
+		Description <Textarea bind:value={() => body, (v) => (typed = v)} rows={10} class="max-h-[50vh] font-mono text-xs font-normal" placeholder="Markdown" />
 	</label>
 	<label class="flex items-center gap-2"><input type="checkbox" bind:checked={draft} class="size-4 accent-primary" /> Open as a draft</label>
 	<div class="grid gap-1.5">

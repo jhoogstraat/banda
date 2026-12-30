@@ -82,7 +82,7 @@ jobs:
           CONTAINER: docker
           CONTRACT_IMAGE: localhost/banda-sandbox:contract
 
-  # deploy/dev.sh e2e on kind with Docker: the API runs on the runner, sandboxes reach it at the
+  # The end-to-end suite against a real cluster, kind with Docker: the API runs on the runner, sandboxes reach it at the
   # gateway of kind's network (host_ip in deploy/dev.sh). On main only: changes are tested locally before they land,
   # and a red main is fixed forward. Only the tests tagged @key (the main journeys and the security guarantees, about
   # 6 minutes summed); the whole suite runs locally.
@@ -120,8 +120,8 @@ jobs:
             ~/.cache/go-build
           key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
           restore-keys: go-${{ runner.os }}-
-      # The fake sandbox image from the images job's layer cache: deploy/dev.sh then builds neither it nor the dev
-      # image (E2E_IMAGE), about 2 minutes uncached.
+      # The tests' sandbox image from the images job's layer cache, about 2 minutes uncached: deploy/dev.sh only adds the
+      # runner and the fake claude to it (E2E_IMAGE), and doesn't build the dev image.
       - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
@@ -136,7 +136,7 @@ jobs:
       - run: |
           mkdir -p /tmp/banda-e2e-usage
           (while sleep 15; do date -u +%T; free -m | sed 1d; ps -eo rss=,pcpu=,args= --sort=-rss | head -10 | cut -c1-160; done) >/tmp/banda-e2e-usage/log 2>&1 &
-      - run: mise run e2e -- --grep @key
+      - run: mise run e2e-kind -- --grep @key
         timeout-minutes: 50
         env:
           E2E_WORKERS: "2"

@@ -34,12 +34,13 @@ ponytail: one API replica, with events fanned out in memory. A second one needs 
 | Web | A SvelteKit static SPA, served by the API. Rejected: a backend-for-frontend, which would add a hop to every stream for nothing but SSR. |
 | Harness | The unmodified `claude` CLI in headless `stream-json` mode. Rejected: the Agent SDK and an ACP adapter ([below](#constraint-claude-subscriptions)). |
 | Sandboxes | [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox), its core `Sandbox` resource only. What it lacks and the alternatives turned down: [research](docs/research/agent-sandbox.md). |
-| Deployment | One Helm chart is the only source of the manifests. Kustomize, the release's `banda.yaml`, the dev loop and the e2e world all render it. The options turned down: [deployment](docs/deployment.md#not-chosen). |
+| Deployment | One Helm chart is the only source of the manifests. Kustomize, the release's `banda.yaml`, the dev loop and the e2e worlds all render it. The options turned down: [deployment](docs/deployment.md#not-chosen). |
 | Store | One Postgres. Events are append-only, and the chat is rendered from them. The schema is numbered migrations, each applied once; an applied one is never edited. |
 | Streams | One stream per open page. It sends everything first and then only what changed. A stream that falls behind catches up from the store instead of being dropped, and loses only what is never stored (typing, half sentences). A keepalive every 25 s gets quiet streams through proxies. |
 | Search | Postgres full-text search, no extra service. Typed words match as prefixes, so it works while typing. Every thread is visible to everyone, so search needs no filter for access. |
 | Errors | One interceptor gives known errors their codes and turns anything else into `internal error`, logged with the call: what Postgres or Kubernetes says never reaches a client. |
-| Tests | End to end, in a namespace, database and APIs of the run's own, so checkouts run side by side. Tests wait on facts, never on sleeps, and never mock the API. [Development](docs/development.md#tests). |
+| Tests | End to end, in a world of the run's own (cluster, database, APIs), so checkouts run side by side. Tests wait on facts, never on sleeps, and never mock the API. [Development](docs/development.md#tests). |
+| The tests' cluster | `deploy/fakekube`: the part of Kubernetes that Banda uses, whose pods are real processes in namespaces of their own. The API, the runner, git and Postgres are the real ones. Nearly all of what the suite cost on kind was Kubernetes itself, which these tests don't test. It has no network policies, storage classes or scheduler: the tests of those are tagged `@kind`, and CI runs the main journeys on kind too. Rejected: a fake client inside the API, which would leave the runner out, and k3s or a smaller kind, which keep the containers and volumes that cost the most. |
 
 ### Threads and people
 

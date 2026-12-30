@@ -18,7 +18,7 @@ const mcpStatus = async (api: string, threadId: string, token: string) =>
 	).status;
 
 test.describe('network', () => {
-	test('F1, F4: a sandbox reaches the API, the git server and the internet, and nothing else in the cluster or on the host', { tag: '@key' }, async ({ as }) => {
+	test('F1, F4: a sandbox reaches the API, the git server and the internet, and nothing else in the cluster or on the host', { tag: ['@key', '@kind'] }, async ({ as }) => {
 		const alice = as('alice');
 		const [a, b] = await Promise.all([alice.ready(), as('bob').ready()]);
 		await b.say('start the preview');
@@ -43,7 +43,7 @@ test.describe('network', () => {
 		for (const [what, [host, port]] of Object.entries(closed)) expect(await reaches(a.pod, host, port), what).toBe(false);
 	});
 
-	test('F1: Postgres accepts connections only from the API, not from other pods', { tag: '@key' }, async () => {
+	test('F1: Postgres accepts connections only from the API, not from other pods', { tag: ['@key', '@kind'] }, async () => {
 		expect(await reaches('e2e-git', 'postgres.banda.svc.cluster.local', 5432)).toBe(false);
 	});
 });
@@ -52,7 +52,7 @@ test.describe('network', () => {
 test.describe('egress allowlist', () => {
 	const plain = 'file:///opt/e2e/plain.git';
 
-	test('a sandbox reaches a private range SANDBOX_EGRESS_ALLOW covers, and no more once it is empty', async ({ as, startApi }) => {
+	test('a sandbox reaches a private range SANDBOX_EGRESS_ALLOW covers, and no more once it is empty', { tag: '@kind' }, async ({ as, startApi }) => {
 		// The git server stands in for production: a pod, so on a private network.
 		const git = await kube('get', 'pod', 'e2e-git', '-o', 'jsonpath={.status.podIP}');
 		const api = await startApi({ SANDBOX_EGRESS_ALLOW: `${git}/32` }, { namespace: true });
@@ -64,7 +64,7 @@ test.describe('egress allowlist', () => {
 		await expect.poll(() => reaches(t.pod, git, 9418, api.namespace), { timeout: 15_000 }).toBe(false);
 	});
 
-	test('Postgres, Dex, the API’s other ports, other sandboxes and the Kubernetes API stay closed when an allowed range covers them', async ({ as, startApi }) => {
+	test('Postgres, Dex, the API’s other ports, other sandboxes and the Kubernetes API stay closed when an allowed range covers them', { tag: '@kind' }, async ({ as, startApi }) => {
 		const node = await kube('get', 'nodes', '-o', 'jsonpath={.items[0].status.addresses[0].address}');
 		// kind's pods, services and node (in 10/8 on Podman, on kind's Docker network otherwise).
 		const api = await startApi({ SANDBOX_EGRESS_ALLOW: `10.0.0.0/8,${node}/32` }, { namespace: true });

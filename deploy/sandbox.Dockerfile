@@ -13,7 +13,9 @@ COPY internal internal
 COPY gen gen
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /runner ./cmd/runner
 
-FROM debian:trixie-slim AS sandbox
+# Everything but the runner, which changes with every commit: development and the tests build only this (once per
+# version of this file) and put the runner they compile themselves on top. See deploy/dev.sh.
+FROM debian:trixie-slim AS base
 # Bumping it runs `mise run contract` against the new CLI in CI.
 ARG CLAUDE_VERSION=2.1.358
 ENV DISABLE_AUTOUPDATER=1
@@ -39,25 +41,28 @@ RUN curl -fsSL https://mise.run | MISE_VERSION=v$MISE_VERSION MISE_INSTALL_PATH=
 RUN mkdir -p /etc/claude-code \
  && echo '{"cleanupPeriodDays": 3650}' > /etc/claude-code/managed-settings.json
 RUN groupadd -g 1000 banda && useradd -u 1000 -g 1000 -m -d /home/banda banda
-COPY --from=build /runner /usr/local/bin/runner
 USER 1000
 WORKDIR /home/banda
 ENTRYPOINT ["/usr/local/bin/runner"]
 
-# Test image: a fake claude that needs no login (see deploy/fake-claude), and
-# the e2e fixture repos in /opt/e2e/<name>.git, which the e2e git server serves:
+FROM base AS sandbox
+COPY --from=build /runner /usr/local/bin/runner
+
+# Test image: what deploy/fakekube needs, and the e2e fixture repos in /opt/e2e/<name>.git, which the e2e git server serves:
 # plain (a README), setup-fails (its .banda/setup.sh fails), setup-bg (it
 # succeeds, leaving a background process), setup-hold (it waits for
 # ~/e2e-release/setup) and profiles (its .banda/profiles/spec.md replaces the
 # Specification text). Their pre-receive hook can hold a push. A repo URL
 # https://github.com/e2e/<name>.git (and gitlab.com's) is the git server's
 # <name> too, for what only shows for forge repos (the pull request link, and
-# that a push needs a credential: e2e-push).
-FROM sandbox AS fake
-COPY deploy/fake-claude /usr/local/bin/claude
+# that a push needs a credential: e2e-push). deploy/dev.sh adds the runner and
+# the fake claude (deploy/fake-claude); the real one is not in here.
+FROM base AS fake
+USER root
+RUN rm /usr/local/bin/claude \
+ && apt-get update && apt-get install -y --no-install-recommends iproute2 nftables && rm -rf /var/lib/apt/lists/*
 COPY deploy/e2e-push /usr/local/bin/
 COPY deploy/e2e-pre-receive /opt/e2e/pre-receive
-USER root
 RUN repo() { git init -q -b main /tmp/$1 && mkdir -p /tmp/$1/.banda/profiles && printf "$2" > /tmp/$1/.banda/$3 \
    && git -C /tmp/$1 add -A && git -C /tmp/$1 -c user.name=e2e -c user.email=e2e@localhost commit -qm init \
    && git clone -q --bare /tmp/$1 /opt/e2e/$1.git && rm -rf /tmp/$1 && cp /opt/e2e/pre-receive /opt/e2e/$1.git/hooks/; } \

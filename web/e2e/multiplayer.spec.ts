@@ -36,9 +36,9 @@ test('bob’s new thread shows up live on carol’s team board, then its error',
 	const board = carol.team();
 	await board.until(() => true, 'carol’s first board');
 	const t = await bob.create({ repoUrl: repo('setup-fails'), prompt: 'e2e: bob on the board' });
-	const activity = (text: string) => (m: { threads: ThreadInfo[] }) => m.threads.find((x) => x.id === t.id)?.activity?.text.startsWith(text);
-	await board.until(activity('e2e: bob on the board'), 'bob’s thread on the board', 10_000);
-	await board.until(activity('Setup failed'), 'bob’s error on the board', 90_000);
+	const row = (m: { threads: ThreadInfo[] }) => m.threads.find((x) => x.id === t.id);
+	await board.until((m) => row(m)?.title === 'e2e: bob on the board', 'bob’s thread on the board', 10_000);
+	await board.until((m) => row(m)?.activity?.text.startsWith('Setup failed'), 'bob’s error on the board', 90_000);
 	board.stop();
 });
 

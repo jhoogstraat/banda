@@ -183,7 +183,7 @@ test('a thread on a key resumes its session after a pause, gets its conversation
 
 // One node here, so a volume that many nodes can mount at once is a folder of it. Pods of one person on several
 // nodes were rehearsed with NFS (docs/deployment.md "Volumes").
-test('with CLAUDE_VOLUME_STORAGE_CLASS the Claude volume is ReadWriteMany: a login reaches the owner’s threads, and nothing ties their pods to one node', { tag: '@key' }, async ({ as, startApi }) => {
+test('with CLAUDE_VOLUME_STORAGE_CLASS the Claude volume is ReadWriteMany: a login reaches the owner’s threads, and nothing ties their pods to one node', { tag: ['@key', '@kind'] }, async ({ as, startApi }) => {
 	const name = `banda-e2e-shared-${randomBytes(4).toString('hex')}`;
 	const alice = as('alice', await startApi({ CLAUDE_VOLUME_STORAGE_CLASS: name }));
 	const mount = { volumes: [{ name: 'v', hostPath: { path: `/tmp/${name}`, type: 'DirectoryOrCreate' } }] };

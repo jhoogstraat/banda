@@ -30,6 +30,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { openSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import pg from 'pg';
 import {
 	AuthMethod,
 	CreateThreadsRequestSchema,
@@ -63,6 +64,7 @@ const RUN = env('E2E_RUN');
 export const DB = env('E2E_DB');
 export const API_LOG = env('E2E_LOG');
 const DIR = env('E2E_DIR');
+const CONTEXT = env('KUBE_CONTEXT');
 /** The host as sandboxes see it, where the run's APIs listen (host_ip in deploy/dev.sh). */
 export const HOST = env('E2E_HOST');
 
@@ -86,19 +88,25 @@ const run = (cmd: string, args: string[], input?: string) =>
 	});
 
 /** kubectl in the namespace. Only for facts no API exposes. */
-export const kubeIn = (ns: string, ...args: string[]) => run('kubectl', ['--context', 'kind-banda', '-n', ns, ...args]);
+export const kubeIn = (ns: string, ...args: string[]) => run('kubectl', ['--context', CONTEXT, '-n', ns, ...args]);
 /** kubectl in the run's namespace. */
 export const kube = (...args: string[]) => kubeIn(NAMESPACE, ...args);
 /** Creates an object, in the run's namespace if it has one. */
-export const kubeApply = (object: object) => run('kubectl', ['--context', 'kind-banda', '-n', NAMESPACE, 'apply', '-f', '-'], JSON.stringify(object));
+export const kubeApply = (object: object) => run('kubectl', ['--context', CONTEXT, '-n', NAMESPACE, 'apply', '-f', '-'], JSON.stringify(object));
 /** Runs a shell command in a pod of the run's namespace, or of ns. */
 export const kexec = (pod: string, command: string, ns = NAMESPACE) => kubeIn(ns, 'exec', pod, '--', 'sh', '-c', command);
 /** Whether the object exists in the run's namespace. */
 export const exists = (kind: string, name: string) =>
 	kube('get', kind, name, '--ignore-not-found', '-o', 'name').then((out) => out.trim() !== '');
-/** A query on the run's database, rows as lines of |-separated values. Only for facts no API exposes. */
-export const sql = (query: string, db = DB) =>
-	run('kubectl', ['--context', 'kind-banda', '-n', 'banda', 'exec', 'postgres-0', '--', 'psql', '-U', 'banda', '-d', db, '-tAc', query]).then((s) => s.trim());
+const pools = new Map<string, pg.Pool>();
+const asText = { getTypeParser: () => (v: unknown) => v }; // values as Postgres writes them
+/** A query on the run's database, rows as lines of |-separated values, as psql -tA has them. Only for facts no API exposes. */
+export async function sql(query: string, db = DB): Promise<string> {
+	// Few connections and not for long: a test may drop the database, which ends them.
+	if (!pools.has(db)) pools.set(db, new pg.Pool({ connectionString: `${env('E2E_PG')}/${db}`, max: 2, idleTimeoutMillis: 1000, allowExitOnIdle: true }).on('error', () => {}));
+	const results = [await pools.get(db)!.query({ text: query, rowMode: 'array', types: asText as never })].flat() as unknown as { rows: (string | null)[][] }[];
+	return results.flatMap((r) => r.rows.map((row) => row.map((v) => v ?? '').join('|'))).join('\n').trim();
+}
 
 /** A pod as Kubernetes has it. */
 export const getPod = async (name: string, ns = NAMESPACE) => JSON.parse(await kubeIn(ns, 'get', 'pod', name, '-o', 'json'));
@@ -672,7 +680,7 @@ export class Api {
 
 	async start() {
 		const port = Number(new URL(this.url || 'http://x').port) || (await freePort());
-		await run('../deploy/dev.sh', ['host-api', this.namespace, String(port)]); // its sandboxes may reach it (the chart's policies)
+		if (env('E2E_WORLD') === 'kind') await run('../deploy/dev.sh', ['host-api', this.namespace, String(port)]); // its sandboxes may reach it (the chart's policies)
 		this.url = `http://localhost:${port}`;
 		this.log = `${DIR}/api-${port}.log`;
 		const out = openSync(this.log, 'a');

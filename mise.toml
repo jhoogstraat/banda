@@ -33,8 +33,12 @@ description = "Start the local stack: Podman machine, kind cluster, Dex, web and
 run = "deploy/dev.sh up"
 
 [tasks.e2e]
-description = "End-to-end suite (web/e2e, Playwright) with the fake agent, in a namespace and database of its own; args go to Playwright"
+description = "End-to-end suite (web/e2e, Playwright) with the fake agent, in three small containers of its own; args go to Playwright"
 run = "deploy/dev.sh e2e"
+
+[tasks.e2e-kind]
+description = "The same suite against the real cluster (kind), with the tests that need one (-- --grep @kind runs only those)"
+run = "deploy/dev.sh e2e-kind"
 
 [tasks.down]
 description = "Stop the API, web and the kind node (the shared Podman machine keeps running)"
@@ -45,8 +49,8 @@ description = "Dev only: delete sandboxes (and volumes) of threads untouched for
 run = "deploy/dev.sh clean"
 
 [tasks.test]
-description = "Go unit tests"
-run = "go test ./..."
+description = "Go unit tests, with a throwaway Postgres (or TEST_DATABASE_URL); args go to go test"
+run = "deploy/dev.sh test"
 
 [tasks.check]
 description = "What CI checks without a cluster: Go, web, proto, chart and workflows (mise run mobile-check has the phone app's)"
@@ -151,13 +155,11 @@ for k in base kind example; do kubectl kustomize --enable-helm deploy/kustomize/
 """
 
 [tasks.contract]
-description = "Contract tests (cmd/runner/contract_test.go): the runner against the real pinned claude in the sandbox image, offline, against a fake Messages API; args go to the test binary"
+description = "Contract tests (cmd/runner/contract_test.go): the runner against the real pinned claude of the sandbox image, offline, against a fake Messages API; args go to the test binary"
 run = """
 set -e
 c=${CONTAINER:-podman}
-i=${CONTRACT_IMAGE:-localhost/banda-sandbox:contract}
-# CONTRACT_IMAGE is built already (CI).
-[ -n "${CONTRACT_IMAGE:-}" ] || $c build -q -f deploy/sandbox.Dockerfile --target sandbox -t "$i" . >/dev/null
+i=${CONTRACT_IMAGE:-$(deploy/dev.sh base base)} # CONTRACT_IMAGE is built already (CI)
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 CGO_ENABLED=0 GOOS=linux GOARCH=$($c image inspect "$i" | jq -r '.[0].Architecture') go test -c -tags contract -o "$d/runner.test" ./cmd/runner
