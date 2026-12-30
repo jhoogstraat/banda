@@ -16,10 +16,10 @@ import (
 	"github.com/jhoogstraat/banda/internal/store/storetest"
 )
 
-// testDB is an empty database, see storetest.URL.
+// testDB is an empty database, see storetest.Empty.
 func testDB(t *testing.T) *pgxpool.Pool {
 	t.Parallel()
-	db, err := pool(context.Background(), storetest.URL(t))
+	db, err := pool(context.Background(), storetest.Empty(t))
 	if err != nil {
 		t.Fatal(err)
 	}

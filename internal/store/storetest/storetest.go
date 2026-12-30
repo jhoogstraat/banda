@@ -1,4 +1,4 @@
-// Package storetest gives tests an empty database of their own.
+// Package storetest gives tests a database of their own.
 package storetest
 
 import (
@@ -13,9 +13,15 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// URL makes an empty database on TEST_DATABASE_URL and drops it after the test. Without that variable it
+// Empty makes an empty database on TEST_DATABASE_URL and drops it after the test. Without that variable it
 // uses the dev Postgres, and skips the test when that isn't running.
-func URL(t *testing.T) string {
+func Empty(t *testing.T) string { return database(t, false) }
+
+// URL is a database that store.Open brings up to date: a copy of the server's banda_schema, which `mise run test`
+// makes with all migrations applied (schema in deploy/dev.sh), or an empty one on a server without.
+func URL(t *testing.T) string { return database(t, true) }
+
+func database(t *testing.T, schema bool) string {
 	t.Helper()
 	server, missing := os.Getenv("TEST_DATABASE_URL"), t.Fatalf
 	if server == "" {
@@ -29,10 +35,20 @@ func URL(t *testing.T) string {
 	}
 	t.Cleanup(func() { admin.Close(context.Background()) })
 	name := "banda_test_" + strings.ToLower(rand.Text())
-	if _, err := admin.Exec(context.Background(), "CREATE DATABASE "+name); err != nil {
+	var throwaway bool // `mise run test` made it, and drops all of it
+	if err := admin.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_database WHERE datname = 'banda_schema')").Scan(&throwaway); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { admin.Exec(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)") })
+	create := "CREATE DATABASE " + name
+	if throwaway && schema {
+		create += " TEMPLATE banda_schema STRATEGY FILE_COPY"
+	}
+	if _, err := admin.Exec(context.Background(), create); err != nil {
+		t.Fatal(err)
+	}
+	if !throwaway {
+		t.Cleanup(func() { admin.Exec(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)") })
+	}
 	u, err := url.Parse(server)
 	if err != nil {
 		t.Fatal(err)

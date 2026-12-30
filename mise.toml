@@ -56,23 +56,38 @@ description = "Go unit tests, with a throwaway Postgres (or TEST_DATABASE_URL), 
 run = "deploy/dev.sh test"
 
 [tasks.check]
-description = "What CI checks without a cluster: Go, web, proto, chart and workflows (mise run mobile-check has the phone app's)"
+description = "What CI checks without a cluster, side by side: Go, web, proto, chart and workflows (mise run mobile-check has the phone app's)"
+depends = ["test", "vet", "web-check", "proto-check", "chart-check"]
+run = "actionlint"
+
+[tasks.vet]
+description = "go vet, for what only the contract tests and only Linux build too"
+run = """
+set -e
+go vet ./...
+go vet -tags contract ./cmd/runner
+[ "$(uname)" = Linux ] || GOOS=linux go vet ./cmd/runner ./deploy/fakekube
+"""
+
+[tasks.web-check]
+description = "Check the web app: types and the scripts next to its modules (*.check.ts)"
 run = """
 set -e
 [ -d web/node_modules ] || pnpm -C web install --frozen-lockfile
-go vet ./... && go vet -tags contract ./cmd/runner
-[ "$(uname)" = Linux ] || GOOS=linux go vet ./cmd/runner ./deploy/fakekube # what only Linux builds
-mise run test
-pnpm -C web check
-for f in $(find web/src -name '*.check.ts'); do node "$f"; done
+pnpm -C web check & types=$!
+find web/src -name '*.check.ts' -print0 | xargs -0 -n1 -P4 node
+wait $types
+"""
+
+[tasks.proto-check]
+description = "Lint proto/, and that a breaking change since the last release has another number (Contract in the proto)"
+run = """
+set -e
 buf lint
-# A breaking change since the last release needs another number (Contract in the proto).
 tag=$(git tag -l 'v*' --sort=-v:refname | head -1)
 if ! buf breaking --against "$(git rev-parse --git-common-dir)#tag=$tag" >/dev/null && git show "$tag:proto/banda/v1/banda.proto" | grep -qF "$(grep 'CONTRACT_CURRENT =' proto/banda/v1/banda.proto)"; then
 	echo "proto/ broke with $tag: raise CONTRACT_CURRENT" && exit 1
 fi
-mise run chart-check
-actionlint
 """
 
 [tasks.gen]

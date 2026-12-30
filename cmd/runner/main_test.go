@@ -22,6 +22,10 @@ func TestMain(m *testing.M) {
 		os.Unsetenv(name)
 	}
 	os.Setenv("HOME", home)
+	// Git's housekeeping after each commit and fetch is two processes more.
+	os.Setenv("GIT_CONFIG_COUNT", "1")
+	os.Setenv("GIT_CONFIG_KEY_0", "maintenance.auto")
+	os.Setenv("GIT_CONFIG_VALUE_0", "false")
 	work, ids.dir = filepath.Join(home, "work"), "" // set from the environment before TestMain
 	code := m.Run()
 	os.RemoveAll(home)

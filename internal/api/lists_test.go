@@ -80,7 +80,7 @@ func (c *merged) differs(t *testing.T, s *Service, w list) string {
 
 func eventually(t *testing.T, what func() string) {
 	t.Helper()
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		bad := what()
 		if bad == "" {
 			return

@@ -64,6 +64,8 @@ export const NAMESPACE = env('E2E_NAMESPACE');
 const RUN = env('E2E_RUN');
 export const DB = env('E2E_DB');
 export const API_LOG = env('E2E_LOG');
+/** A database with the schema, to make others of (schema in deploy/dev.sh). */
+const SCHEMA = env('E2E_SCHEMA');
 const DIR = env('E2E_DIR');
 const CONTEXT = env('KUBE_CONTEXT');
 /** The host as sandboxes see it, where the run's APIs listen (host_ip in deploy/dev.sh). */
@@ -100,23 +102,25 @@ export const kubeApply = (object: object) => run('kubectl', ['--context', CONTEX
  */
 export const kexec = async (pod: string, command: string, ns = NAMESPACE) =>
 	(await cluster.exec(ns, pod, command)) ?? kubeIn(ns, 'exec', pod, '--', 'sh', '-c', command);
-/** Whether the object exists in the run's namespace. */
-export async function exists(kind: string, name: string) {
-	const o = await cluster.read(NAMESPACE, kind, name);
-	return o === undefined ? (await kube('get', kind, name, '--ignore-not-found', '-o', 'name')).trim() !== '' : !!o;
+/** An object as Kubernetes has it, null if there is none. */
+async function find(kind: string, name: string, ns = NAMESPACE) {
+	const o = await cluster.read(ns, kind, name);
+	return o === undefined ? JSON.parse((await kubeIn(ns, 'get', kind, name, '--ignore-not-found', '-o', 'json')) || 'null') : o;
 }
+/** Whether the object exists in the run's namespace. */
+export const exists = async (kind: string, name: string) => !!(await find(kind, name));
 const pools = new Map<string, pg.Pool>();
 const asText = { getTypeParser: () => (v: unknown) => v }; // values as Postgres writes them
 /** A query on the run's database, rows as lines of |-separated values, as psql -tA has them. Only for facts no API exposes. */
 export async function sql(query: string, db = DB): Promise<string> {
-	// Few connections and not for long: a test may drop the database, which ends them.
-	if (!pools.has(db)) pools.set(db, new pg.Pool({ connectionString: `${env('E2E_PG')}/${db}`, max: 2, idleTimeoutMillis: 1000, allowExitOnIdle: true }).on('error', () => {}));
+	// Few connections. A test may drop the database, which ends them.
+	if (!pools.has(db)) pools.set(db, new pg.Pool({ connectionString: `${env('E2E_PG')}/${db}`, max: 2, allowExitOnIdle: true }).on('error', () => {}));
 	const results = [await pools.get(db)!.query({ text: query, rowMode: 'array', types: asText as never })].flat() as unknown as { rows: (string | null)[][] }[];
 	return results.flatMap((r) => r.rows.map((row) => row.map((v) => v ?? '').join('|'))).join('\n').trim();
 }
 
-/** A pod as Kubernetes has it. */
-export const getPod = async (name: string, ns = NAMESPACE) => (await cluster.read(ns, 'pod', name)) ?? JSON.parse(await kubeIn(ns, 'get', 'pod', name, '-o', 'json'));
+/** A pod as Kubernetes has it, null if there is none. */
+export const getPod = (name: string, ns = NAMESPACE) => find('pod', name, ns);
 /** The runner token of a thread's or login environment's pod. */
 export const runnerToken = (pod: string, ns = NAMESPACE) => kexec(pod, 'printf %s "$BANDA_RUNNER_TOKEN"', ns);
 
@@ -164,18 +168,6 @@ export function listen<T>(open: (signal: AbortSignal) => AsyncIterable<T>) {
 				timeout
 			)
 	};
-}
-
-/** Everything a server stream sends within ms, or its error. */
-export async function collect<T>(open: (signal: AbortSignal) => AsyncIterable<T>, ms = 4000): Promise<T[]> {
-	const got: T[] = [];
-	const signal = AbortSignal.timeout(ms);
-	try {
-		for await (const m of open(signal)) got.push(m);
-	} catch (e) {
-		if (!signal.aborted) throw e;
-	}
-	return got;
 }
 
 /** One line per event, for failure messages. */
@@ -537,19 +529,21 @@ export class Thread {
 		).then((r) => r.diff);
 	}
 
-	/** Waits until the thread's pod runs and isn't terminating. It may not exist yet: expect.poll gives up when kubectl
-	 *  says NotFound, so this polls with until. */
+	/** Waits until the thread's pod runs and isn't terminating. */
 	podRunning(timeout = 120_000) {
-		const phase = () => kube('get', 'pod', this.pod, '--ignore-not-found', '-o', 'jsonpath={.status.phase}{.metadata.deletionTimestamp}');
-		return until(async () => (await phase()) === 'Running', async () => `pod ${this.pod} to run, is ${(await phase()) || 'absent'}`, timeout);
+		const phase = async () => {
+			const pod = await getPod(this.pod);
+			return pod ? `${pod.status.phase}${pod.metadata.deletionTimestamp ?? ''}` : 'absent';
+		};
+		return until(async () => (await phase()) === 'Running', async () => `pod ${this.pod} to run, is ${await phase()}`, timeout);
 	}
 
 	/** How often its container was restarted. Read last: until then a crash loop had the whole test to show. */
-	restarts = async () => Number(await kube('get', 'pod', this.pod, '-o', 'jsonpath={.status.containerStatuses[0].restartCount}'));
+	restarts = async (): Promise<number> => (await getPod(this.pod)).status.containerStatuses[0].restartCount;
 
 	/** Waits until the thread's pod is gone (suspended or deleted). */
 	podGone() {
-		return kube('wait', '--for=delete', `pod/${this.pod}`, '--timeout=90s');
+		return until(async () => !(await getPod(this.pod)), () => `pod ${this.pod} to be gone`, 90_000);
 	}
 
 	/** Runs command in the thread's terminal and returns its output. */
@@ -585,15 +579,11 @@ export class Thread {
 
 	/** Holds pushes of the thread's branch at the git server until releasePush (deploy/e2e-pre-receive). */
 	async holdPush() {
-		await kexec('e2e-git', `mkdir -p git-hold && touch git-hold/${await this.holdName()}`);
+		await kexec('e2e-git', `mkdir -p git-hold/${(await this.get()).branch}`);
 	}
 
 	async releasePush() {
-		await kexec('e2e-git', `rm -f git-hold/${await this.holdName()}`);
-	}
-
-	private async holdName() {
-		return (await this.get()).branch.replaceAll('/', '_');
+		await kexec('e2e-git', `rmdir git-hold/${(await this.get()).branch}`);
 	}
 
 	/** Runs git on origin, the git server's copy of the repo (default plain). */
@@ -751,14 +741,12 @@ type Fixtures = {
 export const test = base.extend<Fixtures>({
 	startApi: async ({}, use) => {
 		const apis: Api[] = [];
-		const dbs: string[] = [];
 		const namespaces: string[] = [];
 		await use(async (env = {}, opts = {}) => {
 			let db = DB;
 			if (!opts.sharedDatabase) {
 				db = `${DB}_${randomBytes(3).toString('hex')}`;
-				await sql(`CREATE DATABASE ${db} OWNER banda_api`);
-				dbs.push(db);
+				await sql(`CREATE DATABASE ${db} OWNER banda_api TEMPLATE ${SCHEMA}`); // it goes with the run
 			}
 			const url = `${process.env.DATABASE_URL!.replace(/\/[^/?]*(\?.*)?$/, `/${db}`)}${opts.query ? `?${opts.query}` : ''}`;
 			env = { DATABASE_URL: url, ...env };
@@ -776,7 +764,6 @@ export const test = base.extend<Fixtures>({
 			return api;
 		});
 		await Promise.all(apis.map((a) => a.stop()));
-		for (const db of dbs) sql(`DROP DATABASE ${db} WITH (FORCE)`).catch(() => {}); // nothing waits for it, and the run's end drops what is left
 		for (const ns of namespaces) await kubeIn(ns, 'delete', 'namespace', ns, '--wait=false');
 	},
 	// Depends on startApi, so it tears down first, while the test's own APIs still run.

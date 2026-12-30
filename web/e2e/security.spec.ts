@@ -22,7 +22,7 @@ test.describe('network', () => {
 		const alice = as('alice');
 		const [a, b] = await Promise.all([alice.ready(), as('bob').ready()]);
 		await b.say('start the preview');
-		await expect.poll(() => kexec(b.pod, 'curl -s localhost:5173/'), { timeout: 30_000 }).toContain('e2e-preview-page');
+		await expect.poll(() => kexec(b.pod, 'curl -s localhost:5173/ || true'), { timeout: 30_000 }).toContain('e2e-preview-page');
 		const bIP = await kube('get', 'pod', b.pod, '-o', 'jsonpath={.status.podIP}');
 		const node = await kube('get', 'nodes', '-o', 'jsonpath={.items[0].status.addresses[0].address}');
 		const kubeAPI = new URL(await kube('config', 'view', '--minify', '-o', 'jsonpath={.clusters[0].cluster.server}')).port;
@@ -75,7 +75,7 @@ test.describe('egress allowlist', () => {
 		const alice = as('alice', api);
 		const [a, b] = await Promise.all([alice.ready({ repoUrl: plain }), alice.ready({ repoUrl: plain })]);
 		await b.say('start the preview');
-		await expect.poll(() => kexec(b.pod, 'curl -s localhost:5173/', ns), { timeout: 30_000 }).toContain('e2e-preview-page');
+		await expect.poll(() => kexec(b.pod, 'curl -s localhost:5173/ || true', ns), { timeout: 30_000 }).toContain('e2e-preview-page');
 		await expect.poll(() => kexec('banda-api', 'curl -s -o /dev/null -o /dev/null -w %{http_code} localhost:8787 localhost:8788', ns).catch(() => ''), { timeout: 30_000 }).toBe('200200');
 		const ip = (pod: string) => kubeIn(ns, 'get', 'pod', pod, '-o', 'jsonpath={.status.podIP}');
 		const [apiIP, bIP] = [await ip('banda-api'), await ip(b.pod)];
