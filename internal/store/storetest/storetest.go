@@ -7,10 +7,18 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	adminOnce      sync.Once
+	adminPool      *pgxpool.Pool
+	adminThrowaway bool
+	adminErr       error
 )
 
 // Empty makes an empty database on TEST_DATABASE_URL and drops it after the test. Without that variable it
@@ -27,27 +35,40 @@ func database(t *testing.T, schema bool) string {
 	if server == "" {
 		server, missing = "postgres://banda:banda@localhost:5432/banda", t.Skipf
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	admin, err := pgx.Connect(ctx, server)
-	if err != nil {
-		missing("no Postgres at %s: %v", server, err)
+	adminOnce.Do(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		cfg, err := pgxpool.ParseConfig(server)
+		if err != nil {
+			adminErr = err
+			return
+		}
+		cfg.MaxConns = 8
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			adminErr = err
+			return
+		}
+		if err := pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_database WHERE datname = 'banda_schema')").Scan(&adminThrowaway); err != nil {
+			pool.Close()
+			adminErr = err
+			return
+		}
+		adminPool = pool
+	})
+	if adminErr != nil {
+		missing("no Postgres at %s: %v", server, adminErr)
 	}
-	t.Cleanup(func() { admin.Close(context.Background()) })
 	name := "banda_test_" + strings.ToLower(rand.Text())
-	var throwaway bool // `mise run test` made it, and drops all of it
-	if err := admin.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_database WHERE datname = 'banda_schema')").Scan(&throwaway); err != nil {
-		t.Fatal(err)
-	}
 	create := "CREATE DATABASE " + name
-	if throwaway && schema {
-		create += " TEMPLATE banda_schema STRATEGY FILE_COPY"
+	if adminThrowaway && schema {
+		create += " TEMPLATE banda_schema"
 	}
-	if _, err := admin.Exec(context.Background(), create); err != nil {
+	if _, err := adminPool.Exec(context.Background(), create); err != nil {
 		t.Fatal(err)
 	}
-	if !throwaway {
-		t.Cleanup(func() { admin.Exec(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)") })
+	if !adminThrowaway {
+		t.Cleanup(func() { adminPool.Exec(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)") })
 	}
 	u, err := url.Parse(server)
 	if err != nil {

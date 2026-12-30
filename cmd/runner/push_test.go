@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -41,6 +42,12 @@ func TestRefused(t *testing.T) {
 	}
 }
 
+var (
+	checkoutTemplateOnce sync.Once
+	checkoutTemplateDir  string
+	checkoutTemplateErr  error
+)
+
 // checkoutOf makes an origin with one commit on main and a checkout of it on
 // branch banda/x, and points the runner at that. git runs git in the checkout.
 func checkoutOf(t *testing.T) (origin string, git func(args ...string) string) {
@@ -49,11 +56,63 @@ func checkoutOf(t *testing.T) (origin string, git func(args ...string) string) {
 		"HOME": t.TempDir(), "TMPDIR": t.TempDir()} {
 		t.Setenv(k, v)
 	}
+	checkoutTemplateOnce.Do(func() {
+		checkoutTemplateDir, checkoutTemplateErr = os.MkdirTemp(runnerTestHome, "checkout-tpl-")
+		if checkoutTemplateErr != nil {
+			return
+		}
+		tplOrigin := filepath.Join(checkoutTemplateDir, "origin.git")
+		tplWork := filepath.Join(checkoutTemplateDir, "work")
+		if err := os.Mkdir(tplWork, 0o755); err != nil {
+			checkoutTemplateErr = err
+			return
+		}
+		for _, args := range [][]string{
+			{"init", "-q", "--bare", "-b", "main", tplOrigin},
+			{"clone", "-q", tplOrigin, "."},
+		} {
+			if out, err := exec.Command("git", append([]string{"-C", tplWork}, args...)...).CombinedOutput(); err != nil {
+				checkoutTemplateErr = os.ErrInvalid
+				t.Fatalf("template git %v: %v: %s", args, err, out)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(tplWork, "a"), []byte("a"), 0o644); err != nil {
+			checkoutTemplateErr = err
+			return
+		}
+		for _, args := range [][]string{
+			{"add", "-A"},
+			{"commit", "-qm", "base"},
+			{"push", "-q", "origin", "HEAD:main"},
+			{"fetch", "-q"},
+			{"switch", "-q", "-c", "banda/x"},
+		} {
+			if out, err := exec.Command("git", append([]string{"-C", tplWork}, args...)...).CombinedOutput(); err != nil {
+				checkoutTemplateErr = err
+				t.Fatalf("template git %v: %v: %s", args, err, out)
+			}
+		}
+	})
+	if checkoutTemplateErr != nil {
+		t.Fatalf("checkout template: %v", checkoutTemplateErr)
+	}
 	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(checkoutTemplateDir)); err != nil {
+		t.Fatalf("copy checkout template: %v", err)
+	}
 	origin = filepath.Join(dir, "origin.git")
 	oldWork, oldBase, oldRepo := work, base, repoURL
 	t.Cleanup(func() { work, base, repoURL = oldWork, oldBase, oldRepo })
 	work, base, repoURL = filepath.Join(dir, "work"), "origin/main", origin
+	cfgPath := filepath.Join(work, ".git", "config")
+	cfgBytes, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldOrigin := filepath.Join(checkoutTemplateDir, "origin.git")
+	if err := os.WriteFile(cfgPath, []byte(strings.ReplaceAll(string(cfgBytes), oldOrigin, origin)), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("BANDA_REPO_URL", origin)
 	t.Setenv("BANDA_BRANCH", "banda/x")
 	t.Setenv("BANDA_BASE_BRANCH", "main")
@@ -65,15 +124,6 @@ func checkoutOf(t *testing.T) (origin string, git func(args ...string) string) {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	os.Mkdir(work, 0o755)
-	git("init", "-q", "--bare", "-b", "main", origin)
-	git("clone", "-q", origin, ".")
-	write(t, "a", "a")
-	git("add", "-A")
-	git("commit", "-qm", "base")
-	git("push", "-q", "origin", "HEAD:main")
-	git("fetch", "-q")
-	git("switch", "-q", "-c", "banda/x")
 	return origin, git
 }
 

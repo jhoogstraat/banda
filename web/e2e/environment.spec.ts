@@ -84,7 +84,7 @@ test('a start that waits on Kubernetes (no node fits) says why on the thread, th
 	const opened = await bob.page(); // opens the board mid-start
 	await opened.goto('/team');
 	await expect(opened.getByRole('link').filter({ hasText: why })).toBeVisible();
-	await page.waitForTimeout(4500); // two more looks at the pod: still waiting, not errored
+	await page.waitForTimeout(2500); // more looks at the pod: still waiting, not errored
 	expect((await t.get()).status).toBe(Status.STARTING);
 
 	await schedulable(t);

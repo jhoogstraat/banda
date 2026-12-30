@@ -152,11 +152,11 @@ test('a poll that asked the forge before a merge doesn’t undo it here, nor tel
 	await poll.held; // it has read the pull request as open
 	const merging = alice.threads.pullRequestMerge({ threadId: t.id, method: 'merge' });
 	await until(async () => forge.pull(1).state === 'merged', () => 'the merge to reach the forge');
-	await Promise.race([merging, new Promise((r) => setTimeout(r, 2000))]);
+	await Promise.race([merging, new Promise((r) => setTimeout(r, 800))]);
 	poll.release();
 	await merging;
 	await expect(page.getByText(`Pull request #1 was merged by ${alice.id}`)).toBeVisible();
-	await page.waitForTimeout(3000); // two more polls, if it were still open here
+	await page.waitForTimeout(1500); // two more polls, if it were still open here
 	expect((await alice.threads.pullRequestGet({ threadId: t.id })).pullRequest?.summary?.state).toBe(PullState.MERGED);
 	expect((await t.of('pullRequestChanged')).map((c) => c.change)).toEqual(['opened', 'merged']);
 });

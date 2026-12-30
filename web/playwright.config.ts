@@ -28,7 +28,7 @@ export default defineConfig({
 		// Chromium's new headless: the default headless shell denies notifications whatever the permission. First, as its
 		// waits are the longest: tests with a browser of their own would else come last, with all other workers idle. On
 		// few workers, as each starts anew for the other tests.
-		{ name: 'push', testMatch: 'push.spec.ts', use: { channel: 'chromium' }, workers: 3 },
+		{ name: 'push', testMatch: 'push.spec.ts', use: { channel: 'chromium' }, workers: 4 },
 		{ name: 'e2e', testIgnore: 'push.spec.ts' }
 	]
 });

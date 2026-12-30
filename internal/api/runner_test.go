@@ -577,7 +577,7 @@ func TestChangesDoNotDeadlock(t *testing.T) {
 			})
 		}
 	}
-	wg.Go(func() { time.Sleep(time.Second); runners[1].close(); s.lost(ctx, id(1), runners[1]) })
+	wg.Go(func() { time.Sleep(50 * time.Millisecond); runners[1].close(); s.lost(ctx, id(1), runners[1]) })
 	done := make(chan struct{})
 	go func() { wg.Wait(); close(done) }()
 	select {

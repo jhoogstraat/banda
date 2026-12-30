@@ -227,7 +227,7 @@ func client(t *testing.T, s *Service, user string) bandav1connect.ThreadServiceC
 // everyone, for the viewer alone, and at the latest with the keepalive.
 func TestWatchThreadSendsTheThread(t *testing.T) {
 	s := testService(t, nil)
-	s.Keepalive = 500 * time.Millisecond
+	s.Keepalive = 50 * time.Millisecond
 	put(t, s, store.Thread{ID: "t", Title: "Old", State: thread.State{Status: thread.AwaitingInput}})
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()

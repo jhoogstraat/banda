@@ -67,7 +67,7 @@ test('the sidebar’s inbox and the team board catch up after losing the API', a
 // Ingress controllers cut a stream that says nothing for their read timeout (60 s for ingress-nginx): every server
 // stream sends a keepalive (every 25 s; here every second) that the clients skip.
 test('quiet streams get keepalives, and the pages ignore them', async ({ as, startApi }) => {
-	const api = await startApi({ TEST_KEEPALIVE_EVERY: '1s' });
+	const api = await startApi({ TEST_KEEPALIVE_EVERY: '250ms' });
 	const alice = as('alice', api);
 	const t = await alice.ready({ prompt: 'e2e: quiet' });
 	const keepalive = async <T>(name: string, open: (signal: AbortSignal) => AsyncIterable<T>, ok: (m: T) => boolean) => {
@@ -84,7 +84,7 @@ test('quiet streams get keepalives, and the pages ignore them', async ({ as, sta
 
 	const page = await t.open();
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
-	await page.waitForTimeout(3000);
+	await page.waitForTimeout(800);
 	await expect(page.getByText('Created hello1.txt')).toBeVisible();
 	await expect(page.getByRole('link', { name: /e2e: quiet/ }).first()).toBeVisible();
 	await expect(page.getByText(/offline|reconnecting/i)).toHaveCount(0);
@@ -135,6 +135,6 @@ test('after an update: an open tab reloads into the new app and comes back, with
 	await page.goto('/team');
 	await expect(page.getByRole('link', { name: /^Sign in/ })).toBeVisible();
 	const before = loads.length;
-	await page.waitForTimeout(1500);
+	await page.waitForTimeout(600);
 	expect(loads.slice(before)).toEqual([]);
 });

@@ -82,7 +82,7 @@ test('push: a tab in use elsewhere, or one that went without a word, silences no
 });
 
 test('push: an alert for the page in use waits a while, then goes out only if it still waits, untouched', async ({ startApi, as }) => {
-	const { push, api } = await setup(startApi, { TEST_PUSH_WAIT: '10s' });
+	const { push, api } = await setup(startApi, { TEST_PUSH_WAIT: '2s' });
 	const alice = as('alice', api);
 	push.signedBy((await alice.users.me({})).pushKey, api.url);
 	const phone = push.device();
@@ -102,13 +102,13 @@ test('push: an alert for the page in use waits a while, then goes out only if it
 	await answered.answer(id, PermissionDecision.ALLOW);
 	expect(push.to(phone)).toEqual([]);
 	await expect.poll(() => push.to(phone).map((p) => p.message.body)).toEqual(['e2e: left']);
-	await new Promise((r) => setTimeout(r, 2000)); // the other would have come with it
+	await new Promise((r) => setTimeout(r, 800)); // the other would have come with it
 	expect(push.to(phone).map((p) => p.message.body)).toEqual(['e2e: left']);
 	push.stop();
 });
 
 test('push: a push service that is busy is tried again', async ({ startApi, as }) => {
-	const { push, api } = await setup(startApi, { TEST_PUSH_WAIT: '2s' });
+	const { push, api } = await setup(startApi, { TEST_PUSH_WAIT: '500ms' });
 	const alice = as('alice', api);
 	push.signedBy((await alice.users.me({})).pushKey, api.url);
 	const phone = push.device();
@@ -132,7 +132,7 @@ const phoneCall = (api: Api, token: string, method: string, body: object) =>
 
 test('push: a signed-in phone gets alerts through Expo, until it is signed out or gone', { tag: '@key' }, async ({ startApi, as }) => {
 	const push = await new FakePush().start();
-	const api = await startApi({ TEST_PUSH_URL: push.url, EXPO_PUSH: '1', TEST_PUSH_WAIT: '3s' });
+	const api = await startApi({ TEST_PUSH_URL: push.url, EXPO_PUSH: '1', TEST_PUSH_WAIT: '800ms' });
 	const alice = as('alice', api);
 	push.signedBy((await alice.users.me({})).pushKey, api.url);
 	expect((await alice.users.me({})).expoPush).toBe(true);

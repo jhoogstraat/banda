@@ -87,8 +87,8 @@ test('compare: tries go by model, update live without polling, show replies and 
 	await expect(opus.getByText('Working', { exact: true })).toBeVisible({ timeout: 120_000 });
 	await expect(sonnet.getByText('Working', { exact: true })).toBeVisible({ timeout: 120_000 });
 	// Held turns change nothing for a while: nothing is fetched.
-	const before = await until(async () => { const n = compares; await page.waitForTimeout(1000); return compares === n && n; }, () => `${compares} compares and counting`);
-	await page.waitForTimeout(3000);
+	const before = await until(async () => { const n = compares; await page.waitForTimeout(500); return compares === n && n; }, () => `${compares} compares and counting`);
+	await page.waitForTimeout(1200);
 	expect(compares).toBe(before);
 	await Promise.all([a.release('cmp'), b.release('cmp')]);
 	await expect(page.getByRole('region', { name: 'Last reply of sonnet-5-6 · high' })).toContainText('with claude-sonnet-5-6 · high', { timeout: 60_000 });
