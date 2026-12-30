@@ -336,3 +336,5 @@ Two alerts come with `prometheusRule`: `BandaInternalErrors`, when there was one
 ## Releases
 
 A tag `v1.2.3` (`.github/workflows/release.yml`) builds both images for amd64 and arm64 and pushes them as `ghcr.io/<owner>/banda-api` and `banda-sandbox` with the tags `1.2.3`, `1.2` and `latest`, pushes the chart to `oci://ghcr.io/<owner>/charts/banda`, and creates a GitHub release with the chart and `banda.yaml`.
+
+Afterwards name the new version in `deploy/kustomize/example`. A release that needs a new phone app publishes it (`mise run mobile-publish`, from the tag) once the team's server runs the release, not before: each works only with its own.

@@ -4,7 +4,7 @@ What is left before Banda runs fully, measured against "What done looks like" in
 
 ## Where we are
 
-1.1.0 is released and in production. Everything v1 needs is built and covered by the e2e suite with a fake agent. Open is what those tests can't show: that the real thing behaves like the fakes. The boxes below are what nobody has written down as seen for real. Tick off what production has shown since.
+1.2.0 is released and in production. Everything v1 needs is built and covered by the e2e suite with a fake agent. Open is what those tests can't show: that the real thing behaves like the fakes. The boxes below are what nobody has written down as seen for real. Tick off what production has shown since.
 
 | Vision goal | Left |
 |---|---|
@@ -61,7 +61,6 @@ Done when one page, [Install](docs/deployment.md#install), takes an empty cluste
 
 - [ ] Private vulnerability reporting is on (SECURITY.md points to it).
 - [ ] The GHCR packages `banda-api`, `banda-sandbox` and `charts/banda` are public (GHCR creates them private), and `helm install` from the README works on a fresh cluster.
-- [ ] `deploy/kustomize/example` names the images of the latest release.
 
 ## Later
 
