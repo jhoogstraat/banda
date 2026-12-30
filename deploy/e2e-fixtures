@@ -1,0 +1,28 @@
+#!/bin/sh
+# e2e-fixtures <folder>: makes the e2e fixture repos there, <name>.git, which the e2e git server serves: plain (a README),
+# setup-fails (its .banda/setup.sh fails), setup-bg (it succeeds, leaving a background process), setup-hold (it waits for
+# ~/e2e-release/setup), profiles (its .banda/profiles/spec.md replaces the Specification text) and readonly (plain,
+# refusing pushes). The hook e2e-pre-receive, next to this script, can hold a push.
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$1" && cd "$1"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=e2e GIT_AUTHOR_EMAIL=e2e@localhost GIT_COMMITTER_NAME=e2e GIT_COMMITTER_EMAIL=e2e@localhost
+repo() { # <name> <content> <file in .banda>
+	git init -q -b main "$tmp/$1"
+	mkdir -p "$tmp/$1/.banda/profiles"
+	# shellcheck disable=SC2059
+	printf "$2" >"$tmp/$1/.banda/$3"
+	git -C "$tmp/$1" add -A
+	git -C "$tmp/$1" commit -qm init
+	git clone -q --bare "$tmp/$1" "$1.git"
+	install -m 755 "$here/e2e-pre-receive" "$1.git/hooks/pre-receive"
+	[ "$1" = readonly ] || git --git-dir="$1.git" config daemon.receivepack true
+}
+repo plain 'Hello World!\n' ../README
+repo readonly 'Hello World!\n' ../README
+repo setup-fails 'echo "setup sees $E2E_SECRET"\nexit 7\n' setup.sh
+repo setup-bg 'sleep 600 &\necho setup-bg-done\n' setup.sh
+repo setup-hold 'until [ -e ~/e2e-release/setup ]; do sleep 0.2; done\n' setup.sh
+repo profiles 'Spec as the e2e repo wants it\nAsk about the weather first.\n' profiles/spec.md

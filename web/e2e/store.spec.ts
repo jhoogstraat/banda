@@ -70,7 +70,7 @@ test('a watcher that falls behind catches up from the store: the same events as 
 	const seen = () => watch.got.flatMap((r) => r.event ?? []);
 	await t.say('e2e-deltas:2000 go');
 	const stored = (await t.events()).map((e) => e.seq);
-	await watch.until(() => seen().at(-1)?.seq === stored.at(-1), 'the last stored event');
+	await watch.until(() => seen().findLast((e) => e.seq)?.seq === stored.at(-1), 'the last stored event');
 	watch.stop();
 	expect(seen().filter((e) => e.seq > 0n).map((e) => e.seq)).toEqual(stored);
 	expect(seen().filter((e) => e.kind.case === 'agentTextDelta').length).toBeLessThan(2000); // it did fall behind

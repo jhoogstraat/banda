@@ -85,6 +85,7 @@ test('B9: an API restart mid-turn tells the chat and the parent that the turn an
 		'the parent hearing of the lost turn'
 	);
 	await t.say('after the restart');
+	expect(await t.restarts(), 'its runner waited for the API').toBe(1);
 });
 
 test('B9: a CLI crash mid-turn tells the chat its turn and the prompt queued behind it were lost; the thread recovers', async ({ as }) => {

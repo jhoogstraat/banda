@@ -8,9 +8,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
+	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -91,6 +94,7 @@ func run(ctx context.Context) error {
 	r.want.Store(&settings{os.Getenv("BANDA_MODEL"), os.Getenv("BANDA_EFFORT"), os.Getenv("BANDA_PROFILE"), ""})
 	r.term.send = r.send
 	defer r.term.close()
+	waitForAPI(ctx, os.Getenv("BANDA_API_URL"))
 	stream, err := r.api.Connect(ctx)
 	if err != nil {
 		return err
@@ -116,7 +120,7 @@ func run(ctx context.Context) error {
 	r.take(ctx, first)
 	// The terminal works from here on, so the user can log in while the setup
 	// waits for it. Losing the API stops claude gracefully and the runner exits.
-	// ponytail: no reconnect loop, the container restart is the reconnect.
+	// ponytail: no reconnect loop, the container restart is the reconnect (see waitForAPI).
 	go func() {
 		defer cancel()
 		r.receive(ctx)
@@ -134,6 +138,28 @@ func run(ctx context.Context) error {
 		return err
 	}
 	return r.drive(ctx)
+}
+
+// waitForAPI returns once the API takes connections, or after a minute. An API that restarts ends every runner's
+// connection, and a runner that then gives up at once is started again only after the kubelet's 10 s and more.
+func waitForAPI(ctx context.Context, base string) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return // Connect says what is wrong with it
+	}
+	addr := net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), u.Scheme))
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	for ctx.Err() == nil {
+		if c, err := new(net.Dialer).DialContext(ctx, "tcp", addr); err == nil {
+			c.Close()
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 func (r *runner) receive(ctx context.Context) {

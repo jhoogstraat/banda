@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
 )
@@ -108,6 +109,21 @@ func TestPushBranch(t *testing.T) {
 	}
 	expect("asked to push", false, bandav1.AutoPushState_AUTO_PUSH_STATE_PUSHED)
 	git("--git-dir", origin, "rev-parse", "--verify", "refs/heads/banda/x")
+
+	// It leaves the index to the agent and the owner, whose git add fails while another git writes it.
+	index := func() string {
+		b, err := os.ReadFile(filepath.Join(work, ".git", "index"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	was := index()
+	os.Chtimes(filepath.Join(work, "a"), time.Now(), time.Now().Add(-time.Hour)) // the index says otherwise
+	expect("a file touched", true, bandav1.AutoPushState_AUTO_PUSH_STATE_PUSHED)
+	if index() != was {
+		t.Error("it wrote the index")
+	}
 
 	t.Setenv("BANDA_REPO_URL", "git@github.com:o/r.git")
 	expect("an SSH remote", true, bandav1.AutoPushState_AUTO_PUSH_STATE_UNAVAILABLE)

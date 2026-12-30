@@ -28,7 +28,7 @@ async function signedIn(u: User, api: Api) {
 	return u;
 }
 
-const token = (pod: string, file: string) => kexec(pod, `cat ${dir}/${file} 2>/dev/null || true`).then((s) => s.trim());
+const token = (pod: string, file: string) => kexec(pod, `cat "$BANDA_ID_TOKEN_DIR/${file}" 2>/dev/null || true`).then((s) => s.trim());
 
 test('discovery and the public keys are served at PUBLIC_URL, publicly', async () => {
 	const r = await fetch(`${OIDC_API}/.well-known/openid-configuration`);
@@ -54,8 +54,9 @@ test('an audience added in Settings puts a signed token in running threads, refr
 	const alice = await signedIn(as('alice', api), api);
 	const t = await alice.create();
 	const info = await t.waitForStatus(Status.AWAITING_INPUT);
-	expect(await kexec(t.pod, `ls -A ${dir}`)).toBe(''); // off until an audience is added
-	expect(await kexec(t.pod, `grep " ${dir} " /proc/mounts`)).toMatch(/^\S+ \S+ tmpfs /); // in memory, not on the volume
+	expect(await kexec(t.pod, 'ls -A "$BANDA_ID_TOKEN_DIR"')).toBe(''); // off until an audience is added
+	const { spec } = await getPod(t.pod); // in memory, not on the volume
+	expect(spec.volumes.find((v: { name: string }) => v.name === spec.containers[0].volumeMounts.find((m: { mountPath: string }) => m.mountPath === dir).name).emptyDir.medium).toBe('Memory');
 
 	const page = await alice.page();
 	await test.step('Settings shows the issuer, no audiences, and adds one', async () => {
@@ -88,7 +89,7 @@ test('an audience added in Settings puts a signed token in running threads, refr
 			branch: info.branch
 		});
 		expect([c.exp - c.iat, c.nbf]).toEqual([15 * 60, c.iat]);
-		expect(await kexec(t.pod, 'printf %s "$BANDA_ID_TOKEN_DIR"')).toBe(dir);
+		expect(spec.containers[0].env).toContainEqual({ name: 'BANDA_ID_TOKEN_DIR', value: dir });
 	});
 
 	await test.step('a refresh replaces the file with a new token', async () => {
@@ -108,8 +109,13 @@ test('an audience added in Settings puts a signed token in running threads, refr
 		await page.getByRole('button', { name: 'Remove vault' }).click();
 		await page.getByRole('dialog').getByRole('button', { name: 'Remove audience' }).click();
 		await expect(page.getByText(/^Off: threads get no tokens/)).toBeVisible();
-		await expect.poll(() => kexec(t.pod, `ls -A ${dir}`), { timeout: 30_000 }).toBe('');
+		await expect.poll(() => kexec(t.pod, 'ls -A "$BANDA_ID_TOKEN_DIR"'), { timeout: 30_000 }).toBe('');
 	});
+});
+
+test('identity tokens are in the pod’s memory', { tag: ['@key', '@kind'] }, async ({ as }) => {
+	const t = await as('alice').ready();
+	expect(await kexec(t.pod, `grep " ${dir} " /proc/mounts`)).toMatch(/^\S+ \S+ tmpfs /);
 });
 
 test('an http issuer is flagged, and without audiences Settings says it is off and offers common ones', async ({ as }) => {
@@ -166,7 +172,7 @@ test('an owner whose email the IdP left unverified, or who shares it with anothe
 	await sql(`UPDATE users SET email_verified = false WHERE id = '${alice.id}'`, api.db);
 	const t = await alice.ready();
 	await notice("hasn't verified the email");
-	expect(await kexec(t.pod, `ls -A ${dir}`)).toBe('');
+	expect(await kexec(t.pod, 'ls -A "$BANDA_ID_TOKEN_DIR"')).toBe('');
 
 	await sql(`UPDATE users SET email_verified = true WHERE id = '${alice.id}'`, api.db);
 	const tk = await until(() => token(t.pod, 'vault').then((s) => s || undefined), () => 'no token', 30_000);
@@ -174,7 +180,7 @@ test('an owner whose email the IdP left unverified, or who shares it with anothe
 
 	await sql(`UPDATE users SET email = '${alice.id.toUpperCase()}@e2e.example' WHERE id = '${bob.id}'`, api.db); // emails ignore case
 	await notice('another Banda user signed in with the email');
-	await expect.poll(() => kexec(t.pod, `ls -A ${dir}`), { timeout: 30_000 }).toBe('');
+	await expect.poll(() => kexec(t.pod, 'ls -A "$BANDA_ID_TOKEN_DIR"'), { timeout: 30_000 }).toBe('');
 	expect((await t.of('notice')).filter((n) => n.text.startsWith('No identity tokens')), 'one per reason').toHaveLength(2);
 });
 

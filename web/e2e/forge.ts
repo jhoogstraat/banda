@@ -561,5 +561,5 @@ function send(res: ServerResponse, status: number, body: unknown) {
 
 /** The branch's head on the run's git server: a pull request needs its branch pushed. */
 async function sha(repo: string, branch: string) {
-	return (await kexec('e2e-git', `git --git-dir=/tmp/git/${repo}.git rev-parse --verify refs/heads/${branch}`)).trim();
+	return (await kexec('e2e-git', `git --git-dir=git/${repo}.git rev-parse --verify refs/heads/${branch}`)).trim();
 }

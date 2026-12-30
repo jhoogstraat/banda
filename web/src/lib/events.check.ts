@@ -155,6 +155,8 @@ if (count() !== pushes) throw new Error('a thread should say once that origin ca
 	apply(c, { ...ev({ case: 'agentRetrying', value: { attempt: 2, maxRetries: 10, error: 'overloaded', errorStatus: 529 } }, 0n), actor: 'agent' } as Event);
 	apply(c, { ...ev({ case: 'typing', value: {} }, 0n), actor: 'bob' } as Event);
 	if (c.retry?.attempt !== 2 || c.items.length) throw new Error('a retry should be kept, without an item, through others typing');
+	apply(c, { ...ev({ case: 'autoPush', value: { state: AutoPushState.PUSHED } }), actor: 'agent' } as Event);
+	if (c.retry?.attempt !== 2) throw new Error('a retry should be kept through the end of the last turn’s push');
 	apply(c, { ...ev({ case: 'agentTextDelta', value: { text: 'x' } }, 0n), actor: 'agent' } as Event);
 	if (c.retry) throw new Error('output should clear the retry');
 }

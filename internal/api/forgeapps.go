@@ -37,6 +37,9 @@ var (
 	GitLabAppSecret = "banda-gitlab-app-"
 )
 
+// AppSecretEvery is how long what those Secrets hold is taken to be the same (TEST_APP_SECRET_EVERY).
+var AppSecretEvery = 30 * time.Second
+
 // appSecret is the name of the Secret of the app that serves host: a port
 // (FORGE_HOSTS' host:port) becomes -port, as Kubernetes names have no colon.
 func appSecret(kind, host string) string {
@@ -89,7 +92,7 @@ func (f *forges) slot(kind, host string) *appSlot {
 }
 
 // app is the team's app for host (GitHub: whichever host it is on), nil if
-// there is none, read from its Secret at most every 30 s (one made by hand
+// there is none, read from its Secret at most every AppSecretEvery (one made by hand
 // applies within that). An unusable Secret is an error, which Settings shows.
 // Another app in its place ends the connections to the one before.
 // ponytail: noticed by this API while running; connections to an app replaced by hand while it was down end when the forge refuses them.
@@ -97,7 +100,7 @@ func (s *Service) app(ctx context.Context, kind, host string) (*forge.App, error
 	slot := s.forges.slot(kind, host)
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
-	if !slot.at.IsZero() && time.Since(slot.at) < 30*time.Second {
+	if !slot.at.IsZero() && time.Since(slot.at) < AppSecretEvery {
 		return slot.app, slot.err
 	}
 	data, err := s.sandboxes.Secret(ctx, appSecret(kind, host))

@@ -9,6 +9,9 @@ podman = "6"
 jq = "latest"
 helm = "4"
 actionlint = "latest"
+# What `mise run test` and, on a Mac, `mise run e2e` run without containers: the chart's versions (deploy/helm/banda/values.yaml).
+"conda:postgresql" = "18.7"
+"conda:dex" = { version = "2.46.0", os = ["macos"] }
 # Code generators for `mise run gen`, local so parallel checkouts don't hit buf's remote plugin rate limit.
 "go:google.golang.org/protobuf/cmd/protoc-gen-go" = "1.36.12"
 "go:connectrpc.com/connect/v2/cmd/protoc-gen-connect-go" = "2.0.1"
@@ -33,7 +36,7 @@ description = "Start the local stack: Podman machine, kind cluster, Dex, web and
 run = "deploy/dev.sh up"
 
 [tasks.e2e]
-description = "End-to-end suite (web/e2e, Playwright) with the fake agent, in three small containers of its own; args go to Playwright"
+description = "End-to-end suite (web/e2e, Playwright) with the fake agent, in a small world of its own: on a Mac without containers (FORCE_CONTAINERS=1 with); args go to Playwright"
 run = "deploy/dev.sh e2e"
 
 [tasks.e2e-kind]
@@ -49,7 +52,7 @@ description = "Dev only: delete sandboxes (and volumes) of threads untouched for
 run = "deploy/dev.sh clean"
 
 [tasks.test]
-description = "Go unit tests, with a throwaway Postgres (or TEST_DATABASE_URL); args go to go test"
+description = "Go unit tests, with a throwaway Postgres (or TEST_DATABASE_URL), in a container only with FORCE_CONTAINERS=1; args go to go test"
 run = "deploy/dev.sh test"
 
 [tasks.check]
@@ -58,6 +61,7 @@ run = """
 set -e
 [ -d web/node_modules ] || pnpm -C web install --frozen-lockfile
 go vet ./... && go vet -tags contract ./cmd/runner
+[ "$(uname)" = Linux ] || GOOS=linux go vet ./cmd/runner ./deploy/fakekube # what only Linux builds
 mise run test
 pnpm -C web check
 for f in $(find web/src -name '*.check.ts'); do node "$f"; done

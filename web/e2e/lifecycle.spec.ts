@@ -34,10 +34,8 @@ test('a first turn: the home page starts a sandbox, the agent’s work and reply
 		expect((await t.of('agentText')).map((a) => a.text)).not.toContain('Two files.');
 	});
 
-	await test.step('the terminal runs commands; the image has what upstream Node links', async () => {
+	await test.step('the terminal runs commands', async () => {
 		expect(await t.terminal('echo e2e-terminal-$((6*7))')).toContain('e2e-terminal-42');
-		// Node from a repo's mise.toml links it on arm64: without it the thread's setup fails.
-		expect(await t.terminal('/sbin/ldconfig -p | grep -c libatomic.so.1')).toMatch(/^\s*[1-9]/m);
 	});
 
 	await test.step('its files are listed; paths outside the checkout are refused', async () => {
@@ -57,6 +55,11 @@ test('a first turn: the home page starts a sandbox, the agent’s work and reply
 		await expect(bobPage.getByText('e2e: live for bob')).toBeVisible();
 		await expect(bobPage.getByText('Created hello2.txt')).toBeVisible();
 	});
+});
+
+test('the image has what upstream Node links', { tag: ['@key', '@kind'] }, async ({ as }) => {
+	// Node from a repo's mise.toml links it on arm64: without it the thread's setup fails.
+	expect(await (await as('alice').ready()).terminal('/sbin/ldconfig -p | grep -c libatomic.so.1')).toMatch(/^\s*[1-9]/m);
 });
 
 test('the owner switches model, effort and profile mid-turn: the turn finishes as it was, the next one runs on them, the chat records only what changed', async ({ as }) => {

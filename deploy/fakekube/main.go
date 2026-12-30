@@ -1,17 +1,19 @@
-//go:build linux
-
 // Command fakekube is the cluster of `mise run e2e`: as much of the Kubernetes API as Banda, the specs and kubectl
-// use, in one container of the fake sandbox image. A pod is a process of that container in Linux namespaces of its
-// own, so it starts in milliseconds and costs nothing besides what it runs, and removing the container removes all.
+// use, in one process. A pod is a process too, so it starts in milliseconds and costs nothing besides what it runs. On
+// a Mac it is a native one in a Seatbelt sandbox of its own; on Linux it has namespaces of its own, all in one container
+// of the fake sandbox image, and removing the container removes all.
 //
-// What Banda sees is what a cluster does: the runner is PID 1 as uid 1000 with a network, a /tmp and volumes of its
-// own; Sandboxes make, suspend and expire pods and claims as agent-sandbox does; an exiting container restarts, with
-// backoff; a deleted pod gets its grace period. What only a real cluster can show isn't here, so tests of it are
-// tagged @kind: NetworkPolicies (kept, not enforced), limits, storage classes, scheduling beyond a node selector.
+// What Banda sees is what a cluster does: the runner has a home, a temporary folder and volumes that no other pod can
+// touch, and on Linux is PID 1 as uid 1000 with a network of its own; Sandboxes make, suspend and expire pods and claims
+// as agent-sandbox does; an exiting container restarts, with backoff; a deleted pod gets its grace period. What only a
+// real cluster can show isn't here, so tests of it are tagged @kind: NetworkPolicies (kept, not enforced), limits,
+// storage classes, scheduling beyond a node selector.
 //
-//	main.go   the objects and their API
-//	pods.go   the controller and the kubelet: Sandboxes to pods to processes
-//	exec.go   kubectl exec
+//	main.go         the objects and their API
+//	pods.go         the controller and the kubelet: Sandboxes to pods to processes
+//	node_linux.go   what a pod is on Linux
+//	node_darwin.go  what a pod is on a Mac
+//	exec.go         kubectl exec
 package main
 
 import (
@@ -81,8 +83,8 @@ type cluster struct {
 }
 
 func main() {
-	if len(os.Args) > 1 { // a pod's first process, see pods.go
-		log.Fatal(podInit(os.Args[1]))
+	if len(os.Args) > 1 {
+		log.Fatal(command(os.Args[1:]))
 	}
 	c := &cluster{objects: map[key]*object{}, running: map[types.UID]*pod{}, nextIP: 2}
 	c.changed = sync.NewCond(&c.mu)
@@ -95,7 +97,7 @@ func main() {
 			c.changed.Broadcast()
 		}
 	}()
-	log.Fatal(http.ListenAndServe(":6443", c))
+	log.Fatal(http.ListenAndServe(listen, c))
 }
 
 // put stores an object as changed, set if it is a new one. Callers hold mu, as for all below that say so.

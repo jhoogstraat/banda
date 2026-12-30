@@ -48,32 +48,12 @@ ENTRYPOINT ["/usr/local/bin/runner"]
 FROM base AS sandbox
 COPY --from=build /runner /usr/local/bin/runner
 
-# Test image: what deploy/fakekube needs, and the e2e fixture repos in /opt/e2e/<name>.git, which the e2e git server serves:
-# plain (a README), setup-fails (its .banda/setup.sh fails), setup-bg (it
-# succeeds, leaving a background process), setup-hold (it waits for
-# ~/e2e-release/setup) and profiles (its .banda/profiles/spec.md replaces the
-# Specification text). Their pre-receive hook can hold a push. A repo URL
-# https://github.com/e2e/<name>.git (and gitlab.com's) is the git server's
-# <name> too, for what only shows for forge repos (the pull request link, and
-# that a push needs a credential: e2e-push). deploy/dev.sh adds the runner and
-# the fake claude (deploy/fake-claude); the real one is not in here.
+# Test image: what deploy/fakekube needs, and the e2e fixture repos (deploy/e2e-fixtures) in /opt/e2e, which the e2e git
+# server serves. deploy/dev.sh adds the runner and the fake claude (deploy/fake-claude); the real one is not in here.
 FROM base AS fake
 USER root
 RUN rm /usr/local/bin/claude \
  && apt-get update && apt-get install -y --no-install-recommends iproute2 nftables && rm -rf /var/lib/apt/lists/*
-COPY deploy/e2e-push /usr/local/bin/
-COPY deploy/e2e-pre-receive /opt/e2e/pre-receive
-RUN repo() { git init -q -b main /tmp/$1 && mkdir -p /tmp/$1/.banda/profiles && printf "$2" > /tmp/$1/.banda/$3 \
-   && git -C /tmp/$1 add -A && git -C /tmp/$1 -c user.name=e2e -c user.email=e2e@localhost commit -qm init \
-   && git clone -q --bare /tmp/$1 /opt/e2e/$1.git && rm -rf /tmp/$1 && cp /opt/e2e/pre-receive /opt/e2e/$1.git/hooks/; } \
- && repo plain 'Hello World!\n' ../README \
- && repo setup-fails 'echo "setup sees $E2E_SECRET"\nexit 7\n' setup.sh \
- && repo setup-bg 'sleep 600 &\necho setup-bg-done\n' setup.sh \
- && repo setup-hold 'until [ -e ~/e2e-release/setup ]; do sleep 0.2; done\n' setup.sh \
- && repo profiles 'Spec as the e2e repo wants it\nAsk about the weather first.\n' profiles/spec.md \
- && chown -R 1000:1000 /opt/e2e \
- && git config --system protocol.ext.allow always \
- && for host in github.com gitlab.com; do \
-      git config --system --add url.git://e2e-git/.insteadOf https://$host/e2e/ \
-      && git config --system "url.ext::e2e-push $host %G/.pushInsteadOf" https://$host/e2e/ || exit; done
+COPY deploy/e2e-* /usr/local/bin/
+RUN e2e-fixtures /opt/e2e && chown -R 1000:1000 /opt/e2e && e2e-gitconfig e2e-git 9418 >/etc/gitconfig
 USER 1000

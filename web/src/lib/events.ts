@@ -135,7 +135,8 @@ export function apply(chat: Chat, e: Event) {
 	if (e.context) return; // the plan and commands from before a tail; they belong to older history
 	chat.oldest ||= e.seq;
 	if (e.seq > chat.seq) chat.seq = e.seq;
-	if (agent) chat.retry = k.case === 'agentRetrying' ? k.value : undefined; // any output means the retry worked
+	// Any output means the retry worked. The push after the turn before isn't: it reports whenever it is done.
+	if (agent && k.case !== 'autoPush') chat.retry = k.case === 'agentRetrying' ? k.value : undefined;
 
 	type Shown = Item extends infer I ? (I extends Item ? Omit<I, 'key' | 'seq' | 'actor' | 'time'> : never) : never;
 	const add = (item: Shown) => (chat.items = [...chat.items, { key: Number(e.seq), seq: e.seq, actor: e.actor, time: e.time, ...item } as Item]);

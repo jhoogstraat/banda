@@ -1,6 +1,6 @@
 // The thread page in a browser: the chat, its cards, the right pane and the header's actions, as each user sees them.
 import { AutoPushState } from '../src/lib/gen/banda/v1/banda_pb.js';
-import { composer, e2eCmd, expect, iphone, menu, Mode, PermissionMode, post, repo, settled, sql, Status, test } from './fixtures.ts';
+import { composer, e2eCmd, expect, freePort, iphone, menu, Mode, PermissionMode, post, repo, settled, sql, Status, test } from './fixtures.ts';
 
 test('a turn streams in: the working agent, its running tool call, then the folded tool rows with their output and the turn’s cost', async ({ as }) => {
 	const alice = as('alice');
@@ -125,10 +125,16 @@ test('what Claude Code does by itself, in the chat: a retry, compacting, slash c
 	const page = await t.open();
 
 	await test.step('retrying an overloaded API is one calm line above the composer until output resumes, never stored', async () => {
+		await t.holdPush();
+		await t.say('commit it');
 		await post(page, 'e2e-retry:overload');
-		await expect(page.getByText('Anthropic is overloaded · retrying 3/10')).toBeVisible();
+		const retrying = page.getByText('Anthropic is overloaded · retrying 3/10');
+		await expect(retrying).toBeVisible();
+		await t.releasePush(); // the push of the turn before reports now, which is no output
+		await expect(page.getByText(/^Pushed .* to origin\.$/)).toBeVisible();
+		await expect(retrying).toBeVisible();
 		await t.release('overload');
-		await expect(page.getByText('Created hello2.txt')).toBeVisible();
+		await expect(page.getByText('Created hello3.txt')).toBeVisible();
 		await expect(page.getByText(/retrying/)).toHaveCount(0);
 		expect(await t.of('agentRetrying')).toHaveLength(0);
 	});
@@ -153,8 +159,8 @@ test('what Claude Code does by itself, in the chat: a retry, compacting, slash c
 	await test.step('its task list is the plan pinned above the composer while a task is open', async () => {
 		await post(page, 'e2e-tasks');
 		await expect(page.getByText('Half done')).toBeVisible();
-		// The CLI keeps the done tasks of the two turns before in the list.
-		await expect(page.getByRole('button', { name: 'Plan 5/6 done' })).toBeVisible();
+		// The CLI keeps the done tasks of the three turns before in the list.
+		await expect(page.getByRole('button', { name: 'Plan 7/8 done' })).toBeVisible();
 		await expect(page.getByRole('listitem').filter({ hasText: 'Writing the fix' })).toBeVisible(); // the task in progress
 		await expect(page.getByRole('listitem').filter({ hasText: 'Read the code' })).toBeVisible();
 	});
@@ -251,10 +257,11 @@ test('the right pane stays closed until asked for, resizes by its divider (remem
 	});
 
 	await test.step('a dev server starting opens the Preview tab on it; the chat links it and the diff', async () => {
-		await t.send('start the preview');
+		const port = await freePort();
+		await t.send(`start the preview on :${port}`);
 		await expect(tab('Preview')).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
-		await expect(page.frameLocator('iframe[title="Preview of port 5173"]').getByText('e2e-preview-page')).toBeVisible();
-		await expect(page.getByText('http.server is listening on :5173')).toBeVisible();
+		await expect(page.frameLocator(`iframe[title="Preview of port ${port}"]`).getByText('e2e-preview-page')).toBeVisible();
+		await expect(page.getByText(`http.server is listening on :${port}`)).toBeVisible();
 		await page.getByRole('button', { name: 'View diff' }).click();
 		await expect(tab('Diff')).toHaveAttribute('aria-selected', 'true');
 		await page.getByRole('button', { name: 'Open preview' }).click();

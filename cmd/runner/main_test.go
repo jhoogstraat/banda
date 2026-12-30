@@ -2,9 +2,11 @@ package main
 
 import (
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestMain gives the tests a home of their own. The runner owns the home it
@@ -24,4 +26,25 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	os.RemoveAll(home)
 	os.Exit(code)
+}
+
+func TestWaitForAPI(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close() // the API restarts
+	back := make(chan net.Listener, 1)
+	time.AfterFunc(150*time.Millisecond, func() {
+		l, _ := net.Listen("tcp", addr)
+		back <- l
+	})
+	waitForAPI(t.Context(), "http://"+addr)
+	select {
+	case l := <-back:
+		l.Close()
+	default:
+		t.Error("it returned before the API was back")
+	}
 }

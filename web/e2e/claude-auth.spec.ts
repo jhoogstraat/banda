@@ -18,7 +18,7 @@ async function expectOwnConfig(pod: string, u: User) {
 	expect(claims).toEqual([`home-${pod}`]);
 	expect(spec.affinity?.podAffinity).toBeUndefined();
 	expect(metadata.labels['banda.dev/user']).toBeUndefined();
-	expect((await kexec(pod, 'echo "$CLAUDE_CONFIG_DIR"')).trim()).toBe(`/home/banda/.claude-key/${userHash(u.id)}`);
+	expect((await kexec(pod, 'echo "${CLAUDE_CONFIG_DIR#"$HOME"}"')).trim()).toBe(`/.claude-key/${userHash(u.id)}`);
 }
 const claims = (token: string) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
 
@@ -68,7 +68,7 @@ test('a thread runs on the team’s Console identity: teammates’ turns run, it
 	const t = await alice.create();
 	const other = await alice.create();
 	await Promise.all([t.waitForStatus(Status.AWAITING_INPUT), other.waitForStatus(Status.AWAITING_INPUT)]);
-	expect(await kexec(t.pod, `ls -A /run/banda/id-tokens`)).toBe('');
+	expect(await kexec(t.pod, 'ls -A "$BANDA_ID_TOKEN_DIR"')).toBe('');
 
 	await test.step('only the owner turns it on; the environment restarts on it', async () => {
 		await refused(t.as(bob).update({ teamIdentity: true }), 'only the thread owner can do this');
@@ -82,10 +82,10 @@ test('a thread runs on the team’s Console identity: teammates’ turns run, it
 	});
 
 	await test.step('its token names the owner for Anthropic’s audience, can be exchanged twice, and goes to no other thread', async () => {
-		const c = claims((await kexec(t.pod, `cat ${tokenFile}`)).trim());
+		const c = claims((await kexec(t.pod, 'cat "$ANTHROPIC_IDENTITY_TOKEN_FILE"')).trim());
 		expect(c).toMatchObject({ aud: 'https://api.anthropic.com', sub: `user:${alice.id}@e2e.example`, thread: t.id });
 		expect(c.jti).toBeUndefined();
-		expect(await kexec(other.pod, 'ls -A /run/banda/id-tokens')).toBe('');
+		expect(await kexec(other.pod, 'ls -A "$BANDA_ID_TOKEN_DIR"')).toBe('');
 		await refused(alice.settings.addIdTokenAudience({ audience: 'https://api.anthropic.com' }), /only to threads on it/);
 	});
 
