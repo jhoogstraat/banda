@@ -137,6 +137,7 @@ wait $types && wait $bundle
 [tasks.deploy]
 description = "Build the API image (with the web build), load it into kind and install the chart with the API, signing in with Dex at PUBLIC_URL/dex (default http://localhost:8787)"
 run = """
+deploy/dev.sh machine
 ${CONTAINER:-podman} build -f deploy/api.Dockerfile -t localhost/banda-api:dev .
 deploy/dev.sh load localhost/banda-api:dev
 deploy/dev.sh chart --set api.enabled=true --set publicUrl=${PUBLIC_URL:-http://localhost:8787}
