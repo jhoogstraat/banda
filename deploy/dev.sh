@@ -52,12 +52,13 @@ native_e2e() { [ "$(uname)" = Darwin ] && native_test && native dex version; }
 C=${CONTAINER:-podman}
 DEV_IMAGE=${SANDBOX_IMAGE:-localhost/banda-sandbox:dev}
 
-# Podman on macOS runs one VM at a time, so Banda shares the default machine with other projects.
+# Podman on macOS runs one VM at a time, so Banda shares the default machine with other projects. The VM stays in the
+# process group that started it, so it gets one of its own: cancelling this script must not end it for everyone.
 machine() {
 	[ "$C" = podman ] && [ "$(uname)" = Darwin ] || return 0
 	[ "$(podman machine inspect podman-machine-default --format '{{.State}}')" = running ] ||
-		podman machine start podman-machine-default
-	for _ in $(seq 100); do podman info >/dev/null 2>&1 && return; sleep 0.2; done # its root socket comes a moment later
+		(group podman machine start podman-machine-default) >&2 || true # another project may be starting it already
+	for _ in $(seq 300); do podman info >/dev/null 2>&1 && return; sleep 0.2; done # its root socket comes a moment later
 	echo "Podman doesn't answer" >&2; exit 1
 }
 
@@ -645,9 +646,10 @@ clean) clean ;;
 host-api) shift; host_api "$@" ;; # the e2e harness, for an API of a test's own
 policies) shift; policies "$1" ;; # the e2e harness, for a namespace of a test's own
 chart) shift; chart "$@" ;; # mise run deploy
-cluster) setup ;;
-image) image "$DEV_IMAGE" base ;;
-base) base "$2" ;; # mise run contract
+cluster) machine; setup ;;
+image) machine; image "$DEV_IMAGE" base ;;
+base) machine; base "$2" ;; # mise run contract
+machine) machine ;; # mise run deploy
 load) load "$2" ;; # mise run deploy
 down) down ;;
 *) echo "usage: $0 up|e2e|e2e-kind|test|clean|down|cluster|image" >&2; exit 2 ;;
