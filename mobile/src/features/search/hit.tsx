@@ -1,9 +1,8 @@
-import { StyleSheet } from 'react-native';
 import { usePeople } from '@/state/inbox';
 import { ago } from '@web/format.ts';
 import { SearchKind, type SearchResult } from '@web/gen/banda/v1/banda_pb.js';
 import { projectName, titleOf } from '@web/projects.ts';
-import { Avatar, color, Column, gutter, Icon, Row, space, Tap, Text } from '@/ui';
+import { Avatar, color, Column, gutter, Icon, Row, sheet, space, Tap, Text } from '@/ui';
 
 /** One search result: who, where and when, then the passage with the matched words marked. Opens the thread at it. */
 export function SearchHit({ hit, project }: { hit: SearchResult; project?: boolean }) {
@@ -42,7 +41,7 @@ export function SearchHit({ hit, project }: { hit: SearchResult; project?: boole
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	hit: { paddingHorizontal: gutter, paddingVertical: space.s },
 	mark: { backgroundColor: color.warningSoft }
-});
+}));

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { ActivityIndicator, Keyboard, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard';
 import type { LegendListRef } from '@legendapp/list/react-native';
-import { KeyboardStickyView } from 'react-native-keyboard-controller';
+import { KeyboardEvents, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useReducedMotion, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '@/state/store';
-import { Glass, gutter, haptic, Hold, Icon, Row, space, Tap, Text, touch } from '@/ui';
+import { Busy, Glass, gutter, haptic, Hold, Icon, Row, space, Tap, Text, touch } from '@/ui';
 import type { FeedRow } from './feed-rows';
 import { Edge } from './header';
 import { FeedItem } from './item';
@@ -53,6 +53,17 @@ export function Feed({ at, top, bottom, covered }: Props) {
 		[]
 	);
 
+	// On Android it loses its end to what comes while the keyboard closes, such as the message just sent.
+	useEffect(() => {
+		if (Platform.OS !== 'android') return;
+		let atEnd = false;
+		const on = [
+			KeyboardEvents.addListener('keyboardWillHide', () => (atEnd = !!list.current?.getState().isWithinMaintainScrollAtEndThreshold)),
+			KeyboardEvents.addListener('keyboardDidHide', () => atEnd && list.current?.scrollToEnd({ animated: false }))
+		];
+		return () => on.forEach((l) => l.remove());
+	}, []);
+
 	// Scrolling to where it is makes the list let go of its end.
 	const hold = () => {
 		const at = list.current?.getState();
@@ -60,7 +71,8 @@ export function Feed({ at, top, bottom, covered }: Props) {
 	};
 
 	const keyboard = Math.max(insets.bottom, space.m) - space.s;
-	const onFocus = useShownField(list, top, Math.max(0, bottom - keyboard), animated);
+	// Android measures a field from under the status bar, but the keyboard from the top of the screen.
+	const onFocus = useShownField(list, top, Math.max(0, bottom - keyboard) + (Platform.OS === 'android' ? insets.top : 0), animated);
 	return (
 		<Hold value={hold}>
 			<View style={styles.feed} onFocus={onFocus}>
@@ -122,7 +134,12 @@ function useShownField(list: RefObject<LegendListRef | null>, top: number, botto
 		});
 	};
 	useEffect(() => {
-		const shown = Keyboard.addListener('keyboardDidShow', () => waiting.current && show());
+		const shown = Keyboard.addListener('keyboardDidShow', () => {
+			if (!waiting.current) return;
+			show();
+			// On Android the list doesn't have the room over the keyboard yet, and stops short.
+			if (Platform.OS === 'android') setTimeout(show, 300);
+		});
 		return () => shown.remove();
 	});
 	return show;
@@ -155,7 +172,7 @@ function Older({ top }: { top: number }) {
 			{more && (
 				<Tap disabled={loading} onPress={() => open.loadOlder()}>
 					<Row style={styles.older}>
-						{loading && <ActivityIndicator size="small" />}
+						{loading && <Busy size="small" />}
 						<Text kind="sub" tone="muted">
 							{loading ? 'Loading earlier messages…' : 'Load earlier messages'}
 						</Text>

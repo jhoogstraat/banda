@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { forgeName } from '@web/forge.ts';
 import { since } from '@web/format.ts';
@@ -7,7 +7,7 @@ import type { PullRequest, PullRequestComment, Thread } from '@web/gen/banda/v1/
 import { conversation, lastLines, reviewLabels } from '@web/pullrequests.ts';
 import { api } from '@/api/client';
 import { openHref } from '@/state/links';
-import { Button, Chip, color, Field, gutter, hairline, IconButton, Markdown, radius, Row, SectionTitle, space, Text } from '@/ui';
+import { Button, Chip, color, Field, gutter, hairline, IconButton, Markdown, radius, Row, SectionTitle, sheet, space, Text } from '@/ui';
 import { reviewTones } from './people';
 import type { Pull } from './use-pull';
 
@@ -128,7 +128,7 @@ function Comment({ c, threadId, nested }: { c: PullRequestComment; threadId: str
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	pad: { paddingHorizontal: gutter },
 	item: { paddingHorizontal: gutter, paddingVertical: space.m, gap: space.m, borderTopWidth: hairline, borderColor: color.border },
 	nested: { borderLeftWidth: 2, borderColor: color.border, paddingLeft: space.m, gap: space.s },
@@ -141,4 +141,4 @@ const styles = StyleSheet.create({
 	path: { paddingHorizontal: space.m, paddingVertical: space.s, borderBottomWidth: hairline, borderColor: color.border },
 	hunk: { paddingHorizontal: space.m, paddingVertical: space.s },
 	box: { gap: space.m, paddingTop: space.m }
-});
+}));

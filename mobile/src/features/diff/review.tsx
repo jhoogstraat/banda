@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch } from 'react-native';
 import { router, Stack } from 'expo-router';
+import { FormScroll } from './form-scroll';
 import { message, reviewText } from '@web/compose.ts';
 import { api } from '@/api/client';
 import { ReviewComment } from '@/features/cards';
@@ -8,7 +8,7 @@ import { composeOf, useDraft } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { isOwner, useThread } from '@/state/thread';
-import { Button, color, confirm, Empty, ErrorText, Field, gutter, radius, Row, space, Text, touch, useCall } from '@/ui';
+import { Bar, barAction, Button, color, confirm, Empty, ErrorText, Field, gutter, radius, Row, sheet, space, Switch, Text, touch, useCall } from '@/ui';
 
 /** The pending comments and what to say with them, posted as one message. */
 export function ReviewSheet({ id }: { id: string }) {
@@ -38,29 +38,27 @@ export function ReviewSheet({ id }: { id: string }) {
 
 	if (!pending.length) return <Empty icon="text.bubble" title="No pending comments" text="Tap a line of the changes to comment on it." />;
 	return (
-		<ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+		<FormScroll style={styles.page}>
 			<Stack.Screen options={{ title: 'Review' }} />
-			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Button variant="done" disabled={busy} onPress={send}>
-					Send review
-				</Stack.Toolbar.Button>
-			</Stack.Toolbar>
+			<Bar placement="right">
+				{barAction({ title: 'Send review', disabled: busy, run: send })}
+			</Bar>
 			<ErrorText text={error} />
 			<Field multiline value={summary} onChangeText={setSummary} placeholder="Summary (optional)" accessibilityLabel="Summary" style={styles.summary} />
 			<Row style={styles.ask}>
 				<Text fill>Ask @agent</Text>
-				<Switch value={ask} onValueChange={setAsks} accessibilityLabel="Ask @agent" />
+				<Switch label="Ask @agent" on={ask} onChange={setAsks} />
 			</Row>
 			{pending.map((c, i) => (
 				<ReviewComment key={i} comment={c} hint="Edits the comment" href={{ pathname: '/t/[id]/[sheet]', params: { sheet: 'comment', id, index: String(i) } }} onRemove={() => compose.set({ review: pending.filter((_, j) => j !== i) })} />
 			))}
 			<Button look="plain" tone="destructive" title="Discard" onPress={discard} disabled={busy} />
-		</ScrollView>
+		</FormScroll>
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	page: { padding: gutter, gap: space.m },
 	summary: { backgroundColor: color.card },
 	ask: { minHeight: touch, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.card }
-});
+}));

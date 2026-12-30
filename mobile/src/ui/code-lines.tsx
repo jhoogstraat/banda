@@ -1,10 +1,10 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
-import { StyleSheet, Text as Native, useWindowDimensions, View } from 'react-native';
+import { Text as Native, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture, useSimultaneousGestures, type PanGesture } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, useAnimatedStyle, useDerivedValue, useSharedValue, withDecay, type SharedValue } from 'react-native-reanimated';
 import { highlight, type Span } from '@web/chat/highlight.ts';
 import { spans } from './code';
-import { color, type } from './theme';
+import { color, sheet, type } from './theme';
 
 // Code as the rows of a virtualized list, for texts too long for one block (Code): a diff, a file. Lines highlight as
 // they come near the screen, and without `wrap` a drag moves all of them sideways together.
@@ -111,8 +111,8 @@ function Shifted({ wide, room, children }: { wide: number; room: number; childre
 	return <Animated.View style={[{ width: Math.max(wide, room) }, moved]}>{children}</Animated.View>;
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	fill: { flex: 1 },
 	clip: { flex: 1, overflow: 'hidden' },
 	code: { ...type.code, color: color.fg }
-});
+}));

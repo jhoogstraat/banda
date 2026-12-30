@@ -1,4 +1,5 @@
 import { isRunningInExpoGo } from 'expo';
+import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
 import * as Linking from 'expo-linking';
@@ -65,6 +66,19 @@ const base64url = (b64: string) => b64.replace(/\+/g, '-').replace(/\//g, '_').r
 // the one every Banda accepts, wherever it was loaded from: codes never go to an address on the internet.
 const loopback = 'exp://127.0.0.1/--/signin';
 
+// Android opens the address itself, so there it is the project's own: Metro's, which only its manifest names, or that of
+// the published app, which every Banda accepts too (publishedApp in internal/api/appsession.go). createURL knows neither.
+function redirectTo() {
+	if (!isRunningInExpoGo()) return Linking.createURL('signin');
+	if (Platform.OS === 'ios') return loopback;
+	const { hostUri, extra } = Constants.expoConfig ?? {};
+	return hostUri ? `exp://${hostUri}/--/signin` : `exp://u.expo.dev/${extra?.eas?.projectId}/--/signin?channel-name=production`;
+}
+
+// Android: a task of the browser's own, without Expo's activity between, so the answer brings the app to the front, and
+// so does back. In the recent apps, or it ends when the person looks up a code in another app.
+const tab = { useProxyActivity: false, showInRecents: true };
+
 /** Signs in through the system's browser. False when the person closed it; throws with a sentence to show otherwise. */
 export async function signIn(typed: string): Promise<boolean> {
 	const url = serverUrl(typed);
@@ -80,9 +94,9 @@ export async function signIn(typed: string): Promise<boolean> {
 		throw new Error(`The Banda at ${url} is older than this app and can’t sign it in. Whoever runs it has to update it first.`);
 	const verifier = base64url(btoa(String.fromCharCode(...Crypto.getRandomBytes(32))));
 	const challenge = base64url(await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }));
-	const redirect = Platform.OS === 'ios' && isRunningInExpoGo() ? loopback : Linking.createURL('signin');
+	const redirect = redirectTo();
 	const next = `/app?${new URLSearchParams({ challenge, redirect, device: Device.deviceName ?? Device.modelName ?? 'Phone' })}`;
-	const result = await WebBrowser.openAuthSessionAsync(`${url}/auth/login?next=${encodeURIComponent(next)}`, redirect);
+	const result = await WebBrowser.openAuthSessionAsync(`${url}/auth/login?next=${encodeURIComponent(next)}`, redirect, tab);
 	if (result.type !== 'success') return false;
 	const code = new URL(result.url).searchParams.get('code');
 	if (!code) return false; // Cancel on Banda's page

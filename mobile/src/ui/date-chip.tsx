@@ -1,6 +1,10 @@
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { datePickerStyle, labelsHidden } from '@expo/ui/swift-ui/modifiers';
-import { Chip, IconButton, Row, space, Text } from '@/ui';
+import { IconButton } from './button';
+import { Chip } from './chip';
+import { Row } from './stack';
+import { Text } from './text';
+import { space } from './theme';
 
 /** A day to search from or to: a chip until it is set, then the system's date picker. */
 export function DateChip({ label, value, onPick }: { label: string; value?: Date; onPick: (d?: Date) => void }) {

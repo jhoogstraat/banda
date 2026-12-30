@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Status } from '@web/gen/banda/v1/banda_pb.js';
-import { color } from './theme';
+import { color, sheet } from './theme';
 
 /** A thread's state as a dot: yellow when it waits on a person (`waiting`), breathing while the agent works. */
 export function StatusDot({ status, waiting, size = 8 }: { status: Status; waiting?: boolean; size?: number }) {
@@ -20,7 +19,7 @@ export function StatusDot({ status, waiting, size = 8 }: { status: Status; waiti
 	return <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: fill }, !fill && styles.hollow, waiting && styles.ring, breathing]} />;
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	hollow: { borderWidth: 1.5, borderColor: color.mutedFg },
 	ring: { outlineWidth: 1, outlineColor: color.attentionRing }
-});
+}));

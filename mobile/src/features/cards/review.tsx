@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { where, type Comment } from '@web/diff.ts';
-import { color, hairline, IconButton, radius, Row, space, Tap, Text, touch, type TapProps } from '@/ui';
+import { color, hairline, IconButton, radius, Row, sheet, space, Tap, Text, touch, type TapProps } from '@/ui';
 import { EditLines } from './lines';
 import { MentionText } from './mention-text';
 
@@ -46,9 +46,9 @@ export const ReviewComments = ({ review, threadId }: { review: Comment[]; thread
 		<ReviewComment key={i} comment={c} open hint="Shows it in the diff" href={{ pathname: '/t/[id]/diff', params: { id: threadId, file: c.path, line: String(c.startLine), ...(c.old && { old: '1' }) } }} />
 	));
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	card: { alignSelf: 'stretch', borderWidth: hairline, borderColor: color.border, borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.card, overflow: 'hidden' },
 	head: { paddingRight: space.xs },
 	where: { flex: 1, minHeight: touch, justifyContent: 'center', paddingHorizontal: space.m },
 	body: { padding: space.m }
-});
+}));

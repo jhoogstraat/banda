@@ -1,12 +1,12 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Linking, StyleSheet, useColorScheme, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { BackHandler, Linking, StyleSheet, useColorScheme, View } from 'react-native';
+import { Stack, useFocusEffect } from 'expo-router';
 import { useIsFocused } from 'expo-router/react-navigation';
 import { WebView } from 'react-native-webview';
 import type { PreviewPort } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
-import { Below, color, confirm, ErrorText, Field, gutter, hairline, haptic, IconButton, LoadState, Note, Row, space, type } from '@/ui';
+import { Bar, barIcon, barMenu, Below, color, confirm, ErrorText, Field, gutter, hairline, haptic, IconButton, LoadState, Note, Row, sheet, space, type } from '@/ui';
 import { addressOf, allowed, darkCanvas, inside } from './address';
 
 // The preview origin's cookie says which thread and port it shows, one for all web views: what it was set to last.
@@ -21,6 +21,7 @@ const label = ({ port, process }: PreviewPort) => `Port ${port}${process ? ` · 
 export function Preview({ threadId, port, ports, onPort }: { threadId: string; port: number; ports: PreviewPort[]; onPort: (port: number) => void }) {
 	const view = useRef<WebView<object>>(null);
 	const [source, setSource] = useState<{ uri: string }>();
+	const [life, setLife] = useState(0);
 	const [origin, setOrigin] = useState(''); // the preview's
 	const [at, setAt] = useState({ url: '', back: false, forward: false });
 	const [draft, setDraft] = useState<string>();
@@ -66,7 +67,7 @@ export function Preview({ threadId, port, ports, onPort }: { threadId: string; p
 		if (to) Linking.openURL(to).catch(() => setError('The browser didn’t open.')); // its own words would show the link's token
 	};
 
-	// The page may start one by itself: the app is left only when asked.
+	// The page may start one by itself: the app is left only when asked. Android's web view doesn't ask, it saves the file.
 	const download = async (url: string) => {
 		if (await confirm('Download this in the browser?', inside(url, origin) ? addressOf(url, origin) : url, 'Open the browser')) openOutside(url);
 	};
@@ -82,22 +83,25 @@ export function Preview({ threadId, port, ports, onPort }: { threadId: string; p
 		if (focused) retake(); // another thread's preview was opened on top of this one
 	}, [focused]);
 
+	// Android's back goes back in the page first, as in a browser.
+	const { back } = at;
+	useFocusEffect(
+		useCallback(() => {
+			if (!back) return;
+			const pressed = BackHandler.addEventListener('hardwareBackPress', () => (view.current?.goBack(), true));
+			return () => pressed.remove();
+		}, [back])
+	);
+
 	return (
 		<Below>
 			{/* The app's own sideways drags must not leave the page; the left edge still does. */}
 			<Stack.Screen options={{ title: current ? label(current) : `Port ${port}`, fullScreenGestureEnabled: false }} />
-			<Stack.Toolbar placement="right">
-				{(ports.length > 1 || !listening) && ports.length > 0 && (
-					<Stack.Toolbar.Menu icon="chevron.up.chevron.down" accessibilityLabel="Port" title="Port">
-						{ports.map((p) => (
-							<Stack.Toolbar.MenuAction key={p.port} isOn={p.port === port} onPress={() => onPort(p.port)}>
-								{label(p)}
-							</Stack.Toolbar.MenuAction>
-						))}
-					</Stack.Toolbar.Menu>
-				)}
-				<Stack.Toolbar.Button icon="safari" accessibilityLabel="Open in the browser" onPress={() => openOutside(at.url || `${origin}/`)} />
-			</Stack.Toolbar>
+			<Bar placement="right">
+				{(ports.length > 1 || !listening) && ports.length > 0 &&
+					barMenu({ icon: 'chevron.up.chevron.down', label: 'Port', title: 'Port', groups: [ports.map((p) => ({ id: String(p.port), title: label(p), on: p.port === port, run: () => onPort(p.port) }))] })}
+				<Stack.Toolbar.Button icon={barIcon('safari')} accessibilityLabel="Open in the browser" onPress={() => openOutside(at.url || `${origin}/`)} />
+			</Bar>
 			<Row gap={space.xs} style={styles.bar}>
 				<IconButton icon="chevron.left" label="Back in the app" disabled={!at.back} onPress={() => view.current?.goBack()} />
 				<IconButton icon="chevron.right" label="Forward in the app" disabled={!at.forward} onPress={() => view.current?.goForward()} />
@@ -123,6 +127,7 @@ export function Preview({ threadId, port, ports, onPort }: { threadId: string; p
 			{!listening && <Note icon="bolt.slash" text={`Nothing listens on port ${port} anymore. The page loads again when it's back.`} style={styles.note} />}
 			{source && (
 				<WebView<object>
+					key={life}
 					ref={view}
 					source={source}
 					style={[styles.view, { backgroundColor: darkCanvas(schemes, dark) ? 'black' : 'white' }]}
@@ -144,14 +149,16 @@ export function Preview({ threadId, port, ports, onPort }: { threadId: string; p
 						</View>
 					)}
 					onContentProcessDidTerminate={() => go(address)}
+					onRenderProcessGone={() => (setLife((n) => n + 1), go(address))} // Android's view is dead then
 					allowsInlineMediaPlayback
+					setDisplayZoomControls={false}
 				/>
 			)}
 		</Below>
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	bar: { paddingHorizontal: space.s, paddingBottom: space.s },
 	address: { ...type.code, lineHeight: undefined, flex: 1 },
 	line: { height: 2, borderBottomWidth: hairline, borderColor: color.border },
@@ -159,4 +166,4 @@ const styles = StyleSheet.create({
 	note: { paddingHorizontal: gutter, paddingVertical: space.s },
 	view: { flex: 1 },
 	error: { ...StyleSheet.absoluteFill, backgroundColor: color.bg, justifyContent: 'center' }
-});
+}));

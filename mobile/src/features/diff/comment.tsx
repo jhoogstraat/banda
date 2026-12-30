@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { Platform } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { where, type Comment } from '@web/diff.ts';
 import { composeOf, useDraft } from '@/state/compose';
 import { useStore } from '@/state/store';
 import { EditLines } from '@/features/cards';
-import { Close, color, Field, gutter, space, Text } from '@/ui';
+import { Bar, barAction, Close, color, Field, gutter, sheet, space, Text } from '@/ui';
+import { FormScroll } from './form-scroll';
 import { ReviewSheet } from './review';
 
 /**
@@ -53,17 +54,20 @@ function Edit({ id, at, index }: { id: string; at?: string; index?: number }) {
 		close();
 	};
 	return (
-		<ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+		<FormScroll style={styles.page}>
 			{/* What was typed isn't lost to a swipe. */}
 			<Stack.Screen options={{ title: index === undefined ? 'Comment' : 'Edit the comment', gestureEnabled: body.trim() === comment.body }} />
-			<Stack.Toolbar placement="left">
-				<Stack.Toolbar.Button onPress={close}>Cancel</Stack.Toolbar.Button>
-			</Stack.Toolbar>
-			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Button variant="done" disabled={!body.trim()} onPress={save}>
-					{index === undefined ? 'Add to review' : 'Save'}
-				</Stack.Toolbar.Button>
-			</Stack.Toolbar>
+			{/* Android's cross is its back: what was typed waits. */}
+			{Platform.OS === 'ios' ? (
+				<Bar placement="left">
+					{barAction({ title: 'Cancel', look: 'plain', run: close })}
+				</Bar>
+			) : (
+				<Close />
+			)}
+			<Bar placement="right">
+				{barAction({ title: index === undefined ? 'Add to review' : 'Save', disabled: !body.trim(), run: save })}
+			</Bar>
 			<Text kind="foot" tone="muted" numberOfLines={2} ellipsizeMode="head">
 				{where(comment)}
 			</Text>
@@ -75,11 +79,11 @@ function Edit({ id, at, index }: { id: string; at?: string; index?: number }) {
 					For several lines, hold the first one and drag.
 				</Text>
 			)}
-		</ScrollView>
+		</FormScroll>
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	page: { padding: gutter, gap: space.m },
 	field: { backgroundColor: color.card }
-});
+}));

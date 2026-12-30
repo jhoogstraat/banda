@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { Host, Toggle } from '@expo/ui/swift-ui';
-import { accessibilityLabel, labelsHidden, tint } from '@expo/ui/swift-ui/modifiers';
+import { ScrollView, TextInput, View } from 'react-native';
 import { where, type Comment } from '@web/diff.ts';
 import { ReviewComment } from '@/features/cards';
-import { color, FoldLine, Row, space, Text, touch, type } from '@/ui';
+import { caret, color, FoldLine, Row, sheet, space, Switch, Text, touch, type } from '@/ui';
 
 type Props = {
 	list: Comment[];
@@ -29,9 +27,7 @@ export function Review({ list, ask, onAsk, onChange }: Props) {
 				<Text kind="sub" tone="muted">
 					Ask @agent
 				</Text>
-				<Host matchContents>
-					<Toggle isOn={ask} onIsOnChange={onAsk} label="Ask @agent" modifiers={[labelsHidden(), tint(color.success), accessibilityLabel('Ask the agent to address it')]} />
-				</Host>
+				<Switch label="Ask the agent to address it" on={ask} onChange={onAsk} />
 			</Row>
 			{open && (
 				<ScrollView style={styles.list} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.s }}>
@@ -42,7 +38,7 @@ export function Review({ list, ask, onAsk, onChange }: Props) {
 								value={c.body}
 								onChangeText={(body) => onChange(list.map((x, j) => (j === i ? { ...x, body } : x)))}
 								accessibilityLabel={`Comment on ${where(c)}`}
-								selectionColor={color.fg}
+								{...caret}
 								maxFontSizeMultiplier={2}
 								style={styles.body}
 							/>
@@ -54,9 +50,9 @@ export function Review({ list, ask, onAsk, onChange }: Props) {
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	review: { paddingHorizontal: space.l, paddingTop: space.s },
 	fill: { flex: 1 },
 	list: { maxHeight: 220 },
 	body: { ...type.sub, lineHeight: undefined, color: color.fg, paddingHorizontal: space.m, paddingVertical: space.s, minHeight: touch }
-});
+}));

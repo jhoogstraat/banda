@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type ColorValue } from 'react-native';
+import { View, type ColorValue } from 'react-native';
 import { router } from 'expo-router';
 import { lineText, loginNeeded, mentionLine, noPush } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
@@ -7,7 +7,7 @@ import { AutoPushState, ChecksState } from '@web/gen/banda/v1/banda_pb.js';
 import { inbox, usePeople } from '@/state/inbox';
 import { openHref } from '@/state/links';
 import { useStore } from '@/state/store';
-import { Button, Card, color, Column, hairline, Icon, Markdown, pullColors, pullIcons, Row, space, StatusDot, Tap, Text, tones, type SFSymbol, type Tone } from '@/ui';
+import { Button, Card, color, Column, hairline, Icon, Markdown, pullColors, pullIcons, Row, sheet, space, StatusDot, Tap, Text, tones, type SFSymbol, type Tone } from '@/ui';
 import { useOpen, useOwner } from './open';
 
 /** The events that are a line in the chat: what happened to the thread around the conversation. */
@@ -126,7 +126,7 @@ function Line({ icon, tone = 'muted', ink = tones[tone], mark, children, href, a
 	return href ? <Tap href={href as '/'} hitSlop={{ top: 6, bottom: 6 }}>{line}</Tap> : line;
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	rule: { flex: 1, minWidth: space.m, height: hairline, backgroundColor: color.border },
 	words: { flexShrink: 1, rowGap: 0, justifyContent: 'center', maxWidth: '80%' },
 	link: { textDecorationLine: 'underline' },
@@ -134,4 +134,4 @@ const styles = StyleSheet.create({
 	icon: { width: 18, alignItems: 'center', paddingTop: 3 },
 	mark: { paddingTop: 6 },
 	button: { alignSelf: 'flex-start' }
-});
+}));

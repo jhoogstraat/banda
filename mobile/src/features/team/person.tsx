@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { api } from '@/api/client';
 import { inbox, usePeople } from '@/state/inbox';
@@ -7,7 +7,7 @@ import { useStore } from '@/state/store';
 import { team, useTeam } from '@/state/team';
 import { useLoad } from '@/state/use-load';
 import { boardGroup, titleOf, type BoardGroups } from '@web/projects.ts';
-import { Alone, Avatar, Button, color, Column, Empty, ErrorText, gutter, LoadState, Page, Row, space, Tap, Text } from '@/ui';
+import { Alone, Avatar, Button, color, Column, Empty, ErrorText, gutter, LoadState, Page, Row, sheet, space, Tap, Text } from '@/ui';
 import { BoardGroup } from './board-row';
 
 /** A person: who they are, whether they're here, and their threads grouped as on the board, with the settled and old ones folded. */
@@ -80,11 +80,11 @@ export function PersonScreen() {
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	page: { gap: space.s },
 	head: { paddingHorizontal: gutter, paddingTop: space.s },
 	dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6, backgroundColor: color.success },
 	link: { textDecorationLine: 'underline', textDecorationColor: color.mutedFg },
 	settings: { alignSelf: 'flex-start', marginHorizontal: gutter },
 	pad: { paddingHorizontal: gutter }
-});
+}));

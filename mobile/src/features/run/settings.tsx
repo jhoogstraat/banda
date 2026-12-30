@@ -1,14 +1,12 @@
-import { Button, HStack, Spacer, Text } from '@expo/ui/swift-ui';
-import { accessibilityLabel, buttonStyle, font, foregroundStyle, labelStyle } from '@expo/ui/swift-ui/modifiers';
 import { api } from '@/api/client';
 import { inbox } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { color, useCall } from '@/ui';
+import { useCall } from '@/ui';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models } from '@web/options.ts';
 import { permissionLabel, permissionModes, ruleLabel } from '@web/permissions.ts';
 import { profileOptions, profiles } from '@web/profiles.ts';
-import { Group, Line, PickRow, Sheet, SwitchRow } from '@/ui/form';
+import { Group, ItemRow, Line, PickRow, Sheet, SwitchRow } from '@/ui/form';
 import { threadSheet } from '@/ui/thread-gate';
 
 /** How a thread's agent runs: the owner changes it, everyone else sees it. */
@@ -57,18 +55,13 @@ export const RunSheet = threadSheet(function Run({ open, thread: t, owner }) {
 			{t.allowedTools.length > 0 && (
 				<Group title="Runs without asking">
 					{t.allowedTools.map((rule) => (
-						<HStack key={rule}>
-							<Text modifiers={[font({ textStyle: 'subheadline', design: 'monospaced' })]}>{ruleLabel(rule)}</Text>
-							<Spacer />
-							{mayRevoke && (
-								<Button
-									label="Remove"
-									systemImage="xmark.circle.fill"
-									onPress={() => update({ allowedTools: t.allowedTools.filter((r) => r !== rule) }, () => api.permissionRevoke({ threadId, rule }))}
-									modifiers={[labelStyle('iconOnly'), buttonStyle('borderless'), foregroundStyle(color.mutedFg), accessibilityLabel(`Stop allowing ${ruleLabel(rule)}`)]}
-								/>
-							)}
-						</HStack>
+						<ItemRow
+							key={rule}
+							title={ruleLabel(rule)}
+							mono
+							removes={`Stop allowing ${ruleLabel(rule)}`}
+							onRemove={mayRevoke ? () => update({ allowedTools: t.allowedTools.filter((r) => r !== rule) }, () => api.permissionRevoke({ threadId, rule })) : undefined}
+						/>
 					))}
 				</Group>
 			)}

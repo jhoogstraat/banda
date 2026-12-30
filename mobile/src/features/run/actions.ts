@@ -1,12 +1,11 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
 import { openHref } from '@/state/links';
 import { settle, snooze } from '@/state/shelve';
 import { fixable, openThread } from '@/state/thread';
-import { ask, haptic, type SFSymbol } from '@/ui';
+import { ask, haptic, tell, type SFSymbol } from '@/ui';
 import { Mode, Status, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { titleOf } from '@web/projects.ts';
 import { noun } from '@web/pullrequests.ts';
@@ -25,7 +24,7 @@ async function act(t: Thread, where: 'list' | 'thread', call: () => Promise<unkn
 			await call();
 		} catch (e) {
 			ok = false;
-			Alert.alert(titleOf(t), errorText(e));
+			tell(titleOf(t), errorText(e));
 		}
 	if (ok) haptic.done();
 	else haptic.failed();

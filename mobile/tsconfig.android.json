@@ -1,0 +1,7 @@
+{
+	// The same app with the files Android gets in place of iOS's (x.android.tsx for x.tsx): what a screen asks of one, both must have.
+	"extends": "./tsconfig.json",
+	"compilerOptions": { "moduleSuffixes": [".android", ""] },
+	"include": ["src/app/**/*.tsx", "src/expo.d.ts", ".expo/types/**/*.ts", "expo-env.d.ts"],
+	"exclude": []
+}

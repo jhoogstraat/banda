@@ -1,10 +1,10 @@
-import * as Notifications from 'expo-notifications';
 import { userApi } from '@/api/client';
 import { errorText } from '@/api/error';
 import { forgetSession, session } from '@/api/session';
 import { confirm } from '@/ui/confirm';
 import { clearCompose } from './compose';
 import { clearInbox } from './inbox';
+import { dismiss } from './notify';
 import { keepFor } from './prefs';
 import { clearSettings } from './settings';
 import { team } from './team';
@@ -17,7 +17,7 @@ export async function signOut() {
 		if (id) await userApi.revokeAppSession({ id });
 	} catch (e) {
 		if (!session.get().current) return; // the server had ended it already
-		const body = `${errorText(e)}. Signing out here only forgets the sign-in on this phone; it stays valid until it expires or you end it under Phones in Settings on the web.`;
+		const body = `${errorText(e).replace(/\.?$/, '.')} Signing out here only forgets the sign-in on this phone; it stays valid until it expires or you end it under Phones in Settings on the web.`;
 		if (!(await confirm('Banda didn’t end the session', body, 'Sign out here', true))) return;
 	}
 	forgetSession();
@@ -30,7 +30,7 @@ export function clearState() {
 	clearInbox();
 	clearSettings();
 	team.set({ board: undefined });
-	Notifications.dismissAllNotificationsAsync().catch(() => {});
+	dismiss();
 }
 
 // Whoever signs in again finds their drafts; someone else's aren't theirs to find.

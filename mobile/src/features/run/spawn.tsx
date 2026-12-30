@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { Button, HStack, Label, Menu, ProgressView, Spacer } from '@expo/ui/swift-ui';
-import { accessibilityLabel, buttonStyle, foregroundStyle, labelStyle } from '@expo/ui/swift-ui/modifiers';
 import { api } from '@/api/client';
 import { attachFrom, removeFile, retryUpload, type Source } from '@/state/attach';
 import { composeOf } from '@/state/compose';
 import { useStore } from '@/state/store';
-import { color, Sources, useCall } from '@/ui';
+import { sources, useCall } from '@/ui';
 import { profileOptions, profiles } from '@web/profiles.ts';
-import { Group, leaveFor, PickRow, Prose, Sheet } from '@/ui/form';
+import { Group, ItemRow, leaveFor, MenuRow, PickRow, Prose, Sheet } from '@/ui/form';
 import { threadSheet } from '@/ui/thread-gate';
 
 /** Starts a sub-thread of a thread, with its first prompt. */
@@ -48,21 +46,17 @@ export const SpawnSheet = threadSheet(function Spawn({ thread: t, owner }) {
 			</Group>
 			<Group>
 				{files.map((f) => (
-					<HStack key={f.key}>
-						<Label title={f.name} systemImage={f.mediaType.startsWith('image/') ? 'photo' : 'doc.text'} />
-						<Spacer />
-						{f.error ? <Button label="Try again" onPress={() => retryUpload(box, f)} modifiers={[buttonStyle('borderless')]} /> : !f.sent && <ProgressView />}
-						<Button
-							label="Remove"
-							systemImage="xmark.circle.fill"
-							onPress={() => removeFile(box, f.key)}
-							modifiers={[labelStyle('iconOnly'), buttonStyle('borderless'), foregroundStyle(color.mutedFg), accessibilityLabel(`Remove ${f.name}`)]}
-						/>
-					</HStack>
+					<ItemRow
+						key={f.key}
+						title={f.name}
+						icon={f.mediaType.startsWith('image/') ? 'photo' : 'doc.text'}
+						busy={!f.sent}
+						retry={f.error ? () => retryUpload(box, f) : undefined}
+						removes={`Remove ${f.name}`}
+						onRemove={() => removeFile(box, f.key)}
+					/>
 				))}
-				<Menu label="Attach images or text files" systemImage="paperclip">
-					<Sources onPick={add} />
-				</Menu>
+				<MenuRow title="Attach images or text files" icon="paperclip" items={sources(add)} />
 			</Group>
 		</Sheet>
 	);

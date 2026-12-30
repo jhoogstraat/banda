@@ -1,7 +1,7 @@
-import { useCallback, useRef, useState } from 'react';
-import { Alert } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigation } from 'expo-router';
 import { caller, type CallOptions, type CallState } from '@/state/call';
+import { tell } from './confirm';
 import { haptic } from './haptics';
 
 /**
@@ -9,14 +9,13 @@ import { haptic } from './haptics';
  * `after` runs behind each, worked or not, e.g. to load what it changed again; the call is busy until then.
  */
 export function useCall(after?: () => unknown) {
-	// What a slow call opens or closes afterwards is else some other page.
-	const here = useRef(false);
-	useFocusEffect(
-		useCallback(() => {
-			here.current = true;
-			return () => void (here.current = false);
-		}, [])
-	);
+	const navigation = useNavigation();
+	const mounted = useRef(false);
+	useEffect(() => {
+		mounted.current = true;
+		return () => void (mounted.current = false);
+	}, []);
+	const here = () => mounted.current && navigation.isFocused();
 	const [{ running, error }, setState] = useState<CallState>({ error: '' });
 	const [take] = useState(() => caller(setState));
 
@@ -32,11 +31,11 @@ export function useCall(after?: () => unknown) {
 		if (!end) return false;
 		if ('error' in end) {
 			haptic.failed();
-			if (!here.current) Alert.alert('That didn’t work', end.error); // the page that would show it is gone
+			if (!here()) tell('That didn’t work', end.error); // the page or the card that would show it is gone
 			return false;
 		}
 		if (end.result !== false) haptic.done(); // false: they changed their mind
-		if (here.current) then?.(end.result);
+		if (here()) then?.(end.result); // what a slow call opens or closes afterwards is else some other page
 		return true;
 	}
 	return { busy: running !== undefined, running, error, setError: (error: string) => setState({ running, error }), run };

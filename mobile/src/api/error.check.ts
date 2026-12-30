@@ -8,4 +8,5 @@ assert.equal(refusal(new ConnectError('sign in first', Code.Unauthenticated)), '
 assert.equal(refusal(new ConnectError('Update the Banda app', Code.FailedPrecondition)), 'outdated');
 for (const other of [new ConnectError('the environment is not running', Code.FailedPrecondition), new ConnectError('no', Code.PermissionDenied), new TypeError('fetch failed: offline')]) assert.equal(refusal(other), undefined);
 assert.equal(errorText(new TypeError('fetch failed: offline')), 'offline');
+assert.equal(errorText(new TypeError('fetch failed: java.net.ConnectException: Failed to connect to banda.example/10.0.0.1:443')), 'Can’t reach Banda. Check the connection.');
 console.log('ok');

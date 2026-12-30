@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text as Native, View, type StyleProp, type TextStyle } from 'react-native';
+import { ScrollView, Text as Native, View, type StyleProp, type TextStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { nest, plain, reader, safeLink, type Token, type Tokens } from '@web/chat/markdown.ts';
 import { openHref } from '@/state/links';
@@ -9,7 +9,7 @@ import { Icon } from './icon';
 import { Column, Row } from './stack';
 import { Tap } from './tap';
 import { Text } from './text';
-import { color, hairline, mono, radius, space, touch, type, type Tone } from './theme';
+import { color, hairline, mono, radius, sheet, themed, space, touch, type, type Tone } from './theme';
 
 type How = {
 	/** The text can't be selected where a long press opens a menu; its code blocks get a copy button instead. */
@@ -21,11 +21,11 @@ type How = {
 };
 
 /** Words in a line, by the token or the HTML tag that marks them. */
-const marks: Record<string, TextStyle> = {
+const marks: Record<string, TextStyle> = themed(() => ({
 	strong: { fontWeight: '600' }, b: { fontWeight: '600' }, em: { fontStyle: 'italic' }, i: { fontStyle: 'italic' },
 	del: { textDecorationLine: 'line-through' }, s: { textDecorationLine: 'line-through' }, ins: { textDecorationLine: 'underline' },
 	mark: { backgroundColor: color.attentionSoft }, kbd: { fontFamily: mono, backgroundColor: color.muted }, small: type.sub, sub: type.foot, sup: type.foot
-};
+}));
 
 function inline(tokens: Token[] | undefined): ReactNode {
 	return nest(tokens).map((token, i) => {
@@ -193,7 +193,7 @@ export const Markdown = memo(function Markdown({ text, live, ...how }: Pick<How,
 	return <View style={styles.blocks}><Blocks {...how} tokens={read(text, live)} writing={live} /></View>;
 });
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	blocks: { gap: space.m },
 	span: { fontFamily: mono, fontSize: 15, backgroundColor: color.muted },
 	link: { textDecorationLine: 'underline', textDecorationColor: color.mutedFg },
@@ -207,4 +207,4 @@ const styles = StyleSheet.create({
 	table: { alignSelf: 'flex-start', maxWidth: '100%', flexGrow: 0, borderWidth: hairline, borderColor: color.border, borderRadius: radius.m },
 	line: { borderTopWidth: hairline, borderTopColor: color.border },
 	cell: { paddingHorizontal: space.m, paddingVertical: space.s }
-});
+}));

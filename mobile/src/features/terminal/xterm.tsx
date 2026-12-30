@@ -36,6 +36,7 @@ export default function Xterm({ ref, theme, fontSize, ...on }: Props) {
 	const el = useRef<HTMLDivElement>(null);
 	const term = useRef<Terminal>(null);
 	const refit = useRef(() => {});
+	const apart = useRef(() => {});
 	const calls = useRef(on);
 	useEffect(() => {
 		calls.current = on;
@@ -50,10 +51,12 @@ export default function Xterm({ ref, theme, fontSize, ...on }: Props) {
 			reset: () => term.current?.reset(),
 			press(keys) {
 				const t = term.current;
+				apart.current();
 				// Full-screen programs ask for their own arrow keys.
 				t?.input(t.modes.applicationCursorKeysMode ? String(keys).replace(/^\x1b\[([ABCD])$/, '\x1bO$1') : String(keys));
 			},
 			paste(text) {
+				apart.current();
 				term.current?.paste(String(text));
 			},
 			focus: () => term.current?.focus(),
@@ -80,13 +83,15 @@ export default function Xterm({ ref, theme, fontSize, ...on }: Props) {
 			theme,
 			minimumContrastRatio: 4.5,
 			// `claude auth login` prints its sign-in URL as an OSC 8 link.
-			linkHandler: { activate: (_e, url) => void calls.current.onLink(url) }
+			linkHandler: { activate: (e, url) => (elsewhere(e), void calls.current.onLink(url)) }
 		});
 		term.current = t;
 		const fit = new FitAddon();
 		t.loadAddon(fit);
 		t.registerLinkProvider({ provideLinks: (y, found) => found(links(t, y, (url) => calls.current.onLink(url))) });
 		t.open(el.current!);
+		const typed = process.env.EXPO_DOM_HOST_OS === 'android' ? typeAtOnce(t, el.current!) : undefined;
+		apart.current = typed?.apart ?? (() => {});
 		fit.fit();
 		t.onData((keys) => void calls.current.onData(keys));
 		t.onResize((size) => void calls.current.onSize(size));
@@ -104,6 +109,7 @@ export default function Xterm({ ref, theme, fontSize, ...on }: Props) {
 			clearTimeout(settle);
 			watch.disconnect();
 			unscroll();
+			typed?.stop();
 			t.dispose();
 		};
 		// Theme and size change below, without a new terminal.
@@ -125,6 +131,37 @@ export default function Xterm({ ref, theme, fontSize, ...on }: Props) {
 			</div>
 		</>
 	);
+}
+
+/**
+ * Sends what is typed as it changes. Android's keyboards write a word as a draft, which xterm.js holds back until it is
+ * whole: nothing would show while typing, and Tab or Ctrl would come before it. `apart`: what comes next is no part of it.
+ */
+function typeAtOnce(t: Terminal, el: HTMLElement) {
+	const field = t.textarea!;
+	field.autocomplete = 'off'; // no corrections
+	let sent = '';
+	const apart = () => void (field.value = sent = '');
+	const own = (e: Event) => e.stopPropagation();
+	const key = (e: KeyboardEvent) => {
+		if (e.keyCode === 229) own(e); // a part of a draft: `input` has the text
+		else if (e.key === 'Enter') setTimeout(apart);
+	};
+	const input = (e: Event) => {
+		own(e);
+		const now = field.value;
+		let same = 0;
+		while (same < sent.length && sent[same] === now[same]) same++;
+		const keys = '\x7f'.repeat([...sent.slice(same)].length) + now.slice(same).replace(/\r?\n/g, '\r');
+		sent = now;
+		if (field.selectionEnd !== now.length) field.setSelectionRange(now.length, now.length); // a keyboard still opening may leave it in front
+		if (keys) t.input(keys);
+		if (keys.endsWith('\r')) apart();
+	};
+	// On the way down, before xterm.js's own on the field: it sends a real key's letter at `keypress`, and empties the field at `blur`.
+	const all: [string, (e: never) => void][] = [['compositionstart', own], ['compositionupdate', own], ['compositionend', own], ['keydown', key], ['keypress', own], ['input', input], ['blur', apart]];
+	for (const [name, on] of all) el.addEventListener(name, on as EventListener, true);
+	return { apart, stop: () => all.forEach(([name, on]) => el.removeEventListener(name, on as EventListener, true)) };
 }
 
 /** Dragging scrolls, which xterm.js leaves to a mouse wheel. A full-screen program (less, vim) hears one and scrolls itself. */
@@ -173,6 +210,10 @@ function scrollByTouch(t: Terminal, el: HTMLElement) {
 	return () => cancelAnimationFrame(frame);
 }
 
+/** xterm.js looks for a link only where the pointer has moved, and a finger may tap the same spot twice. After the tap, or it would select. */
+const elsewhere = ({ target, clientX, clientY }: MouseEvent) =>
+	setTimeout(() => target?.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: (clientX + innerWidth / 2) % innerWidth, clientY })));
+
 /** The plain URLs that touch a row, whole when they wrapped over several. */
 function links(t: Terminal, y: number, open: (url: string) => void): ILink[] {
 	const b = t.buffer.active;
@@ -182,6 +223,6 @@ function links(t: Terminal, y: number, open: (url: string) => void): ILink[] {
 	for (let i = first; i === first || b.getLine(i)?.isWrapped; i++) text += b.getLine(i)?.translateToString(false) ?? '';
 	return [...text.matchAll(/https?:\/\/[^\s"'<>`]+[^\s"'<>`.,:;!?)\]}]/g)].map((m) => {
 		const cell = (i: number) => ({ x: (i % t.cols) + 1, y: first + Math.floor(i / t.cols) + 1 });
-		return { text: m[0], range: { start: cell(m.index), end: cell(m.index + m[0].length - 1) }, activate: (_e, url) => open(url) };
+		return { text: m[0], range: { start: cell(m.index), end: cell(m.index + m[0].length - 1) }, activate: (e, url) => (elsewhere(e), open(url)) };
 	});
 }

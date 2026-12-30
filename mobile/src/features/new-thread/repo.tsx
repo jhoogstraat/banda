@@ -5,7 +5,7 @@ import { inbox, projects } from '@/state/inbox';
 import { openInstead } from '@/state/links';
 import { useStore } from '@/state/store';
 import { pause, useLoad } from '@/state/use-load';
-import { Close, ErrorText, gutter, haptic, Icon, Note, ListRow, Page, SectionTitle, Separator, space } from '@/ui';
+import { Close, ErrorText, gutter, haptic, Icon, Note, ListRow, Page, SearchBar, SectionTitle, Separator, space } from '@/ui';
 import { forgeName } from '@web/forge.ts';
 import { noRepo, projectName } from '@web/projects.ts';
 import { pickRepo, useChoices } from './choices';
@@ -45,7 +45,7 @@ export function RepoScreen() {
 		<Page keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
 			<Stack.Screen options={{ title: 'Repository', presentation: 'modal' }} />
 			<Close />
-			<Stack.SearchBar placeholder="Search yours, or a URL" autoCapitalize="none" hideWhenScrolling={false} onChangeText={(e) => setQuery(e.nativeEvent.text)} onSearchButtonPress={() => isUrl && pick(typed)} />
+			<SearchBar placeholder="Search yours, or a URL" pinned plain onChange={setQuery} onSubmit={() => isUrl && pick(typed)} />
 			{isUrl && <ListRow icon="link" title={`Use ${typed}`} lines={2} onPress={() => pick(typed)} />}
 			{!typed && row(noRepo, 'No repository', 'The agent works in an empty folder')}
 			{listed.length > 0 && <SectionTitle title="Projects" />}

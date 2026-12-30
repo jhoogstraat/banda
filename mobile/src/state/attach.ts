@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 import { limits, upload, type Picked } from '@/api/files';
 import { errorText } from '@/api/error';
 import type { Compose, Upload } from './compose';
@@ -38,7 +39,7 @@ async function pick(source: Source, room: number): Promise<Picked[]> {
 		const { assets } = await DocumentPicker.getDocumentAsync({ multiple: true });
 		return (assets ?? []).map((a) => ({ uri: a.uri, name: a.name, mediaType: a.mimeType ?? '' }));
 	}
-	if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Error('Allow the camera for this app in the iPhone’s Settings first.');
+	if (source === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Error(`Allow the camera for this app in the ${Platform.OS === 'ios' ? 'iPhone' : 'phone'}’s Settings first.`);
 	const { assets } =
 		source === 'camera' ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'] }) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: room });
 	return (assets ?? []).map((a) => ({ uri: a.uri, name: a.fileName ?? 'photo.jpg', mediaType: a.mimeType ?? 'image/jpeg' }));

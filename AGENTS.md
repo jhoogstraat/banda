@@ -18,7 +18,7 @@ When you notice an inefficiency or make a mistake that a clearer instruction wou
 - `cmd/runner`: runs inside each sandbox pod, drives the unmodified `claude` CLI and calls back to the API.
 - `proto/` → `gen/` via `mise run gen` (buf). Don't edit `gen/`.
 - `web/`: SvelteKit static SPA (Svelte 5, Tailwind, pnpm); `src/lib/ui` holds the building blocks (button, dialog, menu, picker, …), `src/lib/chat` the conversation.
-- `mobile/`: the iOS app, Expo Router in Expo Go, sharing the web's plain modules as `@web/*` (which stay free of Svelte and the DOM). [docs/mobile.md](docs/mobile.md) is its specification.
+- `mobile/`: the app for iOS and Android, Expo Router in Expo Go, sharing the web's plain modules as `@web/*` (which stay free of Svelte and the DOM). [docs/mobile.md](docs/mobile.md) is its specification.
 - `deploy/`: the Helm chart (`helm/banda`, the one source of the manifests) and Kustomize on top (`kustomize/`; `kind/values.yaml` are the dev values), kind config, Dockerfiles, `dev.sh` (local stack and the e2e worlds), `fakekube` (the small stand-in for a cluster that `mise run e2e` uses), `check-shared-storage.sh` (whether a StorageClass can hold logins used from several nodes), `fake-claude` (the e2e agent).
 - `web/e2e/`: the end-to-end suite (Playwright): `fixtures.ts` is the harness, one spec file per domain.
 

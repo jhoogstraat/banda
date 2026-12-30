@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RefreshControl, Share, StyleSheet, View } from 'react-native';
+import { Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { forgeName } from '@web/forge.ts';
@@ -9,7 +9,7 @@ import { api } from '@/api/client';
 import { usePeople } from '@/state/inbox';
 import { openHref } from '@/state/links';
 import { useThread, type OpenThread } from '@/state/thread';
-import { Button, Empty, ErrorText, gutter, LoadState, space } from '@/ui';
+import { Bar, barIcon, Button, color, Empty, ErrorText, gutter, LoadState, space, useEnd } from '@/ui';
 import { ThreadGate } from '@/ui/thread-gate';
 import { Checks } from './checks';
 import { ForgeAction } from './forge-action';
@@ -49,8 +49,8 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 			keyboardShouldPersistTaps="handled"
 			keyboardDismissMode="interactive"
 			bottomOffset={150} // the button under the field shows too
-			contentContainerStyle={styles.page}
-			refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+			contentContainerStyle={{ paddingBottom: space.xxl + useEnd() }}
+			refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[color.fg as string]} progressBackgroundColor={color.raised} />}
 		>
 			<Stack.Screen options={{ title: s ? `${capital(what)} ${ref(s)}` : capital(what) }} />
 			{!pr || !s ? (
@@ -63,25 +63,25 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 				)
 			) : (
 				<>
-					<Stack.Toolbar placement="right">
-						<Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
-							<Stack.Toolbar.MenuAction icon="safari" onPress={() => openHref(s.url)}>
+					<Bar placement="right">
+						<Stack.Toolbar.Menu icon={barIcon('ellipsis')} accessibilityLabel="More">
+							<Stack.Toolbar.MenuAction icon={barIcon('safari')} onPress={() => openHref(s.url)}>
 								{`Open on ${forgeName(s.forge)}`}
 							</Stack.Toolbar.MenuAction>
-							<Stack.Toolbar.MenuAction icon="square.and.arrow.up" onPress={() => Share.share({ url: s.url })}>
+							<Stack.Toolbar.MenuAction icon={barIcon('square.and.arrow.up')} onPress={() => Share.share(Platform.OS === 'ios' ? { url: s.url } : { message: s.url })}>
 								Share link
 							</Stack.Toolbar.MenuAction>
-							<Stack.Toolbar.MenuAction icon="arrow.clockwise" onPress={refresh}>
+							<Stack.Toolbar.MenuAction icon={barIcon('arrow.clockwise')} onPress={refresh}>
 								{`Refresh from ${forgeName(s.forge)}`}
 							</Stack.Toolbar.MenuAction>
-							<Stack.Toolbar.MenuAction hidden={!owner || !live(s)} icon="pencil" onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'pull-create', id: threadId, edit: '1' } })}>
+							<Stack.Toolbar.MenuAction hidden={!owner || !live(s)} icon={barIcon('pencil')} onPress={() => router.push({ pathname: '/t/[id]/[sheet]', params: { sheet: 'pull-create', id: threadId, edit: '1' } })}>
 								Edit title and description
 							</Stack.Toolbar.MenuAction>
-							<Stack.Toolbar.MenuAction hidden={!owner || s.state !== PullState.OPEN} disabled={busy} icon="circle.dashed" onPress={() => act(api.pullRequestUpdate({ threadId, draft: true }))}>
+							<Stack.Toolbar.MenuAction hidden={!owner || s.state !== PullState.OPEN} disabled={busy} icon={barIcon('circle.dashed')} onPress={() => act(api.pullRequestUpdate({ threadId, draft: true }))}>
 								Convert to draft
 							</Stack.Toolbar.MenuAction>
 						</Stack.Toolbar.Menu>
-					</Stack.Toolbar>
+					</Bar>
 					{/* What is shown is older than this failure. */}
 					<ErrorText text={pull.loadError} style={styles.pad} />
 					<Summary pr={pr} s={s} threadId={threadId} owner={owner} />
@@ -110,7 +110,6 @@ function Page({ open, thread }: { open: OpenThread; thread: Thread }) {
 }
 
 const styles = StyleSheet.create({
-	page: { paddingBottom: space.xxl },
 	pad: { paddingHorizontal: gutter, paddingTop: space.m },
 	error: { gap: space.s }
 });

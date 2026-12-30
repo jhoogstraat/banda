@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { LegendList } from '@legendapp/list/react-native';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { color, Empty, gutter, Icon, ListRow, Row, space, Text } from '@/ui';
+import { color, Empty, gutter, Icon, ListRow, Row, SearchBar, space, Text, useEnd } from '@/ui';
 import { EnvironmentState } from '@/ui/environment';
 import { ThreadGate } from '@/ui/thread-gate';
 import { entries, search, type Entry } from './tree';
@@ -24,6 +24,7 @@ export const useVersion = (open: OpenThread) => useStore(open.state, (s) => `${s
 
 function Files({ open, thread }: { open: OpenThread; thread: Thread }) {
 	const threadId = thread.id;
+	const end = useEnd();
 	const version = useVersion(open);
 	const { data: files, error, reload } = useLoad((signal) => api.listFiles({ threadId }, { signal }), [threadId, version]);
 	const [text, setText] = useState('');
@@ -39,7 +40,8 @@ function Files({ open, thread }: { open: OpenThread; thread: Thread }) {
 
 	return (
 		<>
-			<Stack.SearchBar placeholder="Filter files" autoCapitalize="none" hideWhenScrolling={false} onChangeText={(e) => setText(e.nativeEvent.text)} onCancelButtonPress={() => setText('')} />
+			{/* Not pinned on Android, where back would leave the page with a filter on. */}
+			<SearchBar placeholder="Filter files" plain pinned={Platform.OS === 'ios'} onChange={setText} />
 			<LegendList
 				data={rows}
 				keyExtractor={(e) => e.path + (e.folder ? '/' : '')}
@@ -47,6 +49,7 @@ function Files({ open, thread }: { open: OpenThread; thread: Thread }) {
 				estimatedItemSize={44}
 				recycleItems
 				contentInsetAdjustmentBehavior="automatic"
+				contentContainerStyle={{ paddingBottom: end }}
 				keyboardDismissMode="on-drag"
 				keyboardShouldPersistTaps="handled"
 				ListHeaderComponent={

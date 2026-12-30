@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, type ColorValue } from 'react-native';
+import { type ColorValue } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { router, Stack, type Href } from 'expo-router';
-import { Button, Form, Host, HStack, Image, LabeledContent, ProgressView, Section, SecureField, Spacer, Text, TextField, Toggle, useNativeState, VStack } from '@expo/ui/swift-ui';
+import { Button, DatePicker, Form, Host, HStack, Image, Label, LabeledContent, Menu, ProgressView, Section, SecureField, Spacer, SwipeActions, Text, TextField, Toggle, useNativeState, VStack } from '@expo/ui/swift-ui';
 import {
-	accessibilityHidden, accessibilityLabel, autocorrectionDisabled, background, buttonStyle, contentShape, disabled as disabledIf, font, foregroundStyle, frame, keyboardType, lineLimit, listRowBackground,
+	accessibilityHidden, accessibilityLabel, autocorrectionDisabled, background, buttonStyle, contentShape, disabled as disabledIf, font, foregroundStyle, frame, keyboardType, labelStyle, lineLimit, listRowBackground,
 	multilineTextAlignment, onSubmit as whenSubmitted, padding, scrollContentBackground, scrollDismissesKeyboard, shapes, textContentType, textInputAutocapitalization, tint, truncationMode
 } from '@expo/ui/swift-ui/modifiers';
+import { Bar, barAction } from './bar';
 import { haptic } from './haptics';
 import type { SFSymbol } from './icon';
-import { Choices, type Choice } from './menu';
+import { Choices, Items, type Choice, type MenuItem } from './menu';
 import { Close } from './page';
-import { color } from './theme';
+import { color, sheet } from './theme';
 
 // Settings pages and a thread's sheets are the system's own forms (SwiftUI): these are their parts, in Banda's colors.
 
@@ -54,18 +55,10 @@ export const FormPage = ({ children, error, fix }: PageProps) => (
 
 /** A form over a thread, with Close on the left and what it does on the right. Without an `action`, changes apply as they are made. */
 export function Sheet({ action, ...page }: PageProps & { action?: { title: string; busy?: boolean; disabled?: boolean; run: () => void } }) {
-	const off = action?.disabled || action?.busy;
 	return (
 		<>
 			<Close />
-			{action && (
-				<Stack.Toolbar placement="right">
-					{/* A filled button that is off is gray on gray. */}
-					<Stack.Toolbar.Button variant={off ? 'plain' : 'prominent'} tintColor={color.fg} disabled={off} onPress={action.run}>
-						{action.title}
-					</Stack.Toolbar.Button>
-				</Stack.Toolbar>
-			)}
+			{action && <Bar placement="right">{barAction({ ...action, look: 'main' })}</Bar>}
 			<FormPage {...page} />
 		</>
 	);
@@ -265,4 +258,37 @@ export function CopyRow({ label, text, note }: { label: string; text: string; no
 	);
 }
 
-const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: color.grouped } });
+/** A row with more to do on it: a swipe shows it. The row's own tap has to offer the same. */
+export const SwipeRow = ({ actions, children }: { actions: { title: string; destructive?: boolean; run: () => void }[]; children: ReactNode }) => (
+	<SwipeActions>
+		{children}
+		<SwipeActions.Actions allowsFullSwipe={false}>
+			{actions.map((a) => <Button key={a.title} label={a.title} onPress={a.run} modifiers={a.destructive ? [tint(color.destructive as string)] : undefined} />)}
+		</SwipeActions.Actions>
+	</SwipeActions>
+);
+
+/** A row that opens a menu. */
+export const MenuRow = ({ title, icon, items }: { title: string; icon: SFSymbol; items: MenuItem[] }) => (
+	// Over the row's whole width: on its own only the words would open it.
+	<Menu label={<Label title={title} systemImage={icon} modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' }), whole]} />}>
+		<Items items={items} />
+	</Menu>
+);
+
+/** Something that was added, with a cross that takes it away again. */
+export const ItemRow = ({ title, icon, mono, busy, retry, removes, onRemove }: { title: string; icon?: SFSymbol; mono?: boolean; busy?: boolean; /** It failed: tries again. */ retry?: () => void; /** What the cross does, for VoiceOver. */ removes: string; onRemove?: () => void }) => (
+	<HStack>
+		{icon ? <Label title={title} systemImage={icon} /> : <Text modifiers={mono ? [code] : []}>{title}</Text>}
+		<Spacer />
+		{retry ? <Button label="Try again" onPress={retry} modifiers={[buttonStyle('borderless')]} /> : busy && <ProgressView />}
+		{onRemove && <Button label="Remove" systemImage="xmark.circle.fill" onPress={onRemove} modifiers={[labelStyle('iconOnly'), buttonStyle('borderless'), ink(color.mutedFg), accessibilityLabel(removes)]} />}
+	</HStack>
+);
+
+/** A day and a time, not before `from`. */
+export const DateTimeRow = ({ title, value, from, onChange }: { title: string; value: Date; from: Date; onChange: (d: Date) => void }) => (
+	<DatePicker title={title} selection={value} range={{ start: from }} displayedComponents={['date', 'hourAndMinute']} onDateChange={onChange} />
+);
+
+const styles = sheet(() => ({ page: { flex: 1, backgroundColor: color.grouped } }));

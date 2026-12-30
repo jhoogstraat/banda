@@ -47,7 +47,8 @@
 				{#if redirect}<p>It asked for <span class="font-mono break-all">{redirect}</span>.</p>{/if}
 				<p class="text-muted-foreground">
 					If someone sent you this link, close the page: nobody got in. If you came from the app, start its sign-in again. Expo Go on
-					Android works on a private network; from elsewhere, whoever runs Banda first adds its address to <span class="font-mono">APP_REDIRECTS</span>.
+					Android works with the published app and on a private network; for any other address, whoever runs Banda first adds it to
+					<span class="font-mono">APP_REDIRECTS</span>.
 				</p>
 			</div>
 		{:else if step === 'sent'}

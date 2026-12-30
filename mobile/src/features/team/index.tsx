@@ -6,8 +6,9 @@ import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
 import { team, useTeam } from '@/state/team';
 import { boardCounts, boardPeople, projectOf, projectsOf } from '@web/projects.ts';
-import { Avatar, gutter, haptic, Icon, IconButton, LoadState, ListRow, Page, Shelf, space, Text } from '@/ui';
+import { Avatar, Bar, barIcon, gutter, haptic, Icon, IconButton, LoadState, ListRow, Page, Shelf, space, Text } from '@/ui';
 import { projectMenu } from '@/ui/project-menu';
+import { tabEnd, tabScroll } from '@/ui/tab-stack';
 import { BoardGroup } from './board-row';
 import { Brief } from './brief';
 
@@ -27,11 +28,11 @@ export function TeamScreen() {
 
 	return (
 		<>
-			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Button icon="flag.checkered" accessibilityLabel="Races" onPress={() => router.push('/compare')} />
+			<Bar placement="right">
+				<Stack.Toolbar.Button icon={barIcon('flag.checkered')} accessibilityLabel="Races" onPress={() => router.push('/compare')} />
 				{projectMenu(project, projectsOf(board ?? []))}
-			</Stack.Toolbar>
-			<Page style={styles.page}>
+			</Bar>
+			<Page style={[styles.page, tabEnd]} {...tabScroll('Team')}>
 				{offline && board && (
 					<Text kind="foot" tone="muted" style={styles.pad}>
 						Reconnecting…

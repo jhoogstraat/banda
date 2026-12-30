@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { router, Stack } from 'expo-router';
-import { Button as Item, Host, Menu, RNHostView, Section } from '@expo/ui/swift-ui';
-import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { standing, titleOf } from '@web/projects.ts';
 import { noun } from '@web/pullrequests.ts';
 import { threadActions } from '@/features/run';
 import { usePeople, useWaiting } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import type { OpenThread } from '@/state/thread';
-import { color, haptic, Icon, Row, space, StatusDot, Tap, Text, touch } from '@/ui';
+import { Bar, barIcon, color, haptic, Icon, Menu, Row, space, StatusDot, Tap, Text, touch } from '@/ui';
 
 /** The thread's header: its title opens the thread's menu, the buttons on the right what belongs to its work. */
 export function Header({ open }: { open: OpenThread }) {
@@ -21,27 +19,27 @@ export function Header({ open }: { open: OpenThread }) {
 		<>
 			{/* `title` names this page in the back button of the next one. */}
 			<Stack.Screen options={{ title, headerTitle: () => <Title open={open} /> }} />
-			<Stack.Toolbar placement="right">
+			<Bar placement="right">
 				{repo && (
 					<Stack.Toolbar.View>
 						<Diff open={open} />
 					</Stack.Toolbar.View>
 				)}
-				<Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Files and tools">
-					<Stack.Toolbar.MenuAction icon="folder" onPress={page('files')}>
+				<Stack.Toolbar.Menu icon={barIcon('ellipsis')} accessibilityLabel="Files and tools">
+					<Stack.Toolbar.MenuAction icon={barIcon('folder')} onPress={page('files')}>
 						Files
 					</Stack.Toolbar.MenuAction>
-					<Stack.Toolbar.MenuAction icon="terminal" hidden={!owner} onPress={page('terminal')}>
+					<Stack.Toolbar.MenuAction icon={barIcon('terminal')} hidden={!owner} onPress={page('terminal')}>
 						Terminal
 					</Stack.Toolbar.MenuAction>
-					<Stack.Toolbar.MenuAction icon="macwindow" onPress={page('browser')}>
+					<Stack.Toolbar.MenuAction icon={barIcon('macwindow')} onPress={page('browser')}>
 						Preview
 					</Stack.Toolbar.MenuAction>
-					<Stack.Toolbar.MenuAction icon="arrow.triangle.pull" hidden={!pull} onPress={page('pull')}>
+					<Stack.Toolbar.MenuAction icon={barIcon('arrow.triangle.pull')} hidden={!pull} onPress={page('pull')}>
 						{pullTitle[0].toUpperCase() + pullTitle.slice(1)}
 					</Stack.Toolbar.MenuAction>
 				</Stack.Toolbar.Menu>
-			</Stack.Toolbar>
+			</Bar>
 		</>
 	);
 }
@@ -69,7 +67,7 @@ function Title({ open }: { open: OpenThread }) {
 	const state = offline ? 'Reconnecting…' : standing(thread, me?.id, name);
 	const title = titleOf(thread);
 	const label = (
-		<View style={[styles.title, { width: width - (thread.repoUrl ? 190 : 140) }]} accessible accessibilityRole={groups.length ? 'button' : 'header'} accessibilityLabel={`${title}, ${state}`} accessibilityHint={groups.length ? 'Opens the thread’s menu' : undefined}>
+		<View style={[styles.title, { width: width - (thread.repoUrl ? beside : beside - 50) }]} accessible={Platform.OS === 'ios' || !groups.length} accessibilityRole={groups.length ? 'button' : 'header'} accessibilityLabel={`${title}, ${state}`} accessibilityHint={groups.length ? 'Opens the thread’s menu' : undefined}>
 			<Row gap={space.xs}>
 				<Text kind="callout" weight="600" numberOfLines={1} maxFontSizeMultiplier={1.3} shrink>
 					{title}
@@ -86,17 +84,9 @@ function Title({ open }: { open: OpenThread }) {
 	);
 	if (!groups.length) return label;
 	return (
-		<Host matchContents>
-			<Menu label={<RNHostView matchContents>{label}</RNHostView>}>
-				{groups.map((group, i) => (
-					<Section key={i}>
-						{group.map((a) => (
-							<Item key={a.id} label={a.title} systemImage={a.icon} role={a.destructive ? 'destructive' : undefined} modifiers={a.disabled ? [disabled()] : undefined} onPress={a.run} />
-						))}
-					</Section>
-				))}
-			</Menu>
-		</Host>
+		<Menu groups={groups} label={`${title}, ${state}`} hint="Opens the thread’s menu">
+			{label}
+		</Menu>
 	);
 }
 
@@ -130,6 +120,9 @@ function Diff({ open }: { open: OpenThread }) {
 }
 
 const short = (n: number) => (n < 1000 ? String(n) : `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`);
+
+/** What the header's buttons take beside the title, with the diff's. */
+const beside = Platform.OS === 'ios' ? 190 : 176;
 
 const styles = StyleSheet.create({
 	title: { minHeight: touch, justifyContent: 'center' },

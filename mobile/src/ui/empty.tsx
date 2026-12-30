@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { useHeaderHeight } from 'expo-router/react-navigation';
+import { StyleSheet, View } from 'react-native';
+import { Busy } from './busy';
 import { Button } from './button';
 import { Icon, type SFSymbol } from './icon';
+import { useHeaderInset } from './page';
 import { Text } from './text';
 import { space } from './theme';
 
@@ -29,7 +30,7 @@ export function LoadState({ error, retry }: { error?: string; retry?: () => void
 	if (!error)
 		return (
 			<View style={styles.box} accessibilityLabel="Loading" accessible>
-				<ActivityIndicator />
+				<Busy />
 			</View>
 		);
 	return (
@@ -40,7 +41,7 @@ export function LoadState({ error, retry }: { error?: string; retry?: () => void
 }
 
 /** Around one of the above when it is all a page has: in the middle, clear of the header. */
-export const Alone = ({ children }: { children: ReactNode }) => <View style={[styles.alone, { paddingTop: useHeaderHeight() }]}>{children}</View>;
+export const Alone = ({ children }: { children: ReactNode }) => <View style={[styles.alone, { paddingTop: useHeaderInset() }]}>{children}</View>;
 
 const styles = StyleSheet.create({
 	alone: { flex: 1, justifyContent: 'center' },

@@ -1,17 +1,19 @@
 import type { Kind } from '@web/chat/highlight.ts';
-import { Appearance, DynamicColorIOS, Platform, StyleSheet, type ColorValue, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, type ColorValue, type TextStyle } from 'react-native';
 import { PullState } from '@web/gen/banda/v1/banda_pb.js';
+import { pair, themed } from './themed';
 
-// Banda's Highlighter look on iOS (web/src/routes/layout.css has the tokens as OKLCH): black on white, and yellow only
+export { sheet, themed } from './themed';
+
+// Banda's Highlighter look (web/src/routes/layout.css has the tokens as OKLCH): black on white, and yellow only
 // on what blocks a person. Every color a screen uses comes from here.
 
-/** A color that follows light and dark by itself. Android has none: it takes the mode the app started in. */
-const pair = (light: string, dark: string): ColorValue => (Platform.OS === 'ios' ? DynamicColorIOS({ light, dark }) : Appearance.getColorScheme() === 'dark' ? dark : light);
-
-export const color = {
+export const color = themed(() => ({
 	bg: pair('#FDFDFD', '#161616'),
 	/** Cards, bubbles of teammates, list groups. */
 	card: pair('#FFFFFF', '#1F1F1F'),
+	/** What floats over the page on Android, where a dark surface shows its height by its tone. */
+	raised: pair('#FFFFFF', '#262626'),
 	/** Fills: fields, chips, my bubbles, pressed rows. */
 	muted: pair('#F0F0F0', '#292929'),
 	pressed: pair('#E6E6E6', '#333333'),
@@ -32,7 +34,7 @@ export const color = {
 	attentionRing: pair('#0F0F0F', '#F1E61F4D'),
 	attentionText: pair('#564B00', '#F1E61F'),
 	attentionSoft: pair('#F1E61F40', '#F1E61F24'),
-	/** The tab bar's count: iOS writes it in white, which yellow can't carry. */
+	/** The tab bar's count on iOS, which writes it in white: yellow can't carry that. */
 	badge: '#6B5E00',
 	destructive: pair('#B5000F', '#F97676'),
 	destructiveSoft: pair('#B5000F14', '#F9767624'),
@@ -51,19 +53,19 @@ export const color = {
 	onScrim: '#FFFFFF',
 	/** Around a photo that fills the screen. */
 	photo: '#000000'
-} as const;
+}));
 
 /** A pull request's state in the forges' own colors: open, draft, merged, closed. */
-export const pullColors: Record<PullState, ColorValue> = {
+export const pullColors: Record<PullState, ColorValue> = themed(() => ({
 	[PullState.UNSPECIFIED]: color.success,
 	[PullState.OPEN]: color.success,
 	[PullState.DRAFT]: color.mutedFg,
 	[PullState.MERGED]: pair('#6D28D9', '#A78BFA'),
 	[PullState.CLOSED]: color.destructive
-};
+}));
 
 /** Code, by highlight.js class. */
-export const syntax: Record<Kind, ColorValue> = {
+export const syntax: Record<Kind, ColorValue> = themed(() => ({
 	keyword: pair('#A0005A', '#FF9BD0'),
 	string: pair('#0B6B2E', '#8FE3A8'),
 	number: pair('#8A4B00', '#FFC777'),
@@ -71,7 +73,7 @@ export const syntax: Record<Kind, ColorValue> = {
 	title: pair('#0A53B5', '#8FC1FF'),
 	type: pair('#6A35B8', '#CDB1FF'),
 	attr: pair('#0A6470', '#7FDCE8')
-};
+}));
 
 /** The terminal's colors, as the plain hex a web view needs. */
 export const terminal = {
@@ -87,8 +89,11 @@ export const terminal = {
 	}
 };
 
+/** The cursor and what is selected in a text field: Android has a color for each part, iOS makes them from one. */
+export const caret = themed(() => (Platform.OS === 'ios' ? { selectionColor: color.fg } : { cursorColor: color.fg, selectionHandleColor: color.fg, selectionColor: pair('#0F0F0F33', '#F2F2F24D') }));
+
 export type Tone = 'default' | 'muted' | 'attention' | 'destructive' | 'success' | 'warning' | 'info' | 'inverse';
-export const tones: Record<Tone, ColorValue> = {
+export const tones: Record<Tone, ColorValue> = themed(() => ({
 	default: color.fg,
 	muted: color.mutedFg,
 	attention: color.attentionText,
@@ -97,8 +102,8 @@ export const tones: Record<Tone, ColorValue> = {
 	warning: color.warning,
 	info: color.info,
 	inverse: color.onPrimary
-};
-export const softs: Record<Tone, ColorValue> = {
+}));
+export const softs: Record<Tone, ColorValue> = themed(() => ({
 	default: color.muted,
 	muted: color.muted,
 	attention: color.attentionSoft,
@@ -107,20 +112,20 @@ export const softs: Record<Tone, ColorValue> = {
 	warning: color.warningSoft,
 	info: color.infoSoft,
 	inverse: color.primary
-};
+}));
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32 } as const;
 /** Where a page's content starts. */
 export const gutter = 16;
-/** The smallest touch target. */
-export const touch = 44;
+/** The smallest touch target, as each system asks for. */
+export const touch = Platform.OS === 'android' ? 48 : 44;
 export const radius = { s: 8, m: 12, l: 18, xl: 26, full: 999 } as const;
 export const hairline = StyleSheet.hairlineWidth;
 
 export const mono = Platform.select({ ios: 'ui-monospace', default: 'monospace' });
 
-/** iOS's text styles; React Native scales them with Dynamic Type. */
-export const type = {
+/** iOS's text styles, and on Android Material's in the same places. Both grow with the system's text size. */
+const ios = {
 	largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700' },
 	title: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
 	heading: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
@@ -131,4 +136,17 @@ export const type = {
 	caption: { fontSize: 12, lineHeight: 16 },
 	code: { fontSize: 13, lineHeight: 19, fontFamily: mono }
 } as const satisfies Record<string, TextStyle>;
-export type TextKind = keyof typeof type;
+export type TextKind = keyof typeof ios;
+type Style = TextStyle & { fontSize: number; lineHeight: number };
+const android: Record<TextKind, Style> = {
+	largeTitle: { fontSize: 32, lineHeight: 40, fontWeight: '500' },
+	title: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
+	heading: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
+	body: { fontSize: 16, lineHeight: 24 },
+	callout: { fontSize: 15, lineHeight: 20 },
+	sub: { fontSize: 14, lineHeight: 20 },
+	foot: { fontSize: 13, lineHeight: 18 },
+	caption: { fontSize: 12, lineHeight: 16 },
+	code: { fontSize: 13, lineHeight: 19, fontFamily: mono }
+};
+export const type: Record<TextKind, Style> = Platform.OS === 'android' ? android : ios;

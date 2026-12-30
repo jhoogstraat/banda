@@ -1,6 +1,6 @@
-import { ScrollView, StyleSheet } from 'react-native';
+import { Platform, ScrollView } from 'react-native';
 import { useStore } from '@/state/store';
-import { color, Fold, Glass, hairline, Icon, radius, Row, space, Text } from '@/ui';
+import { color, Fold, Glass, hairline, Icon, radius, Row, sheet, space, Text } from '@/ui';
 import { useOpen } from './open';
 
 /** The agent's latest task list, over the composer while something on it is left to do. */
@@ -48,10 +48,10 @@ export function Plan() {
 	);
 }
 
-const styles = StyleSheet.create({
-	card: { borderWidth: hairline, borderColor: color.border, borderRadius: radius.l, borderCurve: 'continuous', paddingHorizontal: space.m },
+const styles = sheet(() => ({
+	card: { ...(Platform.OS === 'ios' && { borderWidth: hairline, borderColor: color.border }), borderRadius: radius.l, borderCurve: 'continuous', paddingHorizontal: space.m },
 	tasks: { maxHeight: 220 },
 	task: { paddingBottom: space.s },
 	mark: { paddingTop: 3 },
 	done: { textDecorationLine: 'line-through' }
-});
+}));

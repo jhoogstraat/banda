@@ -28,13 +28,13 @@ Everything is a mise task (`mise tasks` lists them), with settings from the envi
 
 [mobile.md](mobile.md) says how it is built. `mise run mobile` starts Metro on the LAN, next to `mise run up`.
 
-- **On an iPhone** in the same network: install Expo Go and sign in there with the account the CLI uses (`pnpm -C mobile exec expo whoami`, else `expo login`), as Expo Go refuses a development server of any other. Scan Metro's code with the camera, and enter the address `mise run up` printed.
-- **In a simulator**: press `i` in Metro. Only this needs Xcode. In Expo Go's developer menu turn **Fast refresh** on, or screens keep old code, and **Tools button** off, or it covers the app's own buttons.
+- **On a phone** in the same network: install Expo Go and sign in there with the account the CLI uses (`pnpm -C mobile exec expo whoami`, else `expo login`), as Expo Go refuses a development server of any other. Scan Metro's code with the camera, and enter the address `mise run up` printed.
+- **In a simulator**: press `i` in Metro, which needs Xcode, or `a` for a running Android emulator, where the Mac is `10.0.2.2`. In Expo Go's developer menu turn **Fast refresh** on, or screens keep old code, and **Tools button** off, or it covers the app's own buttons.
 - **Signed in without the browser**: `EXPO_PUBLIC_SESSION='{"server":"http://192.168.0.30:5173","token":"banda_app_…","id":"…","expires":"…"}' mise run mobile`: what `POST /auth/app/token` answers, plus the server. Development builds only.
 - **Outside the network**: `pnpm -C mobile start --tunnel`. On Android the tunnel's sign-in address must be in [`APP_REDIRECTS`](configuration.md#sign-in).
-- **To publish** what is checked out: `mise run mobile-publish`, signed in to an account that may (`pnpm -C mobile dlx eas-cli login`). Commit first: the update carries the last commit's message. Then open it once in the simulator: `exp://u.expo.dev/<project id>?channel-name=production`. The bundle is public to whoever knows that address, so nothing private belongs in an `EXPO_PUBLIC_` variable.
-- **Expo's SDK** is upgraded when the App Store's Expo Go is, which runs exactly one: `pnpm -C mobile dlx expo install --fix` then picks the versions it bundles.
-- **Nothing drives its screens automatically.** Walk through what you changed in light and dark, with large text and with the fake agent (`SANDBOX_IMAGE` names a fake sandbox image for `mise run up`).
+- **To publish** what is checked out: `mise run mobile-publish`, signed in to an account that may (`pnpm -C mobile dlx eas-cli login`). Commit first: the update carries the last commit's message. It goes out for iOS and Android. Then open it once in a simulator of each: `exp://u.expo.dev/<project id>?channel-name=production`. The bundle is public to whoever knows that address, so nothing private belongs in an `EXPO_PUBLIC_` variable.
+- **Expo's SDK** is upgraded when the stores' Expo Go is, which runs exactly one: `pnpm -C mobile dlx expo install --fix` then picks the versions it bundles.
+- **Nothing drives its screens automatically.** Walk through what you changed on iOS and Android, in light and dark, with large text and with the fake agent (`SANDBOX_IMAGE` names a fake sandbox image for `mise run up`).
 
 ## Tests
 

@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { answerOf, draftOf, freeVotes, permissionOutcome, pick, questionsOf, typeOther, voters, type Draft, type Question } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
 import { PermissionDecision, type Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { mayAnswer } from '@web/permissions.ts';
 import { api } from '@/api/client';
 import { usePeople } from '@/state/inbox';
-import { Button, Card, Chip, color, Column, ErrorText, Field, haptic, Icon, radius, space, Tap, Text, touch, useCall } from '@/ui';
+import { Button, Card, Chip, color, Column, ErrorText, Field, haptic, Icon, radius, sheet, space, Tap, Text, touch, useCall } from '@/ui';
 import { Answer, Ask, Settled } from './answer';
 
 /**
@@ -119,8 +119,8 @@ function Ballot({ question: q, votes, draft, disabled, onChange }: BallotProps) 
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	option: { flexDirection: 'row', gap: space.m, minHeight: touch, paddingHorizontal: space.m, paddingVertical: space.s, borderRadius: radius.m, borderCurve: 'continuous', borderWidth: 1, borderColor: color.border },
 	on: { borderColor: color.fg, backgroundColor: color.muted },
 	mark: { paddingTop: 1 }
-});
+}));

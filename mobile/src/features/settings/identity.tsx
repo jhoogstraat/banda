@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Button as SwiftButton, SwipeActions } from '@expo/ui/swift-ui';
-import { tint } from '@expo/ui/swift-ui/modifiers';
 import { fetch } from 'expo/fetch';
 import { settingsApi } from '@/api/client';
 import { server } from '@/api/session';
@@ -12,8 +10,8 @@ import { useResource } from '@/state/use-load';
 import { since } from '@web/format.ts';
 import { jwksToPem, recipes, type Step } from '@web/identity-recipes.ts';
 import { sections } from '@web/sections.ts';
-import { Alone, Button, choose, ChoiceMenu, Code, color, Column, confirm, Empty, gutter, LoadState, Note, Page, Row, Shelf, space, Text, useCall } from '@/ui';
-import { ActRow, CopyRow, FormPage, GoRow, Group, Hint, Problem, TextRow } from '@/ui/form';
+import { Alone, Button, choose, ChoiceMenu, Code, Column, confirm, Empty, gutter, LoadState, Note, Page, Row, Shelf, space, Text, useCall } from '@/ui';
+import { ActRow, CopyRow, FormPage, GoRow, Group, Hint, Problem, SwipeRow, TextRow } from '@/ui/form';
 
 /** Banda's issuer and the team's audiences: short-lived tokens naming each thread's owner, for secret managers and clouds to trust. */
 export function WorkloadIdentityScreen() {
@@ -45,7 +43,7 @@ export function WorkloadIdentityScreen() {
 					</Group>
 					<Group title="Audiences" note={wi.audiences.length ? 'A token for each in every running thread, renewed every few minutes.' : 'Off: threads get no tokens until the team adds an audience, the aud value your secret manager or cloud expects. Common ones: sts.amazonaws.com, vault, kubernetes.'}>
 						{wi.audiences.map((a) => (
-							<SwipeActions key={a.audience}>
+							<SwipeRow key={a.audience} actions={[{ title: 'Remove', destructive: true, run: () => remove(a.audience) }]}>
 								<GoRow
 									title={a.audience}
 									note={`Added by ${userName(a.addedBy)} · ${since(a.addedAt)}\n${a.path}`}
@@ -55,10 +53,7 @@ export function WorkloadIdentityScreen() {
 										choose([{ title: 'Recipes', run: () => router.push({ pathname: '/settings/[page]', params: { page: 'recipes', audience: a.audience } }) }, { title: 'Remove', destructive: true, run: () => remove(a.audience) }], a.audience)
 									}
 								/>
-								<SwipeActions.Actions allowsFullSwipe={false}>
-									<SwiftButton label="Remove" onPress={() => remove(a.audience)} modifiers={[tint(color.destructive as string)]} />
-								</SwipeActions.Actions>
-							</SwipeActions>
+							</SwipeRow>
 						))}
 						<TextRow round={added} label="Audience" placeholder="sts.amazonaws.com" mono keyboard="url" onChange={setAudience} onSubmit={() => add(audience.trim())} />
 						<ActRow title="Add audience" disabled={!audience.trim()} busy={running === 'add'} onPress={() => add(audience.trim())} />

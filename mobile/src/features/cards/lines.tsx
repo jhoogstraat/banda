@@ -1,6 +1,6 @@
 import { use, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { color, haptic, Hold, radius, space, Tap, Text, type Tone } from '@/ui';
+import { View } from 'react-native';
+import { color, haptic, Hold, radius, sheet, space, Tap, Text, themed, type Tone } from '@/ui';
 
 /** Long outputs show their first lines; "Show more" renders the rest. */
 const FOLD = 20;
@@ -54,10 +54,10 @@ export function Output({ lines, tone = 'default', full = false, prompt, end }: {
 	);
 }
 
-const looks = {
+const looks: Record<string, { ink: typeof color.fg; fill: typeof color.fg } | undefined> = themed(() => ({
 	'+': { ink: color.diffAddFg, fill: color.diffAdd },
 	'-': { ink: color.diffDelFg, fill: color.diffDel }
-} as Record<string, { ink: typeof color.fg; fill: typeof color.fg } | undefined>;
+}));
 
 /** The lines of a small diff: "+added", "-removed", " kept", "@@" between hunks. */
 export function EditLines({ lines, full = false }: { lines: string[]; full?: boolean }) {
@@ -79,11 +79,11 @@ export function EditLines({ lines, full = false }: { lines: string[]; full?: boo
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	box: { backgroundColor: color.muted, borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden' },
 	pad: { paddingHorizontal: space.m, paddingVertical: space.s },
 	diff: { paddingVertical: space.s },
 	diffLine: { paddingHorizontal: space.m },
 	more: { minHeight: 40, justifyContent: 'center', paddingHorizontal: space.m },
 	end: { paddingHorizontal: space.m, paddingBottom: space.s }
-});
+}));

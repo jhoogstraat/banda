@@ -1,31 +1,47 @@
-import { useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Image } from 'expo-image';
+import { useEffect, useState } from 'react';
+import { FlatList, Modal, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { fetch } from 'expo/fetch';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Attachment } from '@web/gen/banda/v1/banda_pb.js';
 import { errorText } from '@/api/error';
-import { downloaded, fileSource } from '@/api/files';
+import { fileSource, handings } from '@/api/files';
 import { useLoad } from '@/state/use-load';
-import { Code, color, haptic, Icon, IconButton, LoadState, Row, space, Tap, Text, touch, type SFSymbol } from '@/ui';
+import { Code, color, ErrorText, haptic, Icon, IconButton, LoadState, Over, Row, sheet, space, Tap, Text, touch, useEnd, type SFSymbol } from '@/ui';
+import { Picture } from './picture';
 
 export const isPicture = (f: Attachment) => f.mediaType.startsWith('image/');
 
 /** A posted file over the whole screen: a picture to zoom into, with the others of its message beside it, or a text to read. */
 export function FileViewer({ file, files, onClose }: { file: Attachment; files: Attachment[]; onClose: () => void }) {
-	const picture = isPicture(file);
+	return isPicture(file) ? <PictureFile file={file} files={files} onClose={onClose} /> : <TextFile file={file} onClose={onClose} />;
+}
+
+function PictureFile({ file, files, onClose }: { file: Attachment; files: Attachment[]; onClose: () => void }) {
+	// Android's window takes the color of the status bar's icons as it opens: they turn light first.
+	const [lit, setLit] = useState(Platform.OS === 'ios');
+	useEffect(() => setLit(true), []);
 	return (
-		<Modal visible animationType={picture ? 'fade' : 'slide'} presentationStyle={picture ? 'overFullScreen' : 'pageSheet'} transparent={picture} onRequestClose={onClose}>
-			<SafeAreaProvider>{picture ? <Pictures files={files.filter(isPicture)} first={file} onClose={onClose} /> : <TextFile file={file} onClose={onClose} />}</SafeAreaProvider>
-		</Modal>
+		<>
+			{Platform.OS === 'android' && <StatusBar style="light" />}
+			<Modal visible={lit} animationType="fade" presentationStyle="overFullScreen" transparent statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+				<SafeAreaProvider>
+					{/* Android's window of its own needs one for the gestures in it. */}
+					<GestureHandlerRootView style={styles.fill}>
+						<Pictures files={files.filter(isPicture)} first={file} onClose={onClose} />
+					</GestureHandlerRootView>
+				</SafeAreaProvider>
+			</Modal>
+		</>
 	);
 }
 
-/** Hands a file to the system: save it, send it, open it in another app. Says why it couldn't. */
-async function share(file: Attachment) {
+/** Hands a file to the system. Says why it couldn't. */
+async function hand(file: Attachment, run: (typeof handings)[number]['run']) {
 	haptic.tap();
 	try {
-		await Share.share({ url: await downloaded(file) });
+		await run(file);
 		return '';
 	} catch (e) {
 		haptic.failed();
@@ -59,51 +75,12 @@ function Pictures({ files, first, onClose }: { files: Attachment[]; first: Attac
 				<Text kind="sub" numberOfLines={1} fill style={styles.onDark}>
 					{failed[file.id] || [files.length > 1 && `${at + 1} of ${files.length}`, file.name].filter(Boolean).join(' · ')}
 				</Text>
-				<OnDark icon="square.and.arrow.up" label="Share or save" onPress={async () => fail(file.id, await share(file))} />
+				{handings.map(({ run, ...look }) => (
+					<OnDark key={look.label} {...look} onPress={async () => fail(file.id, await hand(file, run))} />
+				))}
 				<OnDark icon="xmark" label="Close" onPress={onClose} />
 			</Row>
 		</View>
-	);
-}
-
-type PictureProps = { file: Attachment; width: number; height: number; onZoom: (zoomed: boolean) => void; onFail: (why: string) => void; onClose: () => void };
-
-function Picture({ file, width, height, onZoom, onFail, onClose }: PictureProps) {
-	const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-	const zoom = useRef(1);
-	const lastTap = useRef(0);
-
-	// Twice zooms to where the finger is, and back.
-	function tap(x: number, y: number) {
-		const twice = Date.now() - lastTap.current < 300;
-		lastTap.current = twice ? 0 : Date.now();
-		if (!twice) return;
-		const to = zoom.current > 1.1 ? { x: 0, y: 0, width, height } : { x: x - width / 6, y: y - height / 6, width: width / 3, height: height / 3 };
-		scroll.current?.getScrollResponder()?.scrollResponderZoomTo({ ...to, animated: true });
-	}
-	return (
-		<ScrollView
-			ref={scroll}
-			maximumZoomScale={6}
-			minimumZoomScale={1}
-			centerContent
-			alwaysBounceVertical
-			showsHorizontalScrollIndicator={false}
-			showsVerticalScrollIndicator={false}
-			style={{ width, height }}
-			contentContainerStyle={{ width, height }}
-			scrollEventThrottle={16}
-			onScroll={(e) => {
-				zoom.current = e.nativeEvent.zoomScale ?? 1;
-				onZoom(zoom.current > 1.01);
-			}}
-			// Pulled down like Photos.
-			onScrollEndDrag={(e) => zoom.current <= 1 && e.nativeEvent.contentOffset.y < -80 && onClose()}
-		>
-			<Pressable accessibilityRole="image" accessibilityLabel={file.name} onPress={(e) => tap(e.nativeEvent.locationX, e.nativeEvent.locationY)} style={{ width, height }}>
-				<Image source={fileSource(file.id)} style={styles.fill} contentFit="contain" onError={(e) => onFail(e.error)} />
-			</Pressable>
-		</ScrollView>
 	);
 }
 
@@ -114,23 +91,29 @@ function TextFile({ file, onClose }: { file: Attachment; onClose: () => void }) 
 		if (!res.ok) throw new Error((await res.text()).trim());
 		return res.text();
 	}, [file.id]);
+	const [failed, setFailed] = useState('');
+	const end = useEnd();
+	const actions = text !== undefined && handings.map(({ run, ...look }) => <IconButton key={look.label} {...look} onPress={async () => setFailed(await hand(file, run))} />);
+	const head = (
+		<Row gap={0} style={[styles.bar, styles.head]}>
+			<Text kind="heading" numberOfLines={1} fill>
+				{file.name}
+			</Text>
+			{actions}
+			<IconButton icon="xmark" label="Close" onPress={onClose} />
+		</Row>
+	);
 	return (
-		<View style={styles.page}>
-			<Row gap={0} style={styles.bar}>
-				<Text kind="heading" numberOfLines={1} fill>
-					{file.name}
-				</Text>
-				{text !== undefined && <IconButton icon="square.and.arrow.up" label="Share or save" onPress={() => share(file)} />}
-				<IconButton icon="xmark" label="Close" onPress={onClose} />
-			</Row>
+		<Over title={file.name} onClose={onClose} actions={actions} head={head}>
+			<ErrorText text={failed} style={styles.failed} />
 			{text === undefined ? (
 				<LoadState error={error} retry={reload} />
 			) : (
-				<ScrollView contentContainerStyle={styles.text}>
+				<ScrollView style={styles.page} contentContainerStyle={[styles.text, { paddingBottom: space.l + end }]}>
 					<Code code={text} lang={file.name} wrap />
 				</ScrollView>
 			)}
-		</View>
+		</Over>
 	);
 }
 
@@ -140,13 +123,15 @@ const OnDark = ({ icon, label, onPress }: { icon: SFSymbol; label: string; onPre
 	</Tap>
 );
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	dark: { backgroundColor: color.photo },
 	onDark: { color: color.onScrim },
 	fill: { flex: 1 },
 	bar: { paddingLeft: space.l, paddingRight: space.s },
 	over: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: color.scrim },
 	button: { width: touch, height: touch, alignItems: 'center', justifyContent: 'center' },
-	page: { flex: 1, backgroundColor: color.bg, paddingTop: space.s },
+	head: { paddingTop: space.s, backgroundColor: color.bg },
+	failed: { paddingHorizontal: space.l, paddingBottom: space.s },
+	page: { flex: 1, backgroundColor: color.bg },
 	text: { padding: space.l }
-});
+}));

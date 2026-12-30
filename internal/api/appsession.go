@@ -35,7 +35,7 @@ import (
 // with the PKCE verifier only it has, for a bearer token of its own. What
 // guards against whom:
 //   - a link someone sends: the confirmation, which a browser session gives and
-//     an app's can't, and no code goes to an address on the internet;
+//     an app's can't, and no code goes to a stranger's address on the internet;
 //   - another app on the phone that gets the code: it lacks the verifier;
 //   - replay: a code is gone at its first use, also with a wrong verifier.
 
@@ -50,6 +50,10 @@ const (
 	// are looked up elsewhere), and lets secret scanners find one.
 	appTokenPrefix = "banda_app_"
 	maxDevice      = 40
+	// publishedApp is the app of this repository as `mise run mobile-publish` puts
+	// it out (mobile/app.json names the project), opened in Expo Go on Android.
+	// Only who may publish to that project decides what runs there.
+	publishedApp = "exp://u.expo.dev/9086b372-2440-4746-986c-c43bd3e79cfd/--/signin?channel-name=production"
 )
 
 // appCode is a confirmed sign-in waiting for the app's exchange.
@@ -98,14 +102,15 @@ func ParseAppRedirects(s string) ([]string, error) {
 }
 
 // appRedirect returns redirect if codes may go there: the app itself, Expo Go
-// showing a project of this network (Expo Go opens anybody's, so an address on
-// the internet could be an attacker's), or one the API was told about.
+// showing a project of this network or the published app (Expo Go opens anybody's
+// project, so any other address on the internet could be an attacker's), or one
+// the API was told about.
 func appRedirect(redirect string, configured []string) (*url.URL, bool) {
 	u, err := url.Parse(redirect)
 	if err != nil {
 		return nil, false
 	}
-	if slices.Contains(configured, redirect) {
+	if redirect == publishedApp || slices.Contains(configured, redirect) {
 		return u, true
 	}
 	// One way to write each: the phone may read any other differently.
@@ -186,7 +191,7 @@ func (s *Service) AppAuthorize(ctx context.Context, req *bandav1.AppAuthorizeReq
 		return nil, err
 	}
 	code := s.apps.newCode(appCode{user: by, device: deviceName(req.Device), challenge: req.Challenge, expires: time.Now().Add(appCodeTTL)})
-	if u.RawQuery != "" { // a configured address can have one
+	if u.RawQuery != "" { // the published app's has one, a configured one can
 		u.RawQuery += "&"
 	}
 	u.RawQuery += "code=" + code

@@ -1,36 +1,11 @@
-import { Host, Button, Image as SwiftImage, Menu } from '@expo/ui/swift-ui';
-import { accessibilityLabel, disabled as off, foregroundStyle, frame } from '@expo/ui/swift-ui/modifiers';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import type { Source } from '@/state/attach';
 import type { Upload } from '@/state/compose';
 import { fileSource } from '@/api/files';
 import { ErrorText } from './card';
 import { Icon } from './icon';
 import { Text } from './text';
-import { color, radius, space, touch } from './theme';
-
-/** Where a file comes from, as the items of a menu. */
-export const Sources = ({ onPick }: { onPick: (source: Source) => void }) => (
-	<>
-		<Button label="Photo library" systemImage="photo.on.rectangle" onPress={() => onPick('photos')} />
-		<Button label="Camera" systemImage="camera" onPress={() => onPick('camera')} />
-		<Button label="Files" systemImage="folder" onPress={() => onPick('files')} />
-		<Button label="Paste picture" systemImage="doc.on.clipboard" onPress={() => onPick('paste')} />
-	</>
-);
-
-/** The "+" beside a message. */
-export const AttachMenu = ({ onPick, disabled }: { onPick: (source: Source) => void; disabled?: boolean }) => (
-	<Host style={styles.plus}>
-		<Menu
-			label={<SwiftImage systemName="plus" size={18} modifiers={[foregroundStyle(color.fg), frame({ width: touch, height: touch })]} />}
-			modifiers={[accessibilityLabel('Attach images or text files'), off(!!disabled)]}
-		>
-			<Sources onPick={onPick} />
-		</Menu>
-	</Host>
-);
+import { color, radius, sheet, space } from './theme';
 
 type Props = { files: Upload[]; onRemove: (key: string) => void; onRetry: (file: Upload) => void };
 
@@ -76,8 +51,7 @@ export function Attachments({ files, onRemove, onRetry }: Props) {
 	);
 }
 
-const styles = StyleSheet.create({
-	plus: { width: touch, height: touch },
+const styles = sheet(() => ({
 	strip: { gap: space.m, paddingHorizontal: space.m, paddingTop: space.m, paddingBottom: space.xs },
 	file: { height: 60, borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: color.muted },
 	picture: { width: 60 },
@@ -87,4 +61,4 @@ const styles = StyleSheet.create({
 	state: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: color.scrim },
 	why: { paddingHorizontal: space.m, paddingTop: space.xs },
 	remove: { position: 'absolute', top: -7, right: -7, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' }
-});
+}));

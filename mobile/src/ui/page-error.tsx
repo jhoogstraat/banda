@@ -1,9 +1,9 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { errorText } from '@/api/error';
 import { Button } from './button';
 import { Empty } from './empty';
-import { color } from './theme';
+import { color, sheet } from './theme';
 
 /** What a route shows when its page broke, instead of the app going down with it. The route exports it. */
 export const ErrorBoundary = ({ error, retry }: ErrorBoundaryProps) => (
@@ -14,4 +14,4 @@ export const ErrorBoundary = ({ error, retry }: ErrorBoundaryProps) => (
 	</View>
 );
 
-const styles = StyleSheet.create({ page: { flex: 1, justifyContent: 'center', backgroundColor: color.bg } });
+const styles = sheet(() => ({ page: { flex: 1, justifyContent: 'center', backgroundColor: color.bg } }));

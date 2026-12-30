@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { adopt } from '@web/compose.ts';
 import type { Item } from '@web/events.ts';
@@ -8,7 +8,7 @@ import { api } from '@/api/client';
 import { Bubble, RequestCard } from '@/features/cards';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { Button, color, ErrorText, gutter, haptic, Held, Markdown, radius, Row, SelectText, space, Text, useCall } from '@/ui';
+import { Button, color, ErrorText, gutter, haptic, Held, Markdown, radius, Row, SelectText, sheet, space, Text, useCall } from '@/ui';
 import { toDraft } from './draft';
 import { EventLine } from './events';
 import type { FeedRow } from './feed-rows';
@@ -160,11 +160,11 @@ const NewSince = () => (
 	</Row>
 );
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	row: { paddingHorizontal: gutter },
 	item: { gap: space.s },
 	flash: { backgroundColor: color.infoSoft, borderRadius: radius.m, borderCurve: 'continuous', margin: -space.s, padding: space.s },
 	all: { marginTop: space.xs },
 	since: { paddingBottom: space.m },
 	rule: { flex: 1, height: 1, backgroundColor: color.infoSoft }
-});
+}));

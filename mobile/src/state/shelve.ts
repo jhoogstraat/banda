@@ -1,8 +1,8 @@
-import { Alert } from 'react-native';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
+import { tell } from '@/ui/confirm';
 import { haptic } from '@/ui/haptics';
 import { assume } from './inbox';
 import { openThread } from './thread';
@@ -19,7 +19,7 @@ async function put(t: Thread, change: Partial<Pick<Thread, 'settled' | 'snoozedU
 		await api.setView({ threadId: t.id, ...change });
 	} catch (e) {
 		show({ settled: t.settled, snoozedUntil: t.snoozedUntil });
-		Alert.alert(failed, errorText(e));
+		tell(failed, errorText(e));
 	}
 }
 

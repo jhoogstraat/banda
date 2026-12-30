@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Modal, ScrollView, StyleSheet } from 'react-native';
+import { Platform, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, type Href } from 'expo-router';
 import type { Overlap } from '@web/gen/banda/v1/banda_pb.js';
 import { statusWords, titleOf, waitingFor } from '@web/projects.ts';
@@ -7,7 +8,7 @@ import { api } from '@/api/client';
 import { inbox, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
-import { Avatar, Button, color, Column, Glass, gutter, Icon, radius, Row, space, StatusDot, Tap, Text, touch, type SFSymbol, type Tone } from '@/ui';
+import { Avatar, Button, color, Column, Glass, gutter, Icon, Over, radius, Row, sheet, space, StatusDot, Tap, Text, touch, type SFSymbol, type Tone } from '@/ui';
 import { useOpen } from './open';
 
 const none: Overlap[] = [];
@@ -58,19 +59,22 @@ function Pill({ icon, mark, text, says, tone = 'default', bold, onPress }: { ico
 /** Other active threads on the same repository and base branch that change some of the same files. */
 function Overlaps({ list, onClose }: { list: Overlap[]; onClose: () => void }) {
 	const { name } = usePeople();
+	const insets = useSafeAreaInsets();
 	const go = (path: Href) => () => {
 		onClose();
 		router.push(path);
 	};
 	return (
-		<Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-			<ScrollView contentContainerStyle={styles.sheet} style={styles.page}>
-				<Row>
-					<Text kind="title" accessibilityRole="header" fill>
-						Overlaps
-					</Text>
-					<Button title="Done" look="plain" onPress={onClose} />
-				</Row>
+		<Over title="Overlaps" onClose={onClose}>
+			<ScrollView contentContainerStyle={[styles.sheet, Platform.OS === 'android' && { paddingTop: 0, paddingBottom: insets.bottom + space.l }]} style={styles.page}>
+				{Platform.OS === 'ios' && (
+					<Row>
+						<Text kind="title" accessibilityRole="header" fill>
+							Overlaps
+						</Text>
+						<Button title="Done" look="plain" onPress={onClose} />
+					</Row>
+				)}
 				<Text kind="sub" tone="muted">
 					Other threads that change some of the same files.
 				</Text>
@@ -103,7 +107,7 @@ function Overlaps({ list, onClose }: { list: Overlap[]; onClose: () => void }) {
 					</Column>
 				))}
 			</ScrollView>
-		</Modal>
+		</Over>
 	);
 }
 
@@ -116,7 +120,7 @@ function useChildren(threadId: string) {
 	return [...live, ...fetched.filter((f) => !live.some((l) => l.id === f.id))];
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	bar: { flexGrow: 0 },
 	strip: { paddingHorizontal: gutter, paddingVertical: space.s, gap: space.s },
 	glass: { borderRadius: radius.full },
@@ -126,4 +130,4 @@ const styles = StyleSheet.create({
 	overlap: { paddingTop: space.s },
 	line: { minHeight: touch },
 	path: { paddingLeft: 40 }
-});
+}));

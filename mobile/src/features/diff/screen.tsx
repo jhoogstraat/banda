@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
 import type { LegendListRef } from '@legendapp/list/react-native';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -14,7 +14,7 @@ import { prefs } from '@/state/prefs';
 import { createStore, useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { Below, Button, color, Empty, Glass, gutter as edge, haptic, LoadState, Note, Page, Row, space, Text } from '@/ui';
+import { Bar, barIcon, barMenu, Below, Button, color, Empty, Glass, gutter as edge, haptic, LoadState, Note, Page, Row, space, Text } from '@/ui';
 import { Sideways, useCodeSize } from '@/ui/code-lines';
 import { ThreadGate } from '@/ui/thread-gate';
 import { FileHeader, gutterOf, linesOf, LineRow, NoteRow, unmarked, wideOf, type Marked } from './parts';
@@ -163,26 +163,24 @@ function Files({ open, thread, files, cut }: { open: OpenThread; thread: Thread;
 	return (
 		<Below>
 			<Stack.Screen options={{ headerTitle: () => <Title count={count} add={add} del={del} /> }} />
-			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Menu icon="list.bullet" title={count} accessibilityLabel="Go to a file">
+			<Bar placement="right">
+				<Stack.Toolbar.Menu icon={barIcon('list.bullet')} title={count} accessibilityLabel="Go to a file">
 					{files.map((f) => (
 						<Stack.Toolbar.MenuAction key={f.path} subtitle={`+${f.add} −${f.del}`} onPress={() => jump(f.path)}>
 							{f.path}
 						</Stack.Toolbar.MenuAction>
 					))}
 				</Stack.Toolbar.Menu>
-				<Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More">
-					<Stack.Toolbar.MenuAction icon="text.append" isOn={wrap} onPress={() => prefs.set({ wrap: !wrap })}>
-						Wrap lines
-					</Stack.Toolbar.MenuAction>
-					<Stack.Toolbar.MenuAction icon="rectangle.compress.vertical" disabled={!shown.length} onPress={() => foldAll(false)}>
-						Fold all files
-					</Stack.Toolbar.MenuAction>
-					<Stack.Toolbar.MenuAction icon="rectangle.expand.vertical" disabled={shown.length === files.length} onPress={() => foldAll(true)}>
-						Unfold all files
-					</Stack.Toolbar.MenuAction>
-				</Stack.Toolbar.Menu>
-			</Stack.Toolbar>
+				{barMenu({
+					icon: 'ellipsis',
+					label: 'More',
+					groups: [[
+						{ title: 'Wrap lines', icon: 'text.append', on: wrap, run: () => prefs.set({ wrap: !wrap }) },
+						{ title: 'Fold all files', icon: 'rectangle.compress.vertical', disabled: !shown.length, run: () => foldAll(false) },
+						{ title: 'Unfold all files', icon: 'rectangle.expand.vertical', disabled: shown.length === files.length, run: () => foldAll(true) }
+					]]
+				})}
+			</Bar>
 			<Sideways limit={limit} also={hold}>
 				<AnimatedLegendList
 					ref={list}
@@ -225,7 +223,7 @@ const Title = ({ count, add, del }: { count: string; add: number; del: number })
 );
 
 const styles = StyleSheet.create({
-	title: { alignItems: 'center' },
+	title: Platform.OS === 'ios' ? { alignItems: 'center' } : {},
 	cut: { padding: edge },
 	bar: { position: 'absolute', left: space.m, right: space.m, paddingLeft: space.l, paddingRight: space.s, paddingVertical: space.s }
 });

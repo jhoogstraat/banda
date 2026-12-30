@@ -1,7 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { Button, Label, Menu, Toggle } from '@expo/ui/swift-ui';
-import { contentShape, disabled, frame, shapes } from '@expo/ui/swift-ui/modifiers';
 import { forgeName } from '@web/forge.ts';
 import type { Thread } from '@web/gen/banda/v1/banda_pb.js';
 import { logins, noun } from '@web/pullrequests.ts';
@@ -10,8 +8,8 @@ import { errorText } from '@/api/error';
 import { useDraft } from '@/state/compose';
 import { useStore } from '@/state/store';
 import type { OpenThread } from '@/state/thread';
-import { type SFSymbol, useCall } from '@/ui';
-import { Group, Prose, Sheet, SwitchRow, TextRow } from '@/ui/form';
+import { useCall } from '@/ui';
+import { ActRow, Group, MenuRow, Prose, Sheet, SwitchRow, TextRow } from '@/ui/form';
 import { threadSheet } from '@/ui/thread-gate';
 import { forgeFix } from './forge-action';
 import { useChoices } from './use-pull';
@@ -60,31 +58,30 @@ function CreateForm({ open, thread }: { open: OpenThread; thread: Thread }) {
 			<Group title="Reviewers">
 				<TextRow bare label="Reviewers to ask" placeholder={choices.reviewers.length ? 'Pick or type logins' : 'Logins, comma-separated'} start={asked} round={picks} onChange={setAsked} />
 				{!!left.length && (
-					<Menu label={<Row title="Add a reviewer" icon="plus" />}>
-						{left.map((l) => (
-							<Button
-								key={l}
-								label={l}
-								onPress={() => {
-									setAsked([...logins(asked), l].join(', '));
-									setPicks(picks + 1);
-								}}
-							/>
-						))}
-					</Menu>
+					<MenuRow
+						title="Add a reviewer"
+						icon="plus"
+						items={left.map((l) => ({
+							title: l,
+							run: () => {
+								setAsked([...logins(asked), l].join(', '));
+								setPicks(picks + 1);
+							}
+						}))}
+					/>
 				)}
 			</Group>
 			{!!choices.labels.length && (
 				<Group title="Labels">
-					<Menu label={<Row title={labels.join(', ') || 'Add labels'} icon="tag" />}>
-						{choices.labels.map((l) => (
-							<Toggle key={l} label={l} isOn={labels.includes(l)} onIsOnChange={(on) => setLabels(on ? [...labels, l] : labels.filter((x) => x !== l))} />
-						))}
-					</Menu>
+					<MenuRow
+						title={labels.join(', ') || 'Add labels'}
+						icon="tag"
+						items={choices.labels.map((l) => ({ title: l, on: labels.includes(l), run: () => setLabels(labels.includes(l) ? labels.filter((x) => x !== l) : [...labels, l]) }))}
+					/>
 				</Group>
 			)}
 			<Group note={`One that is already open on ${forgeName(thread.forge)} for this branch.`}>
-				<Button label="Link the open one for this branch" modifiers={[disabled(busy)]} onPress={() => run(() => api.pullRequestLink({ threadId }), { then: () => router.back() })} />
+				<ActRow title="Link the open one for this branch" disabled={busy} onPress={() => run(() => api.pullRequestLink({ threadId }), { then: () => router.back() })} />
 			</Group>
 		</Page>
 	);
@@ -101,7 +98,7 @@ function Edit({ thread }: { thread: Thread }) {
 			(e) => setLoadError(errorText(e))
 		);
 	}, [threadId, thread.forge, tries]);
-	if (!now) return <Sheet error={loadError} fix={<Button label="Try again" onPress={() => (setLoadError(''), setTries(tries + 1))} />} />;
+	if (!now) return <Sheet error={loadError} fix={<ActRow title="Try again" onPress={() => (setLoadError(''), setTries(tries + 1))} />} />;
 	return <EditForm thread={thread} now={now} />;
 }
 
@@ -138,13 +135,10 @@ function Page({ title, action, busy, disabled, error, onSubmit, children }: Page
 			<Sheet
 				action={{ title: action, busy, disabled, run: onSubmit }}
 				error={error}
-				fix={fix && <Button label={fix.label} systemImage={fix.external ? 'arrow.up.right' : 'gearshape'} onPress={() => (fix.external || router.dismiss(), fix.open())} />}
+				fix={fix && <ActRow title={fix.label} icon={fix.external ? 'arrow.up.right' : 'gearshape'} onPress={() => (fix.external || router.dismiss(), fix.open())} />}
 			>
 				{children}
 			</Sheet>
 		</>
 	);
 }
-
-/** What opens a menu, over the row's whole width: on its own only the words would. */
-const Row = ({ title, icon }: { title: string; icon: SFSymbol }) => <Label title={title} systemImage={icon} modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' }), contentShape(shapes.rectangle())]} />;

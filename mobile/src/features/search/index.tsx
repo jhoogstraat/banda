@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import type { SearchBarCommands } from 'react-native-screens';
+import { useState } from 'react';
+import { FlatList, Platform, ScrollView, StyleSheet } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { api } from '@/api/client';
 import { inbox, projects, usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { pause, useLoad } from '@/state/use-load';
 import { noRepo, projectName, searchKinds } from '@web/projects.ts';
-import { ChoiceMenu, Empty, ErrorText, gutter, LoadState, Separator, space } from '@/ui';
-import { DateChip } from './filters';
+import { ChoiceMenu, DateChip, Empty, ErrorText, gutter, LoadState, SearchBar, Separator, space, useEnd } from '@/ui';
 import { SearchHit } from './hit';
 
 export { SearchHit };
@@ -55,30 +53,18 @@ export function SearchScreen() {
 		after: p.after ? new Date(`${p.after}T00:00`) : undefined,
 		before: p.before ? new Date(`${p.before}T00:00`) : undefined
 	});
-	const bar = useRef<SearchBarCommands>(null);
-	// The native field starts empty, whatever the link asks for.
-	useEffect(() => {
-		if (!p.q) return;
-		const timer = setTimeout(() => bar.current?.setText(p.q!), 300); // the header renders after the page
-		return () => clearTimeout(timer);
-	}, [p.q]);
 	const { users } = usePeople();
 	const known = [...new Set([...useStore(inbox, projects), ...(filters.project ? [filters.project] : [])])];
+	const end = useEnd();
 	const { results, error, loading } = useSearch(query, filters, 50);
 	const set = (change: Filters) => setFilters((f) => ({ ...f, ...change }));
 
 	return (
 		<>
-			<Stack.SearchBar
-				ref={bar}
-				placeholder="Messages, replies, commands, files"
-				autoFocus={!p.q}
-				hideWhenScrolling={false}
-				onChangeText={(e) => setQuery(e.nativeEvent.text)}
-				onCancelButtonPress={() => setQuery('')}
-			/>
+			<SearchBar placeholder={Platform.OS === 'ios' ? 'Messages, replies, commands, files' : 'Search everything'} start={p.q} focus={!p.q} pinned onChange={setQuery} />
 			<FlatList
 				data={query.trim() ? results : []}
+				contentContainerStyle={{ paddingBottom: end }}
 				keyExtractor={(h) => `${h.threadId}#${h.seq}`}
 				renderItem={({ item }) => <SearchHit hit={item} project />}
 				ItemSeparatorComponent={() => <Separator />}

@@ -125,7 +125,7 @@ description = "Run the Vite dev server on :5173"
 run = '''exec pnpm -C web dev $([ "${PUBLIC_HOST:-localhost}" = localhost ] || echo --host)'''
 
 [tasks.mobile]
-description = "Run Metro for the mobile app on the LAN (docs/mobile.md): scan its code with an iPhone that has Expo Go"
+description = "Run Metro for the mobile app on the LAN (docs/mobile.md): scan its code with a phone that has Expo Go"
 run = """
 [ -d mobile/node_modules ] || pnpm -C mobile install --frozen-lockfile
 exec pnpm -C mobile start --lan
@@ -136,21 +136,26 @@ description = "Publish the mobile app to the Expo project in mobile/app.json, so
 run = """
 [ -d mobile/node_modules ] || pnpm -C mobile install --frozen-lockfile
 cd mobile
-exec pnpm dlx eas-cli@28.5.0 update --channel production --environment production --platform ios \
+exec pnpm dlx eas-cli@28.5.0 update --channel production --environment production --platform all \
   --message "$(git log -1 --format=%s)" --non-interactive
 """
 
 [tasks.mobile-check]
-description = "Check the mobile app: types, the store checks and a production iOS bundle"
+description = "Check the mobile app: types, the store checks and a production bundle, for iOS and Android"
 run = """
 [ -d mobile/node_modules ] || pnpm -C mobile install --frozen-lockfile
 # Metro finds what the web's modules import in mobile/; plain node, which runs the checks, looks next to them.
 [ -d web/node_modules ] || pnpm -C web install --frozen-lockfile
 pnpm -C mobile check & types=$!
+pnpm -C mobile check:android & android=$!
 pnpm -C mobile bundle & bundle=$!
 for f in $(find mobile/src -name '*.check.ts'); do node "$f"; done
-wait $types && wait $bundle
+wait $types && wait $android && wait $bundle
 """
+
+[tasks.mobile-symbols]
+description = "Fetch the Material Symbols that mobile/src/ui/symbols.ts names, after adding one (macOS: it draws the tab bar's with sips)"
+run = "node mobile/scripts/symbols.ts"
 
 [tasks.deploy]
 description = "Build the API image (with the web build), load it into kind and install the chart with the API, signing in with Dex at PUBLIC_URL/dex (default http://localhost:8787)"

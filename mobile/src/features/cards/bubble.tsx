@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { StyleSheet } from 'react-native';
 import { router, type Href } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { clock } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
 import { usePeople } from '@/state/inbox';
-import { Avatar, Button, color, Column, hairline, haptic, Held, type HeldAction, Icon, radius, Row, SelectText, space, Tap, Text, touch } from '@/ui';
+import { Avatar, Button, color, Column, hairline, haptic, Held, type HeldAction, Icon, radius, Row, SelectText, sheet, space, Tap, Text, touch } from '@/ui';
 import { MentionText } from './mention-text';
 import { ReviewComments } from './review';
 import { SentFiles } from './sent-files';
@@ -100,7 +99,7 @@ function copy(text: string) {
 	haptic.done();
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	mine: { alignItems: 'flex-end' },
 	theirs: { alignItems: 'flex-start' },
 	name: { maxWidth: '100%' },
@@ -111,4 +110,4 @@ const styles = StyleSheet.create({
 	proposal: { backgroundColor: undefined, borderWidth: 1, borderStyle: 'dashed', borderColor: color.mutedFg },
 	teamOnly: { backgroundColor: color.infoSoft, borderWidth: 1, borderColor: color.infoSoft },
 	end: { textAlign: 'right' }
-});
+}));

@@ -1,11 +1,17 @@
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { router, type Href, type useNavigationContainerRef } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { server } from '@/api/session';
 import { covering, pageOf } from './pages';
 
+/** In a task of its own, Android's back would leave the browser for the home of Expo Go. */
+const tab = { createTask: false };
+
 /** Opens a page of Banda in the system's browser, which has the sign-in's cookie. Resolves when it is closed. */
-export const openWeb = (path: string) => WebBrowser.openAuthSessionAsync(server() + path, null);
+export const openWeb = (path: string) => WebBrowser.openAuthSessionAsync(server() + path, null, tab);
+
+/** Opens an address in a browser over the app. */
+export const visit = (url: string) => WebBrowser.openBrowserAsync(url, tab);
 
 let navigation: ReturnType<typeof useNavigationContainerRef> | undefined;
 /** The root layout's navigation, to see what is open. */
@@ -42,5 +48,6 @@ export async function openHref(href: string) {
 		closeSheets();
 		router.push(page);
 	} else if (path.startsWith('/')) await openWeb(path);
+	else if (Platform.OS === 'android' && /^https?:/i.test(href)) await visit(href).catch(() => {});
 	else if (/^(https?|mailto):/i.test(href)) await Linking.openURL(href).catch(() => {});
 }

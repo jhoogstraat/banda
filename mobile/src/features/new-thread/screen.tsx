@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, ScrollView, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +9,7 @@ import { attachFrom, removeFile, retryUpload } from '@/state/attach';
 import { composeOf } from '@/state/compose';
 import { openInstead, openTab } from '@/state/links';
 import { useStore } from '@/state/store';
-import { ask, Attachments, AttachMenu, Button, Chip, ChoiceMenu, Close, color, ErrorText, gutter, haptic, IconButton, Note, radius, Row, space, Text, type, useCall } from '@/ui';
+import { ask, Attachments, AttachMenu, Button, caret, Chip, ChoiceMenu, Close, color, ErrorText, gutter, haptic, IconButton, Note, radius, Row, sheet, space, Text, type, useCall, useHeaderInset } from '@/ui';
 import { leaveFor } from '@/ui/form';
 import { PermissionMode } from '@web/gen/banda/v1/banda_pb.js';
 import { efforts, models, shortModel, raceTries, tryOptions } from '@web/options.ts';
@@ -25,7 +24,7 @@ export function NewThreadScreen() {
 	const { set } = choices;
 	const { repo } = useLocalSearchParams<{ repo?: string }>();
 	const insets = useSafeAreaInsets();
-	const header = useHeaderHeight();
+	const header = useHeaderInset();
 	const box = composeOf('new');
 	const { text, files } = useStore(box, (s) => s);
 	const keyboard = useReanimatedKeyboardAnimation();
@@ -36,7 +35,14 @@ export function NewThreadScreen() {
 	// /new?repo=<url> starts on that repository, from a project's own button.
 	useEffect(() => void startOver(repo), [repo]);
 	// Writing goes on after the repository was picked.
-	useFocusEffect(useCallback(() => input.current?.focus(), []));
+	useFocusEffect(
+		useCallback(() => {
+			if (Platform.OS === 'ios') return input.current?.focus();
+			// Android takes the focus away again while the picker still leaves.
+			const timer = setTimeout(() => input.current?.focus(), 350);
+			return () => clearTimeout(timer);
+		}, [])
+	);
 
 	const uploading = files.some((f) => !f.sent);
 
@@ -86,7 +92,7 @@ export function NewThreadScreen() {
 				onChangeText={(text) => box.set({ text })}
 				placeholder="What should the agent work on?"
 				placeholderTextColor={color.mutedFg}
-				selectionColor={color.fg}
+				{...caret}
 				accessibilityLabel="Task"
 				maxFontSizeMultiplier={2}
 				style={styles.input}
@@ -135,11 +141,11 @@ export function NewThreadScreen() {
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	page: { flex: 1 },
 	fill: { flex: 1 },
 	connect: { marginHorizontal: gutter, marginTop: space.s, paddingLeft: space.m, padding: space.s, borderRadius: radius.m, borderCurve: 'continuous', backgroundColor: color.muted },
-	input: { ...type.body, lineHeight: undefined, color: color.fg, marginHorizontal: gutter, marginTop: space.m, marginBottom: space.s, paddingTop: 0, paddingBottom: 0, flexShrink: 1 }, // margins: padding scrolls away with the text
+	input: { ...type.body, lineHeight: undefined, color: color.fg, marginHorizontal: Platform.OS === 'android' ? gutter - 4 : gutter, marginTop: space.m, marginBottom: space.s, paddingTop: 0, paddingBottom: 0, flexShrink: 1 }, // margins: padding scrolls away with the text; Android's field has 4 of its own
 	note: { paddingHorizontal: gutter, flexShrink: 1 },
 	bar: { marginTop: 'auto', paddingTop: space.s, gap: space.xs },
 	error: { paddingHorizontal: gutter },
@@ -148,4 +154,4 @@ const styles = StyleSheet.create({
 	options: { flexGrow: 0, maxHeight: 150 },
 	chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s, paddingHorizontal: gutter },
 	chip: { alignSelf: 'center', maxWidth: '100%' }
-});
+}));

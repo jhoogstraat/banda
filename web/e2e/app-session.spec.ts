@@ -136,6 +136,13 @@ test('app: a sign-in goes to the app or a private network, nowhere else; the pag
 		await refused(authorize(alice, bad), 'invalid_argument', bad);
 	await refused(alice.users.appAuthorize({ challenge: 'short', redirect: 'banda://signin', device: 'x' }), 'invalid_argument');
 
+	// The published app in Expo Go on Android: this project's address (mobile/app.json) and nobody else's.
+	const { expo } = JSON.parse(await readFile(new URL('../../mobile/app.json', import.meta.url), 'utf8')) as { expo: { extra: { eas: { projectId: string } } } };
+	const published = (project: string) => `exp://u.expo.dev/${project}/--/signin?channel-name=production`;
+	const project = expo.extra.eas.projectId;
+	expect((await authorize(alice, published(project))).url).toMatch(/^exp:\/\/u\.expo\.dev\/[0-9a-f-]{36}\/--\/signin\?channel-name=production&code=\w+$/);
+	await refused(authorize(alice, published(crypto.randomUUID())), 'invalid_argument');
+
 	const page = await alice.page();
 	await page.goto(appPage(challenge, 'exp://evil.example/--/signin'));
 	await page.getByRole('button', { name: 'Continue' }).click();

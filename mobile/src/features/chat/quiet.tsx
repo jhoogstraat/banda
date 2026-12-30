@@ -1,6 +1,5 @@
 import type { ComponentProps } from 'react';
-import { StyleSheet } from 'react-native';
-import { color, Fold, hairline, space, Text } from '@/ui';
+import { color, Fold, hairline, sheet, space, Text } from '@/ui';
 import { useOpen } from './open';
 
 /** One quiet line of the chat that opens: a tool call, a group of them, a setup step. */
@@ -13,4 +12,4 @@ export const Quiet = ({ text, strong, code, fill }: { text: string; strong?: boo
 	</Text>
 );
 
-const styles = StyleSheet.create({ body: { marginLeft: space.s, paddingLeft: space.m, borderLeftWidth: hairline, borderLeftColor: color.border, gap: space.xs, paddingBottom: space.s } });
+const styles = sheet(() => ({ body: { marginLeft: space.s, paddingLeft: space.m, borderLeftWidth: hairline, borderLeftColor: color.border, gap: space.xs, paddingBottom: space.s } }));

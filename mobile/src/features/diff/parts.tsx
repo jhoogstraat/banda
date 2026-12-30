@@ -1,9 +1,9 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { DiffFile, Note } from '@web/diff.ts';
 import { usePeople } from '@/state/inbox';
 import { useStore, type Store } from '@/state/store';
-import { color, Column, Counts, gutter as edge, hairline, Icon, IconButton, radius, Row, space, Tap, Text, touch, type } from '@/ui';
+import { color, Column, Counts, gutter as edge, hairline, Icon, IconButton, radius, Row, sheet, space, Tap, Text, touch, type } from '@/ui';
 import { CodeLine, codeLines, useCodeSize, type Lines } from '@/ui/code-lines';
 import type { Row as DiffRow } from './rows';
 
@@ -117,7 +117,7 @@ export function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit: (index
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	file: { flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: touch, paddingLeft: space.m, paddingRight: edge, paddingVertical: 6, backgroundColor: color.card, borderTopWidth: hairline, borderBottomWidth: hairline, borderColor: color.border },
 	chevron: { width: 16, alignItems: 'center' },
 	hunk: { justifyContent: 'center', paddingRight: edge },
@@ -126,4 +126,4 @@ const styles = StyleSheet.create({
 	number: { ...type.code, textAlign: 'right', paddingRight: space.s, fontVariant: ['tabular-nums'] },
 	note: { marginHorizontal: space.m, marginVertical: space.s, padding: space.m, paddingTop: space.s, gap: 2, borderRadius: radius.m, borderCurve: 'continuous', borderWidth: hairline, borderColor: color.border, backgroundColor: color.card },
 	noteHead: { minHeight: 32 }
-});
+}));

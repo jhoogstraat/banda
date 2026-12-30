@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { Button } from '@expo/ui/swift-ui';
-import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { router } from 'expo-router';
 import { api } from '@/api/client';
 import { projects } from '@/state/inbox';
 import { Status } from '@web/gen/banda/v1/banda_pb.js';
 import { noRepo, projectName } from '@web/projects.ts';
-import { Group, Sheet, TextRow } from '@/ui/form';
+import { ActRow, Group, Sheet, TextRow } from '@/ui/form';
 import { useCall } from '@/ui';
 import { threadSheet } from '@/ui/thread-gate';
 
@@ -46,10 +44,10 @@ export const RepoSheet = threadSheet(function Repo({ thread: t, owner }) {
 			{known.length > 0 && (
 				<Group title="Projects">
 					{known.map((p) => (
-						<Button
+						<ActRow
 							key={p}
-							label={projectName(p)}
-							systemImage={p === url ? 'checkmark' : 'folder'}
+							title={projectName(p)}
+							icon={p === url ? 'checkmark' : 'folder'}
 							onPress={() => {
 								setUrl(p);
 								setPicks(picks + 1);
@@ -60,7 +58,7 @@ export const RepoSheet = threadSheet(function Repo({ thread: t, owner }) {
 			)}
 			{!!t.repoUrl && (
 				<Group>
-					<Button label="Remove the repository" role="destructive" onPress={() => save('')} modifiers={[disabled(busy || working || !owner)]} />
+					<ActRow title="Remove the repository" destructive disabled={busy || working || !owner} onPress={() => save('')} />
 				</Group>
 			)}
 		</Sheet>

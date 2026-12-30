@@ -11,7 +11,7 @@ import { prefs } from '@/state/prefs';
 import { useStore } from '@/state/store';
 import { useLoad } from '@/state/use-load';
 import { useThread, type OpenThread } from '@/state/thread';
-import { Alone, Below, Button, color, Empty, gutter as edge, haptic, Note, space, Text, type } from '@/ui';
+import { Alone, Bar, barMenu, Below, Button, color, Empty, gutter as edge, haptic, Note, space, Text, type } from '@/ui';
 import { CodeLine, codeLines, Sideways, useCodeSize, type Lines } from '@/ui/code-lines';
 import { EnvironmentState } from '@/ui/environment';
 import { ThreadGate } from '@/ui/thread-gate';
@@ -46,19 +46,18 @@ function Loaded({ open, thread, path }: { open: OpenThread; thread: Thread; path
 
 	return (
 		<>
-			<Stack.Toolbar placement="right">
-				<Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More" title={path}>
-					<Stack.Toolbar.MenuAction icon="doc.on.doc" disabled={!file?.content} onPress={() => copy(file?.content ?? '')}>
-						Copy content
-					</Stack.Toolbar.MenuAction>
-					<Stack.Toolbar.MenuAction icon="link" onPress={() => copy(path)}>
-						Copy path
-					</Stack.Toolbar.MenuAction>
-					<Stack.Toolbar.MenuAction icon="text.append" isOn={wrap} onPress={() => prefs.set({ wrap: !wrap })}>
-						Wrap lines
-					</Stack.Toolbar.MenuAction>
-				</Stack.Toolbar.Menu>
-			</Stack.Toolbar>
+			<Bar placement="right">
+				{barMenu({
+					icon: 'ellipsis',
+					label: 'More',
+					title: path,
+					groups: [[
+						{ title: 'Copy content', icon: 'doc.on.doc', disabled: !file?.content, run: () => copy(file?.content ?? '') },
+						{ title: 'Copy path', icon: 'link', run: () => copy(path) },
+						{ title: 'Wrap lines', icon: 'text.append', on: wrap, run: () => prefs.set({ wrap: !wrap }) }
+					]]
+				})}
+			</Bar>
 			{error || !file ? (
 				<EnvironmentState open={open} thread={thread} error={error} retry={reload} />
 			) : file.binary ? (

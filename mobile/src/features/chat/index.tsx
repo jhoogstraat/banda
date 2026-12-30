@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useSharedValue } from 'react-native-reanimated';
 import { Composer } from '@/features/composer';
 import { useStore } from '@/state/store';
 import { useThread, type OpenThread } from '@/state/thread';
-import { color, gutter, radius, space } from '@/ui';
+import { color, gutter, radius, sheet, space, useHeaderInset } from '@/ui';
 import { NoThread } from '@/ui/thread-gate';
 import { Feed } from './feed';
 import { Header } from './header';
@@ -20,7 +19,7 @@ export function ThreadScreen() {
 	const open = useThread(id);
 	const { none, ready } = useStore(open.state, (s) => ({ none: s.missing || (!s.thread && !!s.loadError), ready: s.ready }));
 	const at = useTarget(open, ready, seq);
-	const header = useHeaderHeight();
+	const header = useHeaderInset();
 	const [strip, setStrip] = useState(0);
 	const [bottom, setBottom] = useState(0);
 	const covered = useSharedValue(0);
@@ -75,10 +74,10 @@ const Skeleton = ({ top }: { top: number }) => (
 	</View>
 );
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	page: { flex: 1 },
 	middle: { flex: 1, justifyContent: 'center' },
 	strip: { position: 'absolute', left: 0, right: 0 },
 	skeleton: { flex: 1, paddingHorizontal: gutter, gap: space.l },
 	bone: { height: 16, borderRadius: radius.s, backgroundColor: color.muted }
-});
+}));

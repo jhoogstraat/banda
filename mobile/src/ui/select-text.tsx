@@ -1,6 +1,6 @@
-import { Modal, StyleSheet, TextInput, View } from 'react-native';
+import { Modal, TextInput, View } from 'react-native';
 import { Button } from './button';
-import { color, space, type } from './theme';
+import { color, sheet, space, type } from './theme';
 
 /** A text by itself, to select a part of it: in a list a long press opens a menu instead. */
 export const SelectText = ({ text, onClose }: { text: string; onClose: () => void }) => (
@@ -13,8 +13,8 @@ export const SelectText = ({ text, onClose }: { text: string; onClose: () => voi
 	</Modal>
 );
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	page: { flex: 1, backgroundColor: color.bg },
 	done: { alignSelf: 'flex-end', marginTop: space.s, marginRight: space.s },
 	text: { flex: 1, ...type.body, color: color.fg, paddingHorizontal: space.l, paddingBottom: space.xl }
-});
+}));

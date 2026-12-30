@@ -1,14 +1,14 @@
 # The mobile app
 
-Banda on a phone: a second client of the same API as the web app, built with Expo and opened in **Expo Go**. iOS first. This is its specification: what it does, how it is built and what it leaves out. What each feature means is in [usage.md](usage.md), which holds for the app too. To run and publish it: [development.md](development.md#the-phone-app).
+Banda on a phone: a second client of the same API as the web app, built with Expo and opened in **Expo Go** on iOS and Android. This is its specification: what it does, how it is built and what it leaves out. What each feature means is in [usage.md](usage.md), which holds for the app too. To run and publish it: [development.md](development.md#the-phone-app).
 
 ## Getting it
 
-Install Expo Go on an iPhone and open `exp://u.expo.dev/<project id>?channel-name=production`, with the id in `mobile/app.json`; whoever is signed in to the Expo account that owns the project also finds it in Expo Go. Then enter your Banda's address and sign in. The published app holds no secrets: every server signs people in itself. A new version loads at the next start.
+Install Expo Go and open `exp://u.expo.dev/<project id>?channel-name=production` on the phone, with the id in `mobile/app.json`; whoever is signed in to the Expo account that owns the project also finds it in Expo Go. Then enter your Banda's address and sign in. The published app holds no secrets: every server signs people in itself. A new version loads at the next start.
 
 ## Goal
 
-Everything a person does in Banda from a browser, they can do from their phone, and what a phone is best at comes first: seeing what needs them and answering it in seconds. It looks and behaves like an iOS app: system navigation, sheets, menus, swipes, haptics, Dynamic Type, light and dark.
+Everything a person does in Banda from a browser, they can do from their phone, and what a phone is best at comes first: seeing what needs them and answering it in seconds. It looks and behaves like an app of the phone it runs on: on iOS system navigation, sheets, menus, swipes, haptics, Dynamic Type; on Android [Material 3](#android); light and dark on both.
 
 The T3 Code mobile app (MIT) is the model for structure and interaction. It uses native modules of its own, which Expo Go can't load, so Banda takes its design and patterns, not its code.
 
@@ -16,11 +16,11 @@ The T3 Code mobile app (MIT) is the model for structure and interaction. It uses
 
 | Topic | Decision |
 |---|---|
-| Runtime | Expo SDK 58 (React Native 0.88), the version the App Store's Expo Go runs. It runs exactly one. |
+| Runtime | Expo SDK 58 (React Native 0.88), the version the stores' Expo Go runs. It runs exactly one. |
 | Native modules | Only what Expo Go bundles (`expo/bundledNativeModules.json`); anything else must be plain JavaScript. A dependency that needs a dev build is refused. |
 | Navigation | Expo Router: native tabs, native stack with large titles, header items, form sheets, header search. |
-| Native UI | `@expo/ui` (SwiftUI) for forms, pickers, menus, switches; `expo-symbols` (SF Symbols) for icons; `expo-glass-effect` for floating surfaces, with an opaque fallback; `ActionSheetIOS` and `Alert` to confirm. React Native views where a list or the chat needs them. |
-| Look | iOS system colors and the system font, with Banda's Highlighter tokens on top: black and white, and **yellow only on what blocks a person**: its words on the marker, its dot with a dark ring, its card's main button. No theme choice (Logbook and Common room are the web's): System, Light or Dark. |
+| Native UI | `@expo/ui` for forms, pickers, menus, switches: SwiftUI on iOS, Jetpack Compose on Android; `expo-symbols` (SF Symbols) and Material Symbols for icons; `expo-glass-effect` for floating surfaces, with an opaque fallback; the system's dialogs to confirm. React Native views where a list or the chat needs them. |
+| Look | The system's font and neutral colors, with Banda's Highlighter tokens on top: black and white, and **yellow only on what blocks a person**: its words on the marker, its dot with a dark ring, its card's main button. No theme choice (Logbook and Common room are the web's): System, Light or Dark. |
 | Shared code | The web's plain modules are imported as `@web/*`, not copied. They stay free of Svelte and the DOM. |
 | State | Small external stores (`useSyncExternalStore`), one per stream, as the web has. No state library. |
 | Transport | Connect over `expo/fetch`, which streams responses. Streams reconnect after 1 s and at once when the app returns to the foreground (iOS cuts a suspended app's sockets), from the last seq. |
@@ -90,14 +90,14 @@ Everything in this table is in scope. "Where" is the screen in the app.
 
 The session cookie belongs to browsers, so the app gets a token of its own, as an OAuth client of Banda would:
 
-1. The app makes a PKCE verifier and opens `/auth/login?next=<page>` with the page `/app?challenge=…&redirect=…&device=…` (URL-encoded as a whole) in the system's sign-in browser (`ASWebAuthenticationSession`).
+1. The app makes a PKCE verifier and opens `/auth/login?next=<page>` with the page `/app?challenge=…&redirect=…&device=…` (URL-encoded as a whole) in the system's sign-in browser (`ASWebAuthenticationSession`, a Custom Tab on Android).
 2. The identity provider signs the person in as on the web. The web page `/app` asks: "Sign in to the Banda app on *iPhone* as Alice?". This tap is the guard: without it any link could hand a session to whoever made the link. The page shows the redirect too.
 3. On **Continue** the page calls `UserService.AppAuthorize`, which checks the redirect and returns it with `?code=`, a one-time code (2 minutes, in memory). A refused redirect stays on the page, which says what to do; so does **Cancel**, and the app hears of neither.
    The browser's sign-in must be less than 10 minutes old, or the page goes through it again: an old session can't become 30 days on a phone.
-4. The app trades code and verifier at `POST /auth/app/token` (JSON `{code, verifier}`) for `{token, id, user, expires}`. Any refusal is a 400 with a sentence to show, and the code is used up. The token is kept in the keychain (`expo-secure-store`), and sent as `Authorization: Bearer` on every call and for `/files`. Once it no longer counts, calls fail with `unauthenticated` (`/files` with 401) and open streams end with it.
+4. The app trades code and verifier at `POST /auth/app/token` (JSON `{code, verifier}`) for `{token, id, user, expires}`. Any refusal is a 400 with a sentence to show, and the code is used up. The token is kept in the phone's keychain (`expo-secure-store`), and sent as `Authorization: Bearer` on every call and for `/files`. Once it no longer counts, calls fail with `unauthenticated` (`/files` with 401) and open streams end with it.
 
-- **Any Banda**: the app takes the address of any server that knows its sign-in, with nothing to set up there. In Expo Go on iOS its redirect is always `exp://127.0.0.1/--/signin`, wherever the app was loaded from: iOS gives the answer to the app that opened the browser, whatever address follows `exp:`. A Banda from before the app is told apart by what it answers at `/auth/app/token`, and the sign-in page says that it has to be updated.
-- **Redirects** allowed: `banda://signin`, `exp://<loopback or private address>[:port]/--/signin`, and the exact URLs in the API's `APP_REDIRECTS`, because Expo Go opens anybody's project: an `exp://` address on the internet could be an attacker's. Only Android needs `APP_REDIRECTS`, for an app loaded from elsewhere than the private network.
+- **Any Banda**: the app takes the address of any server that knows its sign-in, with nothing to set up there. In Expo Go on iOS its redirect is always `exp://127.0.0.1/--/signin`, wherever the app was loaded from: iOS gives the answer to the app that opened the browser, whatever address follows `exp:`. On Android it is the project's own address, as Android opens it itself. A Banda from before the app is told apart by what it answers at `/auth/app/token`, and the sign-in page says that it has to be updated.
+- **Redirects** allowed: `banda://signin`, `exp://<loopback or private address>[:port]/--/signin`, the published app of this repository's Expo project (`publishedApp` in `internal/api/appsession.go`), and the exact URLs in the API's `APP_REDIRECTS`, because Expo Go opens anybody's project: any other `exp://` address on the internet could be an attacker's. Only Android needs `APP_REDIRECTS`, for a tunnel or an app published to another Expo project.
 - **Tokens** are random; Postgres keeps their SHA-256, the user, the device's name and the expiry: 30 days after the sign-in, not extended by use, so a person removed from the identity provider loses the app too, [at once](deployment.md#when-someone-leaves) if whoever runs Banda sees to it.
 - **Signed-in phones** are listed in Settings (web and app) and can be signed out there, which also ends their open streams and their push subscription. Signing out in the app does the same for itself.
 - Drafts wait on the phone for whoever wrote them to sign in again; another person's sign-in deletes them.
@@ -109,8 +109,40 @@ The session cookie belongs to browsers, so the app gets a token of its own, as a
 
 The same alerts as the web's (`alerts` in `inbox.ts`), with the same kinds to turn off.
 
-- **While the app runs**: local notifications from the inbox stream, except for the page on screen. No server part.
-- **While it is closed**: Apple delivers only through the app's own key, and in Expo Go that key is Expo's. So pushes go through Expo's push service, which can read them: the action and the thread's title, the same as web push carries, but not encrypted. That is a team's choice: off unless the API has `EXPO_PUSH=1` (`Me.expo_push`). The Expo project they belong to is the one in `mobile/app.json`. Without it Settings says plainly that alerts need the app open. The app subscribes with `PushSubscribe`, its Expo push token as the `endpoint` and no keys, on every start. A push carries `data: {href, kind}`, and its `collapseId` is the `href`, so a page's newer alert replaces the older one.
+- **While the app runs**: local notifications from the inbox stream, except for the page on screen ([banners](#android) on Android). No server part.
+- **While it is closed**, on iOS only: Expo Go on Android takes no pushes, so there Settings says that alerts need the app open. Apple delivers only through the app's own key, and in Expo Go that key is Expo's. So pushes go through Expo's push service, which can read them: the action and the thread's title, the same as web push carries, but not encrypted. That is a team's choice: off unless the API has `EXPO_PUSH=1` (`Me.expo_push`). The Expo project they belong to is the one in `mobile/app.json`. Without it Settings says plainly that alerts need the app open. The app subscribes with `PushSubscribe`, its Expo push token as the `endpoint` and no keys, on every start. A push carries `data: {href, kind}`, and its `collapseId` is the `href`, so a page's newer alert replaces the older one.
+
+## Android
+
+The same screens, routes and words, with Material 3's controls. Where the two systems differ, Android's way wins on Android.
+
+| iOS | Android |
+|---|---|
+| Large titles, a search field under them | A small app bar; on Threads the search bar takes the title's place |
+| New thread beside the tab bar | A floating button over Threads and Team, which shrinks to its icon while the list scrolls |
+| Form sheets | Full-screen dialogs: they come up from below, with a cross on the left and what they do on the right |
+| A context menu on a long press | A bottom sheet with the same entries |
+| Swipe to delete a row in Settings | A ⋮ button on the row |
+| Popovers, action sheets, alerts | Menus at their button, Material dialogs |
+| Glass | A raised surface |
+| "Share or save" on a file | Share, and Save beside it, as Android's share sheet keeps nothing on the phone |
+| A key that opens the terminal's keyboard | A tap in the terminal |
+
+- **Back** closes the innermost thing first: keyboard, menu, dialog, search or filter, the preview's last page, page. On another tab it goes to Threads, from there out of the app.
+- **Links** open in a browser tab over the app, so back returns to it. Sign-in's tab has a task of its own, or it would stay in front of the app it answers.
+- **Colors** are Banda's, never the wallpaper's: yellow has to keep its meaning.
+- **Alerts** are banners in the app, on unless turned off, and only while Banda is on screen; Settings says so. Expo Go on Android gets no pushes, and crashes when a notification of the system's that an app made is tapped. A browser on the same phone, signed in to Banda, gets [web push](usage.md#settings).
+- When the phone changes between light and dark, the open page starts anew: it scrolls to its start, and only what is kept as a draft stays. A terminal goes on.
+- **A download in a preview** goes to the phone's Downloads without a question: its web view tells nobody, and no setting stops it.
+
+**How**
+
+- `x.android.tsx` beside `x.tsx` takes its place on Android, with the same exports. They are in `src/ui`, as a feature imports `@/ui` and never `@expo/ui`; one of its own has an Android file only where a part of it works differently, like the picture viewer. `tsconfig.android.json` checks that both have what the screens ask for.
+- Android has no colors that follow light and dark by themselves. `sheet` and `themed` (`src/ui/themed.ts`) make a style once per scheme, and a page is made anew when the scheme changes (`freshPage`). So no color belongs in a plain `StyleSheet.create` or a constant, and a component whose navigation options hold one says `'use no memo'`.
+- Compose content goes in `Host` (`src/ui/native.android.tsx`), which gives it Banda's colors instead of the wallpaper's.
+- An icon is named after its SF Symbol; `src/ui/symbols.ts` says which Material Symbol Android shows. After adding one, `mise run mobile-symbols` fetches its drawing.
+- The app draws behind the system's bars, which `KeyboardProvider` has to be told (`src/app/_layout.tsx`), or every page starts a bar too low.
+- A component named `Symbol` hides the global that the React Compiler's code uses: the page fails with "undefined is not a function".
 
 ## How it is built
 
@@ -133,12 +165,12 @@ mobile/
 - Errors use the API's sentence, next to what failed, with the action that fixes it (principle 7). A route exports `ErrorBoundary` (`src/ui/page-error.tsx`), so one broken page leaves the others.
 - Read a store with `useStore(store, pick)`, load a page's data with `useLoad`, share it between pages as a `resource` (`src/state/load.ts`), and make a person's call through `useCall` (`src/ui/use-call.ts`), which takes one tap and says what failed.
 - Open links with `openHref` and tabs with `openTab` (`src/state/links.ts`): pushing a tab stacks a second set of tabs.
-- Settings pages and a thread's sheets are SwiftUI forms made of `src/ui/form.tsx`; a sheet starts with `threadSheet` (`src/ui/thread-gate.tsx`), as looking at one must not mark the thread read.
+- Settings pages and a thread's sheets are native forms made of `src/ui/form.tsx`; a sheet starts with `threadSheet` (`src/ui/thread-gate.tsx`), as looking at one must not mark the thread read.
 - No `useMemo` or `useCallback` for speed: the React Compiler is on. It knows a hook only by a name like `useX`.
 
 **Pitfalls**
 
-- A field for a secret has the content type `oneTimeCode` and is emptied in place, or iOS offers to keep the secret in the person's Passwords.
+- A field for a secret has the content type `oneTimeCode` (`one-time-code` on Android) and is emptied in place, or the phone offers to keep the secret among the person's passwords.
 - A context menu is expo-router's `Link.Menu`, which only a link has: `Held` (`src/ui/held.tsx`) is one that leads nowhere. `ActionSheetIOS` opens in the middle of an iPhone, so it is for a tap, not a long press.
 - The native bars take light or dark from the navigation's `ThemeProvider` (`src/app/_layout.tsx`), not from the system.
 - `Stack.SearchBar` starts empty: its `setText` works once the header is there, a moment after the page.
@@ -148,4 +180,4 @@ mobile/
 
 ## Checks
 
-`mise run mobile-check`: types, the `.check.ts` files and a production bundle; CI runs it too. Sign-in, tokens and push have Go tests and e2e specs. The screens are [walked through by hand](development.md#the-phone-app).
+`mise run mobile-check`: types, the `.check.ts` files and a production bundle, for both systems; CI runs it too. Sign-in, tokens and push have Go tests and e2e specs. The screens are [walked through by hand](development.md#the-phone-app).

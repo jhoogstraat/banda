@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text as Native, View } from 'react-native';
+import { ScrollView, Text as Native, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { highlight, type Span } from '@web/chat/highlight.ts';
 import { prefs } from '@/state/prefs';
@@ -8,7 +8,7 @@ import { IconButton } from './button';
 import { haptic } from './haptics';
 import { Row } from './stack';
 import { Text } from './text';
-import { color, radius, space, syntax, type } from './theme';
+import { color, radius, sheet, space, syntax, type } from './theme';
 
 /** A line of highlighted code, inside a Text. */
 export const spans = (line: Span[]) =>
@@ -70,9 +70,9 @@ export const Code = memo(function Code({ code, lang = '', wrap, lines: max, copy
 	);
 });
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	block: { backgroundColor: color.muted, borderRadius: radius.m, borderCurve: 'continuous', overflow: 'hidden' },
 	bar: { paddingLeft: space.m, paddingRight: 2 },
 	pad: { paddingHorizontal: space.m, paddingVertical: space.s },
 	under: { paddingTop: 0 }
-});
+}));

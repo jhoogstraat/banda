@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet } from 'react-native';
-import { Button, Column, ErrorText, Field, Fold, Icon, Row, space, Text, type SFSymbol } from '@/ui';
+import { StyleSheet } from 'react-native';
+import { Busy, Button, Column, ErrorText, Field, Fold, Icon, Row, space, Text, type SFSymbol } from '@/ui';
 
 /** An answered card: one line that says how it ended; a tap shows what it was about. */
 export const Settled = ({ good, text, children }: { good: boolean; text: string; children: ReactNode }) => (
@@ -31,7 +31,7 @@ export const Ask = ({ icon, children }: { icon: SFSymbol; children: ReactNode })
 );
 
 /** Small, for a line of text. */
-export const Spinner = () => <ActivityIndicator size="small" style={styles.spinner} />;
+export const Spinner = () => <Busy size="small" style={styles.spinner} />;
 
 export const Waiting = ({ text }: { text: string }) => (
 	<Row>

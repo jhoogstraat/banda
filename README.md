@@ -16,7 +16,7 @@ It is built for one team that trusts each other, on a cluster that team runs. Wh
 - **GitHub and GitLab.** Open, review and merge pull and merge requests from the thread, with checks, reviews and the conversation in a tab. The agent reads failing checks and review comments.
 - **Forks, races and sub-threads.** Try a prompt 2–4 ways and compare side by side; split work into sub-threads. Agents can spawn and read threads, with limits.
 - **Look, don't edit.** The right pane shows the diff (with line comments), the files, a terminal and a browser on the app running in the sandbox.
-- **On your phone.** An iOS app with the same features, native, opened in Expo Go: approve a request, read a diff or start a thread from anywhere ([docs/mobile.md](docs/mobile.md)).
+- **On your phone.** An app for iOS and Android with the same features, native, opened in Expo Go: approve a request, read a diff or start a thread from anywhere ([docs/mobile.md](docs/mobile.md)).
 - **Profiles** for people who aren't engineers: Specification, DevOps and Business change how the agent talks and works, not what it may do.
 
 ![The Pull request tab](docs/screenshots/pull-request.png)
@@ -69,7 +69,7 @@ helm install banda oci://ghcr.io/jhoogstraat/charts/banda -n banda --create-name
 | [docs/usage.md](docs/usage.md) | Using Banda: threads, teammates, permissions, profiles, preparing a repo, GitHub and GitLab |
 | [docs/deployment.md](docs/deployment.md) | Installing, upgrading and running it for a team |
 | [docs/configuration.md](docs/configuration.md) | Every setting |
-| [docs/mobile.md](docs/mobile.md) | The iOS app: what it does and how it is built |
+| [docs/mobile.md](docs/mobile.md) | The phone app: what it does and how it is built |
 | [docs/development.md](docs/development.md) | The dev loop, tests and UI conventions |
 | [PLAN.md](PLAN.md) | The decisions and why, open risks, known limits |
 | [todo.md](todo.md) | What is left |

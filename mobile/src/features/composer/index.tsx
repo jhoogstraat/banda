@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Keyboard, Platform, TextInput, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { KeyboardController, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { composeOf, onWrite, take } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { isOwner, type OpenThread } from '@/state/thread';
-import { AttachMenu, Attachments, Chip, color, ErrorText, Glass, gutter, hairline, haptic, Icon, IconButton, Row, space, Text, touch, type } from '@/ui';
+import { AttachMenu, Attachments, caret as cursor, Chip, color, ErrorText, Glass, gutter, hairline, haptic, Icon, IconButton, Row, sheet, space, Text, touch, type } from '@/ui';
 import { complete, message, outcome, placeholder, putBack, reviewText, suggest, teamOnly, type Suggestion } from '@web/compose.ts';
 import { Mode, Status } from '@web/gen/banda/v1/banda_pb.js';
 import { shortModel } from '@web/options.ts';
@@ -33,6 +33,11 @@ export function Composer({ open, onHeight, children }: { open: OpenThread; onHei
 	const { thread, commands, error } = useStore(open.state, (s) => ({ thread: s.thread, commands: s.commands, error: s.error || (s.thread ? s.loadError : '') }));
 	const input = useRef<ComponentRef<typeof TextInput>>(null);
 	useEffect(() => onWrite(open.id, () => input.current?.focus()), [open.id]);
+	useEffect(() => {
+		// Android's back closes the keyboard and leaves the field its focus: the composer would stay unfolded.
+		const hidden = Platform.OS === 'android' ? Keyboard.addListener('keyboardDidHide', () => input.current?.blur()) : undefined;
+		return () => hidden?.remove();
+	}, []);
 	const typedAt = useRef(0);
 	const going = useRef(false); // two taps can come before the next render
 	const [focused, setFocused] = useState(false);
@@ -136,7 +141,7 @@ export function Composer({ open, onHeight, children }: { open: OpenThread; onHei
 							onBlur={() => setFocused(false)}
 							placeholder={placeholder(thread, owner, name)}
 							placeholderTextColor={color.mutedFg}
-							selectionColor={color.fg}
+							{...cursor}
 							accessibilityLabel="Message"
 							maxFontSizeMultiplier={2}
 							style={[styles.input, { maxHeight: height * 0.28 }, tall ? [styles.above, { marginBottom: row }] : styles.beside]}
@@ -177,10 +182,10 @@ export function Composer({ open, onHeight, children }: { open: OpenThread; onHei
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 	margin: { paddingHorizontal: gutter, gap: space.s },
-	pill: { overflow: 'hidden', borderWidth: hairline, borderColor: color.border },
+	pill: { overflow: 'hidden', ...(Platform.OS === 'ios' && { borderWidth: hairline, borderColor: color.border }) },
 	error: { paddingLeft: space.l, paddingRight: space.xs, paddingTop: space.s },
 	fill: { flex: 1 },
 	chip: { flexShrink: 1, alignSelf: 'center' },
@@ -192,4 +197,4 @@ const styles = StyleSheet.create({
 	above: { marginHorizontal: space.l, paddingBottom: space.s },
 	tools: { position: 'absolute', left: space.xs, right: space.s, bottom: space.xs },
 	send: { marginLeft: space.xs }
-});
+}));

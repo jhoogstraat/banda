@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
+import { useEffect, useRef } from 'react';
 import { api } from '@/api/client';
 import { errorText } from '@/api/error';
 import { inbox } from './inbox';
@@ -8,7 +9,7 @@ import { createStore } from './store';
 import type { Alert, AlertKind } from '@web/inbox.ts';
 
 // Notifications on this phone (docs/mobile.md, "Notifications"): the app's own while it runs, and through Expo's push
-// service while it is closed, where the team turned that on.
+// service while it is closed, where the team turned that on. notify.android.ts has the banners Android gets instead.
 export const notify = createStore({
 	permission: 'undetermined' as `${Notifications.PermissionStatus}`,
 	/** This phone's Expo push token, once Banda has it: alerts then also reach it while the app is closed. */
@@ -79,4 +80,31 @@ export async function show({ href, title, body, kind }: Alert) {
 		content: { title, body, data: { href, kind }, sound: kind !== 'done', interruptionLevel: kind === 'done' ? 'passive' : 'active' },
 		trigger: null
 	}).catch(() => {});
+}
+
+/** Has the system show them while the app is open, too: a banner is enough there, and none for the page on screen. */
+export const showExcept = (page: () => string) =>
+	Notifications.setNotificationHandler({
+		handleNotification: async ({ request }) => {
+			const elsewhere = request.content.data?.href !== page();
+			return { shouldShowBanner: elsewhere, shouldShowList: elsewhere, shouldPlaySound: false, shouldSetBadge: false };
+		}
+	});
+
+/** Takes away the one about a page, or all of them. */
+export const dismiss = (href?: string) => void (href ? Notifications.dismissNotificationAsync(href) : Notifications.dismissAllNotificationsAsync()).catch(() => {});
+
+/** Opens what a tapped one is about, once the app is `ready` to. */
+export function useTapped(ready: boolean, open: (href: string) => void) {
+	const response = Notifications.useLastNotificationResponse();
+	const opened = useRef('');
+	useEffect(() => {
+		if (!ready || !response) return;
+		const { identifier, content } = response.notification.request;
+		const key = `${identifier} ${response.notification.date}`;
+		if (opened.current === key) return;
+		opened.current = key;
+		Notifications.clearLastNotificationResponse();
+		if (typeof content.data?.href === 'string') open(content.data.href);
+	}, [ready, response, open]);
 }

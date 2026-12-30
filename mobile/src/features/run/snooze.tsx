@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Button, DatePicker } from '@expo/ui/swift-ui';
 import { router } from 'expo-router';
 import { isSnoozed, presets } from '@web/snooze.ts';
 import { snooze } from '@/state/shelve';
-import { Group, Sheet } from '@/ui/form';
+import { ActRow, DateTimeRow, Group, Sheet } from '@/ui/form';
 import { threadSheet } from '@/ui/thread-gate';
 
 export const SnoozeSheet = threadSheet(function Snooze({ thread: t }) {
@@ -19,15 +18,15 @@ export const SnoozeSheet = threadSheet(function Snooze({ thread: t }) {
 		<Sheet action={{ title: 'Set', disabled: custom <= now, run: () => pick(custom) }}>
 			<Group>
 				{presets.map(([label, date]) => (
-					<Button key={label} label={label} onPress={() => pick(date())} />
+					<ActRow key={label} title={label} onPress={() => pick(date())} />
 				))}
 			</Group>
 			<Group title="Snooze until">
-				<DatePicker title="Date and time" selection={custom} range={{ start: now }} displayedComponents={['date', 'hourAndMinute']} onDateChange={setCustom} />
+				<DateTimeRow title="Date and time" value={custom} from={now} onChange={setCustom} />
 			</Group>
 			{isSnoozed(t) && (
 				<Group>
-					<Button label="Unsnooze" onPress={() => pick()} />
+					<ActRow title="Unsnooze" onPress={() => pick()} />
 				</Group>
 			)}
 		</Sheet>

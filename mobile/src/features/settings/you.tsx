@@ -13,11 +13,11 @@ import { permissionModes } from '@web/permissions.ts';
 import { profileOptions, profiles } from '@web/profiles.ts';
 import { sections } from '@web/sections.ts';
 import { accountState, commitsBy, defaultsOf, type Defaults } from '@web/settings.ts';
-import { color, confirm, useCall } from '@/ui';
+import { color, confirm, themed, useCall } from '@/ui';
 import { ActRow, FormPage, Group, Hint, Line, PickRow, Problem, TextRow } from '@/ui/form';
 import { SecretsForm } from './secrets';
 
-const dots = { ok: color.success, missing: color.attention, unknown: color.faint };
+const dots = themed(() => ({ ok: color.success, missing: color.attention, unknown: color.faint }));
 
 export function ClaudeScreen() {
 	const { data: res, error: loadError } = useResource(settings);

@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useState } from 'react';
-import { FlatList, StyleSheet } from 'react-native';
-import { router, Stack } from 'expo-router';
+import { FlatList, Platform } from 'react-native';
+import { router } from 'expo-router';
 import { SearchHit, useSearch } from '@/features/search';
 import { inbox } from '@/state/inbox';
 import { prefs } from '@/state/prefs';
@@ -8,8 +8,9 @@ import { useStore } from '@/state/store';
 import { families, size, type Family } from '@web/inbox.ts';
 import { matches, noRepo, projectName, projectsOf } from '@web/projects.ts';
 import type { SearchResult } from '@web/gen/banda/v1/banda_pb.js';
-import { Button, color, Empty, gutter, Icon, LoadState, ListRow, SectionTitle, Separator, Shelf, space, Text } from '@/ui';
+import { Bar, Button, color, Empty, gutter, Icon, LoadState, ListRow, SearchBar, SectionTitle, Separator, sheet, Shelf, space, Text } from '@/ui';
 import { projectMenu } from '@/ui/project-menu';
+import { tabEnd, tabScroll } from '@/ui/tab-stack';
 import { ThreadRow, type RowProps } from './thread-row';
 
 type Line =
@@ -84,17 +85,18 @@ export function ThreadsScreen() {
 
 	return (
 		<>
-			<Stack.SearchBar placeholder="Search" onChangeText={(e) => setQuery(e.nativeEvent.text)} onCancelButtonPress={() => setQuery('')} hideWhenScrolling />
-			<Stack.Toolbar placement="right">
+			<SearchBar placeholder={Platform.OS === 'ios' ? 'Search' : 'Search threads'} onChange={setQuery} />
+			<Bar placement="right">
 				{projectMenu(project, projectsOf([...list, ...mentioned]))}
-			</Stack.Toolbar>
+			</Bar>
 			<FlatList
 				data={lines}
 				keyExtractor={(l) => l.key}
+				{...tabScroll('Threads')}
 				contentInsetAdjustmentBehavior="automatic"
 				keyboardDismissMode="on-drag"
 				keyboardShouldPersistTaps="handled"
-				contentContainerStyle={styles.list}
+				contentContainerStyle={[styles.list, tabEnd]}
 				ListHeaderComponent={offline && ready ? <Text kind="foot" tone="muted" style={styles.offline}>Reconnecting…</Text> : undefined}
 				ItemSeparatorComponent={({ leadingItem }: { leadingItem: Line }) => (leadingItem.type === 'thread' || leadingItem.type === 'hit' ? <Separator inset={gutter + ('depth' in leadingItem ? (leadingItem.depth + 1) * space.l : 0)} /> : null)}
 				ListEmptyComponent={
@@ -108,7 +110,8 @@ export function ThreadsScreen() {
 						</Empty>
 					) : (
 						<Empty icon="bubble.left.and.text.bubble.right" title="No threads yet" text="Describe a task and an agent starts working on it in its own environment.">
-							<Button title="New thread" icon="square.and.pencil" look="filled" onPress={() => router.push('/new')} />
+							{/* Android's floats over the list as it is. */}
+							{Platform.OS === 'ios' && <Button title="New thread" icon="square.and.pencil" look="filled" onPress={() => router.push('/new')} />}
 						</Empty>
 					)
 				}
@@ -135,7 +138,7 @@ export function ThreadsScreen() {
 	);
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	list: { paddingBottom: space.xl, backgroundColor: color.bg },
 	offline: { paddingHorizontal: gutter, paddingTop: space.xs }
-});
+}));

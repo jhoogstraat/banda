@@ -1,12 +1,10 @@
 import { useState } from 'react';
-import { Button, SwipeActions } from '@expo/ui/swift-ui';
-import { tint } from '@expo/ui/swift-ui/modifiers';
 import { userName } from '@/state/inbox';
 import type { SecretInfo } from '@web/gen/banda/v1/banda_pb.js';
 import { since } from '@web/format.ts';
 import { secretNameProblem } from '@web/settings.ts';
-import { ask, choose, color, confirm, useCall } from '@/ui';
-import { ActRow, FormPage, GoRow, Group, Loading, Problem, TextRow } from '@/ui/form';
+import { ask, choose, confirm, useCall } from '@/ui';
+import { ActRow, FormPage, GoRow, Group, Loading, Problem, SwipeRow, TextRow } from '@/ui/form';
 
 type Props = {
 	title: string;
@@ -60,7 +58,7 @@ export function SecretsForm({ title, note, start = '', secrets, loadError, reloa
 			{!!secrets?.length && (
 				<Group title="Set">
 					{secrets.map((s) => (
-						<SwipeActions key={s.name}>
+						<SwipeRow key={s.name} actions={[{ title: 'Delete', destructive: true, run: () => drop(s.name) }, { title: 'Replace', run: () => replace(s.name) }]}>
 							<GoRow
 								title={s.name}
 								note={s.updatedBy ? `Set by ${userName(s.updatedBy)} · ${since(s.updatedAt)}` : `Set · ${since(s.updatedAt)}`}
@@ -68,11 +66,7 @@ export function SecretsForm({ title, note, start = '', secrets, loadError, reloa
 								mono
 								onPress={() => choose([{ title: 'Replace the value', run: () => replace(s.name) }, { title: 'Delete', destructive: true, run: () => drop(s.name) }], s.name)}
 							/>
-							<SwipeActions.Actions allowsFullSwipe={false}>
-								<Button label="Delete" onPress={() => drop(s.name)} modifiers={[tint(color.destructive as string)]} />
-								<Button label="Replace" onPress={() => replace(s.name)} />
-							</SwipeActions.Actions>
-						</SwipeActions>
+						</SwipeRow>
 					))}
 				</Group>
 			)}

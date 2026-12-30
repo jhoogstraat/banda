@@ -1,5 +1,5 @@
 import Storage from 'expo-sqlite/kv-store';
-import { Appearance } from 'react-native';
+import { Appearance, Platform } from 'react-native';
 import type { AlertKind } from '@web/inbox.ts';
 import { createStore } from './store';
 
@@ -20,7 +20,8 @@ export type Prefs = {
 	/** Whose drafts, seen marks and filter are kept here: server and user id. */
 	person: string;
 };
-const initial: Prefs = { appearance: 'system', notify: false, kinds: ['asks', 'mention', 'login'], project: '', shelves: ['working'], wrap: false, push: '', person: '' };
+// On Android alerts are the app's own banners, which need no permission.
+const initial: Prefs = { appearance: 'system', notify: Platform.OS === 'android', kinds: ['asks', 'mention', 'login'], project: '', shelves: ['working'], wrap: false, push: '', person: '' };
 
 function load(): Prefs {
 	try {

@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Status } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { Spinner } from '@/features/cards';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
-import { Avatar, Button, Card, color, Column, ErrorText, gutter, Icon, Row, space, Text, useCall } from '@/ui';
+import { Avatar, Button, Card, color, Column, ErrorText, gutter, Icon, Row, sheet, space, Text, useCall } from '@/ui';
 import { useOpen, useOwner } from './open';
 import { Stopped } from './stopped';
 
@@ -101,7 +101,7 @@ const Line = ({ mark, children }: { mark: ReactNode; children: ReactNode }) => (
 	</Row>
 );
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	live: { paddingHorizontal: gutter, paddingVertical: space.m },
 	mark: { width: 18, minHeight: 20, alignItems: 'center', justifyContent: 'center' },
 	fill: { flex: 1 },
@@ -109,4 +109,4 @@ const styles = StyleSheet.create({
 	empty: { paddingVertical: space.xxl },
 	now: { minHeight: 28 },
 	face: { marginLeft: -6, borderRadius: 13, borderWidth: 2, borderColor: color.bg, backgroundColor: color.bg }
-});
+}));

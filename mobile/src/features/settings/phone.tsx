@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { api } from '@/api/client';
 import { inbox } from '@/state/inbox';
 import { notify, setKinds, turnOff, turnOn } from '@/state/notify';
@@ -18,9 +18,12 @@ export function NotificationsScreen() {
 	const { running, error, run } = useCall();
 	const [sent, setSent] = useState(false);
 	const shown = on && permission === 'granted';
-	const closed = push
-		? 'Also while Banda is closed. These go through Expo’s push service, which can read them: what happened and the thread’s title.'
-		: `Only while Banda is open. ${pushError || (expoPush ? 'To get them while it is closed, this app needs an EAS project (docs/mobile.md).' : 'To get them while it is closed, turn on EXPO_PUSH on the server (docs/mobile.md).')}`;
+	const closed =
+		Platform.OS === 'android'
+			? 'Only while Banda is on screen. To get them at any time, turn on notifications in a browser signed in to Banda, on this phone or another device.'
+			: push
+				? 'Also while Banda is closed. These go through Expo’s push service, which can read them: what happened and the thread’s title.'
+				: `Only while Banda is open. ${pushError || (expoPush ? 'To get them while it is closed, this app needs an EAS project (docs/mobile.md).' : 'To get them while it is closed, turn on EXPO_PUSH on the server (docs/mobile.md).')}`;
 	return (
 		<FormPage>
 			<Group note={shown ? closed : sections.notifications.note}>

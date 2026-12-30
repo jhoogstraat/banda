@@ -16,7 +16,7 @@ Any OIDC provider works. Register `$PUBLIC_URL/auth/callback` as its redirect UR
 | `OIDC_PROVIDER_NAME` | `oidc.providerName` | "Sign in with …" on Banda's sign-in page, default `SSO`. |
 | `SESSION_SECRET` | `sessionSecret`, generated | Signs the session cookie. Empty: a random one, so sessions end when the API restarts. Changing it signs every browser out, but no phone ([when someone leaves](deployment.md#when-someone-leaves)). |
 | `DEX_URL` | set with `dex.enabled` | A bundled [Dex](https://dexidp.io), e.g. `http://dex.banda.svc:5556`, whose issuer is `$PUBLIC_URL/dex` ([deployment](deployment.md#sign-in-with-the-bundled-dex)). |
-| `APP_REDIRECTS` | | Addresses the [phone app](mobile.md#sign-in) may also sign in at: comma-separated, exact, `exp://` or `exps://`, e.g. an Expo tunnel's `exp://abc-anonymous-8081.exp.direct/--/signin`. Only needed for Expo Go on Android with an app loaded from outside the private network. |
+| `APP_REDIRECTS` | | Addresses the [phone app](mobile.md#sign-in) may also sign in at: comma-separated, exact, `exp://` or `exps://`, e.g. an Expo tunnel's `exp://abc-anonymous-8081.exp.direct/--/signin`. Only needed for Expo Go on Android with an app loaded through a tunnel or published to an Expo project of your own. |
 | `DEV_AUTH` | `api.devAuth` | `1` skips sign-in and trusts the `X-Banda-User` header (default user `dev`). For local experiments only. |
 
 In dev, Dex has the users `alice`, `bob` and `carol` (`@example.com`), password `password`.

@@ -1,5 +1,5 @@
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
-import { color, hairline, haptic, Icon, radius, Row, space, Text, touch, type SFSymbol } from '@/ui';
+import { Pressable, ScrollView } from 'react-native';
+import { color, hairline, haptic, Icon, radius, Row, sheet, space, Text, touch, type SFSymbol } from '@/ui';
 
 type Key = { keys: string; label: string; text?: string; icon?: SFSymbol };
 const before: Key[] = [
@@ -18,13 +18,13 @@ const after: Key[] = [
 	{ keys: '-', text: '-', label: 'Dash' }
 ];
 
-type Props = { ctrl: boolean; onCtrl: () => void; onKey: (keys: string) => void; onPaste: () => void; onCopy: () => void; typing: boolean; onKeyboard: () => void };
+type Props = { ctrl: boolean; onCtrl: () => void; onKey: (keys: string) => void; onPaste: () => void; onCopy: () => void; typing: boolean; /** Opens and closes the keyboard, where a tap on the terminal and the system don't. */ onKeyboard?: () => void };
 
 /** The keys a phone's keyboard lacks, above it. Ctrl holds for the next key. */
 export function Keys({ ctrl, onCtrl, onKey, onPaste, onCopy, typing, onKeyboard }: Props) {
 	const key = (k: Key) => <Cap key={k.label} {...k} onPress={() => onKey(k.keys)} />;
 	return (
-		<Row gap={0} style={styles.bar}>
+		<Row gap={0} style={[styles.bar, onKeyboard && styles.end]}>
 			<ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.keys}>
 				{before.map(key)}
 				<Cap text="ctrl" label="Control, for the next key" on={ctrl} onPress={onCtrl} />
@@ -32,7 +32,7 @@ export function Keys({ ctrl, onCtrl, onKey, onPaste, onCopy, typing, onKeyboard 
 				<Cap icon="doc.on.clipboard" label="Paste" onPress={onPaste} />
 				<Cap icon="doc.on.doc" label="Copy all output" onPress={onCopy} />
 			</ScrollView>
-			<Cap icon={typing ? 'keyboard.chevron.compact.down' : 'keyboard'} label={typing ? 'Hide the keyboard' : 'Show the keyboard'} onPress={onKeyboard} />
+			{onKeyboard && <Cap icon={typing ? 'keyboard.chevron.compact.down' : 'keyboard'} label={typing ? 'Hide the keyboard' : 'Show the keyboard'} onPress={onKeyboard} />}
 		</Row>
 	);
 }
@@ -61,8 +61,9 @@ function Cap({ text, icon, label, on, onPress }: { text?: string; icon?: SFSymbo
 	);
 }
 
-const styles = StyleSheet.create({
-	bar: { paddingRight: space.s, borderTopWidth: hairline, borderColor: color.border, backgroundColor: color.bg },
+const styles = sheet(() => ({
+	bar: { borderTopWidth: hairline, borderColor: color.border, backgroundColor: color.bg },
+	end: { paddingRight: space.s },
 	keys: { gap: 6, paddingHorizontal: space.s, paddingVertical: 6 },
 	cap: { minWidth: touch, height: touch - 4, paddingHorizontal: space.m, borderRadius: radius.s, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' }
-});
+}));

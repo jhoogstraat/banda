@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, type SFSymbol } from './icon';
 import { Column, Row } from './stack';
 import { Tap, type TapProps } from './tap';
 import { Text } from './text';
-import { color, gutter, hairline, space, touch, type TextKind } from './theme';
+import { color, gutter, hairline, sheet, space, touch, type TextKind } from './theme';
 
 type Props = Pick<TapProps, 'label' | 'href' | 'style'> & {
 	title: ReactNode;
@@ -55,10 +55,10 @@ export const SectionTitle = ({ title, trailing, style }: { title: string; traili
 	</Row>
 );
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
 	row: { minHeight: touch, paddingHorizontal: gutter, paddingVertical: space.s },
 	icon: { width: 26, alignItems: 'center' },
 	trailing: { maxWidth: '45%' },
 	separator: { height: hairline, backgroundColor: color.border },
 	section: { paddingHorizontal: gutter, paddingTop: space.xl, paddingBottom: space.s }
-});
+}));
