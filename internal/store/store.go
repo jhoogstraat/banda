@@ -441,6 +441,17 @@ func (s *Store) LastPost(ctx context.Context, ids ...string) (*time.Time, error)
 		AND kind IN ('message', 'turnRequest') AND body->>'actor' NOT LIKE 'agent:%'`, ids)
 }
 
+// AgentTurns counts the turns that the agent of thread from asked for in thread
+// id since a person last posted in either (LastPost).
+func (s *Store) AgentTurns(ctx context.Context, from, id string) (int, error) {
+	since, err := s.LastPost(ctx, from, id)
+	if err != nil {
+		return 0, err
+	}
+	return scalar[int](ctx, s, `SELECT count(*) FROM events WHERE thread_id = $1 AND kind = 'message' AND body->>'actor' = 'agent:' || $2
+		AND body @> '{"message": {"mentionsAgent": true}}' AND (body->>'time')::timestamptz > coalesce($3, '-infinity'::timestamptz)`, id, from, since)
+}
+
 // StatusCounts is how many threads have each status.
 func (s *Store) StatusCounts(ctx context.Context) (map[string]int, error) {
 	return scalar[map[string]int](ctx, s, `SELECT coalesce(jsonb_object_agg(status, n), '{}') FROM (SELECT status, count(*) AS n FROM threads GROUP BY status) c`)

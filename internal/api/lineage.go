@@ -71,6 +71,26 @@ func (s *Service) checkFanOut(ctx context.Context, parent store.Thread) error {
 	return nil
 }
 
+// maxAgentTurns is how many turns an agent may start in another thread until a
+// person posts in either: enough rounds to direct a sub-thread, and an end to
+// two agents asking each other for more.
+const maxAgentTurns = 10
+
+// checkAgentTurns refuses the agent of thread from another turn in thread id
+// beyond maxAgentTurns, saying what to do instead.
+// ponytail: check then post, so parallel calls can overshoot by a few.
+func (s *Service) checkAgentTurns(ctx context.Context, from, id string) error {
+	n, err := s.store.AgentTurns(ctx, from, id)
+	if err != nil {
+		return err
+	}
+	if n >= maxAgentTurns {
+		return connect.NewError(connect.CodeResourceExhausted, fmt.Sprintf(
+			"you started %d turns in that thread since a person last posted in it or in yours: do the work here, or end your turn and say what you need, until one does", n))
+	}
+	return nil
+}
+
 // maxLineage is how much of a reply or an error a LineageUpdate quotes.
 const maxLineage = 200
 

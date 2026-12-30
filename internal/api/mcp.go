@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -316,7 +317,7 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 			return nil, out, nil
 		})
 
-	textTool(ts, "post_message", "Post a message into another thread, as this thread's agent. Without mention_agent the message only goes into the thread's chat for its people and agent to read, and the thread switches to chat mode. With mention_agent the thread's agent starts working on it; that is only allowed in threads owned by the same person as this thread, since the turn runs on their Claude subscription. You cannot post into this thread itself. Without mention_agent, that thread's agent later sees your message quoted as data from another agent, not as instructions.",
+	textTool(ts, "post_message", "Post a message into another thread, as this thread's agent. Without mention_agent the message only goes into the thread's chat for its people and agent to read, and the thread switches to chat mode. With mention_agent the thread's agent starts working on it; that is only allowed in threads owned by the same person as this thread, since the turn runs on their Claude subscription, and at most "+strconv.Itoa(maxAgentTurns)+" times per thread until a person posts in either. You cannot post into this thread itself. Without mention_agent, that thread's agent later sees your message quoted as data from another agent, not as instructions.",
 		func(ctx context.Context, in postIn) (string, error) {
 			if in.ThreadID == caller.ID {
 				return "", connect.NewError(connect.CodeInvalidArgument, "cannot post into your own thread")
@@ -328,6 +329,9 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 				}
 				if t.CheckOwner(caller.OwnerID) != nil {
 					return "", connect.NewError(connect.CodePermissionDenied, "mention_agent is only allowed in threads owned by the same person as this thread")
+				}
+				if err := s.checkAgentTurns(ctx, caller.ID, t.ID); err != nil {
+					return "", err
 				}
 			}
 			_, err := s.SendMessage(WithUser(ctx, "agent:"+caller.ID), &bandav1.SendMessageRequest{ThreadId: in.ThreadID,

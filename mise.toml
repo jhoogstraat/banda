@@ -9,6 +9,7 @@ podman = "6"
 jq = "latest"
 helm = "4"
 actionlint = "latest"
+shellcheck = "latest" # actionlint runs it on the workflows' scripts
 # What `mise run test` and, on a Mac, `mise run e2e` run without containers: the chart's versions (deploy/helm/banda/values.yaml).
 "conda:postgresql" = "18.7"
 "conda:dex" = { version = "2.46.0", os = ["macos"] }

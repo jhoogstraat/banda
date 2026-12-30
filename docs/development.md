@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- [mise](https://mise.jdx.dev): `mise install` provides go, node, pnpm, buf, kind, kubectl, helm, podman, jq and actionlint, and Postgres and Dex for the tests. On a Mac those also need Xcode's command line tools (git, python3).
+- [mise](https://mise.jdx.dev): `mise install` provides go, node, pnpm, buf, kind, kubectl, helm, podman, jq, actionlint and shellcheck, and Postgres and Dex for the tests. On a Mac those also need Xcode's command line tools (git, python3).
 - **Podman** with the default machine (`podman machine init`, at least 8 CPUs and 16 GiB). `mise.toml` points `podman` and `kind` at its root connection.
 - **Or Docker** (OrbStack, Docker Desktop): under `[env]` in a `mise.local.toml` set `KIND_EXPERIMENTAL_PROVIDER=docker`, `CONTAINER=docker` and `RUNNER_API_URL=http://host.docker.internal:8787`; with Docker Desktop also `HOST_IP`, the host's address as pods see it. On Linux the first two suffice.
 

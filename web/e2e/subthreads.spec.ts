@@ -79,6 +79,19 @@ test('F5: agents spawn sub-threads only to a depth and only so many at once per 
 	});
 });
 
+test('F5: an agent starts only so many turns in another thread of its owner until a person posts in either', async ({ as }) => {
+	const alice = as('alice');
+	const [a, b] = await Promise.all([alice.ready(), alice.ready()]);
+	const ask = (n: number) => a.mcp('post_message', { thread_id: b.id, text: `ask ${n} e2e-echo`, mention_agent: true });
+	for (let n = 1; n <= 10; n++) expect(await ask(n)).toContain('Message posted.');
+	expect(await ask(11)).toContain('you started 10 turns in that thread since a person last posted');
+	expect(await a.mcp('post_message', { thread_id: b.id, text: 'only for its chat' })).toContain('Message posted.');
+	expect((await b.events()).filter((e) => e.kind.case === 'message' && e.kind.value.text.startsWith('ask'))).toHaveLength(10);
+
+	await a.say('go on e2e-echo'); // a person, in the asking thread
+	expect(await ask(12)).toContain('Message posted.');
+});
+
 test('"Spawn sub-thread" takes attachments like a new thread: in the first message, images wait with the first prompt, only the spawner’s own uploads', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const parent = await alice.seed();
