@@ -164,10 +164,10 @@ test('notifications: the section enables them and turns a kind off in this brows
 	await section.getByRole('button', { name: 'Enable' }).click();
 	await expect(section.getByText('On in this browser.')).toBeVisible();
 
-	// A browser that has just allowed them starts without finishes.
+	// Push doesn't reach this browser (its Notification is a stub), so finishes start on too.
+	await expect(section.getByText('Only while Banda is open:')).toBeVisible();
 	const finishes = section.getByRole('checkbox', { name: /My agent finishes/ });
-	await expect(finishes).not.toBeChecked();
-	await finishes.check();
+	await expect(finishes).toBeChecked();
 
 	const t = await alice.create({ prompt: 'e2e' });
 	await expect.poll(shown, { timeout: 90_000 }).toContain('Your agent finished');

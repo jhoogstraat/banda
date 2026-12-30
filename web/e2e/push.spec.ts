@@ -355,9 +355,10 @@ test('push: a browser that allows notifications before the API’s key is here s
 	await page.goto('/settings#notifications');
 	const section = page.getByRole('region', { name: 'Notifications' });
 	await section.getByRole('button', { name: 'Enable' }).click();
-	await expect(section.getByRole('checkbox', { name: /My agent finishes/ })).not.toBeChecked();
+	await expect(section.getByText('On in this browser.')).toBeVisible();
 	release();
 	await expect.poll(() => sql(`select kinds from push_subscriptions where endpoint = '${device.endpoint}'`, api.db)).toBe('{asks,mention,login}');
+	await expect(section.getByRole('checkbox', { name: /My agent finishes/ })).not.toBeChecked();
 	push.stop();
 });
 

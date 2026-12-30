@@ -158,9 +158,10 @@ e2e() {
 	pnpm -C web exec playwright install chromium >/dev/null & local chromium=$!
 	e2e_volumes 2>"$LOG/volumes.log" & PIDS+=($!)
 	e2e_wipe
+	e2e_drop
 	# The APIs connect as banda_api, as the chart's does: owner of its databases, not a superuser.
 	pg -c "DO \$\$ BEGIN CREATE ROLE banda_api LOGIN PASSWORD 'banda'; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END \$\$" \
-		-c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db OWNER banda_api"
+		-c "CREATE DATABASE $db OWNER banda_api"
 	kc create ns "$ns" >/dev/null
 	kc label ns "$ns" "banda.dev/e2e-run=$run" >/dev/null
 	kc -n "$ns" apply -f - >/dev/null <<EOF
@@ -214,12 +215,17 @@ e2e_down() {
 		echo "kept namespace $ns and database $db"
 	else
 		e2e_wipe || true
-		pg -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" || true
+		e2e_drop || true
 	fi
 	rm -f "$LOG/pid"
 }
 # The namespaces of this checkout's runs and of their tests' own APIs (startApi in web/e2e/fixtures.ts).
 e2e_wipe() { kc delete ns -l "banda.dev/e2e-run=$run" --wait=false >/dev/null; }
+# Their databases: a run that was cut off leaves its tests' own behind as well.
+e2e_drop() {
+	local d
+	for d in $(pg -Atc "SELECT datname FROM pg_database WHERE starts_with(datname, '$db')"); do pg -c "DROP DATABASE IF EXISTS $d WITH (FORCE)"; done
+}
 
 # e2e_volumes: keeps 40 free volumes in the kind node while an e2e world runs, more than its workers take in 10 s.
 # Otherwise a thread waits for local-path's helper pods, one to make each volume and one to delete it. The e2e worlds

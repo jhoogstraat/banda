@@ -200,7 +200,7 @@ Banda manages git's credentials. At every start it removes credential helpers an
 
 **This browser**, kept where you set it:
 
-- **Notifications**: when the agent asks or fails, finishes, someone mentions you, a login is needed. Once allowed they also come while Banda is closed. Never for the page you are on: that one waits a minute, and comes if you did nothing meanwhile. "My agent finishes" starts turned off. **Send a test notification** checks the whole way. On an iPhone or iPad, add Banda to the Home Screen first (Share → Add to Home Screen), open it from there and sign in: iOS delivers only to installed web apps, over https.
+- **Notifications**: when the agent asks or fails, finishes, someone mentions you, a login is needed. Once allowed they also come while Banda is closed. Never for the page you are on: that one waits a minute, and comes if you did nothing meanwhile. "My agent finishes" starts turned off, except in a browser they reach only while Banda is open (Brave by default). **Send a test notification** checks the whole way. On an iPhone or iPad, add Banda to the Home Screen first (Share → Add to Home Screen), open it from there and sign in: iOS delivers only to installed web apps, over https.
 - **Appearance**: the theme (Highlighter, Logbook, Common room) and light or dark.
 - **Keyboard shortcuts**: the list of them.
 

@@ -95,15 +95,11 @@ async function notify({ href, title, body, kind }: Alert) {
 	}
 }
 
+let justAllowed = false;
 export async function askNotify() {
 	const before = threads.notify;
 	threads.notify = await Notification.requestPermission();
-	// A browser that just allowed notifications doesn't buzz for every finished turn: news, not a demand. Decided here, as
-	// subscribing may wait for the API's key. One that had them before push existed keeps what it had.
-	if (before !== 'granted' && threads.notify === 'granted' && !localStorage.getItem(kindsKey)) {
-		notifyKinds.done = false;
-		localStorage.setItem(kindsKey, JSON.stringify(notifyKinds));
-	}
+	justAllowed = before !== 'granted' && threads.notify === 'granted';
 	await subscribePush();
 }
 
@@ -120,6 +116,12 @@ export async function subscribePush() {
 			sub = null;
 		}
 		sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey as Uint8Array<ArrayBuffer> });
+		// A browser that just allowed notifications isn't pushed every finished turn: news, not a demand. One that push
+		// doesn't reach shows them, as it only notifies while Banda is open; one that had them before push existed, too.
+		if (justAllowed && !localStorage.getItem(kindsKey)) {
+			notifyKinds.done = false;
+			localStorage.setItem(kindsKey, JSON.stringify(notifyKinds));
+		}
 		await api.pushSubscribe({
 			endpoint: sub.endpoint,
 			p256dh: new Uint8Array(sub.getKey('p256dh')!),
