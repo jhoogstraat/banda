@@ -85,7 +85,7 @@ test('after a busy while every live list is what a fresh one is: nothing stale, 
 	lists.forEach((l) => l.live.stop());
 });
 
-test('on a subscription only the owner runs the agent: a teammate’s @agent post never reaches it by itself, their chat does, and there is no trust', { tag: '@key' }, async ({ as }) => {
+test('on a subscription only the owner runs the agent: a teammate’s @agent post and chat between people never reach the agent, and there is no trust', { tag: '@key' }, async ({ as }) => {
 	const bob = as('bob');
 	const t = await as('alice').ready();
 	expect((await t.get()).teammateTurns).toBe(false);
@@ -97,10 +97,11 @@ test('on a subscription only the owner runs the agent: a teammate’s @agent pos
 	await refused(t.update({ trusted: true }), 'only they can run it');
 	expect((await t.get()).trusted).toBe(false);
 	await t.as(bob).send('e2e: chat with alice');
+	expect((await t.of('message')).at(-1)!.teamOnly).toBe(true);
 	await t.say('@agent e2e-echo e2e-noop carry on');
 	expect(await t.of('turnEnded')).toHaveLength(2); // the first and this one: his posts started none
 	const prompt = (await t.prompts()).at(-1)!;
-	expect(prompt).toContain('e2e: chat with alice');
+	expect(prompt).not.toContain('e2e: chat with alice');
 	expect(prompt).not.toContain('e2e: from bob');
 	expect(prompt).not.toContain('e2e: bob asks in a review');
 });
@@ -116,6 +117,8 @@ test('on a subscription a teammate’s @agent post is a proposal: only the owner
 	await expect(page.getByText('suggests a prompt')).toBeVisible();
 	await expect(bobPage.getByText('suggests a prompt')).toBeVisible();
 	await expect(bobPage.getByRole('button', { name: 'Use as draft' })).toHaveCount(0);
+	await expect(bobPage.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
 	const info = await t.get();
 	expect([info.status, info.turnRequests]).toEqual([Status.AWAITING_INPUT, 0]);
 
@@ -236,14 +239,35 @@ test('a proposal’s files and comments come along as Use as draft: chips and co
 	expect(mine.actor).toBe(alice.id);
 	expect([sent.attachments.map((a) => a.name), sent.review.map((c) => c.body), sent.proposal]).toEqual([['dot.png', 'notes.md'], ['e2e: alice’s version'], false]);
 	const prompt = (await t.prompts()).at(-1)!;
-	expect(prompt).toContain(`${alice.id}: @agent e2e-echo please look, says alice`);
-	expect(prompt).toContain('e2e: not a proposal'); // chat is context, a proposal only what she sent of it
+	expect(prompt).toContain('@agent e2e-echo please look, says alice');
+	expect(prompt).not.toContain('e2e: not a proposal'); // team-only chat stays out of the agent's view
 	expect(prompt).toMatch(/hello1\.txt, line 1:.*\+hello 1.*e2e: alice’s version/s);
 	expect(prompt).toContain('# e2e: bob’s notes');
 	for (const removed of ['e2e: bob’s first comment', 'e2e: bob’s second comment', '# e2e: removed', '@agent e2e-echo please look\n']) expect(prompt).not.toContain(removed);
-	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 2 image blocks (image/png image/png) and 1 text files');
+	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 1 text files');
 	const proposal = events.find((e) => e.actor === bob.id)!.kind.value as { attachments: unknown[]; review: { body: string }[] };
 	expect([proposal.attachments.length, proposal.review[0].body]).toEqual([3, 'e2e: bob’s first comment']); // the proposal stays as posted
+});
+
+test('a proposal’s Send button sends it directly as the owner, with its files and comments, without touching their draft', { tag: '@key' }, async ({ as }) => {
+	const [alice, bob] = [as('alice'), as('bob')];
+	const t = await alice.ready();
+	const notes = await bob.attach('direct.md', '', '# e2e: sent directly\n');
+	await t.as(bob).send('@agent e2e-echo e2e-noop run it directly', {
+		attachments: [{ id: notes }],
+		review: [{ path: 'hello1.txt', startLine: 1, endLine: 1, code: '+hello 1', body: 'e2e: direct review' }]
+	});
+	const page = await t.open();
+	const box = composer(page);
+	await box.fill('e2e: keep my draft');
+	await t.turn(() => page.getByRole('button', { name: 'Send', exact: true }).click());
+	await expect(box).toHaveValue('e2e: keep my draft');
+	const mine = (await t.events()).filter((e) => e.kind.case === 'message').at(-1)!;
+	expect([mine.actor, mine.kind.value]).toMatchObject([alice.id, { text: '@agent e2e-echo e2e-noop run it directly', proposal: false, teamOnly: false }]);
+	const prompt = (await t.prompts()).at(-1)!;
+	expect(prompt).toContain('run it directly');
+	expect(prompt).toContain('# e2e: sent directly');
+	expect(prompt).toContain('e2e: direct review');
 });
 
 test('a teammate’s review asking @agent on a subscription is a proposal: the owner sends it from the composer; a review without text works too', async ({ as }) => {

@@ -51,6 +51,9 @@ func (s *Service) SendMessage(ctx context.Context, req *bandav1.SendMessageReque
 		// request instead.
 		m.Proposal = turn == thread.NoTurn && m.MentionsAgent && !onKey && by != c.OwnerID &&
 			(!strings.HasPrefix(by, "agent:") || agentOwner == c.OwnerID && !ownersAgent)
+		// Chat between people never reaches the agent; only its proposals and
+		// posts that start a turn (or another agent's MCP note) are distinct from it.
+		m.TeamOnly = turn == thread.NoTurn && !m.Proposal && !strings.HasPrefix(by, "agent:")
 		if turn == thread.Request {
 			posted = c.emit(by, &bandav1.TurnRequest{Message: m})
 		} else {
@@ -102,13 +105,22 @@ func (c *change) startTurn(by string, m *bandav1.Message, teammate bool) error {
 }
 
 // unseen are the events the agent hasn't been told of, and the text files that
-// they and m attach.
+// those it sees and m attach.
 func (c *change) unseen(m *bandav1.Message) ([]*bandav1.Event, map[string]string, error) {
 	events, err := c.tx.EventsOf(c.ctx, c.ID, c.DeliveredSeq, promptKinds...)
 	if err != nil {
 		return nil, nil, err
 	}
-	texts, err := textAttachments(c.ctx, c.tx, append(messages(events), m))
+	var msgs []*bandav1.Message
+	for _, e := range events {
+		if msg := e.GetMessage(); msg != nil && agentSeesUnseen(e.Actor, msg) {
+			msgs = append(msgs, msg)
+		}
+	}
+	if m != nil {
+		msgs = append(msgs, m)
+	}
+	texts, err := textAttachments(c.ctx, c.tx, msgs)
 	return events, texts, err
 }
 

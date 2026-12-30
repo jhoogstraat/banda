@@ -525,6 +525,10 @@ message Message {
   // can't run here (the owner's Claude subscription). It stays what it was
   // when the thread's auth changes, and messages from before it have it unset.
   bool proposal = 7;
+  // Set by the API when the post is stored, whatever a client sends: a message
+  // between people that started no turn (chat mode, a teammate's note, or a
+  // review note without @agent). The agent never sees it.
+  bool team_only = 8;
 }
 
 message ReviewComment {

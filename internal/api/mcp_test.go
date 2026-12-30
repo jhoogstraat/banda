@@ -16,6 +16,8 @@ func TestTranscript(t *testing.T) {
 	names := map[string]string{"u1": "Ann"}
 	events := []*bandav1.Event{
 		event("u1", &bandav1.Message{Text: "fix it"}),
+		event("u2", &bandav1.Message{Text: "team chat", TeamOnly: true}),
+		event("u2", &bandav1.Message{Text: "@agent suggestion", Proposal: true}),
 		event("agent", &bandav1.ToolCall{Name: "Bash", InputJson: `{"command":"secret"}`}),
 		event("agent", &bandav1.ToolCall{Name: "Grep", ParentToolCallId: "t1"}),
 		event("agent", &bandav1.ToolResult{Output: "secret output"}),

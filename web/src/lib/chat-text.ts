@@ -37,15 +37,12 @@ export function lineText(item: Item, name: Name): string {
 			return item.value.detail.replaceAll('`', '');
 		case 'modeChanged': {
 			const { mode, reason } = item.value;
-			if (reason) return `Chat mode: ${who} ${reason}, so the agent answers only @agent`;
+			if (reason) return `Chat mode: ${who} ${reason}, so the agent only sees @agent messages`;
 			if (item.actor !== 'system') return mode === Mode.CHAT ? `${who} switched to chat mode` : `${who} switched back to agent mode`;
 			return mode === Mode.CHAT ? 'Chat mode on' : 'Agent mode';
 		}
-		case 'agentSettings': {
-			// The event has the model and effort if they changed, the profile if it did.
-			const s = item.value;
-			return `${who} switched to ${[s.model && `${s.model} · ${s.effort}`, s.profile && profileLabel(s.profile)].filter(Boolean).join(' · ')}`;
-		}
+		case 'agentSettings':
+			return item.value.profile ? `${who} switched to ${profileLabel(item.value.profile)}` : '';
 		case 'repoAdded':
 			return item.value.repoUrl ? `${who} added ${projectName(item.value.repoUrl)} · ${item.value.baseBranch}` : `${who} removed the repository`;
 		case 'threadRenamed':

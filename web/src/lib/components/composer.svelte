@@ -2,6 +2,7 @@
 	import SparklesIcon from '@lucide/svelte/icons/sparkles';
 	import BrainIcon from '@lucide/svelte/icons/brain';
 	import ContactRoundIcon from '@lucide/svelte/icons/contact-round';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
 	import HandIcon from '@lucide/svelte/icons/hand';
 	import MessagesSquareIcon from '@lucide/svelte/icons/messages-square';
@@ -23,7 +24,7 @@
 	import Button from '#lib/ui/button.svelte';
 	import MenuItem from '#lib/ui/menu-item.svelte';
 	import Menu from '#lib/ui/menu.svelte';
-	import { placeholder, retryText, suggest, typingText } from '#lib/compose.js';
+	import { message, outcome, placeholder, retryText, reviewText, suggest, teamOnly, typingText } from '#lib/compose.js';
 	import { where, type Comment } from '#lib/diff.js';
 	import type { Chat } from '#lib/events.js';
 	import { Mode, Status, type Attachment, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
@@ -66,6 +67,15 @@
 	const commands = $derived(owner ? chat.commands : []);
 	const others = $derived(threads.users.filter((u) => u.id !== threads.me?.id));
 
+	// What the message being written will do, said above it: most of all that the agent won't see it.
+	const writing = $derived.by(() => {
+		const { text, files } = draftOf(id);
+		const post = message(pending.length ? reviewText(text, ask) : text, pending, threads.users, threads.me?.id);
+		return { text: post.text, owner, chat: chatMode, person: post.mentionedUserIds.length > 0, review: pending.length > 0, files: files.length > 0, theirs: userName(thread?.ownerId ?? '') };
+	});
+	const does = $derived(thread ? outcome(thread, writing) : '');
+	const hidden = $derived(teamOnly(writing));
+
 	let box: MessageBox;
 	/** Puts a teammate's proposal into the box, after what is there, and focuses it: the owner edits it and sends it as their own.
 	 *  Its files stay the uploads they are: the API lets the owner post a proposal's files. */
@@ -86,7 +96,7 @@
 <div class="mx-auto w-full max-w-200 shrink-0 px-4 pb-4">
 	<!-- One line of context: who is producing something right now (the agent while it works, people typing) and the mode.
 	     Always takes its line, so the composer doesn't jump. -->
-	<div class="flex h-7 items-center gap-2 text-xs text-muted-foreground">
+	<div class="flex h-7 pointer-coarse:h-9 items-center gap-2 text-xs text-muted-foreground">
 		<div class="flex min-w-0 flex-1 items-center gap-2" aria-live="polite">
 			{#if thread?.permissionPending}
 				<HandIcon class="size-3 text-attention-text" /><span>Agent is waiting for an answer</span>
@@ -102,13 +112,15 @@
 			{/if}
 		</div>
 		{#if thread}
-			{@const label = chatMode ? 'Chat · @agent to ask' : 'Agent'}
+			{@const label = chatMode ? 'Chat · hidden from agent' : 'Agent'}
 			<!-- The owner switches the mode here; for everyone else it only says what a post does. -->
 			<button
-				class="flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 pointer-coarse:py-1.5 enabled:hover:bg-muted enabled:hover:text-foreground {chatMode ? 'border-info/40 text-info-foreground' : ''}"
+				class="flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 pointer-coarse:py-1.5 enabled:hover:bg-muted enabled:hover:text-foreground {chatMode ? 'border-info/30 bg-info/10 text-info-foreground' : ''}"
 				disabled={!owner}
 				aria-label={owner ? `${chatMode ? 'Chat mode' : 'Agent mode'}: switch to ${chatMode ? 'agent' : 'chat'} mode` : `${chatMode ? 'Chat mode' : 'Agent mode'}`}
-				title={owner ? `Switch to ${chatMode ? 'agent mode: your posts go to the agent' : 'chat mode: only @agent starts a turn'}` : undefined}
+				title={owner
+					? `Switch to ${chatMode ? 'agent mode: your messages go to the agent' : 'chat mode: the agent only sees @agent messages'}`
+					: 'The agent only sees your @agent messages'}
 				onclick={() => act(switchMode(thread))}
 			>
 				{#if chatMode}<MessagesSquareIcon class="size-3" />{:else}<SparklesIcon class="size-3" />{/if}
@@ -130,6 +142,14 @@
 		oninput={typed}
 	>
 		{#snippet above()}
+			<div aria-live="polite">
+				{#if does}
+					<p class="flex items-center gap-1.5 border-b px-3 py-1.5 text-xs {hidden ? 'border-info/30 bg-info/10 text-info-foreground' : 'text-muted-foreground'}">
+						{#if hidden}<EyeOffIcon class="size-3 shrink-0" />{:else}<SparklesIcon class="size-3 shrink-0" />{/if}
+						<span class="min-w-0">{does}</span>
+					</p>
+				{/if}
+			</div>
 			{#if pending.length}
 				<div class="max-h-64 space-y-1.5 overflow-y-auto px-3 pt-2" role="group" aria-label="Pending review comments">
 					<div class="flex items-center gap-2 text-xs">

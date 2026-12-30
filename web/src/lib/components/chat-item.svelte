@@ -7,12 +7,14 @@
 	import Chevron from '#lib/ui/chevron.svelte';
 	import CircleMinusIcon from '@lucide/svelte/icons/circle-minus';
 	import CloudOffIcon from '@lucide/svelte/icons/cloud-off';
+	import EyeOffIcon from '@lucide/svelte/icons/eye-off';
 	import FoldVerticalIcon from '@lucide/svelte/icons/fold-vertical';
 	import GitBranchPlusIcon from '@lucide/svelte/icons/git-branch-plus';
 	import GitForkIcon from '@lucide/svelte/icons/git-fork';
 	import GitMergeConflictIcon from '@lucide/svelte/icons/git-merge-conflict';
 	import ArrowLeftRightIcon from '@lucide/svelte/icons/arrow-left-right';
 	import PencilLineIcon from '@lucide/svelte/icons/pencil-line';
+	import SendIcon from '@lucide/svelte/icons/send';
 	import XCircleIcon from '@lucide/svelte/icons/x-circle';
 	import XIcon from '@lucide/svelte/icons/x';
 	import LoaderIcon from '@lucide/svelte/icons/loader';
@@ -51,7 +53,8 @@
 		onreveal,
 		onlogin,
 		onshow,
-		ondraft
+		ondraft,
+		onsend
 	}: {
 		item: Item;
 		threadId: string;
@@ -66,7 +69,18 @@
 		onshow?: (tab: string, port?: number) => void;
 		// Puts a proposal into the owner's composer. Without it (no composer) proposals have no "Use as draft".
 		ondraft?: (m: ItemOf<'message'>) => void;
+		// Sends a proposal to the agent as it is, as the owner's own message.
+		onsend?: (m: ItemOf<'message'>) => Promise<boolean>;
 	} = $props();
+
+	let sending = $state(false);
+	async function sendProposal(m: ItemOf<'message'>) {
+		if (sending) return;
+		sending = true;
+		const calm = new Promise((r) => setTimeout(r, 600)); // the second click of a double click must not send it again
+		if (await onsend!(m)) await calm;
+		sending = false;
+	}
 
 	const may = $derived(!!thread && item.kind === 'permission' && mayAnswer(thread, threads.me?.id, item.req.toolName));
 
@@ -119,40 +133,65 @@
 {#if item.kind === 'message'}
 	{@const name = userName(item.actor)}
 	<!-- On a subscription a teammate's @agent post starts nothing (Anthropic's terms): it proposes a prompt, which only the
-	     owner can put into their own composer to edit and send as theirs. The API records it when the post is stored. -->
+	     owner can send as theirs, as it is or edited in their own composer. The API records it when the post is stored. -->
 	{@const proposal = item.proposal}
 	<div class="flex gap-3">
 		<UserAvatar {name} class="mt-0.5 size-7" />
 		<div class="min-w-0 flex-1 space-y-1">
-			<div class="flex items-baseline gap-2">
+			<div class="flex flex-wrap items-baseline gap-x-2">
 				{#if item.actor.startsWith('agent:')}
 					<span class="text-sm font-medium">{name}</span>
 				{:else}
 					<a href="/u/{item.actor}" class="text-sm font-medium hover:underline">{name}</a>
 				{/if}
 				{#if proposal}<span class="text-xs text-muted-foreground">suggests a prompt</span>{/if}
+				{#if item.teamOnly}
+					<span class="text-xs whitespace-nowrap text-info-foreground" title="Only people see this message. The agent only sees @agent messages."><EyeOffIcon class="mr-1 inline size-3 align-[-0.125em]" />Hidden from agent</span>
+				{/if}
 				{@render time(item.time)}
 			</div>
 			{#if item.text || proposal}
 				{@const draftable = proposal && owner && ondraft}
 				<!-- A proposal hasn't gone to the agent yet, so for everyone it reads as a draft: dashed and unfilled. -->
-				{@const look = proposal ? 'border border-dashed border-muted-foreground/40' : 'bg-secondary logbook:bg-transparent logbook:px-0'}
-				<!-- Padding, not margin: the chat clips each item at its box (content-visibility), and the chip hangs below the bubble. -->
+				<!-- What only people see is tinted and framed in every theme, also where a prompt has no bubble. -->
+				{@const look = proposal
+					? 'border border-dashed border-muted-foreground/40'
+					: item.teamOnly
+						? 'border border-info/30 bg-info/10'
+						: 'bg-secondary logbook:bg-transparent logbook:px-0'}
+				<!-- Padding, not margin: the chat clips each item at its box (content-visibility), and the buttons hang below the bubble. -->
 				<div class="is-user {draftable ? 'pb-5' : ''}">
-					<!-- The chip straddles the bubble's bottom border at its right edge, so it belongs to this message; pb-7 keeps the
-					     bubble's last line clear of the 14px it reaches inside. -->
+					<!-- The buttons straddle the bubble's bottom border at its right edge, so they belong to this message; pb-7 keeps the
+					     bubble's last line clear of what they reach inside (14px, 22px under a finger), min-w-58 holds both. -->
 					<div class="relative w-fit max-w-full">
-						<p class="rounded-lg px-4 pt-3 text-sm whitespace-pre-wrap {look} {draftable ? 'min-w-36 pb-7' : 'pb-3'}">{#if item.text}<MentionText text={item.text} />{:else}<span class="text-muted-foreground">The {item.review.length ? 'comments' : 'files'} below</span>{/if}</p>
+						<p class="rounded-lg px-4 pt-3 text-sm whitespace-pre-wrap {look} {draftable ? 'min-w-58 pb-7' : 'pb-3'}">{#if item.text}<MentionText text={item.text} />{:else}<span class="text-muted-foreground">The {item.review.length ? 'comments' : 'files'} below</span>{/if}</p>
 						{#if draftable}
-							<Button
-								size="xs"
-								variant="outline"
-								class="absolute right-3 -bottom-3.5 h-7 rounded-full px-2.5 shadow-sm before:absolute before:-inset-x-2 before:-inset-y-1.5 dark:border-muted-foreground/30 dark:bg-background dark:hover:bg-muted"
-								title="Put it in your message box to edit and send as yours"
-								onclick={() => ondraft!(item)}
-							>
-								<PencilLineIcon /> Use as draft
-							</Button>
+							<div class="absolute right-3 -bottom-3.5 flex gap-1.5">
+								<Button
+									size="xs"
+									variant="outline"
+									class="relative h-7 rounded-full px-2.5 shadow-sm before:absolute before:inset-x-0 before:-inset-y-1.5 dark:border-muted-foreground/30 dark:bg-background dark:hover:bg-muted"
+									title="Put it in your message box to edit and send as yours"
+									onclick={() => ondraft!(item)}
+								>
+									<PencilLineIcon /> Use as draft
+								</Button>
+								{#if onsend}
+									<!-- Its own ground: while it can't be used it is half transparent, over the bubble's border. -->
+									<span class="flex rounded-full bg-background">
+										<Button
+											size="xs"
+											class="relative h-7 rounded-full px-2.5 shadow-sm before:absolute before:inset-x-0 before:-inset-y-1.5"
+											title="Send it to the agent as it is, as your own message"
+											disabled={sending || thread?.status === Status.STARTING}
+											aria-busy={sending}
+											onclick={() => sendProposal(item)}
+										>
+											{#if sending}<LoaderIcon class="animate-spin" />{:else}<SendIcon />{/if} Send
+										</Button>
+									</span>
+								{/if}
+							</div>
 						{/if}
 					</div>
 				</div>

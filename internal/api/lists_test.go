@@ -359,3 +359,41 @@ func TestBoardOverlaps(t *testing.T) {
 	}
 	shows("t0", 4, "t4", "t3", "t2")
 }
+
+// A teammate's new thread reaches an idle team board at once (no delay), and
+// server streams disable reverse-proxy buffering (X-Accel-Buffering: no).
+func TestTeamListImmediateAndUnbuffered(t *testing.T) {
+	s := testService(t, nil)
+	s.Keepalive = time.Hour
+	s.TeamDelay = 5 * time.Second
+	bob := follow(t, s, list{user: "bob", team: true})
+	start := time.Now()
+	put(t, s, store.Thread{ID: "fresh", Title: "Brand new", State: thread.State{OwnerID: "alice", Status: thread.Starting}})
+	s.changed(get(t, s, "fresh"), nil)
+	eventually(t, func() string {
+		bob.mu.Lock()
+		defer bob.mu.Unlock()
+		if bob.threads["fresh"] == nil {
+			return "fresh thread not received yet"
+		}
+		return ""
+	})
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("new thread took %v to reach idle team board (TeamDelay=%v)", elapsed, s.TeamDelay)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ctx, call := connect.NewClientContext(ctx)
+	c := client(t, s, "bob")
+	stream, err := c.WatchThreads(ctx, &bandav1.WatchThreadsRequest{Team: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stream.Receive(); err != nil {
+		t.Fatal(err)
+	}
+	if got := call.ResponseHeader().Get("X-Accel-Buffering"); got != "no" {
+		t.Errorf("X-Accel-Buffering = %q, want %q", got, "no")
+	}
+}

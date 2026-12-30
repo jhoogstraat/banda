@@ -1,16 +1,20 @@
 // The Banda MCP server, sub-threads and search.
 import { expect, mcpDirective, menu, png, refused, repo, Status, test } from './fixtures.ts';
 
-test('a teammate’s word is found by prefix from another user, with a highlighted snippet and its seq, and by the search_threads MCP tool', async ({ as }) => {
+test('a teammate’s chat word is found by another user, not by the search_threads MCP tool; an agent-visible prompt is found by both', async ({ as }) => {
 	const [bob, carol] = [as('bob'), as('carol')];
 	const t = await as('alice').ready();
-	const word = `quokka${Date.now()}`;
-	await t.as(bob).send(`we keep the ${word} cache in redis`);
-	const seq = (await t.events()).find((e) => e.kind.case === 'message' && e.kind.value.text.includes(word))!.seq;
-	const { results } = await carol.threads.search({ query: word.slice(0, 10) });
-	expect(results[0]).toMatchObject({ threadId: t.id, seq, actor: bob.id });
-	expect(results[0].snippet[1]).toBe(word);
-	expect(await t.mcp('search_threads', { query: `${word} redis` })).toContain(`\\"seq\\":${seq},`);
+	const chatWord = `quokka${Date.now()}`;
+	const promptWord = `numbat${Date.now()}`;
+	await t.as(bob).send(`we keep the ${chatWord} cache in redis`);
+	await t.say(`@agent e2e-noop keep the ${promptWord} cache in redis`);
+	const chatSeq = (await t.events()).find((e) => e.kind.case === 'message' && e.kind.value.text.includes(chatWord))!.seq;
+	const promptSeq = (await t.events()).find((e) => e.kind.case === 'message' && e.kind.value.text.includes(promptWord))!.seq;
+	const { results } = await carol.threads.search({ query: chatWord.slice(0, 10) });
+	expect(results[0]).toMatchObject({ threadId: t.id, seq: chatSeq, actor: bob.id });
+	expect(results[0].snippet[1]).toBe(chatWord);
+	expect(await t.mcp('search_threads', { query: `${chatWord} redis` })).not.toContain(chatWord);
+	expect(await t.mcp('search_threads', { query: `${promptWord} redis` })).toContain(`\\"seq\\":${promptSeq},`);
 });
 
 test('an agent spawns a sub-thread over MCP; it links to its parent, which hears when it finishes; a teammate spawns one of their own', { tag: '@key' }, async ({ as }) => {

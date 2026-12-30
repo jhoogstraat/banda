@@ -6,7 +6,7 @@ const notices = async (t: Thread) => (await t.of('notice')).map((n) => n.text).j
 const turnsEnded = (t: Thread, n: number) =>
 	until(async () => (await t.of('turnEnded')).length >= n, () => `${n} turns to end in ${t.id}`, 120_000);
 
-test('B1(b): a teammate’s note posted while the thread starts reaches the agent', async ({ as }) => {
+test('B1(b): a teammate’s chat note posted while the thread starts stays hidden from the agent', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const t = await alice.create({ repoUrl: repo('setup-hold'), prompt: 'first e2e-echo' });
 	await t.podRunning();
@@ -17,10 +17,10 @@ test('B1(b): a teammate’s note posted while the thread starts reaches the agen
 	await t.say('@agent second e2e-echo');
 	const prompts = await t.prompts();
 	expect(prompts[0]).toContain('first e2e-echo');
-	expect(prompts.join('\n')).toContain('TEAMMATE-NOTE');
+	expect(prompts.join('\n')).not.toContain('TEAMMATE-NOTE');
 });
 
-test('B1(a): teammates’ notes posted while the owner starts turns all reach the agent', async ({ as }) => {
+test('B1(a): teammates’ chat notes posted while the owner starts turns stay hidden from the agent; owner prompts all arrive', async ({ as }) => {
 	const [alice, bob] = [as('alice'), as('bob')];
 	const t = await alice.ready();
 	await t.as(bob).send('NOTE-chat'); // chat mode: alice mentions the agent to start a turn
@@ -30,7 +30,11 @@ test('B1(a): teammates’ notes posted while the owner starts turns all reach th
 	await turnsEnded(t, n + 1);
 	await t.turn(() => go('flush'));
 	const prompts = (await t.prompts()).join('\n');
-	for (let i = 0; i < n; i++) expect(prompts).toContain(`NOTE-${i}\n`);
+	for (let i = 0; i < n; i++) {
+		expect(prompts).not.toContain(`NOTE-${i}`);
+		expect(prompts).toContain(`go ${i}`);
+	}
+	expect(prompts).not.toContain('NOTE-chat');
 });
 
 test('B21: concurrent owner prompts reach the agent in the order they were posted', async ({ as }) => {

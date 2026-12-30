@@ -34,14 +34,14 @@ The hosting section, the hosted-login exemption and the "collect, store, or inte
 
 A turn started by someone else on the owner's subscription conflicts with the seat rules as written, and with the Consumer Terms at least in spirit. The owner approving it doesn't help: the texts have no notion of "with the subscriber's approval", and approval doesn't change whose account pays. So on a subscription only the owner starts turns.
 
-**Why "Use as draft" and not "Send".** What decides a case is whose work it is, not who clicks:
+**Why proposals require the owner to send.** What decides a case is whose work it is and who submits the prompt:
 
 - A teammate steering the owner's own task (a review comment, a missed requirement) is the owner's own use, like a pasted Slack message.
 - A teammate getting their own task done in the owner's thread is "route their work through another user's account", whoever presses Send.
 
-Banda can't tell these apart. So a proposal reaches the agent only as a message the owner writes or adopts in their own composer, and the product points a teammate's own work at Fork. The guard rails:
+Banda can't tell these apart. So a proposal never reaches the agent by itself: only the owner of the Claude account sends the concrete message to the agent (either edited via **Use as draft** or sent directly via **Send**), and the product points a teammate's own work at Fork. The guard rails:
 
-1. No button that sends someone else's text as it is, none that sends several, no queue that sends itself.
+1. Only the owner sends a proposal's message to the agent — one at a time, never automatically, never queued or batched.
 2. A proposal is never context for the agent either, or "the owner decides" would be false.
 3. Banda never strips or rewrites a name to make a teammate's request look like the owner's.
 4. No guests or invite links: an outsider is "anyone else" under every reading.

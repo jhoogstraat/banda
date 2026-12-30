@@ -28,7 +28,7 @@
 	import Button from '#lib/ui/button.svelte';
 	import { api, why } from '#lib/api.js';
 	import { repoFixable } from '#lib/chat-text.js';
-	import { message, reviewText } from '#lib/compose.js';
+	import { adopt, copies, message, reviewText } from '#lib/compose.js';
 	import type { Comment } from '#lib/diff.js';
 	import { apply, filesChanged, itemAt, newChat, older, typingNow, type ItemOf } from '#lib/events.js';
 	import { Status, type Attachment, type Event, type Thread } from '#lib/gen/banda/v1/banda_pb.js';
@@ -302,10 +302,12 @@
 	let composer = $state<Composer>();
 	// Use as draft: the proposal's text and files go into the composer, its comments join the pending review there, as copies to edit.
 	function draft({ text, review, attachments }: ItemOf<'message'>) {
-		const comments = review.map(({ path, startLine, endLine, old, code, body }) => ({ path, startLine, endLine, old, code, body }));
+		const comments = copies(review);
 		pending = [...pending, ...comments.filter((c) => !pending.some((p) => JSON.stringify(p) === JSON.stringify(c)))];
 		composer?.useAsDraft(text, attachments);
 	}
+	// Send: the proposal goes to the agent as it is, as the owner's own message. What they are writing stays.
+	const sendProposal = (m: ItemOf<'message'>) => act(api.sendMessage({ threadId: id, message: adopt(m, threads.users, threads.me?.id) }));
 
 	async function send(text: string, attachments: Attachment[]) {
 		const review = $state.snapshot(pending);
@@ -372,7 +374,7 @@
 						? 'ring-2 ring-primary/60 ring-offset-4 ring-offset-background'
 						: ''}"
 				>
-					<ChatItem {item} threadId={id} {thread} {owner} {act} {waiting} onreveal={reveal} onlogin={() => ask('login')} onshow={show} ondraft={draft} />
+					<ChatItem {item} threadId={id} {thread} {owner} {act} {waiting} onreveal={reveal} onlogin={() => ask('login')} onshow={show} ondraft={draft} onsend={sendProposal} />
 				</div>
 			{/each}
 

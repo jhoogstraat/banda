@@ -34,9 +34,9 @@ Everyone reads every thread. The sidebar shows yours, by what they need:
 
 Anyone posts into any thread, mentions people with `@name`, reviews the diff and forks the thread.
 
-**Chat mode.** In agent mode, every message of the owner goes to the agent. Once someone else posts or a person is mentioned, the thread is in chat mode: people talk, and only a message with `@agent` starts a turn. The owner switches back with the chip above the composer. The agent reads what was said with its next prompt.
+**Chat mode.** In agent mode, every message of the owner goes to the agent. Once someone else posts or a person is mentioned, the thread is in chat mode: people talk, and only a message with `@agent` goes to the agent. Messages between people are marked **Hidden from agent** and the agent never sees them. The owner switches back with the chip above the composer.
 
-**On a Claude subscription only the owner runs the agent** (Anthropic's terms). A teammate's `@agent` post is a suggested prompt. The owner can **Use as draft**, which puts its text, files and review comments into their message box to edit or remove and send as their own. The agent never sees a suggestion that wasn't used. A teammate's own work belongs in a fork, on their own login.
+**On a Claude subscription only the owner runs the agent** (Anthropic's terms). A teammate's `@agent` post is a suggested prompt. The owner can **Use as draft** to edit its text, files and review comments in their message box, or **Send** to send it as their own right away. The agent never sees a suggestion that wasn't sent. A teammate's own work belongs in a fork, on their own login.
 
 **On an API key** a teammate's `@agent` post is a request, which the owner approves or declines, or which runs at once where the owner trusts teammates (the **…** menu).
 

@@ -90,6 +90,8 @@ ingress:
   annotations:
     # Its default 1m refuses what Banda takes: 5 MB attachments, 64 MB preview requests.
     nginx.ingress.kubernetes.io/proxy-body-size: 64m
+    # Server streams (team board, inbox, chat) send small updates; buffering holds them until 4–8 KB pile up.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
     # A previewed app's own WebSockets have no keepalive of Banda's.
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"

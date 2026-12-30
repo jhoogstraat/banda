@@ -24,9 +24,10 @@ func actorName(names map[string]string, id string) string {
 // promptKinds are the kinds of events postedSince uses.
 var promptKinds = []string{"message", "lineageUpdate", "overlap", "pullRequestChanged"}
 
-// agentPrompt hands the agent the thread messages it hasn't seen yet (chat
-// between people, posts by other agents) and says who is asking when it
-// isn't the owner. A plain owner prompt is passed through unchanged.
+// agentPrompt hands the agent what happened since its last turn (posts by other
+// agents, sub-thread reports, overlaps, pull request changes) and says who is
+// asking when it isn't the owner. A plain owner prompt is passed through
+// unchanged. Chat messages between people and proposals never reach the agent.
 // Attachments: text files (texts maps their ids to the content) are inlined,
 // images are named in the text and returned as ids to send along, the latest
 // maxPromptImages of them.
@@ -43,17 +44,24 @@ func agentPrompt(owner string, names map[string]string, unseen []*bandav1.Event,
 	return posted + actorName(names, by) + ": " + text, images
 }
 
-// postedSince lists the messages, sub-thread reports, overlaps and pull request changes among events for the
-// agent, a line each, with the images attached to them. Never a proposal: it reaches the agent only as what the
-// owner sends, if they do (docs/research/claude-terms.md).
+// agentSeesUnseen reports whether an unseen Message event (one that didn't
+// start a turn) reaches the agent on its next prompt. Only another agent's MCP
+// note does; people's chat messages and proposals stay out of the agent's view.
+func agentSeesUnseen(actor string, m *bandav1.Message) bool {
+	return !m.GetProposal() && !m.GetTeamOnly() && strings.HasPrefix(actor, "agent:")
+}
+
+// postedSince lists the other agents' posts, sub-thread reports, overlaps and
+// pull request changes among events for the agent, a line each, with any images
+// attached to them. People's chat messages and proposals never reach the agent.
 func postedSince(names map[string]string, events []*bandav1.Event, texts map[string]string) (string, []string) {
 	var b strings.Builder
 	var images []string
 	for _, e := range events {
-		if e.GetMessage().GetProposal() {
-			continue
-		}
 		if m := e.GetMessage(); m != nil {
+			if !agentSeesUnseen(e.Actor, m) {
+				continue
+			}
 			text, own := messageBody(m, texts)
 			images = append(images, own...)
 			b.WriteString(postLine(names, e.Actor, text) + "\n")

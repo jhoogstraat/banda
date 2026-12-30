@@ -1,6 +1,6 @@
 // What the composer says and what a post becomes. Shared with the mobile app.
 import type { Comment } from './diff';
-import { Mode, type AgentRetrying, type SlashCommand, type Thread, type User } from './gen/banda/v1/banda_pb.js';
+import { Mode, type AgentRetrying, type Message, type SlashCommand, type Thread, type User } from './gen/banda/v1/banda_pb.js';
 
 /** Claude Code retrying a failed request to Anthropic, in the CLI's own categories. */
 export function retryText(r?: AgentRetrying) {
@@ -12,13 +12,13 @@ export function retryText(r?: AgentRetrying) {
 }
 
 /** Says what a post does here: the owner's starts a turn in agent mode; in chat mode, and for teammates, only @agent does.
- *  On a subscription only the owner runs the agent (Anthropic's terms): teammates propose prompts, which the owner may
- *  use as a draft of their own, and fork for their own work. */
+ *  The agent never sees the rest. On a subscription only the owner runs the agent (Anthropic's terms): teammates propose
+ *  prompts, which the owner may send as their own, and fork for their own work. */
 export function placeholder(thread: Thread | undefined, owner: boolean, name: (id: string) => string) {
 	if (!thread) return 'Message…';
 	if (!owner && !thread.teammateTurns) return `Only ${name(thread.ownerId)} runs the agent. Suggest a prompt with @agent, or Fork for your own task.`;
-	if (!owner) return `Reply to ${name(thread.ownerId)} — @agent to ${thread.trusted ? 'ask the agent' : 'request a turn'}`;
-	return thread.mode === Mode.CHAT ? 'Message the team — @agent to ask the agent' : 'Ask the agent…';
+	if (!owner) return `Reply to ${name(thread.ownerId)}, hidden from the agent — @agent to ${thread.trusted ? 'ask the agent' : 'request a turn'}`;
+	return thread.mode === Mode.CHAT ? 'Message the team — the agent only sees @agent messages' : 'Ask the agent…';
 }
 
 /** "Alice is typing…", '' for nobody. */
@@ -43,6 +43,16 @@ export function reviewText(summary: string, ask: boolean) {
 	return ask && !/@agent\b/.test(text) ? `@agent ${text || 'please address these review comments.'}` : text;
 }
 
+/** Comments of a stored message as new ones, to edit or post again. */
+export const copies = (review: Comment[]) => review.map(({ path, startLine, endLine, old, code, body }): Comment => ({ path, startLine, endLine, old, code, body }));
+
+/** A teammate's proposal as it is, as the owner's own message to the agent. */
+export const adopt = ({ text, review, attachments }: Pick<Message, 'text' | 'review' | 'attachments'>, users: User[], me?: string) => ({
+	...message(review.length ? reviewText(text, true) : text, copies(review), users, me),
+	mentionsAgent: true,
+	attachments: attachments.map(({ id }) => ({ id }))
+});
+
 /** What can complete the word being typed: the agent (no id) or a person, or one of the agent's slash commands. */
 export type Suggestion = { id?: string; name: string; slash?: SlashCommand };
 
@@ -66,28 +76,33 @@ export function complete(text: string, caret: number, { name, slash }: Suggestio
 }
 
 type Writing = {
+	/** As it will be posted: a review's with its @agent (reviewText). */
 	text: string;
 	owner: boolean;
 	/** The thread is in chat mode. */
 	chat: boolean;
-	/** The text names a person. */
+	/** It names a person. */
 	person: boolean;
+	/** Comments on the diff go along. */
+	review?: boolean;
+	/** Files go along. */
+	files?: boolean;
 	/** The owner's name. */
 	theirs: string;
 };
 
-/** What the text being written will do, where the box doesn't say it already: the placeholder is gone once there is text. */
-export function outcome(t: Pick<Thread, 'teammateTurns' | 'trusted'>, { text, owner, chat, person, theirs }: Writing) {
-	const agent = /@agent\b/.test(text);
-	if (!text.trim()) return '';
-	if (!owner) {
-		if (!agent) return '';
-		if (!t.teammateTurns) return `Suggests this prompt to ${theirs}`;
-		return t.trusted ? 'Asks the agent right away' : `Asks ${theirs} to run this turn`;
-	}
-	if (agent) return chat ? 'Asks the agent' : '';
-	// The API starts no turn for these (thread.Send): the thread becomes a conversation.
-	return chat ? 'Goes to the team. Add @agent to ask the agent.' : person ? 'Goes to the team, not the agent. Add @agent to ask it too.' : '';
+/** What is being written will go to people alone, and the agent never sees it: the API starts no turn for it (thread.Send). */
+export const teamOnly = ({ text, owner, chat, person, review, files }: Writing) =>
+	(!!text.trim() || !!review || !!files) && !/@agent\b/.test(text) && (!owner || chat || person || !!review);
+
+/** What is being written will do, where the box doesn't say it already: the placeholder is gone once there is text. */
+export function outcome(t: Pick<Thread, 'teammateTurns' | 'trusted'>, writing: Writing) {
+	const { text, owner, chat, theirs } = writing;
+	if (teamOnly(writing)) return `Hidden from the agent. Add @agent to ${owner || t.trusted ? 'ask it' : t.teammateTurns ? 'request a turn' : 'suggest a prompt'}.`;
+	if (!/@agent\b/.test(text)) return '';
+	if (owner) return chat ? 'Asks the agent' : '';
+	if (!t.teammateTurns) return `Suggests this prompt to ${theirs}`;
+	return t.trusted ? 'Asks the agent right away' : `Asks ${theirs} to run this turn`;
 }
 
 type Box = { text: string; files: unknown[]; review: Comment[] };

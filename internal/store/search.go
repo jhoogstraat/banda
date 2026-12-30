@@ -16,6 +16,8 @@ type SearchQuery struct {
 	RepoURL       *string
 	After, Before *time.Time
 	Limit         int
+	// SkipTeamOnly hides team-only chat messages and proposals (for MCP agent search).
+	SkipTeamOnly bool
 }
 
 type SearchHit struct {
@@ -68,6 +70,7 @@ WITH hits AS (
     AND ($4 = '' OR $4 = `+searchKind+` OR $4 = 'code' AND jsonb_array_length(coalesce(`+searchReview+`, '[]')) > 0)
     AND ($5::timestamptz IS NULL OR (e.body->>'time')::timestamptz >= $5)
     AND ($6::timestamptz IS NULL OR (e.body->>'time')::timestamptz < $6)
+    AND (NOT $8 OR (NOT coalesce((e.body->'message'->>'teamOnly')::boolean, false) AND NOT coalesce((e.body->'message'->>'proposal')::boolean, false)))
   ORDER BY rank DESC, (e.body->>'time') DESC NULLS LAST
   LIMIT $7
 )
@@ -76,5 +79,5 @@ SELECT e.thread_id, t.title, t.repo_url, e.seq, coalesce(e.body->>'actor', ''), 
     'StartSel=' || chr(2) || ', StopSel=' || chr(3) || ', MaxWords=35, MinWords=12, MaxFragments=2, FragmentDelimiter=" … "'), chr(3), chr(2)), chr(2))
 FROM hits e JOIN threads t ON t.id = e.thread_id
 ORDER BY e.rank DESC, (e.body->>'time') DESC NULLS LAST`,
-		tq, q.Actor, q.RepoURL, q.Kind, q.After, q.Before, min(max(q.Limit, 1), 100))
+		tq, q.Actor, q.RepoURL, q.Kind, q.After, q.Before, min(max(q.Limit, 1), 100), q.SkipTeamOnly)
 }

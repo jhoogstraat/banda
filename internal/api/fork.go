@@ -211,7 +211,7 @@ func conversation(names map[string]string, events []*bandav1.Event) string {
 	for _, e := range events {
 		var line string
 		switch m := e.GetMessage(); {
-		case m != nil && !m.Proposal: // of a proposal, only what its owner sends reaches an agent
+		case m != nil && !m.Proposal && !m.TeamOnly: // proposals and team-only chat stay out of the agent's context
 			line = postLine(names, e.Actor, short(messageText(m)))
 		case approved[e.Seq] && e.GetTurnRequest() != nil:
 			line = postLine(names, e.Actor, short(messageText(e.GetTurnRequest().Message)))

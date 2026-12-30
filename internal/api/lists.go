@@ -135,10 +135,14 @@ func (s *Service) follow(ctx context.Context, w *list, send func(*bandav1.WatchT
 	}
 	repair := time.NewTicker(s.Keepalive)
 	defer repair.Stop()
+	var sentAt time.Time
 	for {
 		res, err := s.news(ctx, w)
 		if err == nil && proto.Size(res) > 0 {
 			err = send(res)
+			if !res.All {
+				sentAt = time.Now()
+			}
 		}
 		if err != nil {
 			return err
@@ -151,10 +155,13 @@ func (s *Service) follow(ctx context.Context, w *list, send func(*bandav1.WatchT
 			w.all = true
 			s.mu.Unlock()
 		case <-w.poke:
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-time.After(delay):
+			// Send immediately after a quiet spell; coalesce only a rapid burst.
+			if wait := delay - time.Since(sentAt); wait > 0 {
+				select {
+				case <-ctx.Done():
+					return nil
+				case <-time.After(wait):
+				}
 			}
 		}
 	}

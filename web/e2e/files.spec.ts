@@ -1,12 +1,17 @@
 // Attachments: uploads, how they are served, and how they reach the agent.
 import { API, expect, pickRepo, png, refused, Status, test } from './fixtures.ts';
 
-test('attachments: a chat message’s image is folded into the next prompt as an image block, an approved request’s text file is inlined; older pages keep them', async ({ as }) => {
+test('attachments: a team-only chat image stays hidden from the agent, an approved request’s image and text file reach it; older pages keep them', async ({ as }) => {
 	const bob = as('bob');
 	const t = await (await as('alice').apiKey()).ready();
 	const bobs = t.as(bob);
 	await bobs.send('nice, carol what do you think?', { attachments: [{ id: await bob.attach('dot.png', 'image/png', png) }] });
-	const seq = await bobs.request('@agent one more', { attachments: [{ id: await bob.attach('notes.md', '', '# Notes\nuse ``` fences\n') }] });
+	const seq = await bobs.request('@agent one more', {
+		attachments: [
+			{ id: await bob.attach('req.png', 'image/png', png) },
+			{ id: await bob.attach('notes.md', '', '# Notes\nuse ``` fences\n') }
+		]
+	});
 	await t.turn(() => t.resolve(seq, true));
 	expect((await t.of('agentText')).map((a) => a.text)).toContain('Received 1 image blocks (image/png) and 1 text files');
 	expect((await t.of('message')).find((m) => m.attachments.length)?.attachments[0].name).toBe('dot.png');

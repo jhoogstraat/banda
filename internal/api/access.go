@@ -60,11 +60,15 @@ func Errors() connect.ServerInterceptor {
 }
 
 // Keepalives sends an empty message on every server stream that said nothing
-// for s.Keepalive. It wraps the handler alone, so it goes last.
+// for s.Keepalive, and disables reverse-proxy buffering so small updates reach
+// clients at once. It wraps the handler alone, so it goes last.
 func (s *Service) Keepalives(next connect.ServerFunc) connect.ServerFunc {
 	return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 		if spec.StreamType != connect.StreamTypeServer {
 			return next(ctx, spec, stream)
+		}
+		if info, ok := connect.CallInfoForServerContext(ctx); ok {
+			info.ResponseHeader().Set("X-Accel-Buffering", "no")
 		}
 		empty, err := protoregistry.GlobalTypes.FindMessageByName(spec.Schema.(protoreflect.MethodDescriptor).Output().FullName())
 		if err != nil {

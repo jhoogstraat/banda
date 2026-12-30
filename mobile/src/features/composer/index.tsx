@@ -9,8 +9,8 @@ import { composeOf, onWrite, take } from '@/state/compose';
 import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { isOwner, type OpenThread } from '@/state/thread';
-import { AttachMenu, Attachments, Chip, color, ErrorText, Glass, gutter, hairline, haptic, IconButton, Row, space, Text, touch, type } from '@/ui';
-import { complete, message, outcome, placeholder, putBack, reviewText, suggest, type Suggestion } from '@web/compose.ts';
+import { AttachMenu, Attachments, Chip, color, ErrorText, Glass, gutter, hairline, haptic, Icon, IconButton, Row, space, Text, touch, type } from '@/ui';
+import { complete, message, outcome, placeholder, putBack, reviewText, suggest, teamOnly, type Suggestion } from '@web/compose.ts';
 import { Mode, Status } from '@web/gen/banda/v1/banda_pb.js';
 import { shortModel } from '@web/options.ts';
 import { Review } from './review';
@@ -49,10 +49,14 @@ export function Composer({ open, onHeight, children }: { open: OpenThread; onHei
 	const ready = !!thread && thread.status !== Status.STARTING && !empty && files.every((f) => f.sent);
 	const stop = empty && !sending && owner && thread?.status === Status.WORKING;
 	const suggestions = focused ? suggest(text.slice(0, caret), owner ? commands : [], people) : [];
-	const does = thread ? outcome(thread, { text, owner, chat, person: people.some((u) => text.includes(`@${u.name}`)), theirs: name(thread.ownerId) }) : '';
+	const post = message(review.length ? reviewText(text, ask) : text, review, users, me?.id);
+	const writing = { text: post.text, owner, chat, person: post.mentionedUserIds.length > 0, review: review.length > 0, files: files.length > 0, theirs: name(thread?.ownerId ?? '') };
+	const does = thread ? outcome(thread, writing) : '';
+	const hidden = teamOnly(writing);
 	// One line until it is used: then the text gets the whole width, and the controls their own line under it.
 	const large = fontScale > 1.4;
-	const tall = focused || !empty || !owner || large;
+	// Chat mode shows before anyone writes: its chip, and room for the placeholder that says what the agent sees.
+	const tall = focused || !empty || !owner || chat || large;
 	const row = large ? 56 : touch; // the tools: a chip's word at its largest is 48 high
 
 	function typed(next: string) {
@@ -114,9 +118,12 @@ export function Composer({ open, onHeight, children }: { open: OpenThread; onHei
 					<Review list={review} ask={ask} onAsk={setAsks} onChange={(review) => box.set({ review })} />
 					<Attachments files={files} onRemove={(key) => removeFile(box, key)} onRetry={(f) => retryUpload(box, f)} />
 					{!!does && (
-						<Text kind="foot" tone="muted" style={styles.does} accessibilityLiveRegion="polite">
-							{does}
-						</Text>
+						<Row gap={6} style={[styles.does, hidden && styles.hidden]}>
+							<Icon name={hidden ? 'eye.slash' : 'sparkles'} size={12} tone={hidden ? 'info' : 'muted'} />
+							<Text kind="foot" tone={hidden ? 'info' : 'muted'} fill accessibilityLiveRegion="polite">
+								{does}
+							</Text>
+						</Row>
 					)}
 					<View>
 						<TextInput
@@ -142,7 +149,7 @@ export function Composer({ open, onHeight, children }: { open: OpenThread; onHei
 									icon={chat ? 'bubble.left.and.bubble.right' : 'sparkles'}
 									tone={chat ? 'info' : 'default'}
 									onPress={owner ? () => (haptic.pick(), open.toggleMode()) : undefined}
-									accessibilityLabel={`${chat ? 'Chat mode' : 'Agent mode'}${owner ? `: switch to ${chat ? 'agent' : 'chat'} mode` : ''}`}
+									accessibilityLabel={`${chat ? 'Chat mode, hidden from agent' : 'Agent mode'}${owner ? `: switch to ${chat ? 'agent' : 'chat'} mode` : ''}`}
 									style={styles.chip}
 								/>
 							)}
@@ -177,7 +184,8 @@ const styles = StyleSheet.create({
 	error: { paddingLeft: space.l, paddingRight: space.xs, paddingTop: space.s },
 	fill: { flex: 1 },
 	chip: { flexShrink: 1, alignSelf: 'center' },
-	does: { paddingHorizontal: space.l, paddingTop: space.m },
+	does: { paddingHorizontal: space.l, paddingVertical: space.s },
+	hidden: { backgroundColor: color.infoSoft },
 	// The field stays the same view in both layouts, or it would lose the keyboard: only its margins change.
 	input: { ...type.body, lineHeight: undefined, color: color.fg, minHeight: 52, paddingTop: 15, paddingBottom: 15 },
 	beside: { marginLeft: touch + space.xs, marginRight: 116 },

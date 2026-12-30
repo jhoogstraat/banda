@@ -1,3 +1,4 @@
+import { copies } from '@web/compose.ts';
 import { where } from '@web/diff.ts';
 import type { Item } from '@web/events.ts';
 import { composeOf, write } from '@/state/compose';
@@ -7,7 +8,7 @@ import { haptic } from '@/ui';
 export function toDraft(threadId: string, { text, review, attachments }: Extract<Item, { kind: 'message' }>) {
 	const box = composeOf(threadId);
 	const was = box.get();
-	const comments = review.map(({ path, startLine, endLine, old, code, body }) => ({ path, startLine, endLine, old, code, body }));
+	const comments = copies(review);
 	const files = attachments.map((a) => ({ key: a.id, uri: '', name: a.name, mediaType: a.mediaType, sent: a }));
 	box.set({
 		text: [was.text.trimEnd(), text].filter(Boolean).join('\n\n'),

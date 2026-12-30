@@ -44,9 +44,11 @@ rerun = chat.items[5];
 if (count() !== 7 || rerun.kind !== 'setup' || rerun.steps[1].state !== SetupState.FAILED)
 	throw new Error('a finished step running again should start a new checklist');
 apply(chat, { seq: 9n, actor: 'alice', kind: { case: 'agentSettings', value: { model: 'm', effort: 'low' } } } as Event);
+if (count() !== 7) throw new Error('another model or effort is no line in the chat');
+apply(chat, { seq: 9n, actor: 'alice', kind: { case: 'agentSettings', value: { profile: 'business' } } } as Event);
 const switched = chat.items.at(-1);
-if (switched?.kind !== 'agentSettings' || switched.actor !== 'alice' || switched.value.model !== 'm')
-	throw new Error('agentSettings should become a divider naming who switched');
+if (switched?.kind !== 'agentSettings' || switched.actor !== 'alice' || switched.value.profile !== 'business')
+	throw new Error('another profile should become a divider naming who switched');
 apply(chat, { seq: 9n, actor: 'alice', kind: { case: 'repoAdded', value: { repoUrl: 'https://x/y.git', baseBranch: 'main' } } } as Event);
 const added = chat.items.at(-1);
 apply(chat, { seq: 10n, actor: 'alice', kind: { case: 'threadRenamed', value: { title: 'New name' } } } as Event);

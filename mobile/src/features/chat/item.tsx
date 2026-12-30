@@ -1,9 +1,12 @@
 import { memo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { adopt } from '@web/compose.ts';
 import type { Item } from '@web/events.ts';
+import { Status } from '@web/gen/banda/v1/banda_pb.js';
 import { api } from '@/api/client';
 import { Bubble, RequestCard } from '@/features/cards';
+import { usePeople } from '@/state/inbox';
 import { useStore } from '@/state/store';
 import { Button, color, ErrorText, gutter, haptic, Held, Markdown, radius, Row, SelectText, space, Text, useCall } from '@/ui';
 import { toDraft } from './draft';
@@ -67,10 +70,28 @@ function Content({ item, live }: { item: Item; live?: boolean }): ReactNode {
 	}
 }
 
+/** After a proposal went out: the second tap of a double tap must not send it again. */
+const calm = 600;
+
 function Message({ item }: { item: Extract<Item, { kind: 'message' }> }) {
-	const { id } = useOpen();
+	const { id, state } = useOpen();
 	const owner = useOwner();
-	return <Bubble item={item} threadId={id} onDraft={item.proposal && owner ? () => toDraft(id, item) : undefined} />;
+	const starting = useStore(state, (s) => s.thread?.status === Status.STARTING);
+	const { users, me } = usePeople();
+	const { busy, error, run } = useCall();
+	if (!item.proposal || !owner) return <Bubble item={item} threadId={id} />;
+	// As it is, as my own message. What I am writing stays.
+	const send = () =>
+		run(async () => {
+			await api.sendMessage({ threadId: id, message: adopt(item, users, me?.id) });
+			await new Promise((r) => setTimeout(r, calm));
+		});
+	return (
+		<>
+			<Bubble item={item} threadId={id} onDraft={() => toDraft(id, item)} onSend={send} sending={busy} canSend={!starting} />
+			<ErrorText text={error} />
+		</>
+	);
 }
 
 function Request({ item }: { item: Extract<Item, { kind: 'request' | 'permission' }> }) {

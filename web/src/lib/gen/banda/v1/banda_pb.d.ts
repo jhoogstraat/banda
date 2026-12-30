@@ -982,6 +982,15 @@ export declare type Message = Message$1<"banda.v1.Message"> & {
    * @generated from field: bool proposal = 7;
    */
   proposal: boolean;
+
+  /**
+   * Set by the API when the post is stored, whatever a client sends: a message
+   * between people that started no turn (chat mode, a teammate's note, or a
+   * review note without @agent). The agent never sees it.
+   *
+   * @generated from field: bool team_only = 8;
+   */
+  teamOnly: boolean;
 };
 
 /**

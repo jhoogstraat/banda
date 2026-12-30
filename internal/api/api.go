@@ -122,7 +122,7 @@ func New(st *store.Store, sb *sandbox.Client) *Service {
 		Keepalive:          25 * time.Second,
 		IDTokenRefresh:     5 * time.Minute,
 		InboxDelay:         250 * time.Millisecond,
-		TeamDelay:          time.Second,
+		TeamDelay:          250 * time.Millisecond,
 		StartPoll:          2 * time.Second,
 		StartDeadline:      10 * time.Minute,
 		previewKey:         signer(rand.Text()),

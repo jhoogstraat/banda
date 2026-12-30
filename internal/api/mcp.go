@@ -306,7 +306,7 @@ func (s *Service) mcpServer(caller store.Thread) *mcp.Server {
 
 	addTool(ts, &mcp.Tool{Name: "search_threads", Description: "Full-text search across every Banda thread: what people wrote (messages, review comments), what agents said, and their tool calls (commands, file paths). Use it to find prior work and decisions, e.g. how something was set up before. Best matches first; read a hit's thread with read_thread."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in searchIn) (*mcp.CallToolResult, searchOut, error) {
-			hits, err := s.store.Search(ctx, store.SearchQuery{Words: in.Query, Kind: in.Kind, Limit: cmp.Or(in.Limit, 20)})
+			hits, err := s.store.Search(ctx, store.SearchQuery{Words: in.Query, Kind: in.Kind, Limit: cmp.Or(in.Limit, 20), SkipTeamOnly: true})
 			if err != nil {
 				return nil, searchOut{}, err
 			}
@@ -439,6 +439,9 @@ func transcript(names map[string]string, events []*bandav1.Event, limit int) str
 	for _, e := range events {
 		switch k := e.Kind.(type) {
 		case *bandav1.Event_Message:
+			if k.Message.Proposal || k.Message.TeamOnly {
+				continue
+			}
 			lines = append(lines, postLine(names, e.Actor, messageText(k.Message)+attached(k.Message)))
 		case *bandav1.Event_TurnRequest:
 			lines = append(lines, "[Asks the agent, needs the owner's approval] "+postLine(names, e.Actor, messageText(k.TurnRequest.GetMessage())+attached(k.TurnRequest.GetMessage())))

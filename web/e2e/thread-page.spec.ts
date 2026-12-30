@@ -291,14 +291,19 @@ test('the right pane stays closed until asked for, resizes by its divider (remem
 	});
 });
 
-test('the model chip switches the model; a switch that fails to save goes back to the saved model (B19)', async ({ as }) => {
+test('the model and effort chips switch without adding a chat info line; a switch that fails to save goes back to the saved model (B19)', async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.seed();
 	const page = await t.open();
 	await page.getByRole('button', { name: 'Model: claude-opus-5-6' }).click();
 	await page.getByRole('menuitemradio', { name: 'claude-sonnet-5-6' }).click();
-	await expect(page.getByText(`${alice.id} switched to claude-sonnet-5-6 · high`)).toBeVisible();
-	expect((await t.get()).model).toBe('claude-sonnet-5-6');
+	await expect(page.getByRole('button', { name: 'Model: claude-sonnet-5-6' })).toBeVisible();
+	await expect.poll(async () => (await t.get()).model).toBe('claude-sonnet-5-6');
+	await page.getByRole('button', { name: 'Effort: high' }).click();
+	await page.getByRole('menuitemradio', { name: 'low' }).click();
+	await expect(page.getByRole('button', { name: 'Effort: low' })).toBeVisible();
+	await expect.poll(async () => (await t.get()).effort).toBe('low');
+	await expect(page.getByText(/switched to/i)).toHaveCount(0);
 
 	await page.route('**/banda.v1.ThreadService/UpdateThread', (route) => route.abort());
 	await page.getByRole('button', { name: 'Model: claude-sonnet-5-6' }).click();
@@ -492,17 +497,22 @@ test('on a subscription the teammate’s composer says only the owner runs the a
 	await expect(page.getByRole('menuitemcheckbox', { name: /^Teammates can run the agent/ })).toHaveCount(0);
 });
 
-test('a teammate’s post switches to chat mode: the chat says who and why, the owner’s mode chip switches back, placeholders say what a post does', async ({ as }) => {
+test('a teammate’s post switches to chat mode: team-only messages are marked hidden from the agent, the composer warns while typing, and the owner’s mode chip switches back', async ({ as }) => {
 	const [alice, bob] = [await as('alice').apiKey(), as('bob')];
 	const t = await alice.seed({ env_api_key: true });
 	const [page, bobPage] = [await t.open(), await t.as(bob).open()];
 	await expect(page.getByPlaceholder('Ask the agent…')).toBeVisible();
-	await expect(bobPage.getByPlaceholder(`Reply to ${alice.id} — @agent to request a turn`)).toBeVisible();
+	await expect(bobPage.getByPlaceholder(`Reply to ${alice.id}, hidden from the agent — @agent to request a turn`)).toBeVisible();
 
 	await post(bobPage, 'e2e: nice work');
-	await expect(page.getByText(`Chat mode: ${bob.id} posted, so the agent answers only @agent`)).toBeVisible();
-	await expect(page.getByPlaceholder('Message the team — @agent to ask the agent')).toBeVisible();
+	await expect(page.getByText('Hidden from agent', { exact: true })).toBeVisible();
+	await expect(page.getByText(`Chat mode: ${bob.id} posted, so the agent only sees @agent messages`)).toBeVisible();
+	await expect(page.getByPlaceholder('Message the team — the agent only sees @agent messages')).toBeVisible();
 	await expect(bobPage.getByRole('button', { name: 'Chat mode', exact: true })).toBeDisabled();
+
+	await composer(page).fill('e2e: typing to bob');
+	await expect(page.getByText('Hidden from the agent. Add @agent to ask it.')).toBeVisible();
+	await composer(page).fill('');
 
 	await page.getByRole('button', { name: 'Chat mode: switch to agent mode' }).click();
 	await expect(page.getByText(`${alice.id} switched back to agent mode`)).toBeVisible();

@@ -101,3 +101,17 @@ func TestConversationHasApprovedRequests(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestConversationLeavesOutTeamOnlyAndProposals(t *testing.T) {
+	events := []*bandav1.Event{
+		event("u1", &bandav1.Message{Text: "build it"}),
+		event("u2", &bandav1.Message{Text: "side note between humans", TeamOnly: true}),
+		event("u1", &bandav1.Message{Text: "good catch bob", TeamOnly: true}),
+		event("u2", &bandav1.Message{Text: "@agent rewrite in rust", Proposal: true}),
+		event("agent", &bandav1.AgentText{Text: "Built."}),
+	}
+	got := conversation(map[string]string{"u1": "Ann", "u2": "Bob"}, events)
+	if got != "Ann: build it\n\nYou: Built." {
+		t.Errorf("got %q", got)
+	}
+}
