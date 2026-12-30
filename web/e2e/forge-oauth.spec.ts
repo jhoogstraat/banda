@@ -222,11 +222,10 @@ for (const on of [gitHub, gitLab]) {
 		});
 
 		test('an app made by hand can’t be replaced from Settings, and another one in its Secret ends the connections through it', async ({ as, world, forge }) => {
-			test.setTimeout(240_000); // Banda reads a Secret made by hand every 30 s
-			const w = await world(on);
+			const w = await world(on, { TEST_APP_SECRET_EVERY: '1s' });
 			const alice = as('alice', w.api);
 			await kube('create', 'secret', 'generic', w.secret, ...Object.entries(w.nextApp()).map(([k, v]) => `--from-literal=${k}=${v}`));
-			await until(async () => (await w.shown(alice)).app?.byHand, () => 'the app made by hand to show', 45_000);
+			await until(async () => (await w.shown(alice)).app?.byHand, () => 'the app made by hand to show');
 			const first = (await w.shown(alice)).app!.name;
 			if (kind === 'gitlab') await refused(w.setGitLabApp(alice, true), 'the GitLab application for gitlab.com comes from the deployment');
 			else await refused(alice.settings.createGitHubApp({ organization: 'e2e', replace: true }), `the GitHub App ${first} comes from the deployment`);
@@ -240,8 +239,7 @@ for (const on of [gitHub, gitLab]) {
 			await kube('patch', 'secret', w.secret, '--type', 'merge', '-p', JSON.stringify({ stringData: w.nextApp() }));
 			await until(
 				async () => (await w.shown(alice)).app?.name !== first && forge.grants.every((g) => g.revoked),
-				() => `the old app's connections to end: ${JSON.stringify(forge.grants)}`,
-				45_000
+				() => `the old app's connections to end: ${JSON.stringify(forge.grants)}`
 			);
 			expect((await w.shown(alice)).connection).toBeUndefined();
 			expect(await w.stored(alice)).toEqual({});

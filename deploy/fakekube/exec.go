@@ -1,5 +1,3 @@
-//go:build linux
-
 package main
 
 import (
@@ -9,6 +7,7 @@ import (
 	"os/exec"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -22,14 +21,16 @@ import (
 // begins with the number of the stream it is for.
 func (c *cluster) exec(w http.ResponseWriter, h *http.Request, r request) {
 	c.mu.Lock()
-	var pid int
-	var env []string
+	q := h.URL.Query()
+	var cmd *exec.Cmd
 	if o := c.objects[key{"pods", r.ns, r.name}]; o != nil && c.running[o.GetUID()] != nil {
-		p := c.running[o.GetUID()]
-		pid, env = p.pid, p.env
+		if p := c.running[o.GetUID()]; p.pid != 0 {
+			cmd = p.enter(q["command"])
+			cmd.Env = append(cmd.Env, p.env...)
+		}
 	}
 	c.mu.Unlock()
-	if pid == 0 {
+	if cmd == nil {
 		answer(w, nil, apierrors.NewBadRequest(fmt.Sprintf("pod %s has no running container", r.name)))
 		return
 	}
@@ -40,12 +41,9 @@ func (c *cluster) exec(w http.ResponseWriter, h *http.Request, r request) {
 		},
 		Handler: func(ws *websocket.Conn) {
 			defer ws.Close()
-			q := h.URL.Query()
-			cmd := exec.Command("nsenter", append([]string{"-t", strconv.Itoa(pid), "-m", "-n", "-p", "-u", "-i", "-S", "1000", "-G", "1000",
-				"--wdns=/home/banda", "--"}, q["command"]...)...)
 			var mu sync.Mutex
 			out := func(id byte) stream { return stream{ws, &mu, id} }
-			cmd.Env, cmd.Stdout, cmd.Stderr = env, out(remotecommand.StreamStdOut), out(remotecommand.StreamStdErr)
+			cmd.Stdout, cmd.Stderr = out(remotecommand.StreamStdOut), out(remotecommand.StreamStdErr)
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 			cmd.WaitDelay = time.Second // for output a background process of the command keeps open
 			stdin, err := cmd.StdinPipe()
@@ -53,6 +51,7 @@ func (c *cluster) exec(w http.ResponseWriter, h *http.Request, r request) {
 				err = cmd.Start()
 			}
 			if err == nil {
+				var ended atomic.Bool
 				go func() {
 					if q.Get("stdin") != "true" {
 						stdin.Close()
@@ -60,7 +59,9 @@ func (c *cluster) exec(w http.ResponseWriter, h *http.Request, r request) {
 					for {
 						var m []byte
 						if websocket.Message.Receive(ws, &m) != nil { // the client is gone, or has its answer
-							syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+							if !ended.Load() { // what the command left in the background stays
+								syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+							}
 							return
 						}
 						if len(m) == 2 && m[0] == remotecommand.StreamClose {
@@ -71,6 +72,7 @@ func (c *cluster) exec(w http.ResponseWriter, h *http.Request, r request) {
 					}
 				}()
 				err = cmd.Wait()
+				ended.Store(true)
 			}
 			status := metav1.Status{Status: metav1.StatusSuccess}
 			if s := cmd.ProcessState; s != nil && s.Exited() && !s.Success() {

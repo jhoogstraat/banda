@@ -50,7 +50,8 @@ func pushBranch(ctx context.Context, turnEnd bool) *bandav1.AutoPush {
 	git := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
 		cmd.Dir = work
-		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		// Without the lock status takes to refresh the index: a git add of the agent or the owner would fail on it.
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0")
 		out, err := cmd.CombinedOutput()
 		return strings.TrimSpace(string(out)), err
 	}

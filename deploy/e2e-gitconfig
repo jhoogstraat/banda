@@ -1,0 +1,18 @@
+#!/bin/sh
+# e2e-gitconfig <host> <port>: git's system config in the e2e pods, for the git server at that address. A repo URL
+# https://github.com/e2e/<name>.git (and gitlab.com's) is the git server's <name> too, for what only shows for forge
+# repos (the pull request link, and that a push needs a credential: e2e-push).
+cat <<EOF
+[protocol "ext"]
+	allow = always
+[credential]
+	helper =
+EOF
+for forge in github.com gitlab.com; do
+	cat <<EOF
+[url "git://$1:$2/"]
+	insteadOf = https://$forge/e2e/
+[url "ext::e2e-push $forge $1 $2 %G/"]
+	pushInsteadOf = https://$forge/e2e/
+EOF
+done

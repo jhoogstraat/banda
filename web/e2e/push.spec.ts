@@ -7,9 +7,6 @@ import type { Page } from '@playwright/test';
 import { signInApp } from './app.ts';
 import { FakePush, type Device } from './push.ts';
 
-// Chromium's new headless: the default headless shell denies notifications whatever the permission.
-test.use({ channel: 'chromium' });
-
 /** A fake push service and an API of the test's own that pushes there. */
 async function setup(startApi: (env: Record<string, string>) => Promise<Api>, env = {}) {
 	const push = await new FakePush().start();

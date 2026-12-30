@@ -1,6 +1,6 @@
 // What runs in a thread's environment: the terminal, secrets, files and the preview.
 import { request } from '@playwright/test';
-import { collect, expect, kube, refused, sql, Status, test, type User } from './fixtures.ts';
+import { collect, expect, freePort, kube, refused, sql, Status, test, type User } from './fixtures.ts';
 
 test('the owner’s secrets are in the environment (no API key), and redacted from files, the diff and the database', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
@@ -33,16 +33,17 @@ const ports = async (u: User, threadId: string) =>
 test('the preview lists the dev server the agent started, to teammates too, and serves it only with the cookie from PreviewOpen; paused, it says so and wakes for its owner only', { tag: '@key' }, async ({ as }) => {
 	const bob = as('bob');
 	const t = await as('alice').ready();
-	await t.say('start the preview');
+	const port = await freePort();
+	await t.say(`start the preview on :${port}`);
 	await expect
 		.poll(async () => (await ports(bob, t.id)).at(-1), { timeout: 60_000 })
-		.toMatchObject({ running: true, ports: [{ port: 5173, process: 'http.server' }] });
+		.toMatchObject({ running: true, ports: [{ port, process: 'http.server' }] });
 	// The chat says so once: a port that starts listening while the runner is connected.
 	await t.waitForEvent((e) => e.kind.case === 'portOpened', 'portOpened');
-	expect(await t.of('portOpened')).toMatchObject([{ port: 5173, process: 'http.server' }]);
+	expect(await t.of('portOpened')).toMatchObject([{ port, process: 'http.server' }]);
 
 	await test.step('the preview serves the page and its absolute-path asset, only with the cookie from PreviewOpen', async () => {
-		const { url } = await bob.threads.previewOpen({ threadId: t.id, port: 5173, path: '/' });
+		const { url } = await bob.threads.previewOpen({ threadId: t.id, port, path: '/' });
 		const origin = url.split('/__banda/')[0];
 		const browser = await request.newContext(); // keeps the cookie
 		expect(await (await browser.get(url)).text()).toContain('e2e-preview-page');

@@ -156,13 +156,14 @@ func (s *Service) send(id string, msg *bandav1.ConnectResponse) bool {
 	return c != nil && c.send(msg)
 }
 
-// attach makes c id's runner in place of old, unless another came in between.
+// attach makes c id's runner in place of old, whose end may have detached it
+// already, unless another came in between.
 // For a thread, call it and detach only in its change.
 func (s *Service) attach(id string, old, c *conn) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	l := s.liveLocked(id)
-	if l.conn != old {
+	if l.conn != nil && l.conn != old {
 		return false
 	}
 	l.conn = c

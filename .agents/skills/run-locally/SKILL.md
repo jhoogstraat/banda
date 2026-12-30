@@ -14,7 +14,7 @@ mise run down   # stops the servers and the kind node; the shared Podman machine
 
 `up` prints the URL, on the LAN address. Use that one on this machine too: the sign-in cookie belongs to it. Sign in as `alice@example.com`, `bob@…` or `carol@…`, password `password`. The first `up` takes several minutes.
 
-Stop it when you are done: the kind node takes memory and CPU from every project on the shared machine. For tests don't start it at all: `mise run e2e` brings its own small world.
+Stop it when you are done: the kind node takes memory and CPU from every project on the shared machine. For tests don't start it at all: `mise run e2e` brings its own small world, on a Mac without Podman.
 
 [docs/development.md](../../../docs/development.md) has the rest: only this machine, rebuilding the image, the phone app, running one test.
 

@@ -57,39 +57,39 @@ const tiny = (page: Page) =>
 			.filter(([h]) => h && h < 36)
 	);
 
-test('all text reads at 4.5:1 in every theme and mode, on the cards, lists and diffs of a busy day', async ({ as }) => {
-	const alice = as('alice');
-	const asking = await alice.ready({ prompt: 'Run the check', permissionMode: PermissionMode.ASK });
-	await asking.asks('e2e-ask please');
-	const question = { questions: [{ header: 'Database', question: 'Which database?', options: [{ label: 'SQLite', description: 'A file' }, { label: 'Postgres', description: 'A server' }] }] };
-	const [questioned] = await Promise.all([
-		alice.seed({
-			status: 'working', permissions: '{"q": "AskUserQuestion"}',
-			events: [
-				{ actor: alice.id, kind: { case: 'message', value: { text: 'Pick a database' } } },
-				{ actor: 'agent', kind: { case: 'permissionRequested', value: { id: 'q', toolName: 'AskUserQuestion', inputJson: JSON.stringify(question) } } }
-			]
-		}),
-		...[1, 2].map(async (n) => alice.seed({ title: `Try two ways (${n}/2)`, race_id: `race-${alice.id}`, diff: await asking.diff() }))
-	]);
-	// The look is chosen in Settings, in a tab of its own: an open page follows it without loading again.
-	const page = await alice.page({ reducedMotion: 'reduce' }); // colors change at once
-	const settings = await page.context().newPage();
-	await settings.goto('/settings#appearance');
-	const looks = settings.getByRole('region', { name: 'Appearance' });
-	for (const url of ['/', `/t/${asking.id}`, `/t/${questioned.id}`, '/decisions', `/compare?race=race-${alice.id}`, '/team', '/settings', '/search']) {
-		await page.goto(url);
-		await settled(page);
-		for (const theme of themes)
-			for (const mode of ['Dark', 'Light']) {
+for (const mode of ['Dark', 'Light'])
+	test(`all text reads at 4.5:1 in every theme, ${mode}, on the cards, lists and diffs of a busy day`, async ({ as }) => {
+		const alice = as('alice');
+		const asking = await alice.ready({ prompt: 'Run the check', permissionMode: PermissionMode.ASK });
+		await asking.asks('e2e-ask please');
+		const question = { questions: [{ header: 'Database', question: 'Which database?', options: [{ label: 'SQLite', description: 'A file' }, { label: 'Postgres', description: 'A server' }] }] };
+		const [questioned] = await Promise.all([
+			alice.seed({
+				status: 'working', permissions: '{"q": "AskUserQuestion"}',
+				events: [
+					{ actor: alice.id, kind: { case: 'message', value: { text: 'Pick a database' } } },
+					{ actor: 'agent', kind: { case: 'permissionRequested', value: { id: 'q', toolName: 'AskUserQuestion', inputJson: JSON.stringify(question) } } }
+				]
+			}),
+			...[1, 2].map(async (n) => alice.seed({ title: `Try two ways (${n}/2)`, race_id: `race-${alice.id}`, diff: await asking.diff() }))
+		]);
+		// The look is chosen in Settings, in a tab of its own: an open page follows it without loading again.
+		const page = await alice.page({ reducedMotion: 'reduce' }); // colors change at once
+		const settings = await page.context().newPage();
+		await settings.goto('/settings#appearance');
+		const looks = settings.getByRole('region', { name: 'Appearance' });
+		for (const url of ['/', `/t/${asking.id}`, `/t/${questioned.id}`, '/decisions', `/compare?race=race-${alice.id}`, '/team', '/settings', '/search']) {
+			await page.goto(url);
+			await settled(page);
+			for (const theme of themes) {
 				for (const name of [theme.label, mode]) await looks.getByRole('radio', { name, exact: true }).check();
 				await expect(page.locator('html')).toHaveAttribute('data-theme', theme.id);
 				await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content', theme.colors[mode === 'Dark' ? 'dark' : 'light']);
 				expect(await lowContrast(page), `${theme.label} ${mode} ${url}`).toEqual([]);
 			}
-	}
-	await expect(page.locator('html')).not.toHaveClass(/dark/); // the last look, so they did change
-});
+		}
+		await expect(page.locator('html.dark')).toHaveCount(mode === 'Dark' ? 1 : 0); // it did follow
+	});
 
 test('a phone: buttons and selects are at least 36px tall, small links in the chat are easy to hit, and nothing breaks its row', async ({ as }) => {
 	const alice = as('alice');

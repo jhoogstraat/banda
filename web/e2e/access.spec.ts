@@ -2,7 +2,7 @@
 import { ThreadService, SettingsService, UserService, RunnerService, UpdateThreadRequestSchema } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
-import { API, contractHeader, expect, kexec, LoginAction, Mode, OIDC_API, PermissionDecision, PermissionMode, refused, runnerToken, sql, test, userHash, type Thread, type User } from './fixtures.ts';
+import { API, contractHeader, expect, LoginAction, Mode, OIDC_API, PermissionDecision, PermissionMode, refused, runnerToken, sql, test, userHash, type Thread, type User } from './fixtures.ts';
 
 type Service = typeof ThreadService | typeof UserService | typeof SettingsService;
 
@@ -143,7 +143,6 @@ test('a runner token opens its own thread only: not another of the same owner’
 		for (const method of ['forkPatch', 'gitCredential'] as const) await refused(runner[method]({ threadId, token: bearer }), 'unknown thread or bad token', method);
 	}
 	// The stream a runner serves its thread over, dialed by the real runner: only it speaks it.
-	const dial = (env: string) => kexec(t.pod, `mkdir -p /tmp/second; HOME=/tmp/second ${env} timeout 15 runner 2>&1; echo exit=$?`);
-	expect(await dial(`BANDA_THREAD_ID=${other.id}`)).toContain('unknown thread or bad token');
-	expect(await dial(`BANDA_THREAD_ID= BANDA_LOGIN_USER_ID=${alice.id}`)).toContain('unknown user or bad token');
+	expect(await t.otherRunner(`BANDA_THREAD_ID=${other.id}`)).toContain('unknown thread or bad token');
+	expect(await t.otherRunner(`BANDA_THREAD_ID= BANDA_LOGIN_USER_ID=${alice.id}`)).toContain('unknown user or bad token');
 });

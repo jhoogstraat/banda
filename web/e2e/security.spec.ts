@@ -1,7 +1,7 @@
 // What a sandbox can't reach or take over (round-4 security audit, F1, F2, F4, F6, F7, F9), and the
 // browser-facing defences of open risk 6 (F8). Sandboxes run untrusted code: a malicious repo or a
 // prompt-injected agent. Probes run in the pods, as that code would.
-import { API, expect, getPod, HOST, kexec, kube, kubeIn, NAMESPACE, refused, runnerToken, sql, Status, test, userHash, type Thread } from './fixtures.ts';
+import { API, expect, getPod, HOST, kexec, kube, kubeIn, NAMESPACE, refused, runnerToken, sql, Status, test, userHash } from './fixtures.ts';
 
 /** Whether a TCP connection from the pod (in the run's namespace, or ns) to host:port opens within 3 s. */
 const reaches = async (pod: string, host: string, port: number, ns?: string) =>
@@ -136,23 +136,23 @@ test.describe('pods', () => {
 });
 
 test.describe('runners', () => {
-	/** Runs a second runner in the thread's pod, with its environment (and so its token), for up to 15 s. */
-	const secondRunner = (t: Thread, home = '/tmp/second') => kexec(t.pod, `mkdir -p ${home}; HOME=${home} timeout 15 runner 2>&1; echo exit=$?`);
-
-	test('F2: a second runner with the thread’s token can’t take over a live runner, only one that stopped answering', { tag: '@key' }, async ({ as }) => {
+	test('F2: a second runner with the thread’s token can’t take over a live runner', { tag: '@key' }, async ({ as }) => {
 		const t = await as('alice').ready();
-		const out = await secondRunner(t);
-		expect(out).toContain('already_exists');
-		expect(out).not.toContain('exit=124');
+		expect(await t.otherRunner()).toMatch(/already_exists[^]*exit=1/);
 		const info = await t.say('still mine e2e-echo');
 		expect(info.status).toBe(Status.AWAITING_INPUT);
 		expect((await t.prompts()).at(-1)).toContain('still mine');
+	});
 
-		// One that stopped answering is replaced by the next (a restart the API has not noticed).
-		await kexec(t.pod, 'kill -STOP 1');
-		await kexec(t.pod, 'nohup runner >/tmp/second.log 2>&1 &');
+	test('a runner that stopped answering is replaced by the next, and its turn is lost', async ({ as }) => {
+		test.skip(process.env.E2E_WORLD !== 'native', 'in a container it is PID 1, which nothing in there can stop');
+		const t = await as('alice').ready();
+		await kexec(t.pod, 'kill -STOP $FAKEKUBE_PID');
+		await t.send('never read e2e-echo');
+		await t.turn(() => kexec(t.pod, 'nohup runner >~/second.log 2>&1 &')); // a restart the API has not noticed
+		expect((await t.of('notice')).at(-1)!.text).toContain('the turn was lost');
 		await t.say('served by the second e2e-echo');
-		expect((await t.prompts()).at(-1)).toContain('served by the second');
+		expect(await t.prompts()).toEqual([expect.stringContaining('served by the second')]);
 	});
 });
 

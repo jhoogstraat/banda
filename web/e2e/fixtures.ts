@@ -52,6 +52,7 @@ import {
 } from '../src/lib/gen/banda/v1/banda_pb.js';
 import { merge } from '../src/lib/inbox.ts';
 import { contract } from '../src/lib/contract.ts';
+import * as cluster from './cluster.ts';
 import { freePort } from './ports.ts';
 
 export { expect, freePort, LoginAction, Mode, PermissionDecision, PermissionMode, Status };
@@ -79,9 +80,9 @@ function env(name: string): string {
 // (plain, refusing pushes).
 export const repo = (name = 'plain') => `git://e2e-git/${name}.git`;
 
-const run = (cmd: string, args: string[], input?: string) =>
+const run = (cmd: string, args: string[], input?: string, timeout = 0) =>
 	new Promise<string>((resolve, reject) => {
-		const p = execFile(cmd, args, { maxBuffer: 64 << 20 }, (err, stdout, stderr) =>
+		const p = execFile(cmd, args, { maxBuffer: 64 << 20, timeout }, (err, stdout, stderr) =>
 			err ? reject(new Error(`${cmd} ${args.join(' ')}: ${stderr || err.message}`)) : resolve(stdout)
 		);
 		if (input !== undefined) p.stdin!.end(input);
@@ -93,11 +94,17 @@ export const kubeIn = (ns: string, ...args: string[]) => run('kubectl', ['--cont
 export const kube = (...args: string[]) => kubeIn(NAMESPACE, ...args);
 /** Creates an object, in the run's namespace if it has one. */
 export const kubeApply = (object: object) => run('kubectl', ['--context', CONTEXT, '-n', NAMESPACE, 'apply', '-f', '-'], JSON.stringify(object));
-/** Runs a shell command in a pod of the run's namespace, or of ns. */
-export const kexec = (pod: string, command: string, ns = NAMESPACE) => kubeIn(ns, 'exec', pod, '--', 'sh', '-c', command);
+/**
+ * Runs a shell command in a pod of the run's namespace, or of ns, in its home. Paths go by the pod's variables ($HOME,
+ * $BANDA_ID_TOKEN_DIR), as on a Mac a pod's folders aren't where its spec mounts them (deploy/fakekube/node_darwin.go).
+ */
+export const kexec = async (pod: string, command: string, ns = NAMESPACE) =>
+	(await cluster.exec(ns, pod, command)) ?? kubeIn(ns, 'exec', pod, '--', 'sh', '-c', command);
 /** Whether the object exists in the run's namespace. */
-export const exists = (kind: string, name: string) =>
-	kube('get', kind, name, '--ignore-not-found', '-o', 'name').then((out) => out.trim() !== '');
+export async function exists(kind: string, name: string) {
+	const o = await cluster.read(NAMESPACE, kind, name);
+	return o === undefined ? (await kube('get', kind, name, '--ignore-not-found', '-o', 'name')).trim() !== '' : !!o;
+}
 const pools = new Map<string, pg.Pool>();
 const asText = { getTypeParser: () => (v: unknown) => v }; // values as Postgres writes them
 /** A query on the run's database, rows as lines of |-separated values, as psql -tA has them. Only for facts no API exposes. */
@@ -109,21 +116,21 @@ export async function sql(query: string, db = DB): Promise<string> {
 }
 
 /** A pod as Kubernetes has it. */
-export const getPod = async (name: string, ns = NAMESPACE) => JSON.parse(await kubeIn(ns, 'get', 'pod', name, '-o', 'json'));
+export const getPod = async (name: string, ns = NAMESPACE) => (await cluster.read(ns, 'pod', name)) ?? JSON.parse(await kubeIn(ns, 'get', 'pod', name, '-o', 'json'));
 /** The runner token of a thread's or login environment's pod. */
 export const runnerToken = (pod: string, ns = NAMESPACE) => kexec(pod, 'printf %s "$BANDA_RUNNER_TOKEN"', ns);
 
 /** The name suffix of the sandbox, volume and secrets of a user's own objects (see internal/sandbox). */
 export const userHash = (id: string) => createHash('sha256').update(id).digest('hex').slice(0, 16);
 
-/** Polls fn until it returns something truthy; fails with what() if it doesn't within timeout. */
-export async function until<T>(fn: () => Promise<T | undefined | false>, what: () => string | Promise<string>, timeout = 60_000, every = 500): Promise<T> {
+/** Polls fn until it returns something truthy, quickly at first or at every ms; fails with what() if it doesn't within timeout. */
+export async function until<T>(fn: () => Promise<T | undefined | false>, what: () => string | Promise<string>, timeout = 60_000, every = 0): Promise<T> {
 	const end = Date.now() + timeout;
-	for (;;) {
+	for (let pause = every || 20; ; pause = every || Math.min(pause * 1.3, 200)) {
 		const v = await fn().catch(() => undefined);
 		if (v) return v;
 		if (Date.now() > end) throw new Error(`timed out after ${timeout / 1000}s: ${await what()}`);
-		await new Promise((r) => setTimeout(r, every));
+		await new Promise((r) => setTimeout(r, pause));
 	}
 }
 
@@ -352,8 +359,7 @@ export class Thread {
 				return ok(last) ? last : undefined;
 			},
 			async () => `thread ${this.id} ${what}; it is ${Status[last?.status ?? 0]}, its last events:\n${describe((await this.events()).slice(-15))}`,
-			timeout,
-			200
+			timeout
 		);
 	}
 
@@ -369,8 +375,7 @@ export class Thread {
 		await until(
 			async () => (await this.history(500)).some((e) => e.seq > before && e.kind.case === 'turnEnded'),
 			async () => `no turn ended in thread ${this.id}:\n${describe((await this.events()).slice(-15))}`,
-			timeout,
-			200
+			timeout
 		);
 		return this.waitForStatus(Status.AWAITING_INPUT);
 	}
@@ -554,7 +559,7 @@ export class Thread {
 
 	/** Waits until the fake agent holds a turn (e2e-hold:<name>); its pod may take a while. */
 	holding(name: string) {
-		return until(async () => (await this.of('agentText')).some((a) => a.text === `Holding ${name}`), () => `thread ${this.id} to hold ${name}`, 120_000, 200);
+		return until(async () => (await this.of('agentText')).some((a) => a.text === `Holding ${name}`), () => `thread ${this.id} to hold ${name}`, 120_000);
 	}
 
 	/** Ends an e2e-hold:<name> of the fake agent (see deploy/fake-claude). */
@@ -571,16 +576,20 @@ export class Thread {
 		return (await this.of('agentText')).filter((a) => a.text.startsWith('Received: ')).map((a) => a.text.slice(10));
 	}
 
+	/** Runs another runner in its pod, with the pod's environment (and so its token) and env: what it says until it exits, within 15 s. */
+	otherRunner = (env = '') =>
+		run('kubectl', ['--context', CONTEXT, '-n', NAMESPACE, 'exec', this.pod, '--', 'sh', '-c', `HOME=$(mktemp -d) ${env} runner 2>&1; echo exit=$?`], undefined, 15_000);
+
 	/** Deletes the pod: the controller recreates it on the same volumes. */
 	deletePod = () => kube('delete', 'pod', this.pod, '--wait=false');
 
 	/** Holds pushes of the thread's branch at the git server until releasePush (deploy/e2e-pre-receive). */
 	async holdPush() {
-		await kexec('e2e-git', `mkdir -p /tmp/git-hold && touch /tmp/git-hold/${await this.holdName()}`);
+		await kexec('e2e-git', `mkdir -p git-hold && touch git-hold/${await this.holdName()}`);
 	}
 
 	async releasePush() {
-		await kexec('e2e-git', `rm -f /tmp/git-hold/${await this.holdName()}`);
+		await kexec('e2e-git', `rm -f git-hold/${await this.holdName()}`);
 	}
 
 	private async holdName() {
@@ -589,7 +598,7 @@ export class Thread {
 
 	/** Runs git on origin, the git server's copy of the repo (default plain). */
 	origin(args: string, repoName = 'plain') {
-		return kexec('e2e-git', `git --git-dir=/tmp/git/${repoName}.git ${args}`);
+		return kexec('e2e-git', `git --git-dir=git/${repoName}.git ${args}`);
 	}
 
 	/** Calls a tool of the Banda MCP server from the sandbox, with the thread's runner token, as its agent does. */
@@ -767,7 +776,7 @@ export const test = base.extend<Fixtures>({
 			return api;
 		});
 		await Promise.all(apis.map((a) => a.stop()));
-		for (const db of dbs) await sql(`DROP DATABASE ${db} WITH (FORCE)`);
+		for (const db of dbs) sql(`DROP DATABASE ${db} WITH (FORCE)`).catch(() => {}); // nothing waits for it, and the run's end drops what is left
 		for (const ns of namespaces) await kubeIn(ns, 'delete', 'namespace', ns, '--wait=false');
 	},
 	// Depends on startApi, so it tears down first, while the test's own APIs still run.
@@ -800,7 +809,7 @@ export const test = base.extend<Fixtures>({
 			}
 		}
 		// Bound the pods on the shared kind node: the run's namespace goes at the end anyway.
-		if (sandboxes.length) await kube('delete', 'sandbox', ...sandboxes, '--ignore-not-found', '--wait=false');
+		if (sandboxes.length && !(await cluster.removeSandboxes(NAMESPACE, sandboxes))) await kube('delete', 'sandbox', ...sandboxes, '--ignore-not-found', '--wait=false');
 		// The users' tabs: Playwright closes only the contexts of its own page fixture, and the worker's browser
 		// outlives the test. Left open they took 12 GB by the end of a run and stalled CI's runner in swap.
 		await Promise.all(browser.contexts().map((c) => c.close()));

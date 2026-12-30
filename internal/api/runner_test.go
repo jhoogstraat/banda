@@ -332,6 +332,24 @@ func TestMissedDeletionIsScheduled(t *testing.T) {
 	})
 }
 
+// A container that restarts at once asks for the place of its last connection
+// while the end of that one is being stored. It was refused, and waited out the
+// kubelet's backoff.
+func TestAttach(t *testing.T) {
+	s := New(nil, nil)
+	old, next, other := newConn(), newConn(), newConn()
+	if !s.attach("t", nil, old) || s.attach("t", nil, next) {
+		t.Error("the first runner is in, and no second one beside it")
+	}
+	s.detach("t", old)
+	if !s.attach("t", old, next) {
+		t.Error("refused after the old one detached")
+	}
+	if s.attach("t", old, other) {
+		t.Error("it replaced one that came in between")
+	}
+}
+
 // What waits for a runner's answer ends with the runner, and answers find the
 // one who asked.
 func TestAskEndsWithTheRunner(t *testing.T) {

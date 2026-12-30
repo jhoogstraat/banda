@@ -83,7 +83,7 @@ func main() {
 
 	// Tests only: a suspend held between the thread's status and its environment, how often server streams send a
 	// keepalive and runners fetch identity tokens, a fake forge and push service, and forge app Secrets of their
-	// own for APIs side by side in one namespace.
+	// own for APIs side by side in one namespace, with how often to read them.
 	set("TEST_SUSPEND_PAUSE", &svc.SuspendPause, time.ParseDuration)
 	if os.Getenv("TEST_PUSH_WAIT") != "" { // for a page in use, and before a retry (internal/api/push.go)
 		var wait time.Duration
@@ -96,6 +96,7 @@ func main() {
 	api.Forges = forge.Config{Hosts: hosts, TestURL: os.Getenv("TEST_FORGE_URL"), Refused: svc.TokenRefused}
 	api.GitHubAppSecret = env("TEST_GITHUB_APP_SECRET", api.GitHubAppSecret)
 	api.GitLabAppSecret = env("TEST_GITLAB_APP_SECRET", api.GitLabAppSecret)
+	set("TEST_APP_SECRET_EVERY", &api.AppSecretEvery, longerThan(0))
 	api.PushTestURL = strings.TrimRight(os.Getenv("TEST_PUSH_URL"), "/")
 
 	keys, err := sb.Keys(ctx, "identity", identity.FirstKey)
