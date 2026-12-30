@@ -36,7 +36,7 @@ func (c *cluster) reconcile() {
 	for k, o := range c.objects {
 		uids[o.GetUID()] = true
 		if k.resource == "pods" {
-			for _, v := range to[corev1.Pod](o).Spec.Volumes {
+			for _, v := range as[corev1.Pod](c, k).Spec.Volumes {
 				if v.PersistentVolumeClaim != nil {
 					claimed[key{"persistentvolumeclaims", k.ns, v.PersistentVolumeClaim.ClaimName}] = true
 				}
@@ -52,10 +52,10 @@ func (c *cluster) reconcile() {
 		}
 		switch k.resource {
 		case "sandboxes":
-			c.sandbox(k, to[sbv1.Sandbox](o))
+			c.sandbox(k, as[sbv1.Sandbox](c, k))
 		case "pods":
 			if c.running[o.GetUID()] == nil {
-				p := &pod{c: c, key: k, uid: o.GetUID(), spec: to[corev1.Pod](o).Spec, server: len(o.GetOwnerReferences()) == 0, stop: make(chan struct{})}
+				p := &pod{c: c, key: k, uid: o.GetUID(), spec: as[corev1.Pod](c, k).Spec, server: len(o.GetOwnerReferences()) == 0, stop: make(chan struct{})}
 				p.ip, c.nextIP = c.nextIP, c.nextIP+1 // never used again: enough for 65000 pods
 				c.running[p.uid] = p
 				go p.run()
@@ -107,13 +107,11 @@ func mustParse(resource string, k key) request {
 	return r
 }
 
-// delete deletes an object, with mu held: a pod once its process ended, all else at once.
+// delete deletes an object, with mu held: a pod once its process ended, all else at once. A claim's folder stays until
+// the run is over: no other claim gets it, and file by file it would keep a core of a Mac busy.
 func (c *cluster) delete(k key) {
 	o := c.objects[k]
 	if k.resource != "pods" {
-		if k.resource == "persistentvolumeclaims" {
-			go os.RemoveAll(volume(o.GetUID()))
-		}
 		c.remove(k)
 		return
 	}

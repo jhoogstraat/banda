@@ -37,6 +37,9 @@ type Grant = { kind: Kind; login: string; scope: string; access: string; refresh
 type GitLabApp = { clientId: string; clientSecret: string; redirect: string; scopes: string[] };
 type FakeApp = { id: number; slug: string; clientId: string; clientSecret: string; key: KeyObject; pem: string; manifest: Record<string, any>; owner: string; ownerType: 'User' | 'Organization' };
 
+/** The first app's key, the second's, …: making one takes a tenth of a second. */
+const keys: { publicKey: KeyObject; privateKey: KeyObject }[] = [];
+
 export class FakeForge {
 	url = '';
 	pulls: Pull[] = [];
@@ -408,8 +411,8 @@ export class FakeForge {
 
 	/** Makes an app, as GitHub does from a manifest; the next ones get other ids and slugs. Returns its Secret's data, as for one made by hand. */
 	makeApp(manifest: Record<string, any>, owner: string, ownerType: 'User' | 'Organization' = 'User') {
-		const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 		const n = this.apps.length;
+		const { publicKey, privateKey } = (keys[n] ??= generateKeyPairSync('rsa', { modulusLength: 2048 }));
 		const a: FakeApp = { id: 4242 + n, slug: n ? `banda-e2e-${n + 1}` : 'banda-e2e', clientId: `Iv1.e2e${n || ''}`, clientSecret: `e2e-client-secret-${n}`,
 			key: publicKey, pem: privateKey.export({ type: 'pkcs1', format: 'pem' }) as string, manifest, owner, ownerType };
 		this.apps.push(a);

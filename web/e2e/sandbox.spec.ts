@@ -1,6 +1,6 @@
 // What runs in a thread's environment: the terminal, secrets, files and the preview.
 import { request } from '@playwright/test';
-import { collect, expect, freePort, kube, refused, sql, Status, test, type User } from './fixtures.ts';
+import { expect, freePort, kube, listen, refused, sql, Status, test, type User } from './fixtures.ts';
 
 test('the owner’s secrets are in the environment (no API key), and redacted from files, the diff and the database', { tag: '@key' }, async ({ as }) => {
 	const alice = as('alice');
@@ -26,18 +26,20 @@ test('the owner’s secrets are in the environment (no API key), and redacted fr
 	});
 });
 
-/** How the thread's environment is, as its viewers hear it. */
-const ports = async (u: User, threadId: string) =>
-	(await collect((signal) => u.threads.watchThread({ threadId, tail: 1 }, { signal }))).flatMap(({ event }) => (event?.kind.case === 'live' ? [event.kind.value] : []));
+/** How the thread's environment is, as someone who opens the thread now hears it. */
+function environment(u: User, threadId: string) {
+	const l = listen((signal) => u.threads.watchThread({ threadId, tail: 1 }, { signal }));
+	return { ...l, last: () => l.got.flatMap(({ event }) => (event?.kind.case === 'live' ? [event.kind.value] : [])).at(-1) };
+}
 
 test('the preview lists the dev server the agent started, to teammates too, and serves it only with the cookie from PreviewOpen; paused, it says so and wakes for its owner only', { tag: '@key' }, async ({ as }) => {
 	const bob = as('bob');
 	const t = await as('alice').ready();
 	const port = await freePort();
 	await t.say(`start the preview on :${port}`);
-	await expect
-		.poll(async () => (await ports(bob, t.id)).at(-1), { timeout: 60_000 })
-		.toMatchObject({ running: true, ports: [{ port, process: 'http.server' }] });
+	const up = environment(bob, t.id);
+	await expect.poll(up.last, { timeout: 60_000 }).toMatchObject({ running: true, ports: [{ port, process: 'http.server' }] });
+	up.stop();
 	// The chat says so once: a port that starts listening while the runner is connected.
 	await t.waitForEvent((e) => e.kind.case === 'portOpened', 'portOpened');
 	expect(await t.of('portOpened')).toMatchObject([{ port, process: 'http.server' }]);
@@ -54,10 +56,13 @@ test('the preview lists the dev server the agent started, to teammates too, and 
 		await test.step('of a paused environment it says so and does not wake it; its owner can, teammates can’t', async () => {
 			await t.snooze();
 			await t.podGone();
-			expect((await ports(bob, t.id)).at(-1)).toMatchObject({ running: false, ports: [] });
+			const paused = environment(bob, t.id);
+			await expect.poll(paused.last).toMatchObject({ running: false, ports: [] });
 			expect((await browser.get(`${origin}/`)).status()).toBe(503);
 			await refused(t.as(bob).wake(), 'only the thread owner can do this');
 			expect((await t.get()).status).toBe(Status.SUSPENDED);
+			expect(paused.last()).toMatchObject({ running: false, ports: [] });
+			paused.stop();
 			await t.wake();
 			await t.waitForStatus(Status.AWAITING_INPUT);
 		});

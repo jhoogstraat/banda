@@ -281,7 +281,7 @@ test('push: a gone subscription is forgotten, a browser changes hands, an unknow
 	expect(titles(push, witness)).toEqual(['Your agent finished']);
 	await t.send('e2e-hold:again');
 	await t.holding('again');
-	await new Promise((r) => setTimeout(r, 1000)); // a turn within the lists' delay (inboxDelay) goes unseen, and nobody left for it
+	await new Promise((r) => setTimeout(r, 1000)); // a turn within the lists' delay (InboxDelay) goes unseen, and nobody left for it
 	await t.release('again');
 	// Sent before the runner is back, the thread may fail first: a restart's own (docs/deployment.md, "One replica").
 	await expect.poll(() => titles(push, witness).slice(1).at(-1), { timeout: 90_000 }).toBe('Your agent finished');

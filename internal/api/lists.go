@@ -13,9 +13,8 @@ import (
 	"github.com/jhoogstraat/banda/internal/store"
 )
 
-// inboxDelay and teamDelay coalesce a burst of changes (an agent at work) into
-// one message. The board shows recent threads only.
-const inboxDelay, teamDelay, teamWindow = 250 * time.Millisecond, time.Second, 7 * 24 * time.Hour
+// teamWindow: the board shows recent threads only.
+const teamWindow = 7 * 24 * time.Hour
 
 // list is one WatchThreads stream, or push's own (push.go): the threads in its
 // user's sidebar, or on the team's board. It reads again only the threads that
@@ -130,9 +129,9 @@ func (s *Service) follow(ctx context.Context, w *list, send func(*bandav1.WatchT
 		delete(s.lists, w)
 		s.mu.Unlock()
 	}()
-	delay := inboxDelay
+	delay := s.InboxDelay
 	if w.team {
-		delay = teamDelay
+		delay = s.TeamDelay
 	}
 	repair := time.NewTicker(s.Keepalive)
 	defer repair.Stop()

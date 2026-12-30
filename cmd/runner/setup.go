@@ -63,8 +63,7 @@ func (r *runner) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// A recreated environment continues from the pushed branch, which has the fork's changes.
-	if s.fresh && exec.CommandContext(ctx, "git", "-C", work, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+os.Getenv("BANDA_BRANCH")).Run() != nil {
+	if s.fresh {
 		s.fork(ctx)
 	}
 
@@ -124,7 +123,8 @@ func (s setup) login(ctx context.Context) error {
 }
 
 // fork commits the changes a fork starts from, right after its first
-// checkout. If they don't apply (the base branch moved on, a binary file, a
+// checkout, unless its branch is on origin already: a recreated environment
+// continues from there, which has them. If they don't apply (the base branch moved on, a binary file, a
 // diff cut at 1 MiB) the fork starts from the base branch and says so: a
 // failed step would stop the thread.
 // ponytail: dying between the checkout and this commit loses the changes; mark it done on the home volume if that bites.
@@ -133,6 +133,9 @@ func (s setup) fork(ctx context.Context) {
 	p, err := s.api.ForkPatch(ctx, &bandav1.RunnerAuth{ThreadId: threadID, Token: os.Getenv("BANDA_RUNNER_TOKEN")})
 	if err == nil && p.Patch == "" {
 		return // not a fork
+	}
+	if _, pushed := tips(ctx, os.Getenv("BANDA_BRANCH")); pushed != "" {
+		return
 	}
 	s.report("fork", title, bandav1.SetupState_SETUP_STATE_RUNNING, "")
 	var out []byte
@@ -285,13 +288,28 @@ func checkout(ctx context.Context) (string, error) {
 	// checkout of a thread whose environment was deleted continues from the
 	// pushed branch.
 	branch := os.Getenv("BANDA_BRANCH")
-	switch {
-	case git("-C", work, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch) == nil:
+	switch local, pushed := tips(ctx, branch); {
+	case local != "":
 		return kept, nil
-	case git("-C", work, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch) == nil:
+	case pushed != "":
 		return kept, git("-C", work, "switch", branch)
 	}
 	return kept, git("-C", work, "switch", "-c", branch)
+}
+
+// tips are the commits of the branch here and, as last seen, on origin; "" where there is no such branch.
+func tips(ctx context.Context, branch string) (local, pushed string) {
+	here, there := "refs/heads/"+branch, "refs/remotes/origin/"+branch
+	out, _ := exec.CommandContext(ctx, "git", "-C", work, "for-each-ref", "--format=%(refname) %(objectname)", here, there).Output()
+	for l := range strings.Lines(string(out)) { // branches below that name, too
+		switch ref, commit, _ := strings.Cut(strings.TrimSpace(l), " "); ref {
+		case here:
+			local = commit
+		case there:
+			pushed = commit
+		}
+	}
+	return local, pushed
 }
 
 // dropCredentialConfig removes the credential.*, include.* and includeIf.*

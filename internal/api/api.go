@@ -58,6 +58,9 @@ type Service struct {
 	// which get new ones every IDTokenRefresh.
 	Identity       *identity.Issuer
 	IDTokenRefresh time.Duration
+	// InboxDelay and TeamDelay coalesce a burst of changes (an agent at work)
+	// into one message of a sidebar's and of the board's list.
+	InboxDelay, TeamDelay time.Duration
 	// WebPush sends web push (push.go); nil: off. ExpoPush pushes to the phone
 	// app through Expo (expopush.go).
 	WebPush  *VAPID
@@ -118,6 +121,8 @@ func New(st *store.Store, sb *sandbox.Client) *Service {
 		WatchBuffer:        256,
 		Keepalive:          25 * time.Second,
 		IDTokenRefresh:     5 * time.Minute,
+		InboxDelay:         250 * time.Millisecond,
+		TeamDelay:          time.Second,
 		StartPoll:          2 * time.Second,
 		StartDeadline:      10 * time.Minute,
 		previewKey:         signer(rand.Text()),

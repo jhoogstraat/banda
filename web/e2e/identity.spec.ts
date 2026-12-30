@@ -50,7 +50,7 @@ test('discovery and the public keys are served at PUBLIC_URL, publicly', async (
 });
 
 test('an audience added in Settings puts a signed token in running threads, refreshed, and removing it takes the token away', { tag: '@key' }, async ({ as, startApi }) => {
-	const api = await startApi({ PUBLIC_URL: issuer, TEST_ID_TOKEN_REFRESH: '3s' });
+	const api = await startApi({ PUBLIC_URL: issuer, TEST_ID_TOKEN_REFRESH: '1s' });
 	const alice = await signedIn(as('alice', api), api);
 	const t = await alice.create();
 	const info = await t.waitForStatus(Status.AWAITING_INPUT);
@@ -165,7 +165,7 @@ test('after a handoff the tokens name the new owner', { tag: '@key' }, async ({ 
 });
 
 test('an owner whose email the IdP left unverified, or who shares it with another user, gets no tokens and the chat says why', async ({ as, startApi }) => {
-	const api = await startApi({ PUBLIC_URL: issuer, TEST_ID_TOKEN_REFRESH: '3s' });
+	const api = await startApi({ PUBLIC_URL: issuer, TEST_ID_TOKEN_REFRESH: '1s' });
 	const [alice, bob] = [await signedIn(as('alice', api), api), await signedIn(as('bob', api), api)];
 	const notice = (text: string) => t.waitForEvent((e) => e.kind.case === 'notice' && e.kind.value.text.includes(text), 'the notice', 30_000);
 	await alice.settings.addIdTokenAudience({ audience: 'vault' });

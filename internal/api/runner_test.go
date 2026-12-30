@@ -427,6 +427,7 @@ func TestClear(t *testing.T) {
 		says(&bandav1.TurnEnded{NewSession: "cleared"}), says(&bandav1.AgentText{Text: "the new plan"}), says(&bandav1.TurnEnded{})} {
 		s.received(t.Context(), "t", r, msg)
 	}
+	r.close() // else it is asked whether it still answers
 	next := newConn()
 	t.Cleanup(next.close)
 	if err := s.register(t.Context(), "t", "", "token-t", next); err != nil {

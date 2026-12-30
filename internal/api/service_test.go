@@ -69,6 +69,7 @@ func testService(t *testing.T, onKube func(r *http.Request, body map[string]any)
 	}
 	s := New(st, sb)
 	s.StartPoll = time.Hour // no pods to look at
+	s.InboxDelay, s.TeamDelay = 20*time.Millisecond, 20*time.Millisecond
 	return s
 }
 
@@ -226,7 +227,7 @@ func client(t *testing.T, s *Service, user string) bandav1connect.ThreadServiceC
 // everyone, for the viewer alone, and at the latest with the keepalive.
 func TestWatchThreadSendsTheThread(t *testing.T) {
 	s := testService(t, nil)
-	s.Keepalive = 2 * time.Second
+	s.Keepalive = 500 * time.Millisecond
 	put(t, s, store.Thread{ID: "t", Title: "Old", State: thread.State{Status: thread.AwaitingInput}})
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()

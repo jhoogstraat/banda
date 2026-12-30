@@ -77,7 +77,8 @@ type cluster struct {
 	changed *sync.Cond // on every change, and twice a second
 	version int
 	objects map[key]*object
-	changes []change // the last ones
+	typed   map[key]typed // of objects, for control, which looks at all of them after every change
+	changes []change      // the last ones
 	running map[types.UID]*pod
 	nextIP  int
 }
@@ -86,7 +87,7 @@ func main() {
 	if len(os.Args) > 1 {
 		log.Fatal(command(os.Args[1:]))
 	}
-	c := &cluster{objects: map[key]*object{}, running: map[types.UID]*pod{}, nextIP: 2}
+	c := &cluster{objects: map[key]*object{}, typed: map[key]typed{}, running: map[types.UID]*pod{}, nextIP: 2}
 	c.changed = sync.NewCond(&c.mu)
 	if err := setup(); err != nil {
 		log.Fatal(err)
@@ -117,6 +118,7 @@ func (c *cluster) put(k key, o *object) {
 func (c *cluster) remove(k key) {
 	o := c.objects[k].DeepCopy()
 	delete(c.objects, k)
+	delete(c.typed, k)
 	c.record("DELETED", k, o)
 }
 
@@ -414,6 +416,21 @@ func to[T any](o *object) *T {
 		log.Printf("%s %s: %v", o.GetKind(), o.GetName(), err)
 	}
 	return v
+}
+
+// typed is an object as its Go type, which nobody changes, in one version.
+type typed struct {
+	version string
+	value   any
+}
+
+// as is the object k names as its Go type, with mu held.
+func as[T any](c *cluster, k key) *T {
+	o := c.objects[k]
+	if t := c.typed[k]; t.version != o.GetResourceVersion() {
+		c.typed[k] = typed{o.GetResourceVersion(), to[T](o)}
+	}
+	return c.typed[k].value.(*T)
 }
 
 // setStatus replaces a pod's status, with mu held.

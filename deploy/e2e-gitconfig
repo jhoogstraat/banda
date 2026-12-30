@@ -7,6 +7,19 @@ cat <<EOF
 	allow = always
 [credential]
 	helper =
+# The repos are tiny: a thread per core and housekeeping after each fetch and commit cost more than the work.
+[init]
+	templateDir =
+[pack]
+	threads = 1
+[index]
+	threads = 1
+[gc]
+	auto = 0
+[maintenance]
+	auto = false
+[receive]
+	autogc = false
 EOF
 for forge in github.com gitlab.com; do
 	cat <<EOF

@@ -55,8 +55,7 @@ func pushBranch(ctx context.Context, turnEnd bool) *bandav1.AutoPush {
 		out, err := cmd.CombinedOutput()
 		return strings.TrimSpace(string(out)), err
 	}
-	local, _ := git("rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
-	pushed, _ := git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch)
+	local, pushed := tips(ctx, branch)
 	if turnEnd && local != "" && local == pushed {
 		// nothing new
 	} else if out, err := git("push", "-u", "origin", branch); err != nil {
@@ -116,11 +115,14 @@ func diff(ctx context.Context) (string, error) {
 	if _, err := git("add", "-A"); err != nil {
 		return "", err
 	}
-	from, err := git("merge-base", "HEAD", base) // base itself moves on when the agent fetches
-	if err != nil {
-		from = base // no common history
+	out, err := git("diff", "--cached", "--merge-base", base) // base itself moves on when the agent fetches
+	if err != nil {                                           // it has several merge bases, or none
+		from, err2 := git("merge-base", "HEAD", base)
+		if err2 != nil {
+			from = base // no common history
+		}
+		out, err = git("diff", "--cached", strings.TrimSpace(from))
 	}
-	out, err := git("diff", "--cached", strings.TrimSpace(from))
 	if len(out) > max {
 		out = out[:max] + "\n… diff truncated at 1 MiB"
 	}

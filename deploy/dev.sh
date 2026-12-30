@@ -26,7 +26,7 @@ until_ok() {
 	while [ $SECONDS -lt $end ]; do
 		"$@" >/dev/null 2>&1 && return
 		kill -0 "$PID" 2>/dev/null || { tail -20 "$LOG/$name.log"; echo "$name exited" >&2; exit 1; }
-		sleep 0.1
+		sleep 0.03
 	done
 	echo "timed out: $*" >&2; exit 1
 }
@@ -188,10 +188,8 @@ e2e() {
 	echo $$ >"$LOG/pid"; : >"$LOG/groups"; echo "$world" >"$LOG/world"
 	trap e2e_down EXIT
 	trap 'exit 130' INT TERM HUP # also while Playwright runs: `wait` below lets them through
-	pnpm -C web install --frozen-lockfile >"$LOG/web.log" 2>&1 || { tail -30 "$LOG/web.log"; exit 1; } # half a second if nothing changed
-	go build -buildvcs=false -o "$LOG/api" ./cmd/api & local api=$!
-	web_build >"$LOG/web.log" 2>&1 & local web=$!
-	pnpm -C web exec playwright install chromium >/dev/null & local chromium=$!
+	program "$LOG/api" ./cmd/api & local api=$!
+	web_ready >"$LOG/web.log" 2>&1 & local web=$!
 	"world_$world"
 	# The fixture repos (deploy/e2e-fixtures) at git://e2e-git/<name>.git.
 	# shellcheck disable=SC2016
@@ -212,7 +210,6 @@ e2e() {
 	until_ok oidc-api curl -sf "http://localhost:$op/.well-known/openid-configuration"
 	PID=$api_pid until_ok api curl -sf "http://localhost:$p/.well-known/openid-configuration"
 	kc -n "$ns" wait --for=condition=Ready pod/e2e-git --timeout=120s >/dev/null
-	wait $chromium
 	echo "e2e world banda-e2e-$run ($world, up in ${SECONDS}s): API http://localhost:$p (log $LOG/api.log), OIDC API http://localhost:$op, Dex :$dp"
 	export E2E_WORLD=$world E2E_API=http://localhost:$p E2E_OIDC_API=http://localhost:$op E2E_RUN=$run E2E_NAMESPACE=$ns E2E_DB=$db E2E_DIR=$LOG E2E_LOG=$LOG/api.log
 	group pnpm -C web exec playwright test "$@" </dev/null & playwright=$!
@@ -221,12 +218,23 @@ e2e() {
 }
 e2e_start() { start "$@"; echo $PID >>"$LOG/groups"; }
 
-# web_build: the web build, unless what goes into it is as it was for the one there is.
-web_build() {
-	local sum
+# program <file> <package>: builds it there. One that didn't change keeps its file, whose time go build sets each time:
+# what guards a Mac then checks it anew before it runs, for longer than all of this takes.
+program() {
+	local new=$LOG/build/${1##*/}
+	mkdir -p "${1%/*}"
+	go build -buildvcs=false -o "$new" "$2"
+	cmp -s "$new" "$1" || install -m 755 "$new" "$1"
+}
+
+# web_ready: Playwright, its browser and the web build, unless what goes into that is as it was for the one there is.
+web_ready() {
+	local sum chromium
+	pnpm -C web install --frozen-lockfile
+	pnpm -C web exec playwright install chromium & chromium=$!
 	sum=$(git ls-files -co --exclude-standard -z web ':!web/e2e' | xargs -0 shasum 2>/dev/null | shasum) || true
-	[ "$(cat web/build/.sum 2>/dev/null)" != "$sum" ] || return 0
-	pnpm -C web build && echo "$sum" >web/build/.sum
+	[ "$(cat web/build/.sum 2>/dev/null)" = "$sum" ] || { pnpm -C web build && echo "$sum" >web/build/.sum; }
+	wait $chromium
 }
 
 # ports: of the run's API, its preview, the OIDC API, its preview, Dex, Postgres, the fake cluster and the git server.
@@ -251,7 +259,7 @@ dex_config() {
 
 world_native() {
 	local image=$LOG/image
-	export SANDBOX_IMAGE=localhost/banda-sandbox:native E2E_HOST=127.0.0.1 E2E_PG E2E_PSQL
+	export SANDBOX_IMAGE=localhost/banda-sandbox:native E2E_HOST=127.0.0.1 E2E_PG E2E_PSQL E2E_SCHEMA='banda_schema STRATEGY FILE_COPY' # a clone
 	ports
 	kubeconfig
 	ns=banda-e2e git=("$image/opt/e2e" "--listen=$E2E_HOST" "--port=$gp")
@@ -260,11 +268,10 @@ world_native() {
 	E2E_PSQL="${PSQL[*]}"
 	local web=deploy/helm/banda/files/dex
 	fakekube_env "$LOG"
-	mkdir -p "$LOG/bin" "$image/bin" "$image/opt" "$image/etc"
-	# Without the commit in them, what didn't change since the last run is neither linked nor scanned by macOS again.
-	go build -buildvcs=false -o "$LOG/bin/" ./deploy/fakekube & local fakekube=$!
-	go build -buildvcs=false -o "$image/bin/" ./cmd/runner & local runner=$!
-	go build -buildvcs=false -o "$image/bin/claude" ./deploy/fake-claude & local claude=$!
+	mkdir -p "$image/bin" "$image/opt" "$image/etc"
+	program "$LOG/bin/fakekube" ./deploy/fakekube & local fakekube=$!
+	program "$image/bin/runner" ./cmd/runner & local runner=$!
+	program "$image/bin/claude" ./deploy/fake-claude & local claude=$!
 	native_postgres "$LOG/pg" "listen_addresses=localhost" "port=$pgp" & local postgres=$!
 	dex_config
 	# The image: what the container's has beside the system (deploy/sandbox.Dockerfile).
@@ -284,16 +291,19 @@ EOF
 	sed -i '' -e "s|0.0.0.0:5556|localhost:$dp|" -e "s|/srv/dex/web|$LOG/dex/web|" "$LOG/dex/config.yaml"
 	OIDC_CLIENT_SECRET=banda-dev-secret e2e_start dex dex serve "$LOG/dex/config.yaml"
 	dex_pid=$PID
-	wait $fakekube && wait $runner && wait $claude
+	wait $fakekube; wait $runner; wait $claude # not with &&, where set -e lets a failure pass
 	# Its pods get this environment: nothing of who runs this. The tools without /usr/bin's shims, which look for them anew each time.
 	e2e_start fakekube env -i PATH="$image/bin:$(xcode-select -p)/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin" SHELL=/bin/bash USER=banda LOGNAME=banda PS1='\u@\h:\w\$ ' BASH_SILENCE_DEPRECATION_WARNING=1 \
 		GIT_CONFIG_SYSTEM="$image/etc/gitconfig" "${fakekube_env[@]}" "$LOG/bin/fakekube"
 	until_ok fakekube curl -sf "http://127.0.0.1:$kp/readyz"
 	wait $postgres || exit 1
-	pg -c "CREATE DATABASE $db OWNER banda_api"
+	pg -c "CREATE DATABASE $db OWNER banda_api TEMPLATE $E2E_SCHEMA"
 }
 # How this run's fakekube, and its reap after it, know what is theirs.
 fakekube_env() { fakekube_env=("FAKEKUBE_IMAGE=${SANDBOX_IMAGE:-}" "FAKEKUBE_FILES=$1/image" "FAKEKUBE_DIR=$1/node" "FAKEKUBE_LOGS=$1/pods" "FAKEKUBE_LISTEN=127.0.0.1:${kp:-0}"); }
+
+# discard <folder>: deletes it while nobody waits: a run leaves tens of thousands of files.
+discard() { rm -rf "$1" >/dev/null 2>&1 & }
 
 # clone <folder> <new folder>: a copy that shares its blocks where it can, on a Mac by one clonefileat(2): cp would clone
 # file by file, which takes longer than starting Postgres.
@@ -318,6 +328,7 @@ once() {
 	rm -rf "$dir.$$"
 	"$@" "$dir.$$" >&2 || { rm -rf "$dir.$$"; return 1; }
 	mv -n "$dir.$$" "$dir" && rm -rf "$dir.$$" "$dir/${dir##*/}.$$"
+	find "$CACHE" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} + # of earlier versions, or made again
 }
 
 # dex_web: the folder of Dex's pages, which only its image and its source have beside the program.
@@ -327,15 +338,24 @@ dex_web() {
 }
 dex_pages() { mkdir "$2" && curl -fsSL "https://github.com/dexidp/dex/archive/refs/tags/$1.tar.gz" | tar -xzf - -C "$2" --strip-components 2 "dex-${1#v}/web"; }
 
-# native_postgres <folder> <setting...>: a throwaway Postgres of the chart's version, once it answers: a clone of a
-# database folder made once, which starts in a tenth of a second.
+# schema: the SQL of the API's schema, as its migrate has it (internal/store/store.go). Tests start from copies of a
+# database that has it: applying the migrations takes ten times as long.
+schema() {
+	local f
+	echo 'SET client_min_messages = warning; SET ROLE banda_api; CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());'
+	for f in internal/store/migrations/*.sql; do cat "$f"; printf "\n;\n\nINSERT INTO schema_migrations (name) VALUES ('%s');\n\n" "${f##*/}"; done
+}
+
+# native_postgres <folder> <setting...>: a throwaway Postgres of the chart's version with the schema in banda_schema, once
+# it answers: a clone of a database folder made once, which starts in a tenth of a second.
 native_postgres() {
 	local dir=$1 args=() s template
 	shift
-	template=$CACHE/postgres-$(postgres --version | tr -dc 0-9.)
+	template=$CACHE/postgres-$(postgres --version | tr -dc 0-9.)-$(schema | shasum | cut -c1-12)
 	once "$template" pg_template
 	clone "$template" "$dir"
 	for s in "$@" unix_socket_directories="$dir" fsync=off synchronous_commit=off full_page_writes=off max_connections=300 autovacuum_naptime=1h; do args+=(-c "$s"); done
+	[ "$(uname)" != Darwin ] || args+=(-c file_copy_method=clone) # the build for Linux can't
 	group nohup postgres -D "$dir" "${args[@]}" >"$dir.log" 2>&1 </dev/null &
 	[ -z "${E2E_PSQL:-}" ] || echo $! >>"$LOG/groups"
 	for _ in $(seq 500); do
@@ -346,14 +366,15 @@ native_postgres() {
 	cat "$dir.log"; return 1
 }
 pg_template() {
-	initdb -D "$1" -U banda -A trust --no-sync --encoding=UTF8 --locale=C --locale-provider=icu --icu-locale=en-US
-	printf "CREATE DATABASE banda;\nCREATE ROLE banda_api LOGIN;\n" | postgres --single -D "$1" postgres
+	initdb -D "$1" -U banda -A trust --no-sync --encoding=UTF8 --locale=C --locale-provider=icu --icu-locale=en-US &&
+		printf "CREATE DATABASE banda;\nCREATE ROLE banda_api LOGIN;\nCREATE DATABASE banda_schema OWNER banda_api;\n" | postgres --single -D "$1" -c exit_on_error=on postgres >/dev/null &&
+		schema | postgres --single -j -D "$1" -c exit_on_error=on banda_schema >/dev/null
 }
 # stop_postgres <folder>: at once; it takes its shared memory along, of which a Mac has 32 pieces.
 stop_postgres() { [ ! -f "$1/postmaster.pid" ] || pg_ctl stop -s -D "$1" -m immediate 2>/dev/null || true; }
 
 world_fake() {
-	export SANDBOX_IMAGE E2E_HOST E2E_PG E2E_PSQL
+	export SANDBOX_IMAGE E2E_HOST E2E_PG E2E_PSQL E2E_SCHEMA=banda_schema
 	ports
 	kubeconfig
 	ns=banda-e2e
@@ -361,7 +382,7 @@ world_fake() {
 	mkdir -p "$LOG/bin" "$LOG/pods"
 	SANDBOX_IMAGE=$(base fake 2>"$LOG/image.log") || { tail -30 "$LOG/image.log"; exit 1; }
 	arch=$($C image inspect "$SANDBOX_IMAGE" | jq -r '.[0].Architecture')
-	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -o "$LOG/bin/" ./cmd/runner ./deploy/fakekube ./deploy/fake-claude
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -buildvcs=false -o "$LOG/bin/" ./cmd/runner ./deploy/fakekube ./deploy/fake-claude
 	container() { $C run -d --rm --label "banda.dev/e2e-run=$run" --name "$@" >/dev/null; }
 	vols=(-v "$LOG/bin/runner:/usr/local/bin/runner:ro" -v "$LOG/bin/fake-claude:/usr/local/bin/claude:ro" -v "$LOG/bin/fakekube:/usr/local/bin/fakekube:ro")
 	# Its limits leave the rest of the machine to others, however many workers run.
@@ -374,7 +395,7 @@ world_fake() {
 	container "$c-dex" --network "container:$c" "${vols[@]}" -e OIDC_CLIENT_SECRET=banda-dev-secret "$(chart_image dex)" dex serve /etc/dex/config.yaml
 	container_postgres "$c-postgres" --label "banda.dev/e2e-run=$run" --network "container:$c"
 	PSQL=("$C" exec -i "$c-postgres" psql)
-	pg -c "CREATE ROLE banda_api LOGIN PASSWORD 'banda'" -c "CREATE DATABASE $db OWNER banda_api"
+	pg -c "CREATE DATABASE $db OWNER banda_api TEMPLATE $E2E_SCHEMA"
 	E2E_PG=postgres://banda:banda@localhost:$pgp E2E_PSQL="${PSQL[*]}" E2E_HOST=$(host_ip "$c")
 	until curl -sf "http://127.0.0.1:$kp/readyz" >/dev/null && curl -sf "http://localhost:$dp/dex/healthz" >/dev/null; do
 		$C logs "$c" >"$LOG/fakekube.log" 2>&1 || { cat "$LOG/fakekube.log"; exit 1; } # gone
@@ -382,24 +403,29 @@ world_fake() {
 	done
 }
 
-# container_postgres <container> [<run args>]: a throwaway Postgres of the chart's version, in memory, once it answers.
+# container_postgres <container> [<run args>]: the same in a container, in memory.
 container_postgres() {
 	$C run -d --rm --name "$@" --tmpfs /var/lib/postgresql -e POSTGRES_USER=banda -e POSTGRES_PASSWORD=banda \
 		"docker.io/library/$(chart_image postgres)" -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300 >/dev/null
 	# Over TCP: while it initializes it listens on its socket only.
 	$C exec "$1" sh -c 'until pg_isready -qh 127.0.0.1; do sleep 0.05; done'
+	local psql=("$C" exec -i "$1" psql -U banda -q -v ON_ERROR_STOP=1)
+	"${psql[@]}" -c "CREATE ROLE banda_api LOGIN PASSWORD 'banda'" -c "CREATE DATABASE banda_schema OWNER banda_api"
+	schema | "${psql[@]}" -1 -d banda_schema
 }
 
 world_kind() {
 	cluster
-	export SANDBOX_IMAGE=localhost/banda-sandbox:fake-$run E2E_HOST E2E_PG=postgres://banda:banda@localhost:5432 E2E_PSQL="${PSQL[*]}"
+	export SANDBOX_IMAGE=localhost/banda-sandbox:fake-$run E2E_HOST E2E_PG=postgres://banda:banda@localhost:5432 E2E_PSQL="${PSQL[*]}" E2E_SCHEMA=${db}_schema
 	ports
 	pgp=5432 ns=banda-e2e-$run-$$ # deleting a few hundred volumes takes minutes and nothing waits for it: hence the pid
 	image "$SANDBOX_IMAGE" fake >"$LOG/image.log" 2>&1 & local image=$!
 	e2e_start volumes deploy/dev.sh e2e-volumes
 	# The APIs connect as banda_api, as the chart's does: owner of its databases, not a superuser.
 	pg -c "DO \$\$ BEGIN CREATE ROLE banda_api LOGIN PASSWORD 'banda'; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END \$\$" \
-		-c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db OWNER banda_api"
+		-c "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "DROP DATABASE IF EXISTS $E2E_SCHEMA" -c "CREATE DATABASE $E2E_SCHEMA OWNER banda_api"
+	schema | pg -1 -d "$E2E_SCHEMA"
+	pg -c "CREATE DATABASE $db OWNER banda_api TEMPLATE $E2E_SCHEMA"
 	kc create ns "$ns" >/dev/null
 	kc label ns "$ns" "banda.dev/e2e-run=$run" >/dev/null
 	kc -n "$ns" apply -f - >/dev/null <<EOF
@@ -436,7 +462,7 @@ e2e_down() {
 }
 
 # sweep <run>: ends what a run started: its processes, its containers, and in kind, if that is up, its namespaces (also
-# its tests' own, see startApi in web/e2e/fixtures.ts), databases and image.
+# its tests' own, see startApi in web/e2e/fixtures.ts), databases and image. Its logs and programs stay.
 sweep() {
 	local dir=/tmp/banda-e2e-$1 ids world
 	world=$(cat "$dir/world" 2>/dev/null) || true
@@ -447,10 +473,13 @@ sweep() {
 		dir=$(cd "$dir" && pwd -P)
 		fakekube_env "$dir"
 		[ ! -x "$dir/bin/fakekube" ] || env -i "${fakekube_env[@]}" "$dir/bin/fakekube" reap
-		rm -rf "$dir/node" "$dir/pg" "$dir/image/opt" "$dir/image/etc" "$dir/dex" "$dir/groups" "$dir/kept" # the logs and programs stay
+		mkdir -p "$dir/old/$$"
+		mv "$dir/node" "$dir/pg" "$dir/image/opt" "$dir/image/etc" "$dir/dex" "$dir/groups" "$dir/old/$$/" 2>/dev/null || true
+		rm -f "$dir/kept"
+		discard "$dir/old"
 		return # asking Podman would start its VM
 	fi
-	rm -rf "$dir/groups" "$dir/kept" "$dir/api" "$dir/bin" # the logs stay
+	rm -f "$dir/groups" "$dir/kept"
 	# Backwards by name: Dex and Postgres are on the network of the first, which goes last.
 	ids=$($C ps -a --filter "label=banda.dev/e2e-run=$1" --format '{{.Names}}' | sort -r) || true
 	# shellcheck disable=SC2086
@@ -620,7 +649,7 @@ go_test() {
 		local dir
 		dir=$(mktemp -d)
 		# shellcheck disable=SC2064
-		trap "stop_postgres '$dir/pg'; rm -rf '$dir'" EXIT
+		trap "stop_postgres '$dir/pg'; discard '$dir'" EXIT
 		native_postgres "$dir/pg" listen_addresses=
 		export TEST_DATABASE_URL="postgres://banda@localhost/banda?host=$dir/pg"
 	elif [ -z "${TEST_DATABASE_URL:-}" ]; then
@@ -632,6 +661,8 @@ go_test() {
 		container_postgres "banda-test-$$" -p "127.0.0.1:$port:5432"
 		export TEST_DATABASE_URL=postgres://banda:banda@localhost:$port/banda
 	fi
+	# On a Mac git without /usr/bin's shim, which takes as long again to find it, each time.
+	[ "$(uname)" != Darwin ] || PATH="$(xcode-select -p)/usr/bin:$PATH"
 	go test ./... "$@"
 }
 
