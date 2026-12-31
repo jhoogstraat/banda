@@ -80,7 +80,14 @@ Without Helm, apply the new release's `banda.yaml` or your overlay on the new ch
 
 Settings, generated secrets, volumes and everyone's threads stay, and the API migrates the database when it starts. A turn that runs meanwhile is lost, as with any restart of the API, and its thread says so. There is no way back to the old release without a dump of the database, so [make one](#backups) first.
 
-**From 1.1.0** nothing else has to be done on the cluster. What people notice:
+**From 1.2.0** nothing else has to be done on the cluster, and the database stays as it is, so going back needs no dump. What people notice:
+
+- **The agent no longer reads what people say to each other** in a thread. Such messages are marked "Hidden from agent". What it was told before stays with it.
+- **An agent starts at most 10 turns in another thread** until a person posts in either.
+- **The phone app runs on Android, too.** [Publish it](development.md#the-phone-app) once the server runs the release: on 1.2.0 it would call messages hidden that the agent reads.
+- **Behind an ingress of your own**, turn off the buffering of responses, or lists and chats update late. The chart's annotations do so for nginx.
+
+**From 1.1.0** there is this, too:
 
 - **Environments start again on the new sandbox image**: running ones as soon as the API is back, paused ones when they are next used.
 - **That image has Node 26** where 1.1.0's had 20, **and no `corepack`**. A repo or setup script that needs another Node, or pnpm or yarn, names it in its mise config.
