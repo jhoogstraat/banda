@@ -354,6 +354,7 @@ func (c *change) ready(newSession bool) error {
 	}
 	c.PendingPrompt, c.PendingImages, c.PendingTeammate = "", nil, false
 	c.DeliveredSeq = c.LastSeq
+	c.RanModel, c.RanEffort = c.Model, c.Effort // also when they changed while the prompt waited
 	return c.run(p)
 }
 

@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	bandav1 "github.com/jhoogstraat/banda/gen/banda/v1"
@@ -109,7 +110,9 @@ func (s *Service) startTries(ctx context.Context, t store.Thread, by string, fir
 			started[i], events[i], err = tx.Update(ctx, next.ID, func(_ *store.Store, t *store.Thread) ([]*bandav1.Event, error) {
 				c := change{Thread: t}
 				if first != nil {
-					c.emit(by, first)
+					m := proto.CloneOf(first) // each try switches from the source's model on its own
+					m.ModelSwitch = c.modelSwitch()
+					c.emit(by, m)
 					c.DeliveredSeq = c.LastSeq + 1 // the pending prompt holds it
 				}
 				c.restart()

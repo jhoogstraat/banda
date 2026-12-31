@@ -54,6 +54,10 @@ func (s *Service) SendMessage(ctx context.Context, req *bandav1.SendMessageReque
 		// Chat between people never reaches the agent; only its proposals and
 		// posts that start a turn (or another agent's MCP note) are distinct from it.
 		m.TeamOnly = turn == thread.NoTurn && !m.Proposal && !strings.HasPrefix(by, "agent:")
+		m.ModelSwitch = nil
+		if turn == thread.Run {
+			m.ModelSwitch = c.modelSwitch()
+		}
 		if turn == thread.Request {
 			posted = c.emit(by, &bandav1.TurnRequest{Message: m})
 		} else {
@@ -102,6 +106,22 @@ func (c *change) startTurn(by string, m *bandav1.Message, teammate bool) error {
 	text, images := agentPrompt(c.OwnerID, c.names(), unseen, by, m, texts)
 	c.DeliveredSeq = c.LastSeq + int64(len(c.events))
 	return c.run(prompt{text: text, images: images, teammate: teammate})
+}
+
+// modelSwitch returns how the model and effort differ from those of the last
+// message that started a turn, for the one that has just started one, or nil. A
+// prompt that joins a running turn runs as that turn does (the runner restarts
+// claude only between turns), so the switch is left to the next one.
+func (c *change) modelSwitch() *bandav1.ModelSwitch {
+	if c.Turns > 1 {
+		return nil
+	}
+	s := &bandav1.ModelSwitch{FromModel: c.RanModel, FromEffort: c.RanEffort, ToModel: c.Model, ToEffort: c.Effort}
+	c.RanModel, c.RanEffort = c.Model, c.Effort
+	if s.FromModel == "" || s.FromModel == s.ToModel && s.FromEffort == s.ToEffort {
+		return nil
+	}
+	return s
 }
 
 // unseen are the events the agent hasn't been told of, and the text files that
@@ -187,8 +207,10 @@ func (s *Service) ResolveTurn(ctx context.Context, req *bandav1.ResolveTurnReque
 		if r == nil {
 			return thread.ErrNoRequest
 		}
-		c.emit(by, &bandav1.TurnRequestResolved{RequestSeq: seq, Approved: req.Approve, Note: strings.TrimSpace(req.Note)})
+		resolved := &bandav1.TurnRequestResolved{RequestSeq: seq, Approved: req.Approve, Note: strings.TrimSpace(req.Note)}
+		c.emit(by, resolved)
 		if req.Approve {
+			resolved.ModelSwitch = c.modelSwitch()
 			return c.startTurn(r.Actor, r.GetTurnRequest().GetMessage(), true)
 		}
 		return nil

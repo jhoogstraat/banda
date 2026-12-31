@@ -80,7 +80,11 @@ Without Helm, apply the new release's `banda.yaml` or your overlay on the new ch
 
 Settings, generated secrets, volumes and everyone's threads stay, and the API migrates the database when it starts. A turn that runs meanwhile is lost, as with any restart of the API, and its thread says so. There is no way back to the old release without a dump of the database, so [make one](#backups) first.
 
-**From 1.2.0** nothing else has to be done on the cluster, and the database stays as it is, so going back needs no dump. What people notice:
+**From 1.3.0** nothing else has to be done on the cluster. The database only gets two columns that 1.3.0 ignores, so going back to it needs no dump. What people notice:
+
+- **A message says when it is the first on another model or effort**, in a note under it such as `high → xhigh`. The phone app shows it once you [publish it](development.md#the-phone-app); until then the old one works as before.
+
+**From 1.2.0** there is this, too; going back to it needs no dump either:
 
 - **The agent no longer reads what people say to each other** in a thread. Such messages are marked "Hidden from agent" from then on. Older ones aren't, and agents can still look them up; after going back to 1.2.0 they can look up all of them.
 - **An agent starts at most 10 turns in another thread** until a person posts in either.

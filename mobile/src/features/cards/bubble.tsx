@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { router, type Href } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { clock } from '@web/chat-text.ts';
+import { clock, switchText } from '@web/chat-text.ts';
 import type { Item } from '@web/events.ts';
 import { usePeople } from '@/state/inbox';
 import { Avatar, Button, color, Column, hairline, haptic, Held, type HeldAction, Icon, radius, Row, SelectText, sheet, space, Tap, Text, touch } from '@/ui';
@@ -34,6 +34,8 @@ export function Bubble({ item, threadId, under, onDraft, onSend, sending, canSen
 	const proposal = item.kind === 'message' && item.proposal;
 	const teamOnly = item.kind === 'message' && item.teamOnly;
 	const [selecting, setSelecting] = useState(false);
+	// The model or thinking level the agent runs on from here; a teammate's request gets it with the owner's approval.
+	const switched = switchText(item.kind === 'message' ? item.modelSwitch : item.resolved?.modelSwitch);
 	const profile: Href = { pathname: '/u/[id]', params: { id: item.actor } };
 
 	const actions: HeldAction[] = [];
@@ -72,11 +74,17 @@ export function Bubble({ item, threadId, under, onDraft, onSend, sending, canSen
 					{onSend && <Button title="Send" icon="paperplane" look="filled" small busy={sending} disabled={!canSend} onPress={onSend} accessibilityHint="Send it to the agent as it is, as your own message" />}
 				</Row>
 			)}
-			{(mine || !!under) && (
+			{(mine || !!under || !!switched) && (
 				<Row>
 					{mine && teamOnly && <Hidden />}
-					<Text kind="foot" tone="muted" shrink style={mine && styles.end}>
-						{[mine && clock(item.time), under].filter(Boolean).join(' · ')}
+					<Text
+						kind="foot"
+						tone="muted"
+						shrink
+						style={mine && styles.end}
+						accessibilityLabel={switched ? [mine && clock(item.time), under, `Agent settings changed: ${switched}`].filter(Boolean).join(', ') : undefined}
+					>
+						{[mine && clock(item.time), under, switched].filter(Boolean).join(' · ')}
 					</Text>
 				</Row>
 			)}

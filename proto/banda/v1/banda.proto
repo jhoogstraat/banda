@@ -529,6 +529,17 @@ message Message {
   // between people that started no turn (chat mode, a teammate's note, or a
   // review note without @agent). The agent never sees it.
   bool team_only = 8;
+  // Set by the API when the post is stored, whatever a client sends: this
+  // message started the first turn on another model or effort.
+  ModelSwitch model_switch = 9;
+}
+
+// Another model, effort or both than the agent ran on before. All four are set.
+message ModelSwitch {
+  string from_model = 1;
+  string from_effort = 2;
+  string to_model = 3;
+  string to_effort = 4;
 }
 
 message ReviewComment {
@@ -564,6 +575,8 @@ message TurnRequestResolved {
   int64 request_seq = 1;
   bool approved = 2;
   string note = 3;
+  // As in Message, for the turn an approval started.
+  ModelSwitch model_switch = 4;
 }
 
 // In a parent thread: a sub-thread was spawned (status STARTING), finished a

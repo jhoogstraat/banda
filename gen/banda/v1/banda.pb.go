@@ -2696,7 +2696,10 @@ type Message struct {
 	// Set by the API when the post is stored, whatever a client sends: a message
 	// between people that started no turn (chat mode, a teammate's note, or a
 	// review note without @agent). The agent never sees it.
-	TeamOnly      bool `protobuf:"varint,8,opt,name=team_only,json=teamOnly,proto3" json:"team_only,omitempty"`
+	TeamOnly bool `protobuf:"varint,8,opt,name=team_only,json=teamOnly,proto3" json:"team_only,omitempty"`
+	// Set by the API when the post is stored, whatever a client sends: this
+	// message started the first turn on another model or effort.
+	ModelSwitch   *ModelSwitch `protobuf:"bytes,9,opt,name=model_switch,json=modelSwitch,proto3" json:"model_switch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2780,6 +2783,82 @@ func (x *Message) GetTeamOnly() bool {
 	return false
 }
 
+func (x *Message) GetModelSwitch() *ModelSwitch {
+	if x != nil {
+		return x.ModelSwitch
+	}
+	return nil
+}
+
+// Another model, effort or both than the agent ran on before. All four are set.
+type ModelSwitch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	FromModel     string                 `protobuf:"bytes,1,opt,name=from_model,json=fromModel,proto3" json:"from_model,omitempty"`
+	FromEffort    string                 `protobuf:"bytes,2,opt,name=from_effort,json=fromEffort,proto3" json:"from_effort,omitempty"`
+	ToModel       string                 `protobuf:"bytes,3,opt,name=to_model,json=toModel,proto3" json:"to_model,omitempty"`
+	ToEffort      string                 `protobuf:"bytes,4,opt,name=to_effort,json=toEffort,proto3" json:"to_effort,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModelSwitch) Reset() {
+	*x = ModelSwitch{}
+	mi := &file_banda_v1_banda_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelSwitch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelSwitch) ProtoMessage() {}
+
+func (x *ModelSwitch) ProtoReflect() protoreflect.Message {
+	mi := &file_banda_v1_banda_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelSwitch.ProtoReflect.Descriptor instead.
+func (*ModelSwitch) Descriptor() ([]byte, []int) {
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ModelSwitch) GetFromModel() string {
+	if x != nil {
+		return x.FromModel
+	}
+	return ""
+}
+
+func (x *ModelSwitch) GetFromEffort() string {
+	if x != nil {
+		return x.FromEffort
+	}
+	return ""
+}
+
+func (x *ModelSwitch) GetToModel() string {
+	if x != nil {
+		return x.ToModel
+	}
+	return ""
+}
+
+func (x *ModelSwitch) GetToEffort() string {
+	if x != nil {
+		return x.ToEffort
+	}
+	return ""
+}
+
 type ReviewComment struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Path  string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
@@ -2797,7 +2876,7 @@ type ReviewComment struct {
 
 func (x *ReviewComment) Reset() {
 	*x = ReviewComment{}
-	mi := &file_banda_v1_banda_proto_msgTypes[15]
+	mi := &file_banda_v1_banda_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2809,7 +2888,7 @@ func (x *ReviewComment) String() string {
 func (*ReviewComment) ProtoMessage() {}
 
 func (x *ReviewComment) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[15]
+	mi := &file_banda_v1_banda_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2822,7 +2901,7 @@ func (x *ReviewComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviewComment.ProtoReflect.Descriptor instead.
 func (*ReviewComment) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{15}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ReviewComment) GetPath() string {
@@ -2882,7 +2961,7 @@ type Attachment struct {
 
 func (x *Attachment) Reset() {
 	*x = Attachment{}
-	mi := &file_banda_v1_banda_proto_msgTypes[16]
+	mi := &file_banda_v1_banda_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2894,7 +2973,7 @@ func (x *Attachment) String() string {
 func (*Attachment) ProtoMessage() {}
 
 func (x *Attachment) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[16]
+	mi := &file_banda_v1_banda_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2907,7 +2986,7 @@ func (x *Attachment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attachment.ProtoReflect.Descriptor instead.
 func (*Attachment) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{16}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Attachment) GetId() string {
@@ -2949,7 +3028,7 @@ type TurnRequest struct {
 
 func (x *TurnRequest) Reset() {
 	*x = TurnRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[17]
+	mi := &file_banda_v1_banda_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2961,7 +3040,7 @@ func (x *TurnRequest) String() string {
 func (*TurnRequest) ProtoMessage() {}
 
 func (x *TurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[17]
+	mi := &file_banda_v1_banda_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2974,7 +3053,7 @@ func (x *TurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnRequest.ProtoReflect.Descriptor instead.
 func (*TurnRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{17}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *TurnRequest) GetMessage() *Message {
@@ -2986,17 +3065,19 @@ func (x *TurnRequest) GetMessage() *Message {
 
 // The owner approved or declined the TurnRequest event at request_seq.
 type TurnRequestResolved struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RequestSeq    int64                  `protobuf:"varint,1,opt,name=request_seq,json=requestSeq,proto3" json:"request_seq,omitempty"`
-	Approved      bool                   `protobuf:"varint,2,opt,name=approved,proto3" json:"approved,omitempty"`
-	Note          string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	RequestSeq int64                  `protobuf:"varint,1,opt,name=request_seq,json=requestSeq,proto3" json:"request_seq,omitempty"`
+	Approved   bool                   `protobuf:"varint,2,opt,name=approved,proto3" json:"approved,omitempty"`
+	Note       string                 `protobuf:"bytes,3,opt,name=note,proto3" json:"note,omitempty"`
+	// As in Message, for the turn an approval started.
+	ModelSwitch   *ModelSwitch `protobuf:"bytes,4,opt,name=model_switch,json=modelSwitch,proto3" json:"model_switch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TurnRequestResolved) Reset() {
 	*x = TurnRequestResolved{}
-	mi := &file_banda_v1_banda_proto_msgTypes[18]
+	mi := &file_banda_v1_banda_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3008,7 +3089,7 @@ func (x *TurnRequestResolved) String() string {
 func (*TurnRequestResolved) ProtoMessage() {}
 
 func (x *TurnRequestResolved) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[18]
+	mi := &file_banda_v1_banda_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3021,7 +3102,7 @@ func (x *TurnRequestResolved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnRequestResolved.ProtoReflect.Descriptor instead.
 func (*TurnRequestResolved) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{18}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TurnRequestResolved) GetRequestSeq() int64 {
@@ -3045,6 +3126,13 @@ func (x *TurnRequestResolved) GetNote() string {
 	return ""
 }
 
+func (x *TurnRequestResolved) GetModelSwitch() *ModelSwitch {
+	if x != nil {
+		return x.ModelSwitch
+	}
+	return nil
+}
+
 // In a parent thread: a sub-thread was spawned (status STARTING), finished a
 // turn (AWAITING_INPUT, text is the first line of its last agent text) or
 // failed (ERRORED, text is why).
@@ -3060,7 +3148,7 @@ type LineageUpdate struct {
 
 func (x *LineageUpdate) Reset() {
 	*x = LineageUpdate{}
-	mi := &file_banda_v1_banda_proto_msgTypes[19]
+	mi := &file_banda_v1_banda_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3072,7 +3160,7 @@ func (x *LineageUpdate) String() string {
 func (*LineageUpdate) ProtoMessage() {}
 
 func (x *LineageUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[19]
+	mi := &file_banda_v1_banda_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3085,7 +3173,7 @@ func (x *LineageUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LineageUpdate.ProtoReflect.Descriptor instead.
 func (*LineageUpdate) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{19}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *LineageUpdate) GetThreadId() string {
@@ -3125,7 +3213,7 @@ type AgentText struct {
 
 func (x *AgentText) Reset() {
 	*x = AgentText{}
-	mi := &file_banda_v1_banda_proto_msgTypes[20]
+	mi := &file_banda_v1_banda_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3137,7 +3225,7 @@ func (x *AgentText) String() string {
 func (*AgentText) ProtoMessage() {}
 
 func (x *AgentText) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[20]
+	mi := &file_banda_v1_banda_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3150,7 +3238,7 @@ func (x *AgentText) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentText.ProtoReflect.Descriptor instead.
 func (*AgentText) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{20}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *AgentText) GetText() string {
@@ -3169,7 +3257,7 @@ type AgentTextDelta struct {
 
 func (x *AgentTextDelta) Reset() {
 	*x = AgentTextDelta{}
-	mi := &file_banda_v1_banda_proto_msgTypes[21]
+	mi := &file_banda_v1_banda_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3181,7 +3269,7 @@ func (x *AgentTextDelta) String() string {
 func (*AgentTextDelta) ProtoMessage() {}
 
 func (x *AgentTextDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[21]
+	mi := &file_banda_v1_banda_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3194,7 +3282,7 @@ func (x *AgentTextDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentTextDelta.ProtoReflect.Descriptor instead.
 func (*AgentTextDelta) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{21}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AgentTextDelta) GetText() string {
@@ -3213,7 +3301,7 @@ type AgentThinking struct {
 
 func (x *AgentThinking) Reset() {
 	*x = AgentThinking{}
-	mi := &file_banda_v1_banda_proto_msgTypes[22]
+	mi := &file_banda_v1_banda_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3225,7 +3313,7 @@ func (x *AgentThinking) String() string {
 func (*AgentThinking) ProtoMessage() {}
 
 func (x *AgentThinking) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[22]
+	mi := &file_banda_v1_banda_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3238,7 +3326,7 @@ func (x *AgentThinking) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentThinking.ProtoReflect.Descriptor instead.
 func (*AgentThinking) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{22}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AgentThinking) GetText() string {
@@ -3261,7 +3349,7 @@ type ToolCall struct {
 
 func (x *ToolCall) Reset() {
 	*x = ToolCall{}
-	mi := &file_banda_v1_banda_proto_msgTypes[23]
+	mi := &file_banda_v1_banda_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3273,7 +3361,7 @@ func (x *ToolCall) String() string {
 func (*ToolCall) ProtoMessage() {}
 
 func (x *ToolCall) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[23]
+	mi := &file_banda_v1_banda_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3286,7 +3374,7 @@ func (x *ToolCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCall.ProtoReflect.Descriptor instead.
 func (*ToolCall) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{23}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ToolCall) GetId() string {
@@ -3328,7 +3416,7 @@ type ToolResult struct {
 
 func (x *ToolResult) Reset() {
 	*x = ToolResult{}
-	mi := &file_banda_v1_banda_proto_msgTypes[24]
+	mi := &file_banda_v1_banda_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3340,7 +3428,7 @@ func (x *ToolResult) String() string {
 func (*ToolResult) ProtoMessage() {}
 
 func (x *ToolResult) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[24]
+	mi := &file_banda_v1_banda_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3353,7 +3441,7 @@ func (x *ToolResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResult.ProtoReflect.Descriptor instead.
 func (*ToolResult) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{24}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ToolResult) GetToolCallId() string {
@@ -3393,7 +3481,7 @@ type TurnEnded struct {
 
 func (x *TurnEnded) Reset() {
 	*x = TurnEnded{}
-	mi := &file_banda_v1_banda_proto_msgTypes[25]
+	mi := &file_banda_v1_banda_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3405,7 +3493,7 @@ func (x *TurnEnded) String() string {
 func (*TurnEnded) ProtoMessage() {}
 
 func (x *TurnEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[25]
+	mi := &file_banda_v1_banda_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3418,7 +3506,7 @@ func (x *TurnEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnEnded.ProtoReflect.Descriptor instead.
 func (*TurnEnded) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{25}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TurnEnded) GetIsError() bool {
@@ -3473,7 +3561,7 @@ type StatusChanged struct {
 
 func (x *StatusChanged) Reset() {
 	*x = StatusChanged{}
-	mi := &file_banda_v1_banda_proto_msgTypes[26]
+	mi := &file_banda_v1_banda_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3485,7 +3573,7 @@ func (x *StatusChanged) String() string {
 func (*StatusChanged) ProtoMessage() {}
 
 func (x *StatusChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[26]
+	mi := &file_banda_v1_banda_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3498,7 +3586,7 @@ func (x *StatusChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusChanged.ProtoReflect.Descriptor instead.
 func (*StatusChanged) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{26}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *StatusChanged) GetStatus() Status {
@@ -3529,7 +3617,7 @@ type ModeChanged struct {
 
 func (x *ModeChanged) Reset() {
 	*x = ModeChanged{}
-	mi := &file_banda_v1_banda_proto_msgTypes[27]
+	mi := &file_banda_v1_banda_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3541,7 +3629,7 @@ func (x *ModeChanged) String() string {
 func (*ModeChanged) ProtoMessage() {}
 
 func (x *ModeChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[27]
+	mi := &file_banda_v1_banda_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3554,7 +3642,7 @@ func (x *ModeChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ModeChanged.ProtoReflect.Descriptor instead.
 func (*ModeChanged) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{27}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ModeChanged) GetMode() Mode {
@@ -3581,7 +3669,7 @@ type Notice struct {
 
 func (x *Notice) Reset() {
 	*x = Notice{}
-	mi := &file_banda_v1_banda_proto_msgTypes[28]
+	mi := &file_banda_v1_banda_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3593,7 +3681,7 @@ func (x *Notice) String() string {
 func (*Notice) ProtoMessage() {}
 
 func (x *Notice) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[28]
+	mi := &file_banda_v1_banda_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3606,7 +3694,7 @@ func (x *Notice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Notice.ProtoReflect.Descriptor instead.
 func (*Notice) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{28}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Notice) GetText() string {
@@ -3632,7 +3720,7 @@ type SetupStep struct {
 
 func (x *SetupStep) Reset() {
 	*x = SetupStep{}
-	mi := &file_banda_v1_banda_proto_msgTypes[29]
+	mi := &file_banda_v1_banda_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3644,7 +3732,7 @@ func (x *SetupStep) String() string {
 func (*SetupStep) ProtoMessage() {}
 
 func (x *SetupStep) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[29]
+	mi := &file_banda_v1_banda_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3657,7 +3745,7 @@ func (x *SetupStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetupStep.ProtoReflect.Descriptor instead.
 func (*SetupStep) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{29}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SetupStep) GetId() string {
@@ -3711,7 +3799,7 @@ type CreateThreadsRequest struct {
 
 func (x *CreateThreadsRequest) Reset() {
 	*x = CreateThreadsRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[30]
+	mi := &file_banda_v1_banda_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3723,7 +3811,7 @@ func (x *CreateThreadsRequest) String() string {
 func (*CreateThreadsRequest) ProtoMessage() {}
 
 func (x *CreateThreadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[30]
+	mi := &file_banda_v1_banda_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3736,7 +3824,7 @@ func (x *CreateThreadsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateThreadsRequest.ProtoReflect.Descriptor instead.
 func (*CreateThreadsRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{30}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CreateThreadsRequest) GetRepoUrl() string {
@@ -3812,7 +3900,7 @@ type ListThreadsRequest struct {
 
 func (x *ListThreadsRequest) Reset() {
 	*x = ListThreadsRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[31]
+	mi := &file_banda_v1_banda_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3824,7 +3912,7 @@ func (x *ListThreadsRequest) String() string {
 func (*ListThreadsRequest) ProtoMessage() {}
 
 func (x *ListThreadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[31]
+	mi := &file_banda_v1_banda_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3837,7 +3925,7 @@ func (x *ListThreadsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListThreadsRequest.ProtoReflect.Descriptor instead.
 func (*ListThreadsRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{31}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListThreadsRequest) GetOwnerId() string {
@@ -3878,7 +3966,7 @@ type SendMessageRequest struct {
 
 func (x *SendMessageRequest) Reset() {
 	*x = SendMessageRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[32]
+	mi := &file_banda_v1_banda_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3890,7 +3978,7 @@ func (x *SendMessageRequest) String() string {
 func (*SendMessageRequest) ProtoMessage() {}
 
 func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[32]
+	mi := &file_banda_v1_banda_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3903,7 +3991,7 @@ func (x *SendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendMessageRequest.ProtoReflect.Descriptor instead.
 func (*SendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{32}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SendMessageRequest) GetThreadId() string {
@@ -3935,7 +4023,7 @@ type AgentSettings struct {
 
 func (x *AgentSettings) Reset() {
 	*x = AgentSettings{}
-	mi := &file_banda_v1_banda_proto_msgTypes[33]
+	mi := &file_banda_v1_banda_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3947,7 +4035,7 @@ func (x *AgentSettings) String() string {
 func (*AgentSettings) ProtoMessage() {}
 
 func (x *AgentSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[33]
+	mi := &file_banda_v1_banda_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3960,7 +4048,7 @@ func (x *AgentSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSettings.ProtoReflect.Descriptor instead.
 func (*AgentSettings) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{33}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *AgentSettings) GetModel() string {
@@ -4014,7 +4102,7 @@ type UpdateThreadRequest struct {
 
 func (x *UpdateThreadRequest) Reset() {
 	*x = UpdateThreadRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[34]
+	mi := &file_banda_v1_banda_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4026,7 +4114,7 @@ func (x *UpdateThreadRequest) String() string {
 func (*UpdateThreadRequest) ProtoMessage() {}
 
 func (x *UpdateThreadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[34]
+	mi := &file_banda_v1_banda_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4039,7 +4127,7 @@ func (x *UpdateThreadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateThreadRequest.ProtoReflect.Descriptor instead.
 func (*UpdateThreadRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{34}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *UpdateThreadRequest) GetThreadId() string {
@@ -4118,7 +4206,7 @@ type ResolveTurnRequest struct {
 
 func (x *ResolveTurnRequest) Reset() {
 	*x = ResolveTurnRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[35]
+	mi := &file_banda_v1_banda_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4130,7 +4218,7 @@ func (x *ResolveTurnRequest) String() string {
 func (*ResolveTurnRequest) ProtoMessage() {}
 
 func (x *ResolveTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[35]
+	mi := &file_banda_v1_banda_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4143,7 +4231,7 @@ func (x *ResolveTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveTurnRequest.ProtoReflect.Descriptor instead.
 func (*ResolveTurnRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{35}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ResolveTurnRequest) GetThreadId() string {
@@ -4186,7 +4274,7 @@ type HandoffOfferRequest struct {
 
 func (x *HandoffOfferRequest) Reset() {
 	*x = HandoffOfferRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[36]
+	mi := &file_banda_v1_banda_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4198,7 +4286,7 @@ func (x *HandoffOfferRequest) String() string {
 func (*HandoffOfferRequest) ProtoMessage() {}
 
 func (x *HandoffOfferRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[36]
+	mi := &file_banda_v1_banda_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4211,7 +4299,7 @@ func (x *HandoffOfferRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffOfferRequest.ProtoReflect.Descriptor instead.
 func (*HandoffOfferRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{36}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *HandoffOfferRequest) GetThreadId() string {
@@ -4245,7 +4333,7 @@ type HandoffAnswerRequest struct {
 
 func (x *HandoffAnswerRequest) Reset() {
 	*x = HandoffAnswerRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[37]
+	mi := &file_banda_v1_banda_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4257,7 +4345,7 @@ func (x *HandoffAnswerRequest) String() string {
 func (*HandoffAnswerRequest) ProtoMessage() {}
 
 func (x *HandoffAnswerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[37]
+	mi := &file_banda_v1_banda_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4270,7 +4358,7 @@ func (x *HandoffAnswerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffAnswerRequest.ProtoReflect.Descriptor instead.
 func (*HandoffAnswerRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{37}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *HandoffAnswerRequest) GetThreadId() string {
@@ -4302,7 +4390,7 @@ type SetViewRequest struct {
 
 func (x *SetViewRequest) Reset() {
 	*x = SetViewRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[38]
+	mi := &file_banda_v1_banda_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4314,7 +4402,7 @@ func (x *SetViewRequest) String() string {
 func (*SetViewRequest) ProtoMessage() {}
 
 func (x *SetViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[38]
+	mi := &file_banda_v1_banda_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4327,7 +4415,7 @@ func (x *SetViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetViewRequest.ProtoReflect.Descriptor instead.
 func (*SetViewRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{38}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *SetViewRequest) GetThreadId() string {
@@ -4373,7 +4461,7 @@ type AutoPush struct {
 
 func (x *AutoPush) Reset() {
 	*x = AutoPush{}
-	mi := &file_banda_v1_banda_proto_msgTypes[39]
+	mi := &file_banda_v1_banda_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4385,7 +4473,7 @@ func (x *AutoPush) String() string {
 func (*AutoPush) ProtoMessage() {}
 
 func (x *AutoPush) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[39]
+	mi := &file_banda_v1_banda_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4398,7 +4486,7 @@ func (x *AutoPush) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutoPush.ProtoReflect.Descriptor instead.
 func (*AutoPush) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{39}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AutoPush) GetState() AutoPushState {
@@ -4435,7 +4523,7 @@ type TerminalTarget struct {
 
 func (x *TerminalTarget) Reset() {
 	*x = TerminalTarget{}
-	mi := &file_banda_v1_banda_proto_msgTypes[40]
+	mi := &file_banda_v1_banda_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4447,7 +4535,7 @@ func (x *TerminalTarget) String() string {
 func (*TerminalTarget) ProtoMessage() {}
 
 func (x *TerminalTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[40]
+	mi := &file_banda_v1_banda_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4460,7 +4548,7 @@ func (x *TerminalTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalTarget.ProtoReflect.Descriptor instead.
 func (*TerminalTarget) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{40}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *TerminalTarget) GetKind() isTerminalTarget_Kind {
@@ -4521,7 +4609,7 @@ type OpenTerminalRequest struct {
 
 func (x *OpenTerminalRequest) Reset() {
 	*x = OpenTerminalRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[41]
+	mi := &file_banda_v1_banda_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4533,7 +4621,7 @@ func (x *OpenTerminalRequest) String() string {
 func (*OpenTerminalRequest) ProtoMessage() {}
 
 func (x *OpenTerminalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[41]
+	mi := &file_banda_v1_banda_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4546,7 +4634,7 @@ func (x *OpenTerminalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenTerminalRequest.ProtoReflect.Descriptor instead.
 func (*OpenTerminalRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{41}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *OpenTerminalRequest) GetTarget() *TerminalTarget {
@@ -4587,7 +4675,7 @@ type WriteTerminalRequest struct {
 
 func (x *WriteTerminalRequest) Reset() {
 	*x = WriteTerminalRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[42]
+	mi := &file_banda_v1_banda_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4599,7 +4687,7 @@ func (x *WriteTerminalRequest) String() string {
 func (*WriteTerminalRequest) ProtoMessage() {}
 
 func (x *WriteTerminalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[42]
+	mi := &file_banda_v1_banda_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4612,7 +4700,7 @@ func (x *WriteTerminalRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WriteTerminalRequest.ProtoReflect.Descriptor instead.
 func (*WriteTerminalRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{42}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *WriteTerminalRequest) GetTarget() *TerminalTarget {
@@ -4640,7 +4728,7 @@ type ListFilesResponse struct {
 
 func (x *ListFilesResponse) Reset() {
 	*x = ListFilesResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[43]
+	mi := &file_banda_v1_banda_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4652,7 +4740,7 @@ func (x *ListFilesResponse) String() string {
 func (*ListFilesResponse) ProtoMessage() {}
 
 func (x *ListFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[43]
+	mi := &file_banda_v1_banda_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4665,7 +4753,7 @@ func (x *ListFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFilesResponse.ProtoReflect.Descriptor instead.
 func (*ListFilesResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{43}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListFilesResponse) GetPaths() []string {
@@ -4693,7 +4781,7 @@ type ReadFileRequest struct {
 
 func (x *ReadFileRequest) Reset() {
 	*x = ReadFileRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[44]
+	mi := &file_banda_v1_banda_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4705,7 +4793,7 @@ func (x *ReadFileRequest) String() string {
 func (*ReadFileRequest) ProtoMessage() {}
 
 func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[44]
+	mi := &file_banda_v1_banda_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4718,7 +4806,7 @@ func (x *ReadFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileRequest.ProtoReflect.Descriptor instead.
 func (*ReadFileRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{44}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ReadFileRequest) GetThreadId() string {
@@ -4748,7 +4836,7 @@ type ReadFileResponse struct {
 
 func (x *ReadFileResponse) Reset() {
 	*x = ReadFileResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[45]
+	mi := &file_banda_v1_banda_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4760,7 +4848,7 @@ func (x *ReadFileResponse) String() string {
 func (*ReadFileResponse) ProtoMessage() {}
 
 func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[45]
+	mi := &file_banda_v1_banda_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4773,7 +4861,7 @@ func (x *ReadFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadFileResponse.ProtoReflect.Descriptor instead.
 func (*ReadFileResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{45}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ReadFileResponse) GetContent() string {
@@ -4808,7 +4896,7 @@ type PreviewPort struct {
 
 func (x *PreviewPort) Reset() {
 	*x = PreviewPort{}
-	mi := &file_banda_v1_banda_proto_msgTypes[46]
+	mi := &file_banda_v1_banda_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4820,7 +4908,7 @@ func (x *PreviewPort) String() string {
 func (*PreviewPort) ProtoMessage() {}
 
 func (x *PreviewPort) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[46]
+	mi := &file_banda_v1_banda_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4833,7 +4921,7 @@ func (x *PreviewPort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewPort.ProtoReflect.Descriptor instead.
 func (*PreviewPort) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{46}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *PreviewPort) GetPort() uint32 {
@@ -4862,7 +4950,7 @@ type PreviewOpenRequest struct {
 
 func (x *PreviewOpenRequest) Reset() {
 	*x = PreviewOpenRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[47]
+	mi := &file_banda_v1_banda_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4874,7 +4962,7 @@ func (x *PreviewOpenRequest) String() string {
 func (*PreviewOpenRequest) ProtoMessage() {}
 
 func (x *PreviewOpenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[47]
+	mi := &file_banda_v1_banda_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4887,7 +4975,7 @@ func (x *PreviewOpenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewOpenRequest.ProtoReflect.Descriptor instead.
 func (*PreviewOpenRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{47}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *PreviewOpenRequest) GetThreadId() string {
@@ -4920,7 +5008,7 @@ type PreviewOpenResponse struct {
 
 func (x *PreviewOpenResponse) Reset() {
 	*x = PreviewOpenResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[48]
+	mi := &file_banda_v1_banda_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4932,7 +5020,7 @@ func (x *PreviewOpenResponse) String() string {
 func (*PreviewOpenResponse) ProtoMessage() {}
 
 func (x *PreviewOpenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[48]
+	mi := &file_banda_v1_banda_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4945,7 +5033,7 @@ func (x *PreviewOpenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewOpenResponse.ProtoReflect.Descriptor instead.
 func (*PreviewOpenResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{48}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *PreviewOpenResponse) GetUrl() string {
@@ -4971,7 +5059,7 @@ type MeResponse struct {
 
 func (x *MeResponse) Reset() {
 	*x = MeResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[49]
+	mi := &file_banda_v1_banda_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4983,7 +5071,7 @@ func (x *MeResponse) String() string {
 func (*MeResponse) ProtoMessage() {}
 
 func (x *MeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[49]
+	mi := &file_banda_v1_banda_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4996,7 +5084,7 @@ func (x *MeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeResponse.ProtoReflect.Descriptor instead.
 func (*MeResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{49}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *MeResponse) GetUser() *User {
@@ -5041,7 +5129,7 @@ type AppAuthorizeRequest struct {
 
 func (x *AppAuthorizeRequest) Reset() {
 	*x = AppAuthorizeRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[50]
+	mi := &file_banda_v1_banda_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5053,7 +5141,7 @@ func (x *AppAuthorizeRequest) String() string {
 func (*AppAuthorizeRequest) ProtoMessage() {}
 
 func (x *AppAuthorizeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[50]
+	mi := &file_banda_v1_banda_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5066,7 +5154,7 @@ func (x *AppAuthorizeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppAuthorizeRequest.ProtoReflect.Descriptor instead.
 func (*AppAuthorizeRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{50}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *AppAuthorizeRequest) GetChallenge() string {
@@ -5100,7 +5188,7 @@ type AppAuthorizeResponse struct {
 
 func (x *AppAuthorizeResponse) Reset() {
 	*x = AppAuthorizeResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[51]
+	mi := &file_banda_v1_banda_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5112,7 +5200,7 @@ func (x *AppAuthorizeResponse) String() string {
 func (*AppAuthorizeResponse) ProtoMessage() {}
 
 func (x *AppAuthorizeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[51]
+	mi := &file_banda_v1_banda_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5125,7 +5213,7 @@ func (x *AppAuthorizeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppAuthorizeResponse.ProtoReflect.Descriptor instead.
 func (*AppAuthorizeResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{51}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *AppAuthorizeResponse) GetUrl() string {
@@ -5150,7 +5238,7 @@ type AppSession struct {
 
 func (x *AppSession) Reset() {
 	*x = AppSession{}
-	mi := &file_banda_v1_banda_proto_msgTypes[52]
+	mi := &file_banda_v1_banda_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5162,7 +5250,7 @@ func (x *AppSession) String() string {
 func (*AppSession) ProtoMessage() {}
 
 func (x *AppSession) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[52]
+	mi := &file_banda_v1_banda_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5175,7 +5263,7 @@ func (x *AppSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppSession.ProtoReflect.Descriptor instead.
 func (*AppSession) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{52}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *AppSession) GetId() string {
@@ -5222,7 +5310,7 @@ type ListAppSessionsResponse struct {
 
 func (x *ListAppSessionsResponse) Reset() {
 	*x = ListAppSessionsResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[53]
+	mi := &file_banda_v1_banda_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5234,7 +5322,7 @@ func (x *ListAppSessionsResponse) String() string {
 func (*ListAppSessionsResponse) ProtoMessage() {}
 
 func (x *ListAppSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[53]
+	mi := &file_banda_v1_banda_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5247,7 +5335,7 @@ func (x *ListAppSessionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppSessionsResponse.ProtoReflect.Descriptor instead.
 func (*ListAppSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{53}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListAppSessionsResponse) GetSessions() []*AppSession {
@@ -5266,7 +5354,7 @@ type RevokeAppSessionRequest struct {
 
 func (x *RevokeAppSessionRequest) Reset() {
 	*x = RevokeAppSessionRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[54]
+	mi := &file_banda_v1_banda_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5278,7 +5366,7 @@ func (x *RevokeAppSessionRequest) String() string {
 func (*RevokeAppSessionRequest) ProtoMessage() {}
 
 func (x *RevokeAppSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[54]
+	mi := &file_banda_v1_banda_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5291,7 +5379,7 @@ func (x *RevokeAppSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAppSessionRequest.ProtoReflect.Descriptor instead.
 func (*RevokeAppSessionRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{54}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *RevokeAppSessionRequest) GetId() string {
@@ -5317,7 +5405,7 @@ type HarnessAccount struct {
 
 func (x *HarnessAccount) Reset() {
 	*x = HarnessAccount{}
-	mi := &file_banda_v1_banda_proto_msgTypes[55]
+	mi := &file_banda_v1_banda_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5329,7 +5417,7 @@ func (x *HarnessAccount) String() string {
 func (*HarnessAccount) ProtoMessage() {}
 
 func (x *HarnessAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[55]
+	mi := &file_banda_v1_banda_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5342,7 +5430,7 @@ func (x *HarnessAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HarnessAccount.ProtoReflect.Descriptor instead.
 func (*HarnessAccount) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{55}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *HarnessAccount) GetHarness() string {
@@ -5399,7 +5487,7 @@ type SecretInfo struct {
 
 func (x *SecretInfo) Reset() {
 	*x = SecretInfo{}
-	mi := &file_banda_v1_banda_proto_msgTypes[56]
+	mi := &file_banda_v1_banda_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5411,7 +5499,7 @@ func (x *SecretInfo) String() string {
 func (*SecretInfo) ProtoMessage() {}
 
 func (x *SecretInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[56]
+	mi := &file_banda_v1_banda_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5424,7 +5512,7 @@ func (x *SecretInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretInfo.ProtoReflect.Descriptor instead.
 func (*SecretInfo) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{56}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *SecretInfo) GetName() string {
@@ -5461,7 +5549,7 @@ type GetSettingsResponse struct {
 
 func (x *GetSettingsResponse) Reset() {
 	*x = GetSettingsResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[57]
+	mi := &file_banda_v1_banda_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5473,7 +5561,7 @@ func (x *GetSettingsResponse) String() string {
 func (*GetSettingsResponse) ProtoMessage() {}
 
 func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[57]
+	mi := &file_banda_v1_banda_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5486,7 +5574,7 @@ func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{57}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *GetSettingsResponse) GetAccounts() []*HarnessAccount {
@@ -5536,7 +5624,7 @@ type SetAuthMethodRequest struct {
 
 func (x *SetAuthMethodRequest) Reset() {
 	*x = SetAuthMethodRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[58]
+	mi := &file_banda_v1_banda_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5548,7 +5636,7 @@ func (x *SetAuthMethodRequest) String() string {
 func (*SetAuthMethodRequest) ProtoMessage() {}
 
 func (x *SetAuthMethodRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[58]
+	mi := &file_banda_v1_banda_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5561,7 +5649,7 @@ func (x *SetAuthMethodRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAuthMethodRequest.ProtoReflect.Descriptor instead.
 func (*SetAuthMethodRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{58}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *SetAuthMethodRequest) GetHarness() string {
@@ -5597,7 +5685,7 @@ type SetSecretRequest struct {
 
 func (x *SetSecretRequest) Reset() {
 	*x = SetSecretRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[59]
+	mi := &file_banda_v1_banda_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5609,7 +5697,7 @@ func (x *SetSecretRequest) String() string {
 func (*SetSecretRequest) ProtoMessage() {}
 
 func (x *SetSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[59]
+	mi := &file_banda_v1_banda_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5622,7 +5710,7 @@ func (x *SetSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSecretRequest.ProtoReflect.Descriptor instead.
 func (*SetSecretRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{59}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *SetSecretRequest) GetName() string {
@@ -5656,7 +5744,7 @@ type DeleteSecretRequest struct {
 
 func (x *DeleteSecretRequest) Reset() {
 	*x = DeleteSecretRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[60]
+	mi := &file_banda_v1_banda_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5668,7 +5756,7 @@ func (x *DeleteSecretRequest) String() string {
 func (*DeleteSecretRequest) ProtoMessage() {}
 
 func (x *DeleteSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[60]
+	mi := &file_banda_v1_banda_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5681,7 +5769,7 @@ func (x *DeleteSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSecretRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSecretRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{60}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *DeleteSecretRequest) GetName() string {
@@ -5712,7 +5800,7 @@ type TeamActivity struct {
 
 func (x *TeamActivity) Reset() {
 	*x = TeamActivity{}
-	mi := &file_banda_v1_banda_proto_msgTypes[61]
+	mi := &file_banda_v1_banda_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5724,7 +5812,7 @@ func (x *TeamActivity) String() string {
 func (*TeamActivity) ProtoMessage() {}
 
 func (x *TeamActivity) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[61]
+	mi := &file_banda_v1_banda_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5737,7 +5825,7 @@ func (x *TeamActivity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TeamActivity.ProtoReflect.Descriptor instead.
 func (*TeamActivity) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{61}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *TeamActivity) GetActor() string {
@@ -5782,7 +5870,7 @@ type BriefResponse struct {
 
 func (x *BriefResponse) Reset() {
 	*x = BriefResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[62]
+	mi := &file_banda_v1_banda_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5794,7 +5882,7 @@ func (x *BriefResponse) String() string {
 func (*BriefResponse) ProtoMessage() {}
 
 func (x *BriefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[62]
+	mi := &file_banda_v1_banda_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5807,7 +5895,7 @@ func (x *BriefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BriefResponse.ProtoReflect.Descriptor instead.
 func (*BriefResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{62}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *BriefResponse) GetSince() *timestamppb.Timestamp {
@@ -5866,7 +5954,7 @@ type BriefItem struct {
 
 func (x *BriefItem) Reset() {
 	*x = BriefItem{}
-	mi := &file_banda_v1_banda_proto_msgTypes[63]
+	mi := &file_banda_v1_banda_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5878,7 +5966,7 @@ func (x *BriefItem) String() string {
 func (*BriefItem) ProtoMessage() {}
 
 func (x *BriefItem) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[63]
+	mi := &file_banda_v1_banda_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5891,7 +5979,7 @@ func (x *BriefItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BriefItem.ProtoReflect.Descriptor instead.
 func (*BriefItem) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{63}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *BriefItem) GetThreadId() string {
@@ -5938,7 +6026,7 @@ type BriefSeenRequest struct {
 
 func (x *BriefSeenRequest) Reset() {
 	*x = BriefSeenRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[64]
+	mi := &file_banda_v1_banda_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5950,7 +6038,7 @@ func (x *BriefSeenRequest) String() string {
 func (*BriefSeenRequest) ProtoMessage() {}
 
 func (x *BriefSeenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[64]
+	mi := &file_banda_v1_banda_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5963,7 +6051,7 @@ func (x *BriefSeenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BriefSeenRequest.ProtoReflect.Descriptor instead.
 func (*BriefSeenRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{64}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *BriefSeenRequest) GetUntil() *timestamppb.Timestamp {
@@ -5985,7 +6073,7 @@ type WatchThreadsRequest struct {
 
 func (x *WatchThreadsRequest) Reset() {
 	*x = WatchThreadsRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[65]
+	mi := &file_banda_v1_banda_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5997,7 +6085,7 @@ func (x *WatchThreadsRequest) String() string {
 func (*WatchThreadsRequest) ProtoMessage() {}
 
 func (x *WatchThreadsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[65]
+	mi := &file_banda_v1_banda_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6010,7 +6098,7 @@ func (x *WatchThreadsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchThreadsRequest.ProtoReflect.Descriptor instead.
 func (*WatchThreadsRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{65}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *WatchThreadsRequest) GetTeam() bool {
@@ -6044,7 +6132,7 @@ type WatchThreadsResponse struct {
 
 func (x *WatchThreadsResponse) Reset() {
 	*x = WatchThreadsResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[66]
+	mi := &file_banda_v1_banda_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6056,7 +6144,7 @@ func (x *WatchThreadsResponse) String() string {
 func (*WatchThreadsResponse) ProtoMessage() {}
 
 func (x *WatchThreadsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[66]
+	mi := &file_banda_v1_banda_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6069,7 +6157,7 @@ func (x *WatchThreadsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchThreadsResponse.ProtoReflect.Descriptor instead.
 func (*WatchThreadsResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{66}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *WatchThreadsResponse) GetAll() bool {
@@ -6124,7 +6212,7 @@ type Decisions struct {
 
 func (x *Decisions) Reset() {
 	*x = Decisions{}
-	mi := &file_banda_v1_banda_proto_msgTypes[67]
+	mi := &file_banda_v1_banda_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6136,7 +6224,7 @@ func (x *Decisions) String() string {
 func (*Decisions) ProtoMessage() {}
 
 func (x *Decisions) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[67]
+	mi := &file_banda_v1_banda_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6149,7 +6237,7 @@ func (x *Decisions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Decisions.ProtoReflect.Descriptor instead.
 func (*Decisions) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{67}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *Decisions) GetDecisions() []*Decision {
@@ -6173,7 +6261,7 @@ type Decision struct {
 
 func (x *Decision) Reset() {
 	*x = Decision{}
-	mi := &file_banda_v1_banda_proto_msgTypes[68]
+	mi := &file_banda_v1_banda_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6185,7 +6273,7 @@ func (x *Decision) String() string {
 func (*Decision) ProtoMessage() {}
 
 func (x *Decision) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[68]
+	mi := &file_banda_v1_banda_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6198,7 +6286,7 @@ func (x *Decision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Decision.ProtoReflect.Descriptor instead.
 func (*Decision) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{68}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *Decision) GetThread() *Thread {
@@ -6232,7 +6320,7 @@ type PushSubscribeRequest struct {
 
 func (x *PushSubscribeRequest) Reset() {
 	*x = PushSubscribeRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[69]
+	mi := &file_banda_v1_banda_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6244,7 +6332,7 @@ func (x *PushSubscribeRequest) String() string {
 func (*PushSubscribeRequest) ProtoMessage() {}
 
 func (x *PushSubscribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[69]
+	mi := &file_banda_v1_banda_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6257,7 +6345,7 @@ func (x *PushSubscribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushSubscribeRequest.ProtoReflect.Descriptor instead.
 func (*PushSubscribeRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{69}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *PushSubscribeRequest) GetEndpoint() string {
@@ -6297,7 +6385,7 @@ type PushEndpoint struct {
 
 func (x *PushEndpoint) Reset() {
 	*x = PushEndpoint{}
-	mi := &file_banda_v1_banda_proto_msgTypes[70]
+	mi := &file_banda_v1_banda_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6309,7 +6397,7 @@ func (x *PushEndpoint) String() string {
 func (*PushEndpoint) ProtoMessage() {}
 
 func (x *PushEndpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[70]
+	mi := &file_banda_v1_banda_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6322,7 +6410,7 @@ func (x *PushEndpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushEndpoint.ProtoReflect.Descriptor instead.
 func (*PushEndpoint) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{70}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *PushEndpoint) GetEndpoint() string {
@@ -6343,7 +6431,7 @@ type ReportActiveRequest struct {
 
 func (x *ReportActiveRequest) Reset() {
 	*x = ReportActiveRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[71]
+	mi := &file_banda_v1_banda_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6355,7 +6443,7 @@ func (x *ReportActiveRequest) String() string {
 func (*ReportActiveRequest) ProtoMessage() {}
 
 func (x *ReportActiveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[71]
+	mi := &file_banda_v1_banda_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6368,7 +6456,7 @@ func (x *ReportActiveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportActiveRequest.ProtoReflect.Descriptor instead.
 func (*ReportActiveRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{71}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ReportActiveRequest) GetTab() string {
@@ -6397,7 +6485,7 @@ type WatchThreadRequest struct {
 
 func (x *WatchThreadRequest) Reset() {
 	*x = WatchThreadRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[72]
+	mi := &file_banda_v1_banda_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6409,7 +6497,7 @@ func (x *WatchThreadRequest) String() string {
 func (*WatchThreadRequest) ProtoMessage() {}
 
 func (x *WatchThreadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[72]
+	mi := &file_banda_v1_banda_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6422,7 +6510,7 @@ func (x *WatchThreadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchThreadRequest.ProtoReflect.Descriptor instead.
 func (*WatchThreadRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{72}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *WatchThreadRequest) GetThreadId() string {
@@ -6460,7 +6548,7 @@ type HistoryRequest struct {
 
 func (x *HistoryRequest) Reset() {
 	*x = HistoryRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[73]
+	mi := &file_banda_v1_banda_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6472,7 +6560,7 @@ func (x *HistoryRequest) String() string {
 func (*HistoryRequest) ProtoMessage() {}
 
 func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[73]
+	mi := &file_banda_v1_banda_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6485,7 +6573,7 @@ func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryRequest.ProtoReflect.Descriptor instead.
 func (*HistoryRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{73}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *HistoryRequest) GetThreadId() string {
@@ -6525,7 +6613,7 @@ type HistoryResponse struct {
 
 func (x *HistoryResponse) Reset() {
 	*x = HistoryResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[74]
+	mi := &file_banda_v1_banda_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6537,7 +6625,7 @@ func (x *HistoryResponse) String() string {
 func (*HistoryResponse) ProtoMessage() {}
 
 func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[74]
+	mi := &file_banda_v1_banda_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6550,7 +6638,7 @@ func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryResponse.ProtoReflect.Descriptor instead.
 func (*HistoryResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{74}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *HistoryResponse) GetEvents() []*Event {
@@ -6578,7 +6666,7 @@ type PermissionRequested struct {
 
 func (x *PermissionRequested) Reset() {
 	*x = PermissionRequested{}
-	mi := &file_banda_v1_banda_proto_msgTypes[75]
+	mi := &file_banda_v1_banda_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6590,7 +6678,7 @@ func (x *PermissionRequested) String() string {
 func (*PermissionRequested) ProtoMessage() {}
 
 func (x *PermissionRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[75]
+	mi := &file_banda_v1_banda_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6603,7 +6691,7 @@ func (x *PermissionRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionRequested.ProtoReflect.Descriptor instead.
 func (*PermissionRequested) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{75}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *PermissionRequested) GetId() string {
@@ -6663,7 +6751,7 @@ type PermissionResolved struct {
 
 func (x *PermissionResolved) Reset() {
 	*x = PermissionResolved{}
-	mi := &file_banda_v1_banda_proto_msgTypes[76]
+	mi := &file_banda_v1_banda_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6675,7 +6763,7 @@ func (x *PermissionResolved) String() string {
 func (*PermissionResolved) ProtoMessage() {}
 
 func (x *PermissionResolved) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[76]
+	mi := &file_banda_v1_banda_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6688,7 +6776,7 @@ func (x *PermissionResolved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionResolved.ProtoReflect.Descriptor instead.
 func (*PermissionResolved) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{76}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *PermissionResolved) GetId() string {
@@ -6767,7 +6855,7 @@ type PermissionAnswerRequest struct {
 
 func (x *PermissionAnswerRequest) Reset() {
 	*x = PermissionAnswerRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[77]
+	mi := &file_banda_v1_banda_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6779,7 +6867,7 @@ func (x *PermissionAnswerRequest) String() string {
 func (*PermissionAnswerRequest) ProtoMessage() {}
 
 func (x *PermissionAnswerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[77]
+	mi := &file_banda_v1_banda_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6792,7 +6880,7 @@ func (x *PermissionAnswerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionAnswerRequest.ProtoReflect.Descriptor instead.
 func (*PermissionAnswerRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{77}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *PermissionAnswerRequest) GetThreadId() string {
@@ -6863,7 +6951,7 @@ type PermissionVoteRequest struct {
 
 func (x *PermissionVoteRequest) Reset() {
 	*x = PermissionVoteRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[78]
+	mi := &file_banda_v1_banda_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6875,7 +6963,7 @@ func (x *PermissionVoteRequest) String() string {
 func (*PermissionVoteRequest) ProtoMessage() {}
 
 func (x *PermissionVoteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[78]
+	mi := &file_banda_v1_banda_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6888,7 +6976,7 @@ func (x *PermissionVoteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionVoteRequest.ProtoReflect.Descriptor instead.
 func (*PermissionVoteRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{78}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *PermissionVoteRequest) GetThreadId() string {
@@ -6923,7 +7011,7 @@ type PermissionVoted struct {
 
 func (x *PermissionVoted) Reset() {
 	*x = PermissionVoted{}
-	mi := &file_banda_v1_banda_proto_msgTypes[79]
+	mi := &file_banda_v1_banda_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6935,7 +7023,7 @@ func (x *PermissionVoted) String() string {
 func (*PermissionVoted) ProtoMessage() {}
 
 func (x *PermissionVoted) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[79]
+	mi := &file_banda_v1_banda_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6948,7 +7036,7 @@ func (x *PermissionVoted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionVoted.ProtoReflect.Descriptor instead.
 func (*PermissionVoted) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{79}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *PermissionVoted) GetId() string {
@@ -6976,7 +7064,7 @@ type PermissionRevokeRequest struct {
 
 func (x *PermissionRevokeRequest) Reset() {
 	*x = PermissionRevokeRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[80]
+	mi := &file_banda_v1_banda_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6988,7 +7076,7 @@ func (x *PermissionRevokeRequest) String() string {
 func (*PermissionRevokeRequest) ProtoMessage() {}
 
 func (x *PermissionRevokeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[80]
+	mi := &file_banda_v1_banda_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7001,7 +7089,7 @@ func (x *PermissionRevokeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionRevokeRequest.ProtoReflect.Descriptor instead.
 func (*PermissionRevokeRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{80}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *PermissionRevokeRequest) GetThreadId() string {
@@ -7027,7 +7115,7 @@ type PermissionRevoked struct {
 
 func (x *PermissionRevoked) Reset() {
 	*x = PermissionRevoked{}
-	mi := &file_banda_v1_banda_proto_msgTypes[81]
+	mi := &file_banda_v1_banda_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7039,7 +7127,7 @@ func (x *PermissionRevoked) String() string {
 func (*PermissionRevoked) ProtoMessage() {}
 
 func (x *PermissionRevoked) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[81]
+	mi := &file_banda_v1_banda_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7052,7 +7140,7 @@ func (x *PermissionRevoked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionRevoked.ProtoReflect.Descriptor instead.
 func (*PermissionRevoked) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{81}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *PermissionRevoked) GetRule() string {
@@ -7071,7 +7159,7 @@ type PermissionModeChanged struct {
 
 func (x *PermissionModeChanged) Reset() {
 	*x = PermissionModeChanged{}
-	mi := &file_banda_v1_banda_proto_msgTypes[82]
+	mi := &file_banda_v1_banda_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7083,7 +7171,7 @@ func (x *PermissionModeChanged) String() string {
 func (*PermissionModeChanged) ProtoMessage() {}
 
 func (x *PermissionModeChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[82]
+	mi := &file_banda_v1_banda_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7096,7 +7184,7 @@ func (x *PermissionModeChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionModeChanged.ProtoReflect.Descriptor instead.
 func (*PermissionModeChanged) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{82}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *PermissionModeChanged) GetMode() PermissionMode {
@@ -7118,7 +7206,7 @@ type HandoffOffered struct {
 
 func (x *HandoffOffered) Reset() {
 	*x = HandoffOffered{}
-	mi := &file_banda_v1_banda_proto_msgTypes[83]
+	mi := &file_banda_v1_banda_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7130,7 +7218,7 @@ func (x *HandoffOffered) String() string {
 func (*HandoffOffered) ProtoMessage() {}
 
 func (x *HandoffOffered) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[83]
+	mi := &file_banda_v1_banda_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7143,7 +7231,7 @@ func (x *HandoffOffered) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffOffered.ProtoReflect.Descriptor instead.
 func (*HandoffOffered) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{83}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *HandoffOffered) GetToUserId() string {
@@ -7177,7 +7265,7 @@ type HandoffResolved struct {
 
 func (x *HandoffResolved) Reset() {
 	*x = HandoffResolved{}
-	mi := &file_banda_v1_banda_proto_msgTypes[84]
+	mi := &file_banda_v1_banda_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7189,7 +7277,7 @@ func (x *HandoffResolved) String() string {
 func (*HandoffResolved) ProtoMessage() {}
 
 func (x *HandoffResolved) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[84]
+	mi := &file_banda_v1_banda_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7202,7 +7290,7 @@ func (x *HandoffResolved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandoffResolved.ProtoReflect.Descriptor instead.
 func (*HandoffResolved) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{84}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *HandoffResolved) GetOfferSeq() int64 {
@@ -7231,7 +7319,7 @@ type WatchThreadResponse struct {
 
 func (x *WatchThreadResponse) Reset() {
 	*x = WatchThreadResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[85]
+	mi := &file_banda_v1_banda_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7243,7 +7331,7 @@ func (x *WatchThreadResponse) String() string {
 func (*WatchThreadResponse) ProtoMessage() {}
 
 func (x *WatchThreadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[85]
+	mi := &file_banda_v1_banda_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7256,7 +7344,7 @@ func (x *WatchThreadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchThreadResponse.ProtoReflect.Descriptor instead.
 func (*WatchThreadResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{85}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *WatchThreadResponse) GetEvent() *Event {
@@ -7297,7 +7385,7 @@ type ConnectRequest struct {
 
 func (x *ConnectRequest) Reset() {
 	*x = ConnectRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[86]
+	mi := &file_banda_v1_banda_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7309,7 +7397,7 @@ func (x *ConnectRequest) String() string {
 func (*ConnectRequest) ProtoMessage() {}
 
 func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[86]
+	mi := &file_banda_v1_banda_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7322,7 +7410,7 @@ func (x *ConnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectRequest.ProtoReflect.Descriptor instead.
 func (*ConnectRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{86}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *ConnectRequest) GetRequestId() string {
@@ -7510,7 +7598,7 @@ type RunnerAuth struct {
 
 func (x *RunnerAuth) Reset() {
 	*x = RunnerAuth{}
-	mi := &file_banda_v1_banda_proto_msgTypes[87]
+	mi := &file_banda_v1_banda_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7522,7 +7610,7 @@ func (x *RunnerAuth) String() string {
 func (*RunnerAuth) ProtoMessage() {}
 
 func (x *RunnerAuth) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[87]
+	mi := &file_banda_v1_banda_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7535,7 +7623,7 @@ func (x *RunnerAuth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunnerAuth.ProtoReflect.Descriptor instead.
 func (*RunnerAuth) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{87}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *RunnerAuth) GetThreadId() string {
@@ -7567,7 +7655,7 @@ type Hello struct {
 
 func (x *Hello) Reset() {
 	*x = Hello{}
-	mi := &file_banda_v1_banda_proto_msgTypes[88]
+	mi := &file_banda_v1_banda_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7579,7 +7667,7 @@ func (x *Hello) String() string {
 func (*Hello) ProtoMessage() {}
 
 func (x *Hello) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[88]
+	mi := &file_banda_v1_banda_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7592,7 +7680,7 @@ func (x *Hello) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Hello.ProtoReflect.Descriptor instead.
 func (*Hello) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{88}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *Hello) GetThreadId() string {
@@ -7633,7 +7721,7 @@ type LoginStatus struct {
 
 func (x *LoginStatus) Reset() {
 	*x = LoginStatus{}
-	mi := &file_banda_v1_banda_proto_msgTypes[89]
+	mi := &file_banda_v1_banda_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7645,7 +7733,7 @@ func (x *LoginStatus) String() string {
 func (*LoginStatus) ProtoMessage() {}
 
 func (x *LoginStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[89]
+	mi := &file_banda_v1_banda_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7658,7 +7746,7 @@ func (x *LoginStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginStatus.ProtoReflect.Descriptor instead.
 func (*LoginStatus) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{89}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *LoginStatus) GetHarness() string {
@@ -7686,7 +7774,7 @@ type Ready struct {
 
 func (x *Ready) Reset() {
 	*x = Ready{}
-	mi := &file_banda_v1_banda_proto_msgTypes[90]
+	mi := &file_banda_v1_banda_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7698,7 +7786,7 @@ func (x *Ready) String() string {
 func (*Ready) ProtoMessage() {}
 
 func (x *Ready) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[90]
+	mi := &file_banda_v1_banda_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7711,7 +7799,7 @@ func (x *Ready) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ready.ProtoReflect.Descriptor instead.
 func (*Ready) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{90}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *Ready) GetNewSession() bool {
@@ -7734,7 +7822,7 @@ type TerminalOutput struct {
 
 func (x *TerminalOutput) Reset() {
 	*x = TerminalOutput{}
-	mi := &file_banda_v1_banda_proto_msgTypes[91]
+	mi := &file_banda_v1_banda_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7746,7 +7834,7 @@ func (x *TerminalOutput) String() string {
 func (*TerminalOutput) ProtoMessage() {}
 
 func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[91]
+	mi := &file_banda_v1_banda_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7759,7 +7847,7 @@ func (x *TerminalOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOutput.ProtoReflect.Descriptor instead.
 func (*TerminalOutput) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{91}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *TerminalOutput) GetData() []byte {
@@ -7792,7 +7880,7 @@ type Diff struct {
 
 func (x *Diff) Reset() {
 	*x = Diff{}
-	mi := &file_banda_v1_banda_proto_msgTypes[92]
+	mi := &file_banda_v1_banda_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7804,7 +7892,7 @@ func (x *Diff) String() string {
 func (*Diff) ProtoMessage() {}
 
 func (x *Diff) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[92]
+	mi := &file_banda_v1_banda_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7817,7 +7905,7 @@ func (x *Diff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Diff.ProtoReflect.Descriptor instead.
 func (*Diff) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{92}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *Diff) GetDiff() string {
@@ -7841,7 +7929,7 @@ type FileResponse struct {
 
 func (x *FileResponse) Reset() {
 	*x = FileResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[93]
+	mi := &file_banda_v1_banda_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7853,7 +7941,7 @@ func (x *FileResponse) String() string {
 func (*FileResponse) ProtoMessage() {}
 
 func (x *FileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[93]
+	mi := &file_banda_v1_banda_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7866,7 +7954,7 @@ func (x *FileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileResponse.ProtoReflect.Descriptor instead.
 func (*FileResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{93}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *FileResponse) GetPaths() []string {
@@ -7931,7 +8019,7 @@ type ConnectResponse struct {
 
 func (x *ConnectResponse) Reset() {
 	*x = ConnectResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[94]
+	mi := &file_banda_v1_banda_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7943,7 +8031,7 @@ func (x *ConnectResponse) String() string {
 func (*ConnectResponse) ProtoMessage() {}
 
 func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[94]
+	mi := &file_banda_v1_banda_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7956,7 +8044,7 @@ func (x *ConnectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectResponse.ProtoReflect.Descriptor instead.
 func (*ConnectResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{94}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *ConnectResponse) GetRequestId() string {
@@ -8183,7 +8271,7 @@ type PermissionCommand struct {
 
 func (x *PermissionCommand) Reset() {
 	*x = PermissionCommand{}
-	mi := &file_banda_v1_banda_proto_msgTypes[95]
+	mi := &file_banda_v1_banda_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8195,7 +8283,7 @@ func (x *PermissionCommand) String() string {
 func (*PermissionCommand) ProtoMessage() {}
 
 func (x *PermissionCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[95]
+	mi := &file_banda_v1_banda_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8208,7 +8296,7 @@ func (x *PermissionCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PermissionCommand.ProtoReflect.Descriptor instead.
 func (*PermissionCommand) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{95}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *PermissionCommand) GetRequestId() string {
@@ -8271,7 +8359,7 @@ type Prompt struct {
 
 func (x *Prompt) Reset() {
 	*x = Prompt{}
-	mi := &file_banda_v1_banda_proto_msgTypes[96]
+	mi := &file_banda_v1_banda_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8283,7 +8371,7 @@ func (x *Prompt) String() string {
 func (*Prompt) ProtoMessage() {}
 
 func (x *Prompt) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[96]
+	mi := &file_banda_v1_banda_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8296,7 +8384,7 @@ func (x *Prompt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Prompt.ProtoReflect.Descriptor instead.
 func (*Prompt) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{96}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *Prompt) GetText() string {
@@ -8323,7 +8411,7 @@ type AttachmentImage struct {
 
 func (x *AttachmentImage) Reset() {
 	*x = AttachmentImage{}
-	mi := &file_banda_v1_banda_proto_msgTypes[97]
+	mi := &file_banda_v1_banda_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8335,7 +8423,7 @@ func (x *AttachmentImage) String() string {
 func (*AttachmentImage) ProtoMessage() {}
 
 func (x *AttachmentImage) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[97]
+	mi := &file_banda_v1_banda_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8348,7 +8436,7 @@ func (x *AttachmentImage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttachmentImage.ProtoReflect.Descriptor instead.
 func (*AttachmentImage) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{97}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *AttachmentImage) GetMediaType() string {
@@ -8378,7 +8466,7 @@ type Push struct {
 
 func (x *Push) Reset() {
 	*x = Push{}
-	mi := &file_banda_v1_banda_proto_msgTypes[98]
+	mi := &file_banda_v1_banda_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8390,7 +8478,7 @@ func (x *Push) String() string {
 func (*Push) ProtoMessage() {}
 
 func (x *Push) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[98]
+	mi := &file_banda_v1_banda_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8403,7 +8491,7 @@ func (x *Push) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Push.ProtoReflect.Descriptor instead.
 func (*Push) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{98}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *Push) GetSuspend() bool {
@@ -8425,7 +8513,7 @@ type IdTokens struct {
 
 func (x *IdTokens) Reset() {
 	*x = IdTokens{}
-	mi := &file_banda_v1_banda_proto_msgTypes[99]
+	mi := &file_banda_v1_banda_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8437,7 +8525,7 @@ func (x *IdTokens) String() string {
 func (*IdTokens) ProtoMessage() {}
 
 func (x *IdTokens) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[99]
+	mi := &file_banda_v1_banda_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8450,7 +8538,7 @@ func (x *IdTokens) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdTokens.ProtoReflect.Descriptor instead.
 func (*IdTokens) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{99}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *IdTokens) GetFiles() map[string]string {
@@ -8471,7 +8559,7 @@ type TerminalOpen struct {
 
 func (x *TerminalOpen) Reset() {
 	*x = TerminalOpen{}
-	mi := &file_banda_v1_banda_proto_msgTypes[100]
+	mi := &file_banda_v1_banda_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8483,7 +8571,7 @@ func (x *TerminalOpen) String() string {
 func (*TerminalOpen) ProtoMessage() {}
 
 func (x *TerminalOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[100]
+	mi := &file_banda_v1_banda_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8496,7 +8584,7 @@ func (x *TerminalOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOpen.ProtoReflect.Descriptor instead.
 func (*TerminalOpen) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{100}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *TerminalOpen) GetCols() uint32 {
@@ -8532,7 +8620,7 @@ type TerminalInput struct {
 
 func (x *TerminalInput) Reset() {
 	*x = TerminalInput{}
-	mi := &file_banda_v1_banda_proto_msgTypes[101]
+	mi := &file_banda_v1_banda_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8544,7 +8632,7 @@ func (x *TerminalInput) String() string {
 func (*TerminalInput) ProtoMessage() {}
 
 func (x *TerminalInput) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[101]
+	mi := &file_banda_v1_banda_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8557,7 +8645,7 @@ func (x *TerminalInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalInput.ProtoReflect.Descriptor instead.
 func (*TerminalInput) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{101}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *TerminalInput) GetData() []byte {
@@ -8592,7 +8680,7 @@ type FileRequest struct {
 
 func (x *FileRequest) Reset() {
 	*x = FileRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[102]
+	mi := &file_banda_v1_banda_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8604,7 +8692,7 @@ func (x *FileRequest) String() string {
 func (*FileRequest) ProtoMessage() {}
 
 func (x *FileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[102]
+	mi := &file_banda_v1_banda_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8617,7 +8705,7 @@ func (x *FileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileRequest.ProtoReflect.Descriptor instead.
 func (*FileRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{102}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *FileRequest) GetPath() string {
@@ -8646,7 +8734,7 @@ type TunnelOpen struct {
 
 func (x *TunnelOpen) Reset() {
 	*x = TunnelOpen{}
-	mi := &file_banda_v1_banda_proto_msgTypes[103]
+	mi := &file_banda_v1_banda_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8658,7 +8746,7 @@ func (x *TunnelOpen) String() string {
 func (*TunnelOpen) ProtoMessage() {}
 
 func (x *TunnelOpen) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[103]
+	mi := &file_banda_v1_banda_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8671,7 +8759,7 @@ func (x *TunnelOpen) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunnelOpen.ProtoReflect.Descriptor instead.
 func (*TunnelOpen) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{103}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *TunnelOpen) GetId() string {
@@ -8697,7 +8785,7 @@ type PreviewPorts struct {
 
 func (x *PreviewPorts) Reset() {
 	*x = PreviewPorts{}
-	mi := &file_banda_v1_banda_proto_msgTypes[104]
+	mi := &file_banda_v1_banda_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8709,7 +8797,7 @@ func (x *PreviewPorts) String() string {
 func (*PreviewPorts) ProtoMessage() {}
 
 func (x *PreviewPorts) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[104]
+	mi := &file_banda_v1_banda_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8722,7 +8810,7 @@ func (x *PreviewPorts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewPorts.ProtoReflect.Descriptor instead.
 func (*PreviewPorts) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{104}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *PreviewPorts) GetPorts() []*PreviewPort {
@@ -8744,7 +8832,7 @@ type RaceTry struct {
 
 func (x *RaceTry) Reset() {
 	*x = RaceTry{}
-	mi := &file_banda_v1_banda_proto_msgTypes[105]
+	mi := &file_banda_v1_banda_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8756,7 +8844,7 @@ func (x *RaceTry) String() string {
 func (*RaceTry) ProtoMessage() {}
 
 func (x *RaceTry) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[105]
+	mi := &file_banda_v1_banda_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8769,7 +8857,7 @@ func (x *RaceTry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RaceTry.ProtoReflect.Descriptor instead.
 func (*RaceTry) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{105}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *RaceTry) GetModel() string {
@@ -8799,7 +8887,7 @@ type ForkRequest struct {
 
 func (x *ForkRequest) Reset() {
 	*x = ForkRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[106]
+	mi := &file_banda_v1_banda_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8811,7 +8899,7 @@ func (x *ForkRequest) String() string {
 func (*ForkRequest) ProtoMessage() {}
 
 func (x *ForkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[106]
+	mi := &file_banda_v1_banda_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8824,7 +8912,7 @@ func (x *ForkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkRequest.ProtoReflect.Descriptor instead.
 func (*ForkRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{106}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *ForkRequest) GetThreadId() string {
@@ -8859,7 +8947,7 @@ type RaceCompareRequest struct {
 
 func (x *RaceCompareRequest) Reset() {
 	*x = RaceCompareRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[107]
+	mi := &file_banda_v1_banda_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8871,7 +8959,7 @@ func (x *RaceCompareRequest) String() string {
 func (*RaceCompareRequest) ProtoMessage() {}
 
 func (x *RaceCompareRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[107]
+	mi := &file_banda_v1_banda_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8884,7 +8972,7 @@ func (x *RaceCompareRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RaceCompareRequest.ProtoReflect.Descriptor instead.
 func (*RaceCompareRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{107}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *RaceCompareRequest) GetRaceId() string {
@@ -8910,7 +8998,7 @@ type RaceCompareResponse struct {
 
 func (x *RaceCompareResponse) Reset() {
 	*x = RaceCompareResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[108]
+	mi := &file_banda_v1_banda_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8922,7 +9010,7 @@ func (x *RaceCompareResponse) String() string {
 func (*RaceCompareResponse) ProtoMessage() {}
 
 func (x *RaceCompareResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[108]
+	mi := &file_banda_v1_banda_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8935,7 +9023,7 @@ func (x *RaceCompareResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RaceCompareResponse.ProtoReflect.Descriptor instead.
 func (*RaceCompareResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{108}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *RaceCompareResponse) GetEntries() []*RaceEntry {
@@ -8960,7 +9048,7 @@ type RaceEntry struct {
 
 func (x *RaceEntry) Reset() {
 	*x = RaceEntry{}
-	mi := &file_banda_v1_banda_proto_msgTypes[109]
+	mi := &file_banda_v1_banda_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8972,7 +9060,7 @@ func (x *RaceEntry) String() string {
 func (*RaceEntry) ProtoMessage() {}
 
 func (x *RaceEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[109]
+	mi := &file_banda_v1_banda_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8985,7 +9073,7 @@ func (x *RaceEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RaceEntry.ProtoReflect.Descriptor instead.
 func (*RaceEntry) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{109}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *RaceEntry) GetThread() *Thread {
@@ -9041,7 +9129,7 @@ type ForkPatchResponse struct {
 
 func (x *ForkPatchResponse) Reset() {
 	*x = ForkPatchResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[110]
+	mi := &file_banda_v1_banda_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9053,7 +9141,7 @@ func (x *ForkPatchResponse) String() string {
 func (*ForkPatchResponse) ProtoMessage() {}
 
 func (x *ForkPatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[110]
+	mi := &file_banda_v1_banda_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9066,7 +9154,7 @@ func (x *ForkPatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkPatchResponse.ProtoReflect.Descriptor instead.
 func (*ForkPatchResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{110}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *ForkPatchResponse) GetPatch() string {
@@ -9103,7 +9191,7 @@ type SearchRequest struct {
 
 func (x *SearchRequest) Reset() {
 	*x = SearchRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[111]
+	mi := &file_banda_v1_banda_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9115,7 +9203,7 @@ func (x *SearchRequest) String() string {
 func (*SearchRequest) ProtoMessage() {}
 
 func (x *SearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[111]
+	mi := &file_banda_v1_banda_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9128,7 +9216,7 @@ func (x *SearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchRequest.ProtoReflect.Descriptor instead.
 func (*SearchRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{111}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *SearchRequest) GetQuery() string {
@@ -9198,7 +9286,7 @@ type SearchResult struct {
 
 func (x *SearchResult) Reset() {
 	*x = SearchResult{}
-	mi := &file_banda_v1_banda_proto_msgTypes[112]
+	mi := &file_banda_v1_banda_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9210,7 +9298,7 @@ func (x *SearchResult) String() string {
 func (*SearchResult) ProtoMessage() {}
 
 func (x *SearchResult) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[112]
+	mi := &file_banda_v1_banda_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9223,7 +9311,7 @@ func (x *SearchResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResult.ProtoReflect.Descriptor instead.
 func (*SearchResult) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{112}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *SearchResult) GetThreadId() string {
@@ -9291,7 +9379,7 @@ type SearchResponse struct {
 
 func (x *SearchResponse) Reset() {
 	*x = SearchResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[113]
+	mi := &file_banda_v1_banda_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9303,7 +9391,7 @@ func (x *SearchResponse) String() string {
 func (*SearchResponse) ProtoMessage() {}
 
 func (x *SearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[113]
+	mi := &file_banda_v1_banda_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9316,7 +9404,7 @@ func (x *SearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResponse.ProtoReflect.Descriptor instead.
 func (*SearchResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{113}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *SearchResponse) GetResults() []*SearchResult {
@@ -9344,7 +9432,7 @@ type PullRequestSummary struct {
 
 func (x *PullRequestSummary) Reset() {
 	*x = PullRequestSummary{}
-	mi := &file_banda_v1_banda_proto_msgTypes[114]
+	mi := &file_banda_v1_banda_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9356,7 +9444,7 @@ func (x *PullRequestSummary) String() string {
 func (*PullRequestSummary) ProtoMessage() {}
 
 func (x *PullRequestSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[114]
+	mi := &file_banda_v1_banda_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9369,7 +9457,7 @@ func (x *PullRequestSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestSummary.ProtoReflect.Descriptor instead.
 func (*PullRequestSummary) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{114}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *PullRequestSummary) GetForge() string {
@@ -9443,7 +9531,7 @@ type PullRequestCheck struct {
 
 func (x *PullRequestCheck) Reset() {
 	*x = PullRequestCheck{}
-	mi := &file_banda_v1_banda_proto_msgTypes[115]
+	mi := &file_banda_v1_banda_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9455,7 +9543,7 @@ func (x *PullRequestCheck) String() string {
 func (*PullRequestCheck) ProtoMessage() {}
 
 func (x *PullRequestCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[115]
+	mi := &file_banda_v1_banda_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9468,7 +9556,7 @@ func (x *PullRequestCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestCheck.ProtoReflect.Descriptor instead.
 func (*PullRequestCheck) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{115}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *PullRequestCheck) GetName() string {
@@ -9524,7 +9612,7 @@ type PullRequestReviewer struct {
 
 func (x *PullRequestReviewer) Reset() {
 	*x = PullRequestReviewer{}
-	mi := &file_banda_v1_banda_proto_msgTypes[116]
+	mi := &file_banda_v1_banda_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9536,7 +9624,7 @@ func (x *PullRequestReviewer) String() string {
 func (*PullRequestReviewer) ProtoMessage() {}
 
 func (x *PullRequestReviewer) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[116]
+	mi := &file_banda_v1_banda_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9549,7 +9637,7 @@ func (x *PullRequestReviewer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestReviewer.ProtoReflect.Descriptor instead.
 func (*PullRequestReviewer) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{116}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *PullRequestReviewer) GetLogin() string {
@@ -9595,7 +9683,7 @@ type PullRequestComment struct {
 
 func (x *PullRequestComment) Reset() {
 	*x = PullRequestComment{}
-	mi := &file_banda_v1_banda_proto_msgTypes[117]
+	mi := &file_banda_v1_banda_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9607,7 +9695,7 @@ func (x *PullRequestComment) String() string {
 func (*PullRequestComment) ProtoMessage() {}
 
 func (x *PullRequestComment) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[117]
+	mi := &file_banda_v1_banda_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9620,7 +9708,7 @@ func (x *PullRequestComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestComment.ProtoReflect.Descriptor instead.
 func (*PullRequestComment) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{117}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *PullRequestComment) GetId() string {
@@ -9738,7 +9826,7 @@ type PullRequest struct {
 
 func (x *PullRequest) Reset() {
 	*x = PullRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[118]
+	mi := &file_banda_v1_banda_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9750,7 +9838,7 @@ func (x *PullRequest) String() string {
 func (*PullRequest) ProtoMessage() {}
 
 func (x *PullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[118]
+	mi := &file_banda_v1_banda_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9763,7 +9851,7 @@ func (x *PullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequest.ProtoReflect.Descriptor instead.
 func (*PullRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{118}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *PullRequest) GetSummary() *PullRequestSummary {
@@ -9914,7 +10002,7 @@ type PullRequestChanged struct {
 
 func (x *PullRequestChanged) Reset() {
 	*x = PullRequestChanged{}
-	mi := &file_banda_v1_banda_proto_msgTypes[119]
+	mi := &file_banda_v1_banda_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9926,7 +10014,7 @@ func (x *PullRequestChanged) String() string {
 func (*PullRequestChanged) ProtoMessage() {}
 
 func (x *PullRequestChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[119]
+	mi := &file_banda_v1_banda_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9939,7 +10027,7 @@ func (x *PullRequestChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestChanged.ProtoReflect.Descriptor instead.
 func (*PullRequestChanged) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{119}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *PullRequestChanged) GetPullRequest() *PullRequestSummary {
@@ -9967,7 +10055,7 @@ type PullRequestGetRequest struct {
 
 func (x *PullRequestGetRequest) Reset() {
 	*x = PullRequestGetRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[120]
+	mi := &file_banda_v1_banda_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9979,7 +10067,7 @@ func (x *PullRequestGetRequest) String() string {
 func (*PullRequestGetRequest) ProtoMessage() {}
 
 func (x *PullRequestGetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[120]
+	mi := &file_banda_v1_banda_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9992,7 +10080,7 @@ func (x *PullRequestGetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestGetRequest.ProtoReflect.Descriptor instead.
 func (*PullRequestGetRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{120}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *PullRequestGetRequest) GetThreadId() string {
@@ -10021,7 +10109,7 @@ type PullRequestGetResponse struct {
 
 func (x *PullRequestGetResponse) Reset() {
 	*x = PullRequestGetResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[121]
+	mi := &file_banda_v1_banda_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10033,7 +10121,7 @@ func (x *PullRequestGetResponse) String() string {
 func (*PullRequestGetResponse) ProtoMessage() {}
 
 func (x *PullRequestGetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[121]
+	mi := &file_banda_v1_banda_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10046,7 +10134,7 @@ func (x *PullRequestGetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestGetResponse.ProtoReflect.Descriptor instead.
 func (*PullRequestGetResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{121}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *PullRequestGetResponse) GetPullRequest() *PullRequest {
@@ -10079,7 +10167,7 @@ type PullRequestCreateRequest struct {
 
 func (x *PullRequestCreateRequest) Reset() {
 	*x = PullRequestCreateRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[122]
+	mi := &file_banda_v1_banda_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10091,7 +10179,7 @@ func (x *PullRequestCreateRequest) String() string {
 func (*PullRequestCreateRequest) ProtoMessage() {}
 
 func (x *PullRequestCreateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[122]
+	mi := &file_banda_v1_banda_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10104,7 +10192,7 @@ func (x *PullRequestCreateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestCreateRequest.ProtoReflect.Descriptor instead.
 func (*PullRequestCreateRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{122}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *PullRequestCreateRequest) GetThreadId() string {
@@ -10166,7 +10254,7 @@ type PullRequestUpdateRequest struct {
 
 func (x *PullRequestUpdateRequest) Reset() {
 	*x = PullRequestUpdateRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[123]
+	mi := &file_banda_v1_banda_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10178,7 +10266,7 @@ func (x *PullRequestUpdateRequest) String() string {
 func (*PullRequestUpdateRequest) ProtoMessage() {}
 
 func (x *PullRequestUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[123]
+	mi := &file_banda_v1_banda_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10191,7 +10279,7 @@ func (x *PullRequestUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestUpdateRequest.ProtoReflect.Descriptor instead.
 func (*PullRequestUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{123}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *PullRequestUpdateRequest) GetThreadId() string {
@@ -10254,7 +10342,7 @@ type PullRequestMergeRequest struct {
 
 func (x *PullRequestMergeRequest) Reset() {
 	*x = PullRequestMergeRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[124]
+	mi := &file_banda_v1_banda_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10266,7 +10354,7 @@ func (x *PullRequestMergeRequest) String() string {
 func (*PullRequestMergeRequest) ProtoMessage() {}
 
 func (x *PullRequestMergeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[124]
+	mi := &file_banda_v1_banda_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10279,7 +10367,7 @@ func (x *PullRequestMergeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestMergeRequest.ProtoReflect.Descriptor instead.
 func (*PullRequestMergeRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{124}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *PullRequestMergeRequest) GetThreadId() string {
@@ -10308,7 +10396,7 @@ type PullRequestCommentRequest struct {
 
 func (x *PullRequestCommentRequest) Reset() {
 	*x = PullRequestCommentRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[125]
+	mi := &file_banda_v1_banda_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10320,7 +10408,7 @@ func (x *PullRequestCommentRequest) String() string {
 func (*PullRequestCommentRequest) ProtoMessage() {}
 
 func (x *PullRequestCommentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[125]
+	mi := &file_banda_v1_banda_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10333,7 +10421,7 @@ func (x *PullRequestCommentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestCommentRequest.ProtoReflect.Descriptor instead.
 func (*PullRequestCommentRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{125}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *PullRequestCommentRequest) GetThreadId() string {
@@ -10368,7 +10456,7 @@ type ListForgeReposRequest struct {
 
 func (x *ListForgeReposRequest) Reset() {
 	*x = ListForgeReposRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[126]
+	mi := &file_banda_v1_banda_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10380,7 +10468,7 @@ func (x *ListForgeReposRequest) String() string {
 func (*ListForgeReposRequest) ProtoMessage() {}
 
 func (x *ListForgeReposRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[126]
+	mi := &file_banda_v1_banda_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10393,7 +10481,7 @@ func (x *ListForgeReposRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListForgeReposRequest.ProtoReflect.Descriptor instead.
 func (*ListForgeReposRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{126}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *ListForgeReposRequest) GetQuery() string {
@@ -10418,7 +10506,7 @@ type ListForgeReposResponse struct {
 
 func (x *ListForgeReposResponse) Reset() {
 	*x = ListForgeReposResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[127]
+	mi := &file_banda_v1_banda_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10430,7 +10518,7 @@ func (x *ListForgeReposResponse) String() string {
 func (*ListForgeReposResponse) ProtoMessage() {}
 
 func (x *ListForgeReposResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[127]
+	mi := &file_banda_v1_banda_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10443,7 +10531,7 @@ func (x *ListForgeReposResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListForgeReposResponse.ProtoReflect.Descriptor instead.
 func (*ListForgeReposResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{127}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *ListForgeReposResponse) GetRepos() []*ForgeRepo {
@@ -10480,7 +10568,7 @@ type ForgeRepo struct {
 
 func (x *ForgeRepo) Reset() {
 	*x = ForgeRepo{}
-	mi := &file_banda_v1_banda_proto_msgTypes[128]
+	mi := &file_banda_v1_banda_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10492,7 +10580,7 @@ func (x *ForgeRepo) String() string {
 func (*ForgeRepo) ProtoMessage() {}
 
 func (x *ForgeRepo) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[128]
+	mi := &file_banda_v1_banda_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10505,7 +10593,7 @@ func (x *ForgeRepo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeRepo.ProtoReflect.Descriptor instead.
 func (*ForgeRepo) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{128}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *ForgeRepo) GetUrl() string {
@@ -10541,7 +10629,7 @@ type PullRequestChoicesResponse struct {
 
 func (x *PullRequestChoicesResponse) Reset() {
 	*x = PullRequestChoicesResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[129]
+	mi := &file_banda_v1_banda_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10553,7 +10641,7 @@ func (x *PullRequestChoicesResponse) String() string {
 func (*PullRequestChoicesResponse) ProtoMessage() {}
 
 func (x *PullRequestChoicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[129]
+	mi := &file_banda_v1_banda_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10566,7 +10654,7 @@ func (x *PullRequestChoicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestChoicesResponse.ProtoReflect.Descriptor instead.
 func (*PullRequestChoicesResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{129}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *PullRequestChoicesResponse) GetReviewers() []string {
@@ -10595,7 +10683,7 @@ type PullRequestResolveRequest struct {
 
 func (x *PullRequestResolveRequest) Reset() {
 	*x = PullRequestResolveRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[130]
+	mi := &file_banda_v1_banda_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10607,7 +10695,7 @@ func (x *PullRequestResolveRequest) String() string {
 func (*PullRequestResolveRequest) ProtoMessage() {}
 
 func (x *PullRequestResolveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[130]
+	mi := &file_banda_v1_banda_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10620,7 +10708,7 @@ func (x *PullRequestResolveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequestResolveRequest.ProtoReflect.Descriptor instead.
 func (*PullRequestResolveRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{130}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *PullRequestResolveRequest) GetThreadId() string {
@@ -10655,7 +10743,7 @@ type UpdateMeRequest struct {
 
 func (x *UpdateMeRequest) Reset() {
 	*x = UpdateMeRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[131]
+	mi := &file_banda_v1_banda_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10667,7 +10755,7 @@ func (x *UpdateMeRequest) String() string {
 func (*UpdateMeRequest) ProtoMessage() {}
 
 func (x *UpdateMeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[131]
+	mi := &file_banda_v1_banda_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10680,7 +10768,7 @@ func (x *UpdateMeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMeRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMeRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{131}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *UpdateMeRequest) GetThreadDefaults() *ThreadDefaults {
@@ -10713,7 +10801,7 @@ type GitIdentity struct {
 
 func (x *GitIdentity) Reset() {
 	*x = GitIdentity{}
-	mi := &file_banda_v1_banda_proto_msgTypes[132]
+	mi := &file_banda_v1_banda_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10725,7 +10813,7 @@ func (x *GitIdentity) String() string {
 func (*GitIdentity) ProtoMessage() {}
 
 func (x *GitIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[132]
+	mi := &file_banda_v1_banda_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10738,7 +10826,7 @@ func (x *GitIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitIdentity.ProtoReflect.Descriptor instead.
 func (*GitIdentity) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{132}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *GitIdentity) GetName() string {
@@ -10784,7 +10872,7 @@ type ThreadDefaults struct {
 
 func (x *ThreadDefaults) Reset() {
 	*x = ThreadDefaults{}
-	mi := &file_banda_v1_banda_proto_msgTypes[133]
+	mi := &file_banda_v1_banda_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10796,7 +10884,7 @@ func (x *ThreadDefaults) String() string {
 func (*ThreadDefaults) ProtoMessage() {}
 
 func (x *ThreadDefaults) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[133]
+	mi := &file_banda_v1_banda_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10809,7 +10897,7 @@ func (x *ThreadDefaults) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreadDefaults.ProtoReflect.Descriptor instead.
 func (*ThreadDefaults) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{133}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *ThreadDefaults) GetModel() string {
@@ -10850,7 +10938,7 @@ type RepoAdded struct {
 
 func (x *RepoAdded) Reset() {
 	*x = RepoAdded{}
-	mi := &file_banda_v1_banda_proto_msgTypes[134]
+	mi := &file_banda_v1_banda_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10862,7 +10950,7 @@ func (x *RepoAdded) String() string {
 func (*RepoAdded) ProtoMessage() {}
 
 func (x *RepoAdded) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[134]
+	mi := &file_banda_v1_banda_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10875,7 +10963,7 @@ func (x *RepoAdded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepoAdded.ProtoReflect.Descriptor instead.
 func (*RepoAdded) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{134}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *RepoAdded) GetRepoUrl() string {
@@ -10901,7 +10989,7 @@ type ThreadRenamed struct {
 
 func (x *ThreadRenamed) Reset() {
 	*x = ThreadRenamed{}
-	mi := &file_banda_v1_banda_proto_msgTypes[135]
+	mi := &file_banda_v1_banda_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10913,7 +11001,7 @@ func (x *ThreadRenamed) String() string {
 func (*ThreadRenamed) ProtoMessage() {}
 
 func (x *ThreadRenamed) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[135]
+	mi := &file_banda_v1_banda_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10926,7 +11014,7 @@ func (x *ThreadRenamed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreadRenamed.ProtoReflect.Descriptor instead.
 func (*ThreadRenamed) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{135}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *ThreadRenamed) GetTitle() string {
@@ -10949,7 +11037,7 @@ type AddRepositoryRequest struct {
 
 func (x *AddRepositoryRequest) Reset() {
 	*x = AddRepositoryRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[136]
+	mi := &file_banda_v1_banda_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10961,7 +11049,7 @@ func (x *AddRepositoryRequest) String() string {
 func (*AddRepositoryRequest) ProtoMessage() {}
 
 func (x *AddRepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[136]
+	mi := &file_banda_v1_banda_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10974,7 +11062,7 @@ func (x *AddRepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddRepositoryRequest.ProtoReflect.Descriptor instead.
 func (*AddRepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{136}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *AddRepositoryRequest) GetThreadId() string {
@@ -11015,7 +11103,7 @@ type GetWorkloadIdentityResponse struct {
 
 func (x *GetWorkloadIdentityResponse) Reset() {
 	*x = GetWorkloadIdentityResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[137]
+	mi := &file_banda_v1_banda_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11027,7 +11115,7 @@ func (x *GetWorkloadIdentityResponse) String() string {
 func (*GetWorkloadIdentityResponse) ProtoMessage() {}
 
 func (x *GetWorkloadIdentityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[137]
+	mi := &file_banda_v1_banda_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11040,7 +11128,7 @@ func (x *GetWorkloadIdentityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkloadIdentityResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkloadIdentityResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{137}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *GetWorkloadIdentityResponse) GetIssuer() string {
@@ -11090,7 +11178,7 @@ type IdTokenAudience struct {
 
 func (x *IdTokenAudience) Reset() {
 	*x = IdTokenAudience{}
-	mi := &file_banda_v1_banda_proto_msgTypes[138]
+	mi := &file_banda_v1_banda_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11102,7 +11190,7 @@ func (x *IdTokenAudience) String() string {
 func (*IdTokenAudience) ProtoMessage() {}
 
 func (x *IdTokenAudience) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[138]
+	mi := &file_banda_v1_banda_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11115,7 +11203,7 @@ func (x *IdTokenAudience) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdTokenAudience.ProtoReflect.Descriptor instead.
 func (*IdTokenAudience) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{138}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *IdTokenAudience) GetAudience() string {
@@ -11155,7 +11243,7 @@ type AudienceRef struct {
 
 func (x *AudienceRef) Reset() {
 	*x = AudienceRef{}
-	mi := &file_banda_v1_banda_proto_msgTypes[139]
+	mi := &file_banda_v1_banda_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11167,7 +11255,7 @@ func (x *AudienceRef) String() string {
 func (*AudienceRef) ProtoMessage() {}
 
 func (x *AudienceRef) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[139]
+	mi := &file_banda_v1_banda_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11180,7 +11268,7 @@ func (x *AudienceRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudienceRef.ProtoReflect.Descriptor instead.
 func (*AudienceRef) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{139}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *AudienceRef) GetAudience() string {
@@ -11199,7 +11287,7 @@ type ForgeHostRef struct {
 
 func (x *ForgeHostRef) Reset() {
 	*x = ForgeHostRef{}
-	mi := &file_banda_v1_banda_proto_msgTypes[140]
+	mi := &file_banda_v1_banda_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11211,7 +11299,7 @@ func (x *ForgeHostRef) String() string {
 func (*ForgeHostRef) ProtoMessage() {}
 
 func (x *ForgeHostRef) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[140]
+	mi := &file_banda_v1_banda_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11224,7 +11312,7 @@ func (x *ForgeHostRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeHostRef.ProtoReflect.Descriptor instead.
 func (*ForgeHostRef) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{140}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *ForgeHostRef) GetHost() string {
@@ -11245,7 +11333,7 @@ type GetForgesResponse struct {
 
 func (x *GetForgesResponse) Reset() {
 	*x = GetForgesResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[141]
+	mi := &file_banda_v1_banda_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11257,7 +11345,7 @@ func (x *GetForgesResponse) String() string {
 func (*GetForgesResponse) ProtoMessage() {}
 
 func (x *GetForgesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[141]
+	mi := &file_banda_v1_banda_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11270,7 +11358,7 @@ func (x *GetForgesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetForgesResponse.ProtoReflect.Descriptor instead.
 func (*GetForgesResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{141}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *GetForgesResponse) GetForges() []*Forge {
@@ -11310,7 +11398,7 @@ type Forge struct {
 
 func (x *Forge) Reset() {
 	*x = Forge{}
-	mi := &file_banda_v1_banda_proto_msgTypes[142]
+	mi := &file_banda_v1_banda_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11322,7 +11410,7 @@ func (x *Forge) String() string {
 func (*Forge) ProtoMessage() {}
 
 func (x *Forge) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[142]
+	mi := &file_banda_v1_banda_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11335,7 +11423,7 @@ func (x *Forge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Forge.ProtoReflect.Descriptor instead.
 func (*Forge) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{142}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *Forge) GetKind() string {
@@ -11440,7 +11528,7 @@ type ForgeApp struct {
 
 func (x *ForgeApp) Reset() {
 	*x = ForgeApp{}
-	mi := &file_banda_v1_banda_proto_msgTypes[143]
+	mi := &file_banda_v1_banda_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11452,7 +11540,7 @@ func (x *ForgeApp) String() string {
 func (*ForgeApp) ProtoMessage() {}
 
 func (x *ForgeApp) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[143]
+	mi := &file_banda_v1_banda_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11465,7 +11553,7 @@ func (x *ForgeApp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeApp.ProtoReflect.Descriptor instead.
 func (*ForgeApp) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{143}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *ForgeApp) GetName() string {
@@ -11541,7 +11629,7 @@ type ForgeAppChange struct {
 
 func (x *ForgeAppChange) Reset() {
 	*x = ForgeAppChange{}
-	mi := &file_banda_v1_banda_proto_msgTypes[144]
+	mi := &file_banda_v1_banda_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11553,7 +11641,7 @@ func (x *ForgeAppChange) String() string {
 func (*ForgeAppChange) ProtoMessage() {}
 
 func (x *ForgeAppChange) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[144]
+	mi := &file_banda_v1_banda_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11566,7 +11654,7 @@ func (x *ForgeAppChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeAppChange.ProtoReflect.Descriptor instead.
 func (*ForgeAppChange) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{144}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *ForgeAppChange) GetAction() string {
@@ -11625,7 +11713,7 @@ type ForgeConnection struct {
 
 func (x *ForgeConnection) Reset() {
 	*x = ForgeConnection{}
-	mi := &file_banda_v1_banda_proto_msgTypes[145]
+	mi := &file_banda_v1_banda_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11637,7 +11725,7 @@ func (x *ForgeConnection) String() string {
 func (*ForgeConnection) ProtoMessage() {}
 
 func (x *ForgeConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[145]
+	mi := &file_banda_v1_banda_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11650,7 +11738,7 @@ func (x *ForgeConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgeConnection.ProtoReflect.Descriptor instead.
 func (*ForgeConnection) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{145}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *ForgeConnection) GetLogin() string {
@@ -11694,7 +11782,7 @@ type GitHubAppRefusal struct {
 
 func (x *GitHubAppRefusal) Reset() {
 	*x = GitHubAppRefusal{}
-	mi := &file_banda_v1_banda_proto_msgTypes[146]
+	mi := &file_banda_v1_banda_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11706,7 +11794,7 @@ func (x *GitHubAppRefusal) String() string {
 func (*GitHubAppRefusal) ProtoMessage() {}
 
 func (x *GitHubAppRefusal) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[146]
+	mi := &file_banda_v1_banda_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11719,7 +11807,7 @@ func (x *GitHubAppRefusal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubAppRefusal.ProtoReflect.Descriptor instead.
 func (*GitHubAppRefusal) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{146}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *GitHubAppRefusal) GetReason() string {
@@ -11758,7 +11846,7 @@ type CreateGitHubAppRequest struct {
 
 func (x *CreateGitHubAppRequest) Reset() {
 	*x = CreateGitHubAppRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[147]
+	mi := &file_banda_v1_banda_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11770,7 +11858,7 @@ func (x *CreateGitHubAppRequest) String() string {
 func (*CreateGitHubAppRequest) ProtoMessage() {}
 
 func (x *CreateGitHubAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[147]
+	mi := &file_banda_v1_banda_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11783,7 +11871,7 @@ func (x *CreateGitHubAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateGitHubAppRequest.ProtoReflect.Descriptor instead.
 func (*CreateGitHubAppRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{147}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *CreateGitHubAppRequest) GetHost() string {
@@ -11818,7 +11906,7 @@ type CreateGitHubAppResponse struct {
 
 func (x *CreateGitHubAppResponse) Reset() {
 	*x = CreateGitHubAppResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[148]
+	mi := &file_banda_v1_banda_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11830,7 +11918,7 @@ func (x *CreateGitHubAppResponse) String() string {
 func (*CreateGitHubAppResponse) ProtoMessage() {}
 
 func (x *CreateGitHubAppResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[148]
+	mi := &file_banda_v1_banda_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11843,7 +11931,7 @@ func (x *CreateGitHubAppResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateGitHubAppResponse.ProtoReflect.Descriptor instead.
 func (*CreateGitHubAppResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{148}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *CreateGitHubAppResponse) GetUrl() string {
@@ -11870,7 +11958,7 @@ type ListGitHubInstallationsRequest struct {
 
 func (x *ListGitHubInstallationsRequest) Reset() {
 	*x = ListGitHubInstallationsRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[149]
+	mi := &file_banda_v1_banda_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11882,7 +11970,7 @@ func (x *ListGitHubInstallationsRequest) String() string {
 func (*ListGitHubInstallationsRequest) ProtoMessage() {}
 
 func (x *ListGitHubInstallationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[149]
+	mi := &file_banda_v1_banda_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11895,7 +11983,7 @@ func (x *ListGitHubInstallationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGitHubInstallationsRequest.ProtoReflect.Descriptor instead.
 func (*ListGitHubInstallationsRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{149}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *ListGitHubInstallationsRequest) GetFresh() bool {
@@ -11914,7 +12002,7 @@ type ListGitHubInstallationsResponse struct {
 
 func (x *ListGitHubInstallationsResponse) Reset() {
 	*x = ListGitHubInstallationsResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[150]
+	mi := &file_banda_v1_banda_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11926,7 +12014,7 @@ func (x *ListGitHubInstallationsResponse) String() string {
 func (*ListGitHubInstallationsResponse) ProtoMessage() {}
 
 func (x *ListGitHubInstallationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[150]
+	mi := &file_banda_v1_banda_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11939,7 +12027,7 @@ func (x *ListGitHubInstallationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGitHubInstallationsResponse.ProtoReflect.Descriptor instead.
 func (*ListGitHubInstallationsResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{150}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *ListGitHubInstallationsResponse) GetInstallations() []*GitHubInstallation {
@@ -11963,7 +12051,7 @@ type GitHubInstallation struct {
 
 func (x *GitHubInstallation) Reset() {
 	*x = GitHubInstallation{}
-	mi := &file_banda_v1_banda_proto_msgTypes[151]
+	mi := &file_banda_v1_banda_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11975,7 +12063,7 @@ func (x *GitHubInstallation) String() string {
 func (*GitHubInstallation) ProtoMessage() {}
 
 func (x *GitHubInstallation) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[151]
+	mi := &file_banda_v1_banda_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11988,7 +12076,7 @@ func (x *GitHubInstallation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubInstallation.ProtoReflect.Descriptor instead.
 func (*GitHubInstallation) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{151}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *GitHubInstallation) GetAccount() string {
@@ -12037,7 +12125,7 @@ type GitCredentialResponse struct {
 
 func (x *GitCredentialResponse) Reset() {
 	*x = GitCredentialResponse{}
-	mi := &file_banda_v1_banda_proto_msgTypes[152]
+	mi := &file_banda_v1_banda_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12049,7 +12137,7 @@ func (x *GitCredentialResponse) String() string {
 func (*GitCredentialResponse) ProtoMessage() {}
 
 func (x *GitCredentialResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[152]
+	mi := &file_banda_v1_banda_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12062,7 +12150,7 @@ func (x *GitCredentialResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitCredentialResponse.ProtoReflect.Descriptor instead.
 func (*GitCredentialResponse) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{152}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *GitCredentialResponse) GetUsername() string {
@@ -12100,7 +12188,7 @@ type SetGitLabAppRequest struct {
 
 func (x *SetGitLabAppRequest) Reset() {
 	*x = SetGitLabAppRequest{}
-	mi := &file_banda_v1_banda_proto_msgTypes[153]
+	mi := &file_banda_v1_banda_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12112,7 +12200,7 @@ func (x *SetGitLabAppRequest) String() string {
 func (*SetGitLabAppRequest) ProtoMessage() {}
 
 func (x *SetGitLabAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_banda_v1_banda_proto_msgTypes[153]
+	mi := &file_banda_v1_banda_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12125,7 +12213,7 @@ func (x *SetGitLabAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGitLabAppRequest.ProtoReflect.Descriptor instead.
 func (*SetGitLabAppRequest) Descriptor() ([]byte, []int) {
-	return file_banda_v1_banda_proto_rawDescGZIP(), []int{153}
+	return file_banda_v1_banda_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *SetGitLabAppRequest) GetHost() string {
@@ -12311,7 +12399,7 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x16\n" +
 	"\x06picked\x18\x03 \x01(\bR\x06picked\x12\x12\n" +
-	"\x04turn\x18\x04 \x01(\x05R\x04turn\"\x94\x02\n" +
+	"\x04turn\x18\x04 \x01(\x05R\x04turn\"\xce\x02\n" +
 	"\aMessage\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12%\n" +
 	"\x0ementions_agent\x18\x02 \x01(\bR\rmentionsAgent\x12,\n" +
@@ -12319,7 +12407,15 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"\x06review\x18\x04 \x03(\v2\x17.banda.v1.ReviewCommentR\x06review\x126\n" +
 	"\vattachments\x18\x06 \x03(\v2\x14.banda.v1.AttachmentR\vattachments\x12\x1a\n" +
 	"\bproposal\x18\a \x01(\bR\bproposal\x12\x1b\n" +
-	"\tteam_only\x18\b \x01(\bR\bteamOnly\"\x97\x01\n" +
+	"\tteam_only\x18\b \x01(\bR\bteamOnly\x128\n" +
+	"\fmodel_switch\x18\t \x01(\v2\x15.banda.v1.ModelSwitchR\vmodelSwitch\"\x85\x01\n" +
+	"\vModelSwitch\x12\x1d\n" +
+	"\n" +
+	"from_model\x18\x01 \x01(\tR\tfromModel\x12\x1f\n" +
+	"\vfrom_effort\x18\x02 \x01(\tR\n" +
+	"fromEffort\x12\x19\n" +
+	"\bto_model\x18\x03 \x01(\tR\atoModel\x12\x1b\n" +
+	"\tto_effort\x18\x04 \x01(\tR\btoEffort\"\x97\x01\n" +
 	"\rReviewComment\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1d\n" +
 	"\n" +
@@ -12336,12 +12432,13 @@ const file_banda_v1_banda_proto_rawDesc = "" +
 	"media_type\x18\x03 \x01(\tR\tmediaType\x12\x12\n" +
 	"\x04size\x18\x04 \x01(\x03R\x04size\":\n" +
 	"\vTurnRequest\x12+\n" +
-	"\amessage\x18\x01 \x01(\v2\x11.banda.v1.MessageR\amessage\"f\n" +
+	"\amessage\x18\x01 \x01(\v2\x11.banda.v1.MessageR\amessage\"\xa0\x01\n" +
 	"\x13TurnRequestResolved\x12\x1f\n" +
 	"\vrequest_seq\x18\x01 \x01(\x03R\n" +
 	"requestSeq\x12\x1a\n" +
 	"\bapproved\x18\x02 \x01(\bR\bapproved\x12\x12\n" +
-	"\x04note\x18\x03 \x01(\tR\x04note\"\x80\x01\n" +
+	"\x04note\x18\x03 \x01(\tR\x04note\x128\n" +
+	"\fmodel_switch\x18\x04 \x01(\v2\x15.banda.v1.ModelSwitchR\vmodelSwitch\"\x80\x01\n" +
 	"\rLineageUpdate\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12(\n" +
@@ -13212,7 +13309,7 @@ func file_banda_v1_banda_proto_rawDescGZIP() []byte {
 }
 
 var file_banda_v1_banda_proto_enumTypes = make([]protoimpl.EnumInfo, 15)
-var file_banda_v1_banda_proto_msgTypes = make([]protoimpl.MessageInfo, 160)
+var file_banda_v1_banda_proto_msgTypes = make([]protoimpl.MessageInfo, 161)
 var file_banda_v1_banda_proto_goTypes = []any{
 	(Contract)(0),                           // 0: banda.v1.Contract
 	(Status)(0),                             // 1: banda.v1.Status
@@ -13244,476 +13341,479 @@ var file_banda_v1_banda_proto_goTypes = []any{
 	(*PlanItem)(nil),                        // 27: banda.v1.PlanItem
 	(*ForkNote)(nil),                        // 28: banda.v1.ForkNote
 	(*Message)(nil),                         // 29: banda.v1.Message
-	(*ReviewComment)(nil),                   // 30: banda.v1.ReviewComment
-	(*Attachment)(nil),                      // 31: banda.v1.Attachment
-	(*TurnRequest)(nil),                     // 32: banda.v1.TurnRequest
-	(*TurnRequestResolved)(nil),             // 33: banda.v1.TurnRequestResolved
-	(*LineageUpdate)(nil),                   // 34: banda.v1.LineageUpdate
-	(*AgentText)(nil),                       // 35: banda.v1.AgentText
-	(*AgentTextDelta)(nil),                  // 36: banda.v1.AgentTextDelta
-	(*AgentThinking)(nil),                   // 37: banda.v1.AgentThinking
-	(*ToolCall)(nil),                        // 38: banda.v1.ToolCall
-	(*ToolResult)(nil),                      // 39: banda.v1.ToolResult
-	(*TurnEnded)(nil),                       // 40: banda.v1.TurnEnded
-	(*StatusChanged)(nil),                   // 41: banda.v1.StatusChanged
-	(*ModeChanged)(nil),                     // 42: banda.v1.ModeChanged
-	(*Notice)(nil),                          // 43: banda.v1.Notice
-	(*SetupStep)(nil),                       // 44: banda.v1.SetupStep
-	(*CreateThreadsRequest)(nil),            // 45: banda.v1.CreateThreadsRequest
-	(*ListThreadsRequest)(nil),              // 46: banda.v1.ListThreadsRequest
-	(*SendMessageRequest)(nil),              // 47: banda.v1.SendMessageRequest
-	(*AgentSettings)(nil),                   // 48: banda.v1.AgentSettings
-	(*UpdateThreadRequest)(nil),             // 49: banda.v1.UpdateThreadRequest
-	(*ResolveTurnRequest)(nil),              // 50: banda.v1.ResolveTurnRequest
-	(*HandoffOfferRequest)(nil),             // 51: banda.v1.HandoffOfferRequest
-	(*HandoffAnswerRequest)(nil),            // 52: banda.v1.HandoffAnswerRequest
-	(*SetViewRequest)(nil),                  // 53: banda.v1.SetViewRequest
-	(*AutoPush)(nil),                        // 54: banda.v1.AutoPush
-	(*TerminalTarget)(nil),                  // 55: banda.v1.TerminalTarget
-	(*OpenTerminalRequest)(nil),             // 56: banda.v1.OpenTerminalRequest
-	(*WriteTerminalRequest)(nil),            // 57: banda.v1.WriteTerminalRequest
-	(*ListFilesResponse)(nil),               // 58: banda.v1.ListFilesResponse
-	(*ReadFileRequest)(nil),                 // 59: banda.v1.ReadFileRequest
-	(*ReadFileResponse)(nil),                // 60: banda.v1.ReadFileResponse
-	(*PreviewPort)(nil),                     // 61: banda.v1.PreviewPort
-	(*PreviewOpenRequest)(nil),              // 62: banda.v1.PreviewOpenRequest
-	(*PreviewOpenResponse)(nil),             // 63: banda.v1.PreviewOpenResponse
-	(*MeResponse)(nil),                      // 64: banda.v1.MeResponse
-	(*AppAuthorizeRequest)(nil),             // 65: banda.v1.AppAuthorizeRequest
-	(*AppAuthorizeResponse)(nil),            // 66: banda.v1.AppAuthorizeResponse
-	(*AppSession)(nil),                      // 67: banda.v1.AppSession
-	(*ListAppSessionsResponse)(nil),         // 68: banda.v1.ListAppSessionsResponse
-	(*RevokeAppSessionRequest)(nil),         // 69: banda.v1.RevokeAppSessionRequest
-	(*HarnessAccount)(nil),                  // 70: banda.v1.HarnessAccount
-	(*SecretInfo)(nil),                      // 71: banda.v1.SecretInfo
-	(*GetSettingsResponse)(nil),             // 72: banda.v1.GetSettingsResponse
-	(*SetAuthMethodRequest)(nil),            // 73: banda.v1.SetAuthMethodRequest
-	(*SetSecretRequest)(nil),                // 74: banda.v1.SetSecretRequest
-	(*DeleteSecretRequest)(nil),             // 75: banda.v1.DeleteSecretRequest
-	(*TeamActivity)(nil),                    // 76: banda.v1.TeamActivity
-	(*BriefResponse)(nil),                   // 77: banda.v1.BriefResponse
-	(*BriefItem)(nil),                       // 78: banda.v1.BriefItem
-	(*BriefSeenRequest)(nil),                // 79: banda.v1.BriefSeenRequest
-	(*WatchThreadsRequest)(nil),             // 80: banda.v1.WatchThreadsRequest
-	(*WatchThreadsResponse)(nil),            // 81: banda.v1.WatchThreadsResponse
-	(*Decisions)(nil),                       // 82: banda.v1.Decisions
-	(*Decision)(nil),                        // 83: banda.v1.Decision
-	(*PushSubscribeRequest)(nil),            // 84: banda.v1.PushSubscribeRequest
-	(*PushEndpoint)(nil),                    // 85: banda.v1.PushEndpoint
-	(*ReportActiveRequest)(nil),             // 86: banda.v1.ReportActiveRequest
-	(*WatchThreadRequest)(nil),              // 87: banda.v1.WatchThreadRequest
-	(*HistoryRequest)(nil),                  // 88: banda.v1.HistoryRequest
-	(*HistoryResponse)(nil),                 // 89: banda.v1.HistoryResponse
-	(*PermissionRequested)(nil),             // 90: banda.v1.PermissionRequested
-	(*PermissionResolved)(nil),              // 91: banda.v1.PermissionResolved
-	(*PermissionAnswerRequest)(nil),         // 92: banda.v1.PermissionAnswerRequest
-	(*PermissionVoteRequest)(nil),           // 93: banda.v1.PermissionVoteRequest
-	(*PermissionVoted)(nil),                 // 94: banda.v1.PermissionVoted
-	(*PermissionRevokeRequest)(nil),         // 95: banda.v1.PermissionRevokeRequest
-	(*PermissionRevoked)(nil),               // 96: banda.v1.PermissionRevoked
-	(*PermissionModeChanged)(nil),           // 97: banda.v1.PermissionModeChanged
-	(*HandoffOffered)(nil),                  // 98: banda.v1.HandoffOffered
-	(*HandoffResolved)(nil),                 // 99: banda.v1.HandoffResolved
-	(*WatchThreadResponse)(nil),             // 100: banda.v1.WatchThreadResponse
-	(*ConnectRequest)(nil),                  // 101: banda.v1.ConnectRequest
-	(*RunnerAuth)(nil),                      // 102: banda.v1.RunnerAuth
-	(*Hello)(nil),                           // 103: banda.v1.Hello
-	(*LoginStatus)(nil),                     // 104: banda.v1.LoginStatus
-	(*Ready)(nil),                           // 105: banda.v1.Ready
-	(*TerminalOutput)(nil),                  // 106: banda.v1.TerminalOutput
-	(*Diff)(nil),                            // 107: banda.v1.Diff
-	(*FileResponse)(nil),                    // 108: banda.v1.FileResponse
-	(*ConnectResponse)(nil),                 // 109: banda.v1.ConnectResponse
-	(*PermissionCommand)(nil),               // 110: banda.v1.PermissionCommand
-	(*Prompt)(nil),                          // 111: banda.v1.Prompt
-	(*AttachmentImage)(nil),                 // 112: banda.v1.AttachmentImage
-	(*Push)(nil),                            // 113: banda.v1.Push
-	(*IdTokens)(nil),                        // 114: banda.v1.IdTokens
-	(*TerminalOpen)(nil),                    // 115: banda.v1.TerminalOpen
-	(*TerminalInput)(nil),                   // 116: banda.v1.TerminalInput
-	(*FileRequest)(nil),                     // 117: banda.v1.FileRequest
-	(*TunnelOpen)(nil),                      // 118: banda.v1.TunnelOpen
-	(*PreviewPorts)(nil),                    // 119: banda.v1.PreviewPorts
-	(*RaceTry)(nil),                         // 120: banda.v1.RaceTry
-	(*ForkRequest)(nil),                     // 121: banda.v1.ForkRequest
-	(*RaceCompareRequest)(nil),              // 122: banda.v1.RaceCompareRequest
-	(*RaceCompareResponse)(nil),             // 123: banda.v1.RaceCompareResponse
-	(*RaceEntry)(nil),                       // 124: banda.v1.RaceEntry
-	(*ForkPatchResponse)(nil),               // 125: banda.v1.ForkPatchResponse
-	(*SearchRequest)(nil),                   // 126: banda.v1.SearchRequest
-	(*SearchResult)(nil),                    // 127: banda.v1.SearchResult
-	(*SearchResponse)(nil),                  // 128: banda.v1.SearchResponse
-	(*PullRequestSummary)(nil),              // 129: banda.v1.PullRequestSummary
-	(*PullRequestCheck)(nil),                // 130: banda.v1.PullRequestCheck
-	(*PullRequestReviewer)(nil),             // 131: banda.v1.PullRequestReviewer
-	(*PullRequestComment)(nil),              // 132: banda.v1.PullRequestComment
-	(*PullRequest)(nil),                     // 133: banda.v1.PullRequest
-	(*PullRequestChanged)(nil),              // 134: banda.v1.PullRequestChanged
-	(*PullRequestGetRequest)(nil),           // 135: banda.v1.PullRequestGetRequest
-	(*PullRequestGetResponse)(nil),          // 136: banda.v1.PullRequestGetResponse
-	(*PullRequestCreateRequest)(nil),        // 137: banda.v1.PullRequestCreateRequest
-	(*PullRequestUpdateRequest)(nil),        // 138: banda.v1.PullRequestUpdateRequest
-	(*PullRequestMergeRequest)(nil),         // 139: banda.v1.PullRequestMergeRequest
-	(*PullRequestCommentRequest)(nil),       // 140: banda.v1.PullRequestCommentRequest
-	(*ListForgeReposRequest)(nil),           // 141: banda.v1.ListForgeReposRequest
-	(*ListForgeReposResponse)(nil),          // 142: banda.v1.ListForgeReposResponse
-	(*ForgeRepo)(nil),                       // 143: banda.v1.ForgeRepo
-	(*PullRequestChoicesResponse)(nil),      // 144: banda.v1.PullRequestChoicesResponse
-	(*PullRequestResolveRequest)(nil),       // 145: banda.v1.PullRequestResolveRequest
-	(*UpdateMeRequest)(nil),                 // 146: banda.v1.UpdateMeRequest
-	(*GitIdentity)(nil),                     // 147: banda.v1.GitIdentity
-	(*ThreadDefaults)(nil),                  // 148: banda.v1.ThreadDefaults
-	(*RepoAdded)(nil),                       // 149: banda.v1.RepoAdded
-	(*ThreadRenamed)(nil),                   // 150: banda.v1.ThreadRenamed
-	(*AddRepositoryRequest)(nil),            // 151: banda.v1.AddRepositoryRequest
-	(*GetWorkloadIdentityResponse)(nil),     // 152: banda.v1.GetWorkloadIdentityResponse
-	(*IdTokenAudience)(nil),                 // 153: banda.v1.IdTokenAudience
-	(*AudienceRef)(nil),                     // 154: banda.v1.AudienceRef
-	(*ForgeHostRef)(nil),                    // 155: banda.v1.ForgeHostRef
-	(*GetForgesResponse)(nil),               // 156: banda.v1.GetForgesResponse
-	(*Forge)(nil),                           // 157: banda.v1.Forge
-	(*ForgeApp)(nil),                        // 158: banda.v1.ForgeApp
-	(*ForgeAppChange)(nil),                  // 159: banda.v1.ForgeAppChange
-	(*ForgeConnection)(nil),                 // 160: banda.v1.ForgeConnection
-	(*GitHubAppRefusal)(nil),                // 161: banda.v1.GitHubAppRefusal
-	(*CreateGitHubAppRequest)(nil),          // 162: banda.v1.CreateGitHubAppRequest
-	(*CreateGitHubAppResponse)(nil),         // 163: banda.v1.CreateGitHubAppResponse
-	(*ListGitHubInstallationsRequest)(nil),  // 164: banda.v1.ListGitHubInstallationsRequest
-	(*ListGitHubInstallationsResponse)(nil), // 165: banda.v1.ListGitHubInstallationsResponse
-	(*GitHubInstallation)(nil),              // 166: banda.v1.GitHubInstallation
-	(*GitCredentialResponse)(nil),           // 167: banda.v1.GitCredentialResponse
-	(*SetGitLabAppRequest)(nil),             // 168: banda.v1.SetGitLabAppRequest
-	nil,                                     // 169: banda.v1.PermissionResolved.AnswersEntry
-	nil,                                     // 170: banda.v1.PermissionAnswerRequest.AnswersEntry
-	nil,                                     // 171: banda.v1.PermissionVoteRequest.AnswersEntry
-	nil,                                     // 172: banda.v1.PermissionVoted.AnswersEntry
-	nil,                                     // 173: banda.v1.PermissionCommand.AnswersEntry
-	nil,                                     // 174: banda.v1.IdTokens.FilesEntry
-	(*timestamppb.Timestamp)(nil),           // 175: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),                   // 176: google.protobuf.Empty
+	(*ModelSwitch)(nil),                     // 30: banda.v1.ModelSwitch
+	(*ReviewComment)(nil),                   // 31: banda.v1.ReviewComment
+	(*Attachment)(nil),                      // 32: banda.v1.Attachment
+	(*TurnRequest)(nil),                     // 33: banda.v1.TurnRequest
+	(*TurnRequestResolved)(nil),             // 34: banda.v1.TurnRequestResolved
+	(*LineageUpdate)(nil),                   // 35: banda.v1.LineageUpdate
+	(*AgentText)(nil),                       // 36: banda.v1.AgentText
+	(*AgentTextDelta)(nil),                  // 37: banda.v1.AgentTextDelta
+	(*AgentThinking)(nil),                   // 38: banda.v1.AgentThinking
+	(*ToolCall)(nil),                        // 39: banda.v1.ToolCall
+	(*ToolResult)(nil),                      // 40: banda.v1.ToolResult
+	(*TurnEnded)(nil),                       // 41: banda.v1.TurnEnded
+	(*StatusChanged)(nil),                   // 42: banda.v1.StatusChanged
+	(*ModeChanged)(nil),                     // 43: banda.v1.ModeChanged
+	(*Notice)(nil),                          // 44: banda.v1.Notice
+	(*SetupStep)(nil),                       // 45: banda.v1.SetupStep
+	(*CreateThreadsRequest)(nil),            // 46: banda.v1.CreateThreadsRequest
+	(*ListThreadsRequest)(nil),              // 47: banda.v1.ListThreadsRequest
+	(*SendMessageRequest)(nil),              // 48: banda.v1.SendMessageRequest
+	(*AgentSettings)(nil),                   // 49: banda.v1.AgentSettings
+	(*UpdateThreadRequest)(nil),             // 50: banda.v1.UpdateThreadRequest
+	(*ResolveTurnRequest)(nil),              // 51: banda.v1.ResolveTurnRequest
+	(*HandoffOfferRequest)(nil),             // 52: banda.v1.HandoffOfferRequest
+	(*HandoffAnswerRequest)(nil),            // 53: banda.v1.HandoffAnswerRequest
+	(*SetViewRequest)(nil),                  // 54: banda.v1.SetViewRequest
+	(*AutoPush)(nil),                        // 55: banda.v1.AutoPush
+	(*TerminalTarget)(nil),                  // 56: banda.v1.TerminalTarget
+	(*OpenTerminalRequest)(nil),             // 57: banda.v1.OpenTerminalRequest
+	(*WriteTerminalRequest)(nil),            // 58: banda.v1.WriteTerminalRequest
+	(*ListFilesResponse)(nil),               // 59: banda.v1.ListFilesResponse
+	(*ReadFileRequest)(nil),                 // 60: banda.v1.ReadFileRequest
+	(*ReadFileResponse)(nil),                // 61: banda.v1.ReadFileResponse
+	(*PreviewPort)(nil),                     // 62: banda.v1.PreviewPort
+	(*PreviewOpenRequest)(nil),              // 63: banda.v1.PreviewOpenRequest
+	(*PreviewOpenResponse)(nil),             // 64: banda.v1.PreviewOpenResponse
+	(*MeResponse)(nil),                      // 65: banda.v1.MeResponse
+	(*AppAuthorizeRequest)(nil),             // 66: banda.v1.AppAuthorizeRequest
+	(*AppAuthorizeResponse)(nil),            // 67: banda.v1.AppAuthorizeResponse
+	(*AppSession)(nil),                      // 68: banda.v1.AppSession
+	(*ListAppSessionsResponse)(nil),         // 69: banda.v1.ListAppSessionsResponse
+	(*RevokeAppSessionRequest)(nil),         // 70: banda.v1.RevokeAppSessionRequest
+	(*HarnessAccount)(nil),                  // 71: banda.v1.HarnessAccount
+	(*SecretInfo)(nil),                      // 72: banda.v1.SecretInfo
+	(*GetSettingsResponse)(nil),             // 73: banda.v1.GetSettingsResponse
+	(*SetAuthMethodRequest)(nil),            // 74: banda.v1.SetAuthMethodRequest
+	(*SetSecretRequest)(nil),                // 75: banda.v1.SetSecretRequest
+	(*DeleteSecretRequest)(nil),             // 76: banda.v1.DeleteSecretRequest
+	(*TeamActivity)(nil),                    // 77: banda.v1.TeamActivity
+	(*BriefResponse)(nil),                   // 78: banda.v1.BriefResponse
+	(*BriefItem)(nil),                       // 79: banda.v1.BriefItem
+	(*BriefSeenRequest)(nil),                // 80: banda.v1.BriefSeenRequest
+	(*WatchThreadsRequest)(nil),             // 81: banda.v1.WatchThreadsRequest
+	(*WatchThreadsResponse)(nil),            // 82: banda.v1.WatchThreadsResponse
+	(*Decisions)(nil),                       // 83: banda.v1.Decisions
+	(*Decision)(nil),                        // 84: banda.v1.Decision
+	(*PushSubscribeRequest)(nil),            // 85: banda.v1.PushSubscribeRequest
+	(*PushEndpoint)(nil),                    // 86: banda.v1.PushEndpoint
+	(*ReportActiveRequest)(nil),             // 87: banda.v1.ReportActiveRequest
+	(*WatchThreadRequest)(nil),              // 88: banda.v1.WatchThreadRequest
+	(*HistoryRequest)(nil),                  // 89: banda.v1.HistoryRequest
+	(*HistoryResponse)(nil),                 // 90: banda.v1.HistoryResponse
+	(*PermissionRequested)(nil),             // 91: banda.v1.PermissionRequested
+	(*PermissionResolved)(nil),              // 92: banda.v1.PermissionResolved
+	(*PermissionAnswerRequest)(nil),         // 93: banda.v1.PermissionAnswerRequest
+	(*PermissionVoteRequest)(nil),           // 94: banda.v1.PermissionVoteRequest
+	(*PermissionVoted)(nil),                 // 95: banda.v1.PermissionVoted
+	(*PermissionRevokeRequest)(nil),         // 96: banda.v1.PermissionRevokeRequest
+	(*PermissionRevoked)(nil),               // 97: banda.v1.PermissionRevoked
+	(*PermissionModeChanged)(nil),           // 98: banda.v1.PermissionModeChanged
+	(*HandoffOffered)(nil),                  // 99: banda.v1.HandoffOffered
+	(*HandoffResolved)(nil),                 // 100: banda.v1.HandoffResolved
+	(*WatchThreadResponse)(nil),             // 101: banda.v1.WatchThreadResponse
+	(*ConnectRequest)(nil),                  // 102: banda.v1.ConnectRequest
+	(*RunnerAuth)(nil),                      // 103: banda.v1.RunnerAuth
+	(*Hello)(nil),                           // 104: banda.v1.Hello
+	(*LoginStatus)(nil),                     // 105: banda.v1.LoginStatus
+	(*Ready)(nil),                           // 106: banda.v1.Ready
+	(*TerminalOutput)(nil),                  // 107: banda.v1.TerminalOutput
+	(*Diff)(nil),                            // 108: banda.v1.Diff
+	(*FileResponse)(nil),                    // 109: banda.v1.FileResponse
+	(*ConnectResponse)(nil),                 // 110: banda.v1.ConnectResponse
+	(*PermissionCommand)(nil),               // 111: banda.v1.PermissionCommand
+	(*Prompt)(nil),                          // 112: banda.v1.Prompt
+	(*AttachmentImage)(nil),                 // 113: banda.v1.AttachmentImage
+	(*Push)(nil),                            // 114: banda.v1.Push
+	(*IdTokens)(nil),                        // 115: banda.v1.IdTokens
+	(*TerminalOpen)(nil),                    // 116: banda.v1.TerminalOpen
+	(*TerminalInput)(nil),                   // 117: banda.v1.TerminalInput
+	(*FileRequest)(nil),                     // 118: banda.v1.FileRequest
+	(*TunnelOpen)(nil),                      // 119: banda.v1.TunnelOpen
+	(*PreviewPorts)(nil),                    // 120: banda.v1.PreviewPorts
+	(*RaceTry)(nil),                         // 121: banda.v1.RaceTry
+	(*ForkRequest)(nil),                     // 122: banda.v1.ForkRequest
+	(*RaceCompareRequest)(nil),              // 123: banda.v1.RaceCompareRequest
+	(*RaceCompareResponse)(nil),             // 124: banda.v1.RaceCompareResponse
+	(*RaceEntry)(nil),                       // 125: banda.v1.RaceEntry
+	(*ForkPatchResponse)(nil),               // 126: banda.v1.ForkPatchResponse
+	(*SearchRequest)(nil),                   // 127: banda.v1.SearchRequest
+	(*SearchResult)(nil),                    // 128: banda.v1.SearchResult
+	(*SearchResponse)(nil),                  // 129: banda.v1.SearchResponse
+	(*PullRequestSummary)(nil),              // 130: banda.v1.PullRequestSummary
+	(*PullRequestCheck)(nil),                // 131: banda.v1.PullRequestCheck
+	(*PullRequestReviewer)(nil),             // 132: banda.v1.PullRequestReviewer
+	(*PullRequestComment)(nil),              // 133: banda.v1.PullRequestComment
+	(*PullRequest)(nil),                     // 134: banda.v1.PullRequest
+	(*PullRequestChanged)(nil),              // 135: banda.v1.PullRequestChanged
+	(*PullRequestGetRequest)(nil),           // 136: banda.v1.PullRequestGetRequest
+	(*PullRequestGetResponse)(nil),          // 137: banda.v1.PullRequestGetResponse
+	(*PullRequestCreateRequest)(nil),        // 138: banda.v1.PullRequestCreateRequest
+	(*PullRequestUpdateRequest)(nil),        // 139: banda.v1.PullRequestUpdateRequest
+	(*PullRequestMergeRequest)(nil),         // 140: banda.v1.PullRequestMergeRequest
+	(*PullRequestCommentRequest)(nil),       // 141: banda.v1.PullRequestCommentRequest
+	(*ListForgeReposRequest)(nil),           // 142: banda.v1.ListForgeReposRequest
+	(*ListForgeReposResponse)(nil),          // 143: banda.v1.ListForgeReposResponse
+	(*ForgeRepo)(nil),                       // 144: banda.v1.ForgeRepo
+	(*PullRequestChoicesResponse)(nil),      // 145: banda.v1.PullRequestChoicesResponse
+	(*PullRequestResolveRequest)(nil),       // 146: banda.v1.PullRequestResolveRequest
+	(*UpdateMeRequest)(nil),                 // 147: banda.v1.UpdateMeRequest
+	(*GitIdentity)(nil),                     // 148: banda.v1.GitIdentity
+	(*ThreadDefaults)(nil),                  // 149: banda.v1.ThreadDefaults
+	(*RepoAdded)(nil),                       // 150: banda.v1.RepoAdded
+	(*ThreadRenamed)(nil),                   // 151: banda.v1.ThreadRenamed
+	(*AddRepositoryRequest)(nil),            // 152: banda.v1.AddRepositoryRequest
+	(*GetWorkloadIdentityResponse)(nil),     // 153: banda.v1.GetWorkloadIdentityResponse
+	(*IdTokenAudience)(nil),                 // 154: banda.v1.IdTokenAudience
+	(*AudienceRef)(nil),                     // 155: banda.v1.AudienceRef
+	(*ForgeHostRef)(nil),                    // 156: banda.v1.ForgeHostRef
+	(*GetForgesResponse)(nil),               // 157: banda.v1.GetForgesResponse
+	(*Forge)(nil),                           // 158: banda.v1.Forge
+	(*ForgeApp)(nil),                        // 159: banda.v1.ForgeApp
+	(*ForgeAppChange)(nil),                  // 160: banda.v1.ForgeAppChange
+	(*ForgeConnection)(nil),                 // 161: banda.v1.ForgeConnection
+	(*GitHubAppRefusal)(nil),                // 162: banda.v1.GitHubAppRefusal
+	(*CreateGitHubAppRequest)(nil),          // 163: banda.v1.CreateGitHubAppRequest
+	(*CreateGitHubAppResponse)(nil),         // 164: banda.v1.CreateGitHubAppResponse
+	(*ListGitHubInstallationsRequest)(nil),  // 165: banda.v1.ListGitHubInstallationsRequest
+	(*ListGitHubInstallationsResponse)(nil), // 166: banda.v1.ListGitHubInstallationsResponse
+	(*GitHubInstallation)(nil),              // 167: banda.v1.GitHubInstallation
+	(*GitCredentialResponse)(nil),           // 168: banda.v1.GitCredentialResponse
+	(*SetGitLabAppRequest)(nil),             // 169: banda.v1.SetGitLabAppRequest
+	nil,                                     // 170: banda.v1.PermissionResolved.AnswersEntry
+	nil,                                     // 171: banda.v1.PermissionAnswerRequest.AnswersEntry
+	nil,                                     // 172: banda.v1.PermissionVoteRequest.AnswersEntry
+	nil,                                     // 173: banda.v1.PermissionVoted.AnswersEntry
+	nil,                                     // 174: banda.v1.PermissionCommand.AnswersEntry
+	nil,                                     // 175: banda.v1.IdTokens.FilesEntry
+	(*timestamppb.Timestamp)(nil),           // 176: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),                   // 177: google.protobuf.Empty
 }
 var file_banda_v1_banda_proto_depIdxs = []int32{
 	17,  // 0: banda.v1.ThreadList.threads:type_name -> banda.v1.Thread
 	1,   // 1: banda.v1.Thread.status:type_name -> banda.v1.Status
 	2,   // 2: banda.v1.Thread.mode:type_name -> banda.v1.Mode
-	175, // 3: banda.v1.Thread.created_at:type_name -> google.protobuf.Timestamp
-	175, // 4: banda.v1.Thread.updated_at:type_name -> google.protobuf.Timestamp
-	175, // 5: banda.v1.Thread.snoozed_until:type_name -> google.protobuf.Timestamp
-	76,  // 6: banda.v1.Thread.activity:type_name -> banda.v1.TeamActivity
+	176, // 3: banda.v1.Thread.created_at:type_name -> google.protobuf.Timestamp
+	176, // 4: banda.v1.Thread.updated_at:type_name -> google.protobuf.Timestamp
+	176, // 5: banda.v1.Thread.snoozed_until:type_name -> google.protobuf.Timestamp
+	77,  // 6: banda.v1.Thread.activity:type_name -> banda.v1.TeamActivity
 	6,   // 7: banda.v1.Thread.auto_push:type_name -> banda.v1.AutoPushState
 	3,   // 8: banda.v1.Thread.permission_mode:type_name -> banda.v1.PermissionMode
 	19,  // 9: banda.v1.Thread.forked_from:type_name -> banda.v1.ForkOrigin
 	18,  // 10: banda.v1.Thread.overlaps:type_name -> banda.v1.Overlap
-	129, // 11: banda.v1.Thread.pull_request:type_name -> banda.v1.PullRequestSummary
+	130, // 11: banda.v1.Thread.pull_request:type_name -> banda.v1.PullRequestSummary
 	1,   // 12: banda.v1.Overlap.status:type_name -> banda.v1.Status
-	175, // 13: banda.v1.Event.time:type_name -> google.protobuf.Timestamp
+	176, // 13: banda.v1.Event.time:type_name -> google.protobuf.Timestamp
 	29,  // 14: banda.v1.Event.message:type_name -> banda.v1.Message
-	35,  // 15: banda.v1.Event.agent_text:type_name -> banda.v1.AgentText
-	36,  // 16: banda.v1.Event.agent_text_delta:type_name -> banda.v1.AgentTextDelta
-	37,  // 17: banda.v1.Event.agent_thinking:type_name -> banda.v1.AgentThinking
-	38,  // 18: banda.v1.Event.tool_call:type_name -> banda.v1.ToolCall
-	39,  // 19: banda.v1.Event.tool_result:type_name -> banda.v1.ToolResult
-	40,  // 20: banda.v1.Event.turn_ended:type_name -> banda.v1.TurnEnded
-	41,  // 21: banda.v1.Event.status_changed:type_name -> banda.v1.StatusChanged
-	42,  // 22: banda.v1.Event.mode_changed:type_name -> banda.v1.ModeChanged
-	176, // 23: banda.v1.Event.diff_changed:type_name -> google.protobuf.Empty
-	43,  // 24: banda.v1.Event.notice:type_name -> banda.v1.Notice
-	44,  // 25: banda.v1.Event.setup_step:type_name -> banda.v1.SetupStep
-	32,  // 26: banda.v1.Event.turn_request:type_name -> banda.v1.TurnRequest
-	33,  // 27: banda.v1.Event.turn_request_resolved:type_name -> banda.v1.TurnRequestResolved
+	36,  // 15: banda.v1.Event.agent_text:type_name -> banda.v1.AgentText
+	37,  // 16: banda.v1.Event.agent_text_delta:type_name -> banda.v1.AgentTextDelta
+	38,  // 17: banda.v1.Event.agent_thinking:type_name -> banda.v1.AgentThinking
+	39,  // 18: banda.v1.Event.tool_call:type_name -> banda.v1.ToolCall
+	40,  // 19: banda.v1.Event.tool_result:type_name -> banda.v1.ToolResult
+	41,  // 20: banda.v1.Event.turn_ended:type_name -> banda.v1.TurnEnded
+	42,  // 21: banda.v1.Event.status_changed:type_name -> banda.v1.StatusChanged
+	43,  // 22: banda.v1.Event.mode_changed:type_name -> banda.v1.ModeChanged
+	177, // 23: banda.v1.Event.diff_changed:type_name -> google.protobuf.Empty
+	44,  // 24: banda.v1.Event.notice:type_name -> banda.v1.Notice
+	45,  // 25: banda.v1.Event.setup_step:type_name -> banda.v1.SetupStep
+	33,  // 26: banda.v1.Event.turn_request:type_name -> banda.v1.TurnRequest
+	34,  // 27: banda.v1.Event.turn_request_resolved:type_name -> banda.v1.TurnRequestResolved
 	22,  // 28: banda.v1.Event.live:type_name -> banda.v1.Live
-	176, // 29: banda.v1.Event.typing:type_name -> google.protobuf.Empty
-	48,  // 30: banda.v1.Event.agent_settings:type_name -> banda.v1.AgentSettings
-	54,  // 31: banda.v1.Event.auto_push:type_name -> banda.v1.AutoPush
-	90,  // 32: banda.v1.Event.permission_requested:type_name -> banda.v1.PermissionRequested
-	91,  // 33: banda.v1.Event.permission_resolved:type_name -> banda.v1.PermissionResolved
+	177, // 29: banda.v1.Event.typing:type_name -> google.protobuf.Empty
+	49,  // 30: banda.v1.Event.agent_settings:type_name -> banda.v1.AgentSettings
+	55,  // 31: banda.v1.Event.auto_push:type_name -> banda.v1.AutoPush
+	91,  // 32: banda.v1.Event.permission_requested:type_name -> banda.v1.PermissionRequested
+	92,  // 33: banda.v1.Event.permission_resolved:type_name -> banda.v1.PermissionResolved
 	28,  // 34: banda.v1.Event.fork_note:type_name -> banda.v1.ForkNote
-	34,  // 35: banda.v1.Event.lineage_update:type_name -> banda.v1.LineageUpdate
-	97,  // 36: banda.v1.Event.permission_mode_changed:type_name -> banda.v1.PermissionModeChanged
+	35,  // 35: banda.v1.Event.lineage_update:type_name -> banda.v1.LineageUpdate
+	98,  // 36: banda.v1.Event.permission_mode_changed:type_name -> banda.v1.PermissionModeChanged
 	18,  // 37: banda.v1.Event.overlap:type_name -> banda.v1.Overlap
-	94,  // 38: banda.v1.Event.permission_voted:type_name -> banda.v1.PermissionVoted
-	96,  // 39: banda.v1.Event.permission_revoked:type_name -> banda.v1.PermissionRevoked
-	98,  // 40: banda.v1.Event.handoff_offered:type_name -> banda.v1.HandoffOffered
-	99,  // 41: banda.v1.Event.handoff_resolved:type_name -> banda.v1.HandoffResolved
-	61,  // 42: banda.v1.Event.port_opened:type_name -> banda.v1.PreviewPort
-	134, // 43: banda.v1.Event.pull_request_changed:type_name -> banda.v1.PullRequestChanged
-	149, // 44: banda.v1.Event.repo_added:type_name -> banda.v1.RepoAdded
-	150, // 45: banda.v1.Event.thread_renamed:type_name -> banda.v1.ThreadRenamed
+	95,  // 38: banda.v1.Event.permission_voted:type_name -> banda.v1.PermissionVoted
+	97,  // 39: banda.v1.Event.permission_revoked:type_name -> banda.v1.PermissionRevoked
+	99,  // 40: banda.v1.Event.handoff_offered:type_name -> banda.v1.HandoffOffered
+	100, // 41: banda.v1.Event.handoff_resolved:type_name -> banda.v1.HandoffResolved
+	62,  // 42: banda.v1.Event.port_opened:type_name -> banda.v1.PreviewPort
+	135, // 43: banda.v1.Event.pull_request_changed:type_name -> banda.v1.PullRequestChanged
+	150, // 44: banda.v1.Event.repo_added:type_name -> banda.v1.RepoAdded
+	151, // 45: banda.v1.Event.thread_renamed:type_name -> banda.v1.ThreadRenamed
 	26,  // 46: banda.v1.Event.plan_changed:type_name -> banda.v1.PlanChanged
 	25,  // 47: banda.v1.Event.agent_retrying:type_name -> banda.v1.AgentRetrying
 	23,  // 48: banda.v1.Event.slash_commands:type_name -> banda.v1.SlashCommands
-	61,  // 49: banda.v1.Live.ports:type_name -> banda.v1.PreviewPort
+	62,  // 49: banda.v1.Live.ports:type_name -> banda.v1.PreviewPort
 	24,  // 50: banda.v1.SlashCommands.commands:type_name -> banda.v1.SlashCommand
 	27,  // 51: banda.v1.PlanChanged.items:type_name -> banda.v1.PlanItem
-	30,  // 52: banda.v1.Message.review:type_name -> banda.v1.ReviewComment
-	31,  // 53: banda.v1.Message.attachments:type_name -> banda.v1.Attachment
-	29,  // 54: banda.v1.TurnRequest.message:type_name -> banda.v1.Message
-	1,   // 55: banda.v1.LineageUpdate.status:type_name -> banda.v1.Status
-	1,   // 56: banda.v1.StatusChanged.status:type_name -> banda.v1.Status
-	2,   // 57: banda.v1.ModeChanged.mode:type_name -> banda.v1.Mode
-	5,   // 58: banda.v1.SetupStep.state:type_name -> banda.v1.SetupState
-	120, // 59: banda.v1.CreateThreadsRequest.tries:type_name -> banda.v1.RaceTry
-	3,   // 60: banda.v1.CreateThreadsRequest.permission_mode:type_name -> banda.v1.PermissionMode
-	31,  // 61: banda.v1.CreateThreadsRequest.attachments:type_name -> banda.v1.Attachment
-	29,  // 62: banda.v1.SendMessageRequest.message:type_name -> banda.v1.Message
-	2,   // 63: banda.v1.UpdateThreadRequest.mode:type_name -> banda.v1.Mode
-	3,   // 64: banda.v1.UpdateThreadRequest.permission_mode:type_name -> banda.v1.PermissionMode
-	175, // 65: banda.v1.SetViewRequest.snoozed_until:type_name -> google.protobuf.Timestamp
-	6,   // 66: banda.v1.AutoPush.state:type_name -> banda.v1.AutoPushState
-	9,   // 67: banda.v1.TerminalTarget.login:type_name -> banda.v1.LoginAction
-	55,  // 68: banda.v1.OpenTerminalRequest.target:type_name -> banda.v1.TerminalTarget
-	55,  // 69: banda.v1.WriteTerminalRequest.target:type_name -> banda.v1.TerminalTarget
-	116, // 70: banda.v1.WriteTerminalRequest.input:type_name -> banda.v1.TerminalInput
-	20,  // 71: banda.v1.MeResponse.user:type_name -> banda.v1.User
-	175, // 72: banda.v1.AppSession.created:type_name -> google.protobuf.Timestamp
-	175, // 73: banda.v1.AppSession.expires:type_name -> google.protobuf.Timestamp
-	67,  // 74: banda.v1.ListAppSessionsResponse.sessions:type_name -> banda.v1.AppSession
-	7,   // 75: banda.v1.HarnessAccount.auth_method:type_name -> banda.v1.AuthMethod
-	8,   // 76: banda.v1.HarnessAccount.login_state:type_name -> banda.v1.LoginState
-	175, // 77: banda.v1.HarnessAccount.login_checked_at:type_name -> google.protobuf.Timestamp
-	175, // 78: banda.v1.SecretInfo.updated_at:type_name -> google.protobuf.Timestamp
-	70,  // 79: banda.v1.GetSettingsResponse.accounts:type_name -> banda.v1.HarnessAccount
-	71,  // 80: banda.v1.GetSettingsResponse.secrets:type_name -> banda.v1.SecretInfo
-	71,  // 81: banda.v1.GetSettingsResponse.team_secrets:type_name -> banda.v1.SecretInfo
-	147, // 82: banda.v1.GetSettingsResponse.git_identity:type_name -> banda.v1.GitIdentity
-	148, // 83: banda.v1.GetSettingsResponse.thread_defaults:type_name -> banda.v1.ThreadDefaults
-	7,   // 84: banda.v1.SetAuthMethodRequest.auth_method:type_name -> banda.v1.AuthMethod
-	175, // 85: banda.v1.TeamActivity.time:type_name -> google.protobuf.Timestamp
-	175, // 86: banda.v1.BriefResponse.since:type_name -> google.protobuf.Timestamp
-	175, // 87: banda.v1.BriefResponse.until:type_name -> google.protobuf.Timestamp
-	78,  // 88: banda.v1.BriefResponse.finished:type_name -> banda.v1.BriefItem
-	78,  // 89: banda.v1.BriefResponse.waiting:type_name -> banda.v1.BriefItem
-	78,  // 90: banda.v1.BriefResponse.spawned:type_name -> banda.v1.BriefItem
-	78,  // 91: banda.v1.BriefResponse.settled:type_name -> banda.v1.BriefItem
-	175, // 92: banda.v1.BriefItem.time:type_name -> google.protobuf.Timestamp
-	175, // 93: banda.v1.BriefSeenRequest.until:type_name -> google.protobuf.Timestamp
-	17,  // 94: banda.v1.WatchThreadsResponse.threads:type_name -> banda.v1.Thread
-	82,  // 95: banda.v1.WatchThreadsResponse.decisions:type_name -> banda.v1.Decisions
-	20,  // 96: banda.v1.WatchThreadsResponse.users:type_name -> banda.v1.User
-	83,  // 97: banda.v1.Decisions.decisions:type_name -> banda.v1.Decision
-	17,  // 98: banda.v1.Decision.thread:type_name -> banda.v1.Thread
-	21,  // 99: banda.v1.Decision.request:type_name -> banda.v1.Event
-	21,  // 100: banda.v1.HistoryResponse.events:type_name -> banda.v1.Event
-	4,   // 101: banda.v1.PermissionResolved.decision:type_name -> banda.v1.PermissionDecision
-	3,   // 102: banda.v1.PermissionResolved.mode:type_name -> banda.v1.PermissionMode
-	169, // 103: banda.v1.PermissionResolved.answers:type_name -> banda.v1.PermissionResolved.AnswersEntry
-	4,   // 104: banda.v1.PermissionAnswerRequest.decision:type_name -> banda.v1.PermissionDecision
-	3,   // 105: banda.v1.PermissionAnswerRequest.mode:type_name -> banda.v1.PermissionMode
-	170, // 106: banda.v1.PermissionAnswerRequest.answers:type_name -> banda.v1.PermissionAnswerRequest.AnswersEntry
-	171, // 107: banda.v1.PermissionVoteRequest.answers:type_name -> banda.v1.PermissionVoteRequest.AnswersEntry
-	172, // 108: banda.v1.PermissionVoted.answers:type_name -> banda.v1.PermissionVoted.AnswersEntry
-	3,   // 109: banda.v1.PermissionModeChanged.mode:type_name -> banda.v1.PermissionMode
-	21,  // 110: banda.v1.WatchThreadResponse.event:type_name -> banda.v1.Event
-	17,  // 111: banda.v1.WatchThreadResponse.thread:type_name -> banda.v1.Thread
-	103, // 112: banda.v1.ConnectRequest.hello:type_name -> banda.v1.Hello
-	105, // 113: banda.v1.ConnectRequest.ready:type_name -> banda.v1.Ready
-	21,  // 114: banda.v1.ConnectRequest.event:type_name -> banda.v1.Event
-	107, // 115: banda.v1.ConnectRequest.diff:type_name -> banda.v1.Diff
-	106, // 116: banda.v1.ConnectRequest.terminal_output:type_name -> banda.v1.TerminalOutput
-	108, // 117: banda.v1.ConnectRequest.file_response:type_name -> banda.v1.FileResponse
-	104, // 118: banda.v1.ConnectRequest.login_status:type_name -> banda.v1.LoginStatus
-	119, // 119: banda.v1.ConnectRequest.preview_ports:type_name -> banda.v1.PreviewPorts
-	176, // 120: banda.v1.ConnectRequest.pong:type_name -> google.protobuf.Empty
-	54,  // 121: banda.v1.ConnectRequest.pushed:type_name -> banda.v1.AutoPush
-	111, // 122: banda.v1.ConnectResponse.prompt:type_name -> banda.v1.Prompt
-	176, // 123: banda.v1.ConnectResponse.stop:type_name -> google.protobuf.Empty
-	113, // 124: banda.v1.ConnectResponse.push:type_name -> banda.v1.Push
-	115, // 125: banda.v1.ConnectResponse.terminal_open:type_name -> banda.v1.TerminalOpen
-	116, // 126: banda.v1.ConnectResponse.terminal_input:type_name -> banda.v1.TerminalInput
-	176, // 127: banda.v1.ConnectResponse.terminal_close:type_name -> google.protobuf.Empty
-	117, // 128: banda.v1.ConnectResponse.file_request:type_name -> banda.v1.FileRequest
-	48,  // 129: banda.v1.ConnectResponse.agent_settings:type_name -> banda.v1.AgentSettings
-	118, // 130: banda.v1.ConnectResponse.tunnel_open:type_name -> banda.v1.TunnelOpen
-	110, // 131: banda.v1.ConnectResponse.permission:type_name -> banda.v1.PermissionCommand
-	176, // 132: banda.v1.ConnectResponse.ping:type_name -> google.protobuf.Empty
-	114, // 133: banda.v1.ConnectResponse.id_tokens:type_name -> banda.v1.IdTokens
-	4,   // 134: banda.v1.PermissionCommand.decision:type_name -> banda.v1.PermissionDecision
-	3,   // 135: banda.v1.PermissionCommand.mode:type_name -> banda.v1.PermissionMode
-	173, // 136: banda.v1.PermissionCommand.answers:type_name -> banda.v1.PermissionCommand.AnswersEntry
-	112, // 137: banda.v1.Prompt.images:type_name -> banda.v1.AttachmentImage
-	174, // 138: banda.v1.IdTokens.files:type_name -> banda.v1.IdTokens.FilesEntry
-	61,  // 139: banda.v1.PreviewPorts.ports:type_name -> banda.v1.PreviewPort
-	120, // 140: banda.v1.ForkRequest.tries:type_name -> banda.v1.RaceTry
-	124, // 141: banda.v1.RaceCompareResponse.entries:type_name -> banda.v1.RaceEntry
-	17,  // 142: banda.v1.RaceEntry.thread:type_name -> banda.v1.Thread
-	10,  // 143: banda.v1.SearchRequest.kind:type_name -> banda.v1.SearchKind
-	175, // 144: banda.v1.SearchRequest.after:type_name -> google.protobuf.Timestamp
-	175, // 145: banda.v1.SearchRequest.before:type_name -> google.protobuf.Timestamp
-	175, // 146: banda.v1.SearchResult.time:type_name -> google.protobuf.Timestamp
-	10,  // 147: banda.v1.SearchResult.kind:type_name -> banda.v1.SearchKind
-	127, // 148: banda.v1.SearchResponse.results:type_name -> banda.v1.SearchResult
-	11,  // 149: banda.v1.PullRequestSummary.state:type_name -> banda.v1.PullState
-	12,  // 150: banda.v1.PullRequestSummary.checks:type_name -> banda.v1.ChecksState
-	13,  // 151: banda.v1.PullRequestSummary.review:type_name -> banda.v1.ReviewState
-	14,  // 152: banda.v1.PullRequestSummary.mergeable:type_name -> banda.v1.Mergeable
-	12,  // 153: banda.v1.PullRequestCheck.state:type_name -> banda.v1.ChecksState
-	175, // 154: banda.v1.PullRequestCheck.started_at:type_name -> google.protobuf.Timestamp
-	175, // 155: banda.v1.PullRequestCheck.completed_at:type_name -> google.protobuf.Timestamp
-	13,  // 156: banda.v1.PullRequestReviewer.state:type_name -> banda.v1.ReviewState
-	175, // 157: banda.v1.PullRequestComment.created_at:type_name -> google.protobuf.Timestamp
-	13,  // 158: banda.v1.PullRequestComment.review:type_name -> banda.v1.ReviewState
-	129, // 159: banda.v1.PullRequest.summary:type_name -> banda.v1.PullRequestSummary
-	131, // 160: banda.v1.PullRequest.reviewers:type_name -> banda.v1.PullRequestReviewer
-	130, // 161: banda.v1.PullRequest.checks:type_name -> banda.v1.PullRequestCheck
-	132, // 162: banda.v1.PullRequest.comments:type_name -> banda.v1.PullRequestComment
-	175, // 163: banda.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
-	175, // 164: banda.v1.PullRequest.fetched_at:type_name -> google.protobuf.Timestamp
-	129, // 165: banda.v1.PullRequestChanged.pull_request:type_name -> banda.v1.PullRequestSummary
-	133, // 166: banda.v1.PullRequestGetResponse.pull_request:type_name -> banda.v1.PullRequest
-	143, // 167: banda.v1.ListForgeReposResponse.repos:type_name -> banda.v1.ForgeRepo
-	148, // 168: banda.v1.UpdateMeRequest.thread_defaults:type_name -> banda.v1.ThreadDefaults
-	147, // 169: banda.v1.UpdateMeRequest.git_identity:type_name -> banda.v1.GitIdentity
-	3,   // 170: banda.v1.ThreadDefaults.permission_mode:type_name -> banda.v1.PermissionMode
-	153, // 171: banda.v1.GetWorkloadIdentityResponse.audiences:type_name -> banda.v1.IdTokenAudience
-	175, // 172: banda.v1.IdTokenAudience.added_at:type_name -> google.protobuf.Timestamp
-	157, // 173: banda.v1.GetForgesResponse.forges:type_name -> banda.v1.Forge
-	158, // 174: banda.v1.Forge.app:type_name -> banda.v1.ForgeApp
-	160, // 175: banda.v1.Forge.connection:type_name -> banda.v1.ForgeConnection
-	159, // 176: banda.v1.Forge.last_change:type_name -> banda.v1.ForgeAppChange
-	161, // 177: banda.v1.Forge.refusal:type_name -> banda.v1.GitHubAppRefusal
-	175, // 178: banda.v1.ForgeAppChange.at:type_name -> google.protobuf.Timestamp
-	175, // 179: banda.v1.ForgeConnection.connected_at:type_name -> google.protobuf.Timestamp
-	166, // 180: banda.v1.ListGitHubInstallationsResponse.installations:type_name -> banda.v1.GitHubInstallation
-	175, // 181: banda.v1.GitCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
-	45,  // 182: banda.v1.ThreadService.CreateThreads:input_type -> banda.v1.CreateThreadsRequest
-	46,  // 183: banda.v1.ThreadService.ListThreads:input_type -> banda.v1.ListThreadsRequest
-	15,  // 184: banda.v1.ThreadService.GetThread:input_type -> banda.v1.ThreadRef
-	15,  // 185: banda.v1.ThreadService.GetDiff:input_type -> banda.v1.ThreadRef
-	47,  // 186: banda.v1.ThreadService.SendMessage:input_type -> banda.v1.SendMessageRequest
-	15,  // 187: banda.v1.ThreadService.Interrupt:input_type -> banda.v1.ThreadRef
-	49,  // 188: banda.v1.ThreadService.UpdateThread:input_type -> banda.v1.UpdateThreadRequest
-	15,  // 189: banda.v1.ThreadService.Retry:input_type -> banda.v1.ThreadRef
-	50,  // 190: banda.v1.ThreadService.ResolveTurn:input_type -> banda.v1.ResolveTurnRequest
-	87,  // 191: banda.v1.ThreadService.WatchThread:input_type -> banda.v1.WatchThreadRequest
-	88,  // 192: banda.v1.ThreadService.History:input_type -> banda.v1.HistoryRequest
-	53,  // 193: banda.v1.ThreadService.SetView:input_type -> banda.v1.SetViewRequest
-	15,  // 194: banda.v1.ThreadService.Push:input_type -> banda.v1.ThreadRef
-	15,  // 195: banda.v1.ThreadService.Wake:input_type -> banda.v1.ThreadRef
-	56,  // 196: banda.v1.ThreadService.OpenTerminal:input_type -> banda.v1.OpenTerminalRequest
-	57,  // 197: banda.v1.ThreadService.WriteTerminal:input_type -> banda.v1.WriteTerminalRequest
-	15,  // 198: banda.v1.ThreadService.ListFiles:input_type -> banda.v1.ThreadRef
-	59,  // 199: banda.v1.ThreadService.ReadFile:input_type -> banda.v1.ReadFileRequest
-	62,  // 200: banda.v1.ThreadService.PreviewOpen:input_type -> banda.v1.PreviewOpenRequest
-	80,  // 201: banda.v1.ThreadService.WatchThreads:input_type -> banda.v1.WatchThreadsRequest
-	84,  // 202: banda.v1.ThreadService.PushSubscribe:input_type -> banda.v1.PushSubscribeRequest
-	85,  // 203: banda.v1.ThreadService.PushUnsubscribe:input_type -> banda.v1.PushEndpoint
-	85,  // 204: banda.v1.ThreadService.PushTest:input_type -> banda.v1.PushEndpoint
-	86,  // 205: banda.v1.ThreadService.ReportActive:input_type -> banda.v1.ReportActiveRequest
-	15,  // 206: banda.v1.ThreadService.SendTyping:input_type -> banda.v1.ThreadRef
-	176, // 207: banda.v1.ThreadService.Brief:input_type -> google.protobuf.Empty
-	79,  // 208: banda.v1.ThreadService.BriefSeen:input_type -> banda.v1.BriefSeenRequest
-	92,  // 209: banda.v1.ThreadService.PermissionAnswer:input_type -> banda.v1.PermissionAnswerRequest
-	93,  // 210: banda.v1.ThreadService.PermissionVote:input_type -> banda.v1.PermissionVoteRequest
-	95,  // 211: banda.v1.ThreadService.PermissionRevoke:input_type -> banda.v1.PermissionRevokeRequest
-	121, // 212: banda.v1.ThreadService.Fork:input_type -> banda.v1.ForkRequest
-	122, // 213: banda.v1.ThreadService.RaceCompare:input_type -> banda.v1.RaceCompareRequest
-	15,  // 214: banda.v1.ThreadService.RacePick:input_type -> banda.v1.ThreadRef
-	126, // 215: banda.v1.ThreadService.Search:input_type -> banda.v1.SearchRequest
-	51,  // 216: banda.v1.ThreadService.HandoffOffer:input_type -> banda.v1.HandoffOfferRequest
-	52,  // 217: banda.v1.ThreadService.HandoffAnswer:input_type -> banda.v1.HandoffAnswerRequest
-	135, // 218: banda.v1.ThreadService.PullRequestGet:input_type -> banda.v1.PullRequestGetRequest
-	137, // 219: banda.v1.ThreadService.PullRequestCreate:input_type -> banda.v1.PullRequestCreateRequest
-	15,  // 220: banda.v1.ThreadService.PullRequestLink:input_type -> banda.v1.ThreadRef
-	138, // 221: banda.v1.ThreadService.PullRequestUpdate:input_type -> banda.v1.PullRequestUpdateRequest
-	139, // 222: banda.v1.ThreadService.PullRequestMerge:input_type -> banda.v1.PullRequestMergeRequest
-	140, // 223: banda.v1.ThreadService.PullRequestComment:input_type -> banda.v1.PullRequestCommentRequest
-	141, // 224: banda.v1.ThreadService.ListForgeRepos:input_type -> banda.v1.ListForgeReposRequest
-	15,  // 225: banda.v1.ThreadService.PullRequestChoices:input_type -> banda.v1.ThreadRef
-	145, // 226: banda.v1.ThreadService.PullRequestResolve:input_type -> banda.v1.PullRequestResolveRequest
-	151, // 227: banda.v1.ThreadService.AddRepository:input_type -> banda.v1.AddRepositoryRequest
-	176, // 228: banda.v1.UserService.Me:input_type -> google.protobuf.Empty
-	65,  // 229: banda.v1.UserService.AppAuthorize:input_type -> banda.v1.AppAuthorizeRequest
-	176, // 230: banda.v1.UserService.ListAppSessions:input_type -> google.protobuf.Empty
-	69,  // 231: banda.v1.UserService.RevokeAppSession:input_type -> banda.v1.RevokeAppSessionRequest
-	176, // 232: banda.v1.SettingsService.GetSettings:input_type -> google.protobuf.Empty
-	73,  // 233: banda.v1.SettingsService.SetAuthMethod:input_type -> banda.v1.SetAuthMethodRequest
-	74,  // 234: banda.v1.SettingsService.SetSecret:input_type -> banda.v1.SetSecretRequest
-	75,  // 235: banda.v1.SettingsService.DeleteSecret:input_type -> banda.v1.DeleteSecretRequest
-	146, // 236: banda.v1.SettingsService.UpdateMe:input_type -> banda.v1.UpdateMeRequest
-	176, // 237: banda.v1.SettingsService.GetWorkloadIdentity:input_type -> google.protobuf.Empty
-	154, // 238: banda.v1.SettingsService.AddIdTokenAudience:input_type -> banda.v1.AudienceRef
-	154, // 239: banda.v1.SettingsService.RemoveIdTokenAudience:input_type -> banda.v1.AudienceRef
-	176, // 240: banda.v1.SettingsService.GetForges:input_type -> google.protobuf.Empty
-	162, // 241: banda.v1.SettingsService.CreateGitHubApp:input_type -> banda.v1.CreateGitHubAppRequest
-	164, // 242: banda.v1.SettingsService.ListGitHubInstallations:input_type -> banda.v1.ListGitHubInstallationsRequest
-	168, // 243: banda.v1.SettingsService.SetGitLabApp:input_type -> banda.v1.SetGitLabAppRequest
-	155, // 244: banda.v1.SettingsService.RemoveForgeApp:input_type -> banda.v1.ForgeHostRef
-	155, // 245: banda.v1.SettingsService.DisconnectForge:input_type -> banda.v1.ForgeHostRef
-	101, // 246: banda.v1.RunnerService.Connect:input_type -> banda.v1.ConnectRequest
-	102, // 247: banda.v1.RunnerService.ForkPatch:input_type -> banda.v1.RunnerAuth
-	102, // 248: banda.v1.RunnerService.GitCredential:input_type -> banda.v1.RunnerAuth
-	16,  // 249: banda.v1.ThreadService.CreateThreads:output_type -> banda.v1.ThreadList
-	16,  // 250: banda.v1.ThreadService.ListThreads:output_type -> banda.v1.ThreadList
-	17,  // 251: banda.v1.ThreadService.GetThread:output_type -> banda.v1.Thread
-	107, // 252: banda.v1.ThreadService.GetDiff:output_type -> banda.v1.Diff
-	176, // 253: banda.v1.ThreadService.SendMessage:output_type -> google.protobuf.Empty
-	176, // 254: banda.v1.ThreadService.Interrupt:output_type -> google.protobuf.Empty
-	176, // 255: banda.v1.ThreadService.UpdateThread:output_type -> google.protobuf.Empty
-	176, // 256: banda.v1.ThreadService.Retry:output_type -> google.protobuf.Empty
-	176, // 257: banda.v1.ThreadService.ResolveTurn:output_type -> google.protobuf.Empty
-	100, // 258: banda.v1.ThreadService.WatchThread:output_type -> banda.v1.WatchThreadResponse
-	89,  // 259: banda.v1.ThreadService.History:output_type -> banda.v1.HistoryResponse
-	176, // 260: banda.v1.ThreadService.SetView:output_type -> google.protobuf.Empty
-	176, // 261: banda.v1.ThreadService.Push:output_type -> google.protobuf.Empty
-	176, // 262: banda.v1.ThreadService.Wake:output_type -> google.protobuf.Empty
-	106, // 263: banda.v1.ThreadService.OpenTerminal:output_type -> banda.v1.TerminalOutput
-	176, // 264: banda.v1.ThreadService.WriteTerminal:output_type -> google.protobuf.Empty
-	58,  // 265: banda.v1.ThreadService.ListFiles:output_type -> banda.v1.ListFilesResponse
-	60,  // 266: banda.v1.ThreadService.ReadFile:output_type -> banda.v1.ReadFileResponse
-	63,  // 267: banda.v1.ThreadService.PreviewOpen:output_type -> banda.v1.PreviewOpenResponse
-	81,  // 268: banda.v1.ThreadService.WatchThreads:output_type -> banda.v1.WatchThreadsResponse
-	176, // 269: banda.v1.ThreadService.PushSubscribe:output_type -> google.protobuf.Empty
-	176, // 270: banda.v1.ThreadService.PushUnsubscribe:output_type -> google.protobuf.Empty
-	176, // 271: banda.v1.ThreadService.PushTest:output_type -> google.protobuf.Empty
-	176, // 272: banda.v1.ThreadService.ReportActive:output_type -> google.protobuf.Empty
-	176, // 273: banda.v1.ThreadService.SendTyping:output_type -> google.protobuf.Empty
-	77,  // 274: banda.v1.ThreadService.Brief:output_type -> banda.v1.BriefResponse
-	176, // 275: banda.v1.ThreadService.BriefSeen:output_type -> google.protobuf.Empty
-	176, // 276: banda.v1.ThreadService.PermissionAnswer:output_type -> google.protobuf.Empty
-	176, // 277: banda.v1.ThreadService.PermissionVote:output_type -> google.protobuf.Empty
-	176, // 278: banda.v1.ThreadService.PermissionRevoke:output_type -> google.protobuf.Empty
-	16,  // 279: banda.v1.ThreadService.Fork:output_type -> banda.v1.ThreadList
-	123, // 280: banda.v1.ThreadService.RaceCompare:output_type -> banda.v1.RaceCompareResponse
-	176, // 281: banda.v1.ThreadService.RacePick:output_type -> google.protobuf.Empty
-	128, // 282: banda.v1.ThreadService.Search:output_type -> banda.v1.SearchResponse
-	176, // 283: banda.v1.ThreadService.HandoffOffer:output_type -> google.protobuf.Empty
-	176, // 284: banda.v1.ThreadService.HandoffAnswer:output_type -> google.protobuf.Empty
-	136, // 285: banda.v1.ThreadService.PullRequestGet:output_type -> banda.v1.PullRequestGetResponse
-	133, // 286: banda.v1.ThreadService.PullRequestCreate:output_type -> banda.v1.PullRequest
-	133, // 287: banda.v1.ThreadService.PullRequestLink:output_type -> banda.v1.PullRequest
-	133, // 288: banda.v1.ThreadService.PullRequestUpdate:output_type -> banda.v1.PullRequest
-	133, // 289: banda.v1.ThreadService.PullRequestMerge:output_type -> banda.v1.PullRequest
-	133, // 290: banda.v1.ThreadService.PullRequestComment:output_type -> banda.v1.PullRequest
-	142, // 291: banda.v1.ThreadService.ListForgeRepos:output_type -> banda.v1.ListForgeReposResponse
-	144, // 292: banda.v1.ThreadService.PullRequestChoices:output_type -> banda.v1.PullRequestChoicesResponse
-	133, // 293: banda.v1.ThreadService.PullRequestResolve:output_type -> banda.v1.PullRequest
-	176, // 294: banda.v1.ThreadService.AddRepository:output_type -> google.protobuf.Empty
-	64,  // 295: banda.v1.UserService.Me:output_type -> banda.v1.MeResponse
-	66,  // 296: banda.v1.UserService.AppAuthorize:output_type -> banda.v1.AppAuthorizeResponse
-	68,  // 297: banda.v1.UserService.ListAppSessions:output_type -> banda.v1.ListAppSessionsResponse
-	176, // 298: banda.v1.UserService.RevokeAppSession:output_type -> google.protobuf.Empty
-	72,  // 299: banda.v1.SettingsService.GetSettings:output_type -> banda.v1.GetSettingsResponse
-	176, // 300: banda.v1.SettingsService.SetAuthMethod:output_type -> google.protobuf.Empty
-	176, // 301: banda.v1.SettingsService.SetSecret:output_type -> google.protobuf.Empty
-	176, // 302: banda.v1.SettingsService.DeleteSecret:output_type -> google.protobuf.Empty
-	176, // 303: banda.v1.SettingsService.UpdateMe:output_type -> google.protobuf.Empty
-	152, // 304: banda.v1.SettingsService.GetWorkloadIdentity:output_type -> banda.v1.GetWorkloadIdentityResponse
-	176, // 305: banda.v1.SettingsService.AddIdTokenAudience:output_type -> google.protobuf.Empty
-	176, // 306: banda.v1.SettingsService.RemoveIdTokenAudience:output_type -> google.protobuf.Empty
-	156, // 307: banda.v1.SettingsService.GetForges:output_type -> banda.v1.GetForgesResponse
-	163, // 308: banda.v1.SettingsService.CreateGitHubApp:output_type -> banda.v1.CreateGitHubAppResponse
-	165, // 309: banda.v1.SettingsService.ListGitHubInstallations:output_type -> banda.v1.ListGitHubInstallationsResponse
-	176, // 310: banda.v1.SettingsService.SetGitLabApp:output_type -> google.protobuf.Empty
-	176, // 311: banda.v1.SettingsService.RemoveForgeApp:output_type -> google.protobuf.Empty
-	176, // 312: banda.v1.SettingsService.DisconnectForge:output_type -> google.protobuf.Empty
-	109, // 313: banda.v1.RunnerService.Connect:output_type -> banda.v1.ConnectResponse
-	125, // 314: banda.v1.RunnerService.ForkPatch:output_type -> banda.v1.ForkPatchResponse
-	167, // 315: banda.v1.RunnerService.GitCredential:output_type -> banda.v1.GitCredentialResponse
-	249, // [249:316] is the sub-list for method output_type
-	182, // [182:249] is the sub-list for method input_type
-	182, // [182:182] is the sub-list for extension type_name
-	182, // [182:182] is the sub-list for extension extendee
-	0,   // [0:182] is the sub-list for field type_name
+	31,  // 52: banda.v1.Message.review:type_name -> banda.v1.ReviewComment
+	32,  // 53: banda.v1.Message.attachments:type_name -> banda.v1.Attachment
+	30,  // 54: banda.v1.Message.model_switch:type_name -> banda.v1.ModelSwitch
+	29,  // 55: banda.v1.TurnRequest.message:type_name -> banda.v1.Message
+	30,  // 56: banda.v1.TurnRequestResolved.model_switch:type_name -> banda.v1.ModelSwitch
+	1,   // 57: banda.v1.LineageUpdate.status:type_name -> banda.v1.Status
+	1,   // 58: banda.v1.StatusChanged.status:type_name -> banda.v1.Status
+	2,   // 59: banda.v1.ModeChanged.mode:type_name -> banda.v1.Mode
+	5,   // 60: banda.v1.SetupStep.state:type_name -> banda.v1.SetupState
+	121, // 61: banda.v1.CreateThreadsRequest.tries:type_name -> banda.v1.RaceTry
+	3,   // 62: banda.v1.CreateThreadsRequest.permission_mode:type_name -> banda.v1.PermissionMode
+	32,  // 63: banda.v1.CreateThreadsRequest.attachments:type_name -> banda.v1.Attachment
+	29,  // 64: banda.v1.SendMessageRequest.message:type_name -> banda.v1.Message
+	2,   // 65: banda.v1.UpdateThreadRequest.mode:type_name -> banda.v1.Mode
+	3,   // 66: banda.v1.UpdateThreadRequest.permission_mode:type_name -> banda.v1.PermissionMode
+	176, // 67: banda.v1.SetViewRequest.snoozed_until:type_name -> google.protobuf.Timestamp
+	6,   // 68: banda.v1.AutoPush.state:type_name -> banda.v1.AutoPushState
+	9,   // 69: banda.v1.TerminalTarget.login:type_name -> banda.v1.LoginAction
+	56,  // 70: banda.v1.OpenTerminalRequest.target:type_name -> banda.v1.TerminalTarget
+	56,  // 71: banda.v1.WriteTerminalRequest.target:type_name -> banda.v1.TerminalTarget
+	117, // 72: banda.v1.WriteTerminalRequest.input:type_name -> banda.v1.TerminalInput
+	20,  // 73: banda.v1.MeResponse.user:type_name -> banda.v1.User
+	176, // 74: banda.v1.AppSession.created:type_name -> google.protobuf.Timestamp
+	176, // 75: banda.v1.AppSession.expires:type_name -> google.protobuf.Timestamp
+	68,  // 76: banda.v1.ListAppSessionsResponse.sessions:type_name -> banda.v1.AppSession
+	7,   // 77: banda.v1.HarnessAccount.auth_method:type_name -> banda.v1.AuthMethod
+	8,   // 78: banda.v1.HarnessAccount.login_state:type_name -> banda.v1.LoginState
+	176, // 79: banda.v1.HarnessAccount.login_checked_at:type_name -> google.protobuf.Timestamp
+	176, // 80: banda.v1.SecretInfo.updated_at:type_name -> google.protobuf.Timestamp
+	71,  // 81: banda.v1.GetSettingsResponse.accounts:type_name -> banda.v1.HarnessAccount
+	72,  // 82: banda.v1.GetSettingsResponse.secrets:type_name -> banda.v1.SecretInfo
+	72,  // 83: banda.v1.GetSettingsResponse.team_secrets:type_name -> banda.v1.SecretInfo
+	148, // 84: banda.v1.GetSettingsResponse.git_identity:type_name -> banda.v1.GitIdentity
+	149, // 85: banda.v1.GetSettingsResponse.thread_defaults:type_name -> banda.v1.ThreadDefaults
+	7,   // 86: banda.v1.SetAuthMethodRequest.auth_method:type_name -> banda.v1.AuthMethod
+	176, // 87: banda.v1.TeamActivity.time:type_name -> google.protobuf.Timestamp
+	176, // 88: banda.v1.BriefResponse.since:type_name -> google.protobuf.Timestamp
+	176, // 89: banda.v1.BriefResponse.until:type_name -> google.protobuf.Timestamp
+	79,  // 90: banda.v1.BriefResponse.finished:type_name -> banda.v1.BriefItem
+	79,  // 91: banda.v1.BriefResponse.waiting:type_name -> banda.v1.BriefItem
+	79,  // 92: banda.v1.BriefResponse.spawned:type_name -> banda.v1.BriefItem
+	79,  // 93: banda.v1.BriefResponse.settled:type_name -> banda.v1.BriefItem
+	176, // 94: banda.v1.BriefItem.time:type_name -> google.protobuf.Timestamp
+	176, // 95: banda.v1.BriefSeenRequest.until:type_name -> google.protobuf.Timestamp
+	17,  // 96: banda.v1.WatchThreadsResponse.threads:type_name -> banda.v1.Thread
+	83,  // 97: banda.v1.WatchThreadsResponse.decisions:type_name -> banda.v1.Decisions
+	20,  // 98: banda.v1.WatchThreadsResponse.users:type_name -> banda.v1.User
+	84,  // 99: banda.v1.Decisions.decisions:type_name -> banda.v1.Decision
+	17,  // 100: banda.v1.Decision.thread:type_name -> banda.v1.Thread
+	21,  // 101: banda.v1.Decision.request:type_name -> banda.v1.Event
+	21,  // 102: banda.v1.HistoryResponse.events:type_name -> banda.v1.Event
+	4,   // 103: banda.v1.PermissionResolved.decision:type_name -> banda.v1.PermissionDecision
+	3,   // 104: banda.v1.PermissionResolved.mode:type_name -> banda.v1.PermissionMode
+	170, // 105: banda.v1.PermissionResolved.answers:type_name -> banda.v1.PermissionResolved.AnswersEntry
+	4,   // 106: banda.v1.PermissionAnswerRequest.decision:type_name -> banda.v1.PermissionDecision
+	3,   // 107: banda.v1.PermissionAnswerRequest.mode:type_name -> banda.v1.PermissionMode
+	171, // 108: banda.v1.PermissionAnswerRequest.answers:type_name -> banda.v1.PermissionAnswerRequest.AnswersEntry
+	172, // 109: banda.v1.PermissionVoteRequest.answers:type_name -> banda.v1.PermissionVoteRequest.AnswersEntry
+	173, // 110: banda.v1.PermissionVoted.answers:type_name -> banda.v1.PermissionVoted.AnswersEntry
+	3,   // 111: banda.v1.PermissionModeChanged.mode:type_name -> banda.v1.PermissionMode
+	21,  // 112: banda.v1.WatchThreadResponse.event:type_name -> banda.v1.Event
+	17,  // 113: banda.v1.WatchThreadResponse.thread:type_name -> banda.v1.Thread
+	104, // 114: banda.v1.ConnectRequest.hello:type_name -> banda.v1.Hello
+	106, // 115: banda.v1.ConnectRequest.ready:type_name -> banda.v1.Ready
+	21,  // 116: banda.v1.ConnectRequest.event:type_name -> banda.v1.Event
+	108, // 117: banda.v1.ConnectRequest.diff:type_name -> banda.v1.Diff
+	107, // 118: banda.v1.ConnectRequest.terminal_output:type_name -> banda.v1.TerminalOutput
+	109, // 119: banda.v1.ConnectRequest.file_response:type_name -> banda.v1.FileResponse
+	105, // 120: banda.v1.ConnectRequest.login_status:type_name -> banda.v1.LoginStatus
+	120, // 121: banda.v1.ConnectRequest.preview_ports:type_name -> banda.v1.PreviewPorts
+	177, // 122: banda.v1.ConnectRequest.pong:type_name -> google.protobuf.Empty
+	55,  // 123: banda.v1.ConnectRequest.pushed:type_name -> banda.v1.AutoPush
+	112, // 124: banda.v1.ConnectResponse.prompt:type_name -> banda.v1.Prompt
+	177, // 125: banda.v1.ConnectResponse.stop:type_name -> google.protobuf.Empty
+	114, // 126: banda.v1.ConnectResponse.push:type_name -> banda.v1.Push
+	116, // 127: banda.v1.ConnectResponse.terminal_open:type_name -> banda.v1.TerminalOpen
+	117, // 128: banda.v1.ConnectResponse.terminal_input:type_name -> banda.v1.TerminalInput
+	177, // 129: banda.v1.ConnectResponse.terminal_close:type_name -> google.protobuf.Empty
+	118, // 130: banda.v1.ConnectResponse.file_request:type_name -> banda.v1.FileRequest
+	49,  // 131: banda.v1.ConnectResponse.agent_settings:type_name -> banda.v1.AgentSettings
+	119, // 132: banda.v1.ConnectResponse.tunnel_open:type_name -> banda.v1.TunnelOpen
+	111, // 133: banda.v1.ConnectResponse.permission:type_name -> banda.v1.PermissionCommand
+	177, // 134: banda.v1.ConnectResponse.ping:type_name -> google.protobuf.Empty
+	115, // 135: banda.v1.ConnectResponse.id_tokens:type_name -> banda.v1.IdTokens
+	4,   // 136: banda.v1.PermissionCommand.decision:type_name -> banda.v1.PermissionDecision
+	3,   // 137: banda.v1.PermissionCommand.mode:type_name -> banda.v1.PermissionMode
+	174, // 138: banda.v1.PermissionCommand.answers:type_name -> banda.v1.PermissionCommand.AnswersEntry
+	113, // 139: banda.v1.Prompt.images:type_name -> banda.v1.AttachmentImage
+	175, // 140: banda.v1.IdTokens.files:type_name -> banda.v1.IdTokens.FilesEntry
+	62,  // 141: banda.v1.PreviewPorts.ports:type_name -> banda.v1.PreviewPort
+	121, // 142: banda.v1.ForkRequest.tries:type_name -> banda.v1.RaceTry
+	125, // 143: banda.v1.RaceCompareResponse.entries:type_name -> banda.v1.RaceEntry
+	17,  // 144: banda.v1.RaceEntry.thread:type_name -> banda.v1.Thread
+	10,  // 145: banda.v1.SearchRequest.kind:type_name -> banda.v1.SearchKind
+	176, // 146: banda.v1.SearchRequest.after:type_name -> google.protobuf.Timestamp
+	176, // 147: banda.v1.SearchRequest.before:type_name -> google.protobuf.Timestamp
+	176, // 148: banda.v1.SearchResult.time:type_name -> google.protobuf.Timestamp
+	10,  // 149: banda.v1.SearchResult.kind:type_name -> banda.v1.SearchKind
+	128, // 150: banda.v1.SearchResponse.results:type_name -> banda.v1.SearchResult
+	11,  // 151: banda.v1.PullRequestSummary.state:type_name -> banda.v1.PullState
+	12,  // 152: banda.v1.PullRequestSummary.checks:type_name -> banda.v1.ChecksState
+	13,  // 153: banda.v1.PullRequestSummary.review:type_name -> banda.v1.ReviewState
+	14,  // 154: banda.v1.PullRequestSummary.mergeable:type_name -> banda.v1.Mergeable
+	12,  // 155: banda.v1.PullRequestCheck.state:type_name -> banda.v1.ChecksState
+	176, // 156: banda.v1.PullRequestCheck.started_at:type_name -> google.protobuf.Timestamp
+	176, // 157: banda.v1.PullRequestCheck.completed_at:type_name -> google.protobuf.Timestamp
+	13,  // 158: banda.v1.PullRequestReviewer.state:type_name -> banda.v1.ReviewState
+	176, // 159: banda.v1.PullRequestComment.created_at:type_name -> google.protobuf.Timestamp
+	13,  // 160: banda.v1.PullRequestComment.review:type_name -> banda.v1.ReviewState
+	130, // 161: banda.v1.PullRequest.summary:type_name -> banda.v1.PullRequestSummary
+	132, // 162: banda.v1.PullRequest.reviewers:type_name -> banda.v1.PullRequestReviewer
+	131, // 163: banda.v1.PullRequest.checks:type_name -> banda.v1.PullRequestCheck
+	133, // 164: banda.v1.PullRequest.comments:type_name -> banda.v1.PullRequestComment
+	176, // 165: banda.v1.PullRequest.merged_at:type_name -> google.protobuf.Timestamp
+	176, // 166: banda.v1.PullRequest.fetched_at:type_name -> google.protobuf.Timestamp
+	130, // 167: banda.v1.PullRequestChanged.pull_request:type_name -> banda.v1.PullRequestSummary
+	134, // 168: banda.v1.PullRequestGetResponse.pull_request:type_name -> banda.v1.PullRequest
+	144, // 169: banda.v1.ListForgeReposResponse.repos:type_name -> banda.v1.ForgeRepo
+	149, // 170: banda.v1.UpdateMeRequest.thread_defaults:type_name -> banda.v1.ThreadDefaults
+	148, // 171: banda.v1.UpdateMeRequest.git_identity:type_name -> banda.v1.GitIdentity
+	3,   // 172: banda.v1.ThreadDefaults.permission_mode:type_name -> banda.v1.PermissionMode
+	154, // 173: banda.v1.GetWorkloadIdentityResponse.audiences:type_name -> banda.v1.IdTokenAudience
+	176, // 174: banda.v1.IdTokenAudience.added_at:type_name -> google.protobuf.Timestamp
+	158, // 175: banda.v1.GetForgesResponse.forges:type_name -> banda.v1.Forge
+	159, // 176: banda.v1.Forge.app:type_name -> banda.v1.ForgeApp
+	161, // 177: banda.v1.Forge.connection:type_name -> banda.v1.ForgeConnection
+	160, // 178: banda.v1.Forge.last_change:type_name -> banda.v1.ForgeAppChange
+	162, // 179: banda.v1.Forge.refusal:type_name -> banda.v1.GitHubAppRefusal
+	176, // 180: banda.v1.ForgeAppChange.at:type_name -> google.protobuf.Timestamp
+	176, // 181: banda.v1.ForgeConnection.connected_at:type_name -> google.protobuf.Timestamp
+	167, // 182: banda.v1.ListGitHubInstallationsResponse.installations:type_name -> banda.v1.GitHubInstallation
+	176, // 183: banda.v1.GitCredentialResponse.expires_at:type_name -> google.protobuf.Timestamp
+	46,  // 184: banda.v1.ThreadService.CreateThreads:input_type -> banda.v1.CreateThreadsRequest
+	47,  // 185: banda.v1.ThreadService.ListThreads:input_type -> banda.v1.ListThreadsRequest
+	15,  // 186: banda.v1.ThreadService.GetThread:input_type -> banda.v1.ThreadRef
+	15,  // 187: banda.v1.ThreadService.GetDiff:input_type -> banda.v1.ThreadRef
+	48,  // 188: banda.v1.ThreadService.SendMessage:input_type -> banda.v1.SendMessageRequest
+	15,  // 189: banda.v1.ThreadService.Interrupt:input_type -> banda.v1.ThreadRef
+	50,  // 190: banda.v1.ThreadService.UpdateThread:input_type -> banda.v1.UpdateThreadRequest
+	15,  // 191: banda.v1.ThreadService.Retry:input_type -> banda.v1.ThreadRef
+	51,  // 192: banda.v1.ThreadService.ResolveTurn:input_type -> banda.v1.ResolveTurnRequest
+	88,  // 193: banda.v1.ThreadService.WatchThread:input_type -> banda.v1.WatchThreadRequest
+	89,  // 194: banda.v1.ThreadService.History:input_type -> banda.v1.HistoryRequest
+	54,  // 195: banda.v1.ThreadService.SetView:input_type -> banda.v1.SetViewRequest
+	15,  // 196: banda.v1.ThreadService.Push:input_type -> banda.v1.ThreadRef
+	15,  // 197: banda.v1.ThreadService.Wake:input_type -> banda.v1.ThreadRef
+	57,  // 198: banda.v1.ThreadService.OpenTerminal:input_type -> banda.v1.OpenTerminalRequest
+	58,  // 199: banda.v1.ThreadService.WriteTerminal:input_type -> banda.v1.WriteTerminalRequest
+	15,  // 200: banda.v1.ThreadService.ListFiles:input_type -> banda.v1.ThreadRef
+	60,  // 201: banda.v1.ThreadService.ReadFile:input_type -> banda.v1.ReadFileRequest
+	63,  // 202: banda.v1.ThreadService.PreviewOpen:input_type -> banda.v1.PreviewOpenRequest
+	81,  // 203: banda.v1.ThreadService.WatchThreads:input_type -> banda.v1.WatchThreadsRequest
+	85,  // 204: banda.v1.ThreadService.PushSubscribe:input_type -> banda.v1.PushSubscribeRequest
+	86,  // 205: banda.v1.ThreadService.PushUnsubscribe:input_type -> banda.v1.PushEndpoint
+	86,  // 206: banda.v1.ThreadService.PushTest:input_type -> banda.v1.PushEndpoint
+	87,  // 207: banda.v1.ThreadService.ReportActive:input_type -> banda.v1.ReportActiveRequest
+	15,  // 208: banda.v1.ThreadService.SendTyping:input_type -> banda.v1.ThreadRef
+	177, // 209: banda.v1.ThreadService.Brief:input_type -> google.protobuf.Empty
+	80,  // 210: banda.v1.ThreadService.BriefSeen:input_type -> banda.v1.BriefSeenRequest
+	93,  // 211: banda.v1.ThreadService.PermissionAnswer:input_type -> banda.v1.PermissionAnswerRequest
+	94,  // 212: banda.v1.ThreadService.PermissionVote:input_type -> banda.v1.PermissionVoteRequest
+	96,  // 213: banda.v1.ThreadService.PermissionRevoke:input_type -> banda.v1.PermissionRevokeRequest
+	122, // 214: banda.v1.ThreadService.Fork:input_type -> banda.v1.ForkRequest
+	123, // 215: banda.v1.ThreadService.RaceCompare:input_type -> banda.v1.RaceCompareRequest
+	15,  // 216: banda.v1.ThreadService.RacePick:input_type -> banda.v1.ThreadRef
+	127, // 217: banda.v1.ThreadService.Search:input_type -> banda.v1.SearchRequest
+	52,  // 218: banda.v1.ThreadService.HandoffOffer:input_type -> banda.v1.HandoffOfferRequest
+	53,  // 219: banda.v1.ThreadService.HandoffAnswer:input_type -> banda.v1.HandoffAnswerRequest
+	136, // 220: banda.v1.ThreadService.PullRequestGet:input_type -> banda.v1.PullRequestGetRequest
+	138, // 221: banda.v1.ThreadService.PullRequestCreate:input_type -> banda.v1.PullRequestCreateRequest
+	15,  // 222: banda.v1.ThreadService.PullRequestLink:input_type -> banda.v1.ThreadRef
+	139, // 223: banda.v1.ThreadService.PullRequestUpdate:input_type -> banda.v1.PullRequestUpdateRequest
+	140, // 224: banda.v1.ThreadService.PullRequestMerge:input_type -> banda.v1.PullRequestMergeRequest
+	141, // 225: banda.v1.ThreadService.PullRequestComment:input_type -> banda.v1.PullRequestCommentRequest
+	142, // 226: banda.v1.ThreadService.ListForgeRepos:input_type -> banda.v1.ListForgeReposRequest
+	15,  // 227: banda.v1.ThreadService.PullRequestChoices:input_type -> banda.v1.ThreadRef
+	146, // 228: banda.v1.ThreadService.PullRequestResolve:input_type -> banda.v1.PullRequestResolveRequest
+	152, // 229: banda.v1.ThreadService.AddRepository:input_type -> banda.v1.AddRepositoryRequest
+	177, // 230: banda.v1.UserService.Me:input_type -> google.protobuf.Empty
+	66,  // 231: banda.v1.UserService.AppAuthorize:input_type -> banda.v1.AppAuthorizeRequest
+	177, // 232: banda.v1.UserService.ListAppSessions:input_type -> google.protobuf.Empty
+	70,  // 233: banda.v1.UserService.RevokeAppSession:input_type -> banda.v1.RevokeAppSessionRequest
+	177, // 234: banda.v1.SettingsService.GetSettings:input_type -> google.protobuf.Empty
+	74,  // 235: banda.v1.SettingsService.SetAuthMethod:input_type -> banda.v1.SetAuthMethodRequest
+	75,  // 236: banda.v1.SettingsService.SetSecret:input_type -> banda.v1.SetSecretRequest
+	76,  // 237: banda.v1.SettingsService.DeleteSecret:input_type -> banda.v1.DeleteSecretRequest
+	147, // 238: banda.v1.SettingsService.UpdateMe:input_type -> banda.v1.UpdateMeRequest
+	177, // 239: banda.v1.SettingsService.GetWorkloadIdentity:input_type -> google.protobuf.Empty
+	155, // 240: banda.v1.SettingsService.AddIdTokenAudience:input_type -> banda.v1.AudienceRef
+	155, // 241: banda.v1.SettingsService.RemoveIdTokenAudience:input_type -> banda.v1.AudienceRef
+	177, // 242: banda.v1.SettingsService.GetForges:input_type -> google.protobuf.Empty
+	163, // 243: banda.v1.SettingsService.CreateGitHubApp:input_type -> banda.v1.CreateGitHubAppRequest
+	165, // 244: banda.v1.SettingsService.ListGitHubInstallations:input_type -> banda.v1.ListGitHubInstallationsRequest
+	169, // 245: banda.v1.SettingsService.SetGitLabApp:input_type -> banda.v1.SetGitLabAppRequest
+	156, // 246: banda.v1.SettingsService.RemoveForgeApp:input_type -> banda.v1.ForgeHostRef
+	156, // 247: banda.v1.SettingsService.DisconnectForge:input_type -> banda.v1.ForgeHostRef
+	102, // 248: banda.v1.RunnerService.Connect:input_type -> banda.v1.ConnectRequest
+	103, // 249: banda.v1.RunnerService.ForkPatch:input_type -> banda.v1.RunnerAuth
+	103, // 250: banda.v1.RunnerService.GitCredential:input_type -> banda.v1.RunnerAuth
+	16,  // 251: banda.v1.ThreadService.CreateThreads:output_type -> banda.v1.ThreadList
+	16,  // 252: banda.v1.ThreadService.ListThreads:output_type -> banda.v1.ThreadList
+	17,  // 253: banda.v1.ThreadService.GetThread:output_type -> banda.v1.Thread
+	108, // 254: banda.v1.ThreadService.GetDiff:output_type -> banda.v1.Diff
+	177, // 255: banda.v1.ThreadService.SendMessage:output_type -> google.protobuf.Empty
+	177, // 256: banda.v1.ThreadService.Interrupt:output_type -> google.protobuf.Empty
+	177, // 257: banda.v1.ThreadService.UpdateThread:output_type -> google.protobuf.Empty
+	177, // 258: banda.v1.ThreadService.Retry:output_type -> google.protobuf.Empty
+	177, // 259: banda.v1.ThreadService.ResolveTurn:output_type -> google.protobuf.Empty
+	101, // 260: banda.v1.ThreadService.WatchThread:output_type -> banda.v1.WatchThreadResponse
+	90,  // 261: banda.v1.ThreadService.History:output_type -> banda.v1.HistoryResponse
+	177, // 262: banda.v1.ThreadService.SetView:output_type -> google.protobuf.Empty
+	177, // 263: banda.v1.ThreadService.Push:output_type -> google.protobuf.Empty
+	177, // 264: banda.v1.ThreadService.Wake:output_type -> google.protobuf.Empty
+	107, // 265: banda.v1.ThreadService.OpenTerminal:output_type -> banda.v1.TerminalOutput
+	177, // 266: banda.v1.ThreadService.WriteTerminal:output_type -> google.protobuf.Empty
+	59,  // 267: banda.v1.ThreadService.ListFiles:output_type -> banda.v1.ListFilesResponse
+	61,  // 268: banda.v1.ThreadService.ReadFile:output_type -> banda.v1.ReadFileResponse
+	64,  // 269: banda.v1.ThreadService.PreviewOpen:output_type -> banda.v1.PreviewOpenResponse
+	82,  // 270: banda.v1.ThreadService.WatchThreads:output_type -> banda.v1.WatchThreadsResponse
+	177, // 271: banda.v1.ThreadService.PushSubscribe:output_type -> google.protobuf.Empty
+	177, // 272: banda.v1.ThreadService.PushUnsubscribe:output_type -> google.protobuf.Empty
+	177, // 273: banda.v1.ThreadService.PushTest:output_type -> google.protobuf.Empty
+	177, // 274: banda.v1.ThreadService.ReportActive:output_type -> google.protobuf.Empty
+	177, // 275: banda.v1.ThreadService.SendTyping:output_type -> google.protobuf.Empty
+	78,  // 276: banda.v1.ThreadService.Brief:output_type -> banda.v1.BriefResponse
+	177, // 277: banda.v1.ThreadService.BriefSeen:output_type -> google.protobuf.Empty
+	177, // 278: banda.v1.ThreadService.PermissionAnswer:output_type -> google.protobuf.Empty
+	177, // 279: banda.v1.ThreadService.PermissionVote:output_type -> google.protobuf.Empty
+	177, // 280: banda.v1.ThreadService.PermissionRevoke:output_type -> google.protobuf.Empty
+	16,  // 281: banda.v1.ThreadService.Fork:output_type -> banda.v1.ThreadList
+	124, // 282: banda.v1.ThreadService.RaceCompare:output_type -> banda.v1.RaceCompareResponse
+	177, // 283: banda.v1.ThreadService.RacePick:output_type -> google.protobuf.Empty
+	129, // 284: banda.v1.ThreadService.Search:output_type -> banda.v1.SearchResponse
+	177, // 285: banda.v1.ThreadService.HandoffOffer:output_type -> google.protobuf.Empty
+	177, // 286: banda.v1.ThreadService.HandoffAnswer:output_type -> google.protobuf.Empty
+	137, // 287: banda.v1.ThreadService.PullRequestGet:output_type -> banda.v1.PullRequestGetResponse
+	134, // 288: banda.v1.ThreadService.PullRequestCreate:output_type -> banda.v1.PullRequest
+	134, // 289: banda.v1.ThreadService.PullRequestLink:output_type -> banda.v1.PullRequest
+	134, // 290: banda.v1.ThreadService.PullRequestUpdate:output_type -> banda.v1.PullRequest
+	134, // 291: banda.v1.ThreadService.PullRequestMerge:output_type -> banda.v1.PullRequest
+	134, // 292: banda.v1.ThreadService.PullRequestComment:output_type -> banda.v1.PullRequest
+	143, // 293: banda.v1.ThreadService.ListForgeRepos:output_type -> banda.v1.ListForgeReposResponse
+	145, // 294: banda.v1.ThreadService.PullRequestChoices:output_type -> banda.v1.PullRequestChoicesResponse
+	134, // 295: banda.v1.ThreadService.PullRequestResolve:output_type -> banda.v1.PullRequest
+	177, // 296: banda.v1.ThreadService.AddRepository:output_type -> google.protobuf.Empty
+	65,  // 297: banda.v1.UserService.Me:output_type -> banda.v1.MeResponse
+	67,  // 298: banda.v1.UserService.AppAuthorize:output_type -> banda.v1.AppAuthorizeResponse
+	69,  // 299: banda.v1.UserService.ListAppSessions:output_type -> banda.v1.ListAppSessionsResponse
+	177, // 300: banda.v1.UserService.RevokeAppSession:output_type -> google.protobuf.Empty
+	73,  // 301: banda.v1.SettingsService.GetSettings:output_type -> banda.v1.GetSettingsResponse
+	177, // 302: banda.v1.SettingsService.SetAuthMethod:output_type -> google.protobuf.Empty
+	177, // 303: banda.v1.SettingsService.SetSecret:output_type -> google.protobuf.Empty
+	177, // 304: banda.v1.SettingsService.DeleteSecret:output_type -> google.protobuf.Empty
+	177, // 305: banda.v1.SettingsService.UpdateMe:output_type -> google.protobuf.Empty
+	153, // 306: banda.v1.SettingsService.GetWorkloadIdentity:output_type -> banda.v1.GetWorkloadIdentityResponse
+	177, // 307: banda.v1.SettingsService.AddIdTokenAudience:output_type -> google.protobuf.Empty
+	177, // 308: banda.v1.SettingsService.RemoveIdTokenAudience:output_type -> google.protobuf.Empty
+	157, // 309: banda.v1.SettingsService.GetForges:output_type -> banda.v1.GetForgesResponse
+	164, // 310: banda.v1.SettingsService.CreateGitHubApp:output_type -> banda.v1.CreateGitHubAppResponse
+	166, // 311: banda.v1.SettingsService.ListGitHubInstallations:output_type -> banda.v1.ListGitHubInstallationsResponse
+	177, // 312: banda.v1.SettingsService.SetGitLabApp:output_type -> google.protobuf.Empty
+	177, // 313: banda.v1.SettingsService.RemoveForgeApp:output_type -> google.protobuf.Empty
+	177, // 314: banda.v1.SettingsService.DisconnectForge:output_type -> google.protobuf.Empty
+	110, // 315: banda.v1.RunnerService.Connect:output_type -> banda.v1.ConnectResponse
+	126, // 316: banda.v1.RunnerService.ForkPatch:output_type -> banda.v1.ForkPatchResponse
+	168, // 317: banda.v1.RunnerService.GitCredential:output_type -> banda.v1.GitCredentialResponse
+	251, // [251:318] is the sub-list for method output_type
+	184, // [184:251] is the sub-list for method input_type
+	184, // [184:184] is the sub-list for extension type_name
+	184, // [184:184] is the sub-list for extension extendee
+	0,   // [0:184] is the sub-list for field type_name
 }
 
 func init() { file_banda_v1_banda_proto_init() }
@@ -13758,14 +13858,14 @@ func file_banda_v1_banda_proto_init() {
 		(*Event_AgentRetrying)(nil),
 		(*Event_SlashCommands)(nil),
 	}
-	file_banda_v1_banda_proto_msgTypes[34].OneofWrappers = []any{}
-	file_banda_v1_banda_proto_msgTypes[38].OneofWrappers = []any{}
-	file_banda_v1_banda_proto_msgTypes[40].OneofWrappers = []any{
+	file_banda_v1_banda_proto_msgTypes[35].OneofWrappers = []any{}
+	file_banda_v1_banda_proto_msgTypes[39].OneofWrappers = []any{}
+	file_banda_v1_banda_proto_msgTypes[41].OneofWrappers = []any{
 		(*TerminalTarget_ThreadId)(nil),
 		(*TerminalTarget_Login)(nil),
 	}
-	file_banda_v1_banda_proto_msgTypes[66].OneofWrappers = []any{}
-	file_banda_v1_banda_proto_msgTypes[86].OneofWrappers = []any{
+	file_banda_v1_banda_proto_msgTypes[67].OneofWrappers = []any{}
+	file_banda_v1_banda_proto_msgTypes[87].OneofWrappers = []any{
 		(*ConnectRequest_Hello)(nil),
 		(*ConnectRequest_Ready)(nil),
 		(*ConnectRequest_Event)(nil),
@@ -13777,7 +13877,7 @@ func file_banda_v1_banda_proto_init() {
 		(*ConnectRequest_Pong)(nil),
 		(*ConnectRequest_Pushed)(nil),
 	}
-	file_banda_v1_banda_proto_msgTypes[94].OneofWrappers = []any{
+	file_banda_v1_banda_proto_msgTypes[95].OneofWrappers = []any{
 		(*ConnectResponse_Prompt)(nil),
 		(*ConnectResponse_Stop)(nil),
 		(*ConnectResponse_Push)(nil),
@@ -13791,15 +13891,15 @@ func file_banda_v1_banda_proto_init() {
 		(*ConnectResponse_Ping)(nil),
 		(*ConnectResponse_IdTokens)(nil),
 	}
-	file_banda_v1_banda_proto_msgTypes[111].OneofWrappers = []any{}
-	file_banda_v1_banda_proto_msgTypes[123].OneofWrappers = []any{}
+	file_banda_v1_banda_proto_msgTypes[112].OneofWrappers = []any{}
+	file_banda_v1_banda_proto_msgTypes[124].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_banda_v1_banda_proto_rawDesc), len(file_banda_v1_banda_proto_rawDesc)),
 			NumEnums:      15,
-			NumMessages:   160,
+			NumMessages:   161,
 			NumExtensions: 0,
 			NumServices:   4,
 		},

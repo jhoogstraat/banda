@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { answerOf, draftOf, failedStep, mentionLine, noPush, pick, questionsOf, repoFixable, typeOther } from './chat-text.ts';
+import { answerOf, draftOf, failedStep, mentionLine, noPush, pick, questionsOf, repoFixable, switchText, typeOther } from './chat-text.ts';
 import type { Item } from './events.ts';
 import { SetupState, Status, type Thread } from './gen/banda/v1/banda_pb.js';
 
@@ -50,4 +50,10 @@ assert.equal(failedStep(setup('checkout'), 'Out of memory'), undefined);
 assert.ok(repoFixable(stopped, 'ann', setup('checkout'), 'Setup failed: Checkout'));
 assert.ok(!repoFixable(stopped, 'bob', setup('checkout'), 'Setup failed: Checkout'));
 assert.ok(!repoFixable(stopped, 'ann', setup('tools'), 'Setup failed: Tools'));
+// Only what changed of the model and the thinking level.
+const to = (toModel: string, toEffort: string) => switchText({ fromModel: 'claude-opus-5-6', fromEffort: 'high', toModel, toEffort });
+assert.equal(to('claude-opus-5-6', 'xhigh'), 'high → xhigh');
+assert.equal(to('claude-sonnet-5-6', 'high'), 'opus-5-6 → sonnet-5-6');
+assert.equal(to('claude-sonnet-5-6', 'low'), 'opus-5-6 high → sonnet-5-6 low');
+assert.equal(switchText(undefined), '');
 console.log('chat-text ok');

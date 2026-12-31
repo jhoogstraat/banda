@@ -62,7 +62,7 @@ test('the image has what upstream Node links', { tag: ['@key', '@kind'] }, async
 	expect(await (await as('alice').ready()).terminal('/sbin/ldconfig -p | grep -c libatomic.so.1')).toMatch(/^\s*[1-9]/m);
 });
 
-test('the owner switches model, effort and profile mid-turn: the turn finishes as it was, the next one runs on them, the chat records only what changed', async ({ as }) => {
+test('the owner switches model, effort and profile mid-turn: the turn finishes as it was, the next one runs on them and its message says so, the chat records only what changed', async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.ready();
 	await refused(t.update({ profile: 'manager' }), 'the profile must be');
@@ -76,6 +76,11 @@ test('the owner switches model, effort and profile mid-turn: the turn finishes a
 	expect(await t.reply()).toBe('Created hello2.txt with claude-opus-5-6 · high');
 	await t.say('and again');
 	expect(await t.reply()).toBe(`Created hello3.txt with claude-sonnet-5-6 · medium · ${builtin('business')}`);
+	expect((await t.of('message')).map((m) => m.modelSwitch)).toMatchObject([
+		undefined,
+		undefined,
+		{ fromModel: 'claude-opus-5-6', fromEffort: 'high', toModel: 'claude-sonnet-5-6', toEffort: 'medium' }
+	]);
 	const changes = (await t.events()).filter((e) => e.kind.case === 'agentSettings');
 	expect(changes.map((e) => [e.actor, e.kind.value])).toMatchObject([
 		[alice.id, { model: 'claude-sonnet-5-6', effort: 'medium', profile: '' }],

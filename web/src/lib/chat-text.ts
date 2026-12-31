@@ -2,7 +2,8 @@
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { Item } from './events.ts';
 import { forgeAction } from './forge.ts';
-import { Mode, PermissionDecision, SetupState, Status, type HandoffOffered, type HandoffResolved, type PermissionResolved, type Thread, type TurnRequestResolved } from './gen/banda/v1/banda_pb.js';
+import { Mode, PermissionDecision, SetupState, Status, type HandoffOffered, type HandoffResolved, type ModelSwitch, type PermissionResolved, type Thread, type TurnRequestResolved } from './gen/banda/v1/banda_pb.js';
+import { shortModel } from './options.ts';
 import { permissionLabel, ruleLabel } from './permissions.ts';
 import { profileLabel } from './profiles.ts';
 import { projectName, titleOf } from './projects.ts';
@@ -20,6 +21,15 @@ export function clock(t?: Timestamp) {
 	const d = timestampDate(t);
 	const today = d.toDateString() === new Date().toDateString();
 	return d.toLocaleString([], { ...(today ? {} : { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit' });
+}
+
+/** Under the message that first runs on another model or thinking level: only what changed, as `medium → xhigh`. */
+export function switchText(s?: Pick<ModelSwitch, 'fromModel' | 'fromEffort' | 'toModel' | 'toEffort'>) {
+	if (!s) return '';
+	const model = s.fromModel !== s.toModel;
+	const effort = s.fromEffort !== s.toEffort;
+	const side = (m: string, e: string) => [model && shortModel(m), effort && e].filter(Boolean).join(' ');
+	return model || effort ? `${side(s.fromModel, s.fromEffort)} → ${side(s.toModel, s.toEffort)}` : '';
 }
 
 /** A notice that Claude Code has no login that works. */

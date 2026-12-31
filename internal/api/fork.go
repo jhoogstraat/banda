@@ -47,6 +47,8 @@ func (s *Service) Fork(ctx context.Context, req *bandav1.ForkRequest) (*bandav1.
 		BaseBranch:    src.BaseBranch,
 		Model:         src.Model,
 		Effort:        src.Effort,
+		RanModel:      src.RanModel,
+		RanEffort:     src.RanEffort,
 		Profile:       src.Profile,
 		PendingPrompt: prompt,
 		Additions:     src.Additions, // of the diff, which the runner applies, see ForkPatch

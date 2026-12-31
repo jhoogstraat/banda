@@ -33,7 +33,7 @@
 	import Button from '#lib/ui/button.svelte';
 	import Fold from '#lib/ui/fold.svelte';
 	import { api } from '#lib/api.js';
-	import { clock, handoffOutcome, lineText, loginNeeded, mentionLine, noPush, requestOutcome } from '#lib/chat-text.js';
+	import { clock, handoffOutcome, lineText, loginNeeded, mentionLine, noPush, requestOutcome, switchText } from '#lib/chat-text.js';
 	import { tone, where, type Comment } from '#lib/diff.js';
 	import type { Item, ItemOf } from '#lib/events.js';
 	import { forgeAction } from '#lib/forge.js';
@@ -122,6 +122,10 @@
 
 {#snippet time(at: Item['time'])}<time class="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={exactly(at)}>{clock(at)}</time>{/snippet}
 
+{#snippet switched(s: ItemOf<'message'>['modelSwitch'])}
+	{#if s}<p class="text-xs wrap-break-word text-muted-foreground" title="The agent runs on this from this message on"><span class="sr-only">Agent settings changed: </span>{switchText(s)}</p>{/if}
+{/snippet}
+
 {#snippet divider(text: string, tone = 'text-muted-foreground', link?: [string, () => void])}
 	<div class="flex items-center gap-3 text-xs {tone}">
 		<div class="h-px min-w-4 flex-1 bg-border"></div>
@@ -198,6 +202,7 @@
 			{/if}
 			{#if item.attachments.length}<Files files={item.attachments.map(({ id, name, mediaType, size }) => ({ url: `/files/${id}`, name, type: mediaType, size }))} />{/if}
 			{@render reviewCards(item.review)}
+			{@render switched(item.modelSwitch)}
 		</div>
 	</div>
 {:else if item.kind === 'request'}
@@ -210,6 +215,7 @@
 		{@render reviewCards(item.review)}
 		{#if item.resolved}
 			<p class="text-xs text-muted-foreground">{requestOutcome(item.resolved, userName)}</p>
+			{@render switched(item.resolved.modelSwitch)}
 		{:else if owner}
 			<div class="flex flex-wrap items-center gap-2">
 				<Button size="sm" variant="attention" onclick={() => act(api.resolveTurn({ threadId, requestSeq: item.seq, approve: true }))}><CheckIcon /> Approve</Button>

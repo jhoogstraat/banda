@@ -74,7 +74,7 @@ func TestThreadRoundTrip(t *testing.T) {
 	s, ctx := open(t), t.Context()
 	at := time.Now().Truncate(time.Microsecond)
 	want := Thread{State: thread.State{OwnerID: "alice", Status: thread.Working, Mode: thread.AgentMode, Turns: 2, Requests: 1, Trusted: true, EnvAPIKey: true, HandoffTo: "bob"},
-		ID: "t", Title: "T", RepoURL: "r", BaseBranch: "main", Branch: "b", Model: "m", Effort: "e", Profile: "spec", PendingPrompt: "p", TeamIdentity: true,
+		ID: "t", Title: "T", RepoURL: "r", BaseBranch: "main", Branch: "b", Model: "m", Effort: "e", RanModel: "rm", RanEffort: "re", Profile: "spec", PendingPrompt: "p", TeamIdentity: true,
 		PendingImages: []string{"i"}, PendingTeammate: true, RunnerHash: "h", Additions: 1, Deletions: 2, DeliveredSeq: 3, AutoPush: "x", EnvDeleteAt: &at, EnvDeleted: true, EnvPushed: true, SessionMoved: true, Session: "s", ClearedSeq: 1,
 		PermissionMode: "ask", Permissions: map[string]string{"1": "Bash"}, AllowedTools: []string{"Edit"}, ForkTurn: 4, RaceID: "race", ParentID: "parent",
 		WakeParent: true, WokeParent: &at, Handoffs: 5, CostUSD: 2, EnvStartedAt: at, Activity: &bandav1.TeamActivity{Text: "a"}}

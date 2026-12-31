@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -179,6 +180,126 @@ func TestListThreads(t *testing.T) {
 		slices.Sort(ids)
 		if got := strings.Join(ids, " "); got != want {
 			t.Errorf("%v lists %q, want %q", req, got, want)
+		}
+	}
+}
+
+// The message that first runs on another model or effort says what changed, and
+// only that one: not one that joins a turn on the old ones, nor one between
+// people, nor any when the owner switched back before it.
+func TestModelSwitch(t *testing.T) {
+	s := testService(t, nil)
+	alice := WithUser(t.Context(), "alice")
+	r := running(t, s, store.Thread{ID: "t", Model: "opus", Effort: "medium", RanModel: "opus", RanEffort: "medium",
+		State: thread.State{Status: thread.AwaitingInput, Mode: thread.AgentMode}})
+	s.received(alice, "t", r, ready(false))
+	set := func(model, effort string) {
+		t.Helper()
+		if _, err := s.UpdateThread(alice, &bandav1.UpdateThreadRequest{ThreadId: "t", Model: &model, Effort: &effort}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := func(id, kind string) *bandav1.Event {
+		t.Helper()
+		events, err := s.store.LatestOf(alice, id, math.MaxInt64, 1, kind)
+		if err != nil || len(events) != 1 {
+			t.Fatalf("%d %s events, %v", len(events), kind, err)
+		}
+		return events[0]
+	}
+	is := func(what string, got, want *bandav1.ModelSwitch) {
+		t.Helper()
+		if !proto.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", what, got, want)
+		}
+	}
+	forged := &bandav1.ModelSwitch{FromModel: "x", ToModel: "y"}
+	post := func(what string, m *bandav1.Message, want *bandav1.ModelSwitch) {
+		t.Helper()
+		m.Text, m.ModelSwitch = what, forged
+		if _, err := s.SendMessage(alice, &bandav1.SendMessageRequest{ThreadId: "t", Message: m}); err != nil {
+			t.Fatal(err)
+		}
+		is(what, last("t", "message").GetMessage().ModelSwitch, want)
+	}
+	end := func() { s.received(alice, "t", r, says(&bandav1.TurnEnded{})) }
+
+	set("", "xhigh")
+	set("", "medium")
+	post("switched back", &bandav1.Message{}, nil)
+	set("", "xhigh")
+	post("joins the running turn", &bandav1.Message{}, nil)
+	end()
+	end()
+	post("to a person", &bandav1.Message{MentionedUserIds: []string{"bob"}}, nil)
+	post("the first on it", &bandav1.Message{MentionsAgent: true}, &bandav1.ModelSwitch{FromModel: "opus", FromEffort: "medium", ToModel: "opus", ToEffort: "xhigh"})
+	end()
+	post("the second", &bandav1.Message{MentionsAgent: true}, nil)
+	end()
+
+	// A fork goes on from what its source ran on.
+	forks, err := s.Fork(alice, &bandav1.ForkRequest{ThreadId: "t", Prompt: "go on", Tries: []*bandav1.RaceTry{{Model: "sonnet"}, {}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	is("a fork on another model", last(forks.Threads[0].Id, "message").GetMessage().ModelSwitch,
+		&bandav1.ModelSwitch{FromModel: "opus", FromEffort: "xhigh", ToModel: "sonnet", ToEffort: "xhigh"})
+	is("a fork on the same", last(forks.Threads[1].Id, "message").GetMessage().ModelSwitch, nil)
+	fresh, err := s.CreateThreads(alice, &bandav1.CreateThreadsRequest{Prompt: "hi", Tries: []*bandav1.RaceTry{{Model: "sonnet"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	is("a new thread", last(fresh.Threads[0].Id, "message").GetMessage().ModelSwitch, nil)
+}
+
+// The environment starts with the settings of that moment: what the waiting
+// prompt ran on is what the next message is measured from.
+func TestModelSwitchWhileStarting(t *testing.T) {
+	s := testService(t, nil)
+	alice := WithUser(t.Context(), "alice")
+	r := running(t, s, store.Thread{ID: "t", Model: "opus", Effort: "high", RanModel: "opus", RanEffort: "high", PendingPrompt: "hi",
+		State: thread.State{Status: thread.Starting}})
+	if _, err := s.UpdateThread(alice, &bandav1.UpdateThreadRequest{ThreadId: "t", Model: proto.String("sonnet")}); err != nil {
+		t.Fatal(err)
+	}
+	s.received(alice, "t", r, ready(true))
+	s.received(alice, "t", r, says(&bandav1.TurnEnded{}))
+	if _, err := s.SendMessage(alice, &bandav1.SendMessageRequest{ThreadId: "t", Message: &bandav1.Message{Text: "next"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.store.LatestOf(alice, "t", math.MaxInt64, 1, "message")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%d messages, %v", len(got), err)
+	}
+	if m := got[0].GetMessage(); m.ModelSwitch != nil {
+		t.Errorf("nothing ran on opus, yet the next message says %v", m.ModelSwitch)
+	}
+}
+
+// A teammate's request that the owner approves runs on the owner's settings: the answer says so.
+func TestModelSwitchOfRequest(t *testing.T) {
+	s := testService(t, nil)
+	alice, bob := WithUser(t.Context(), "alice"), WithUser(t.Context(), "bob")
+	r := running(t, s, store.Thread{ID: "t", Model: "opus", Effort: "low", RanModel: "opus", RanEffort: "high", TeamIdentity: true,
+		State: thread.State{Status: thread.AwaitingInput, Mode: thread.AgentMode, EnvAPIKey: true}})
+	s.received(alice, "t", r, ready(false))
+	for i, want := range []*bandav1.ModelSwitch{nil, {FromModel: "opus", FromEffort: "high", ToModel: "opus", ToEffort: "low"}} {
+		if _, err := s.SendMessage(bob, &bandav1.SendMessageRequest{ThreadId: "t", Message: &bandav1.Message{Text: "please", MentionsAgent: true}}); err != nil {
+			t.Fatal(err)
+		}
+		asked, err := s.store.LatestOf(alice, "t", math.MaxInt64, 1, "turnRequest")
+		if err != nil || len(asked) != 1 {
+			t.Fatalf("%d requests, %v", len(asked), err)
+		}
+		if _, err := s.ResolveTurn(alice, &bandav1.ResolveTurnRequest{ThreadId: "t", RequestSeq: asked[0].Seq, Approve: i == 1}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.store.LatestOf(alice, "t", math.MaxInt64, 1, "turnRequestResolved")
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%d answers, %v", len(got), err)
+		}
+		if s := got[0].GetTurnRequestResolved().ModelSwitch; !proto.Equal(s, want) {
+			t.Errorf("approved %v: got %v, want %v", i == 1, s, want)
 		}
 	}
 }

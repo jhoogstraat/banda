@@ -313,6 +313,29 @@ test('the model and effort chips switch without adding a chat info line; a switc
 	expect((await t.get()).model).toBe('claude-sonnet-5-6');
 });
 
+test('another effort or model shows under the first message that runs on it, to teammates too, with only what changed', async ({ as }) => {
+	const alice = as('alice');
+	const t = await alice.ready();
+	const page = await t.open();
+	const pick = async (chip: string, option: string) => {
+		await page.getByRole('button', { name: chip }).click();
+		await page.getByRole('menuitemradio', { name: option, exact: true }).click();
+	};
+	const notes = (p: typeof page) => p.getByTitle('The agent runs on this from this message on');
+
+	await pick('Effort: high', 'xhigh');
+	await expect.poll(async () => (await t.get()).effort).toBe('xhigh');
+	await expect(notes(page)).toHaveCount(0);
+	await t.say('e2e: harder');
+	await expect(notes(page)).toContainText(['high → xhigh']);
+	await t.say('e2e: and again');
+	await pick('Model: claude-opus-5-6', 'claude-sonnet-5-6');
+	await expect.poll(async () => (await t.get()).model).toBe('claude-sonnet-5-6');
+	await t.say('e2e: cheaper');
+	await expect(notes(page)).toContainText(['high → xhigh', 'opus-5-6 → sonnet-5-6']);
+	await expect(notes(await t.as(as('bob')).open())).toContainText(['high → xhigh', 'opus-5-6 → sonnet-5-6']);
+});
+
 test('settle and snooze from the header’s menu; the sidebar files the thread under Settled, then Snoozed', async ({ as }) => {
 	const alice = as('alice');
 	const t = await alice.seed();

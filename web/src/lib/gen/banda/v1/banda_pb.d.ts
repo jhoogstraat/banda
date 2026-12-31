@@ -991,6 +991,14 @@ export declare type Message = Message$1<"banda.v1.Message"> & {
    * @generated from field: bool team_only = 8;
    */
   teamOnly: boolean;
+
+  /**
+   * Set by the API when the post is stored, whatever a client sends: this
+   * message started the first turn on another model or effort.
+   *
+   * @generated from field: banda.v1.ModelSwitch model_switch = 9;
+   */
+  modelSwitch?: ModelSwitch | undefined;
 };
 
 /**
@@ -998,6 +1006,39 @@ export declare type Message = Message$1<"banda.v1.Message"> & {
  * Use `create(MessageSchema)` to create a new message.
  */
 export declare const MessageSchema: GenMessage<Message>;
+
+/**
+ * Another model, effort or both than the agent ran on before. All four are set.
+ *
+ * @generated from message banda.v1.ModelSwitch
+ */
+export declare type ModelSwitch = Message$1<"banda.v1.ModelSwitch"> & {
+  /**
+   * @generated from field: string from_model = 1;
+   */
+  fromModel: string;
+
+  /**
+   * @generated from field: string from_effort = 2;
+   */
+  fromEffort: string;
+
+  /**
+   * @generated from field: string to_model = 3;
+   */
+  toModel: string;
+
+  /**
+   * @generated from field: string to_effort = 4;
+   */
+  toEffort: string;
+};
+
+/**
+ * Describes the message banda.v1.ModelSwitch.
+ * Use `create(ModelSwitchSchema)` to create a new message.
+ */
+export declare const ModelSwitchSchema: GenMessage<ModelSwitch>;
 
 /**
  * @generated from message banda.v1.ReviewComment
@@ -1120,6 +1161,13 @@ export declare type TurnRequestResolved = Message$1<"banda.v1.TurnRequestResolve
    * @generated from field: string note = 3;
    */
   note: string;
+
+  /**
+   * As in Message, for the turn an approval started.
+   *
+   * @generated from field: banda.v1.ModelSwitch model_switch = 4;
+   */
+  modelSwitch?: ModelSwitch | undefined;
 };
 
 /**

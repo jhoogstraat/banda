@@ -97,7 +97,7 @@ The profile chip sets who the agent works with. It changes how the agent talks a
 - **DevOps**: explores and explains production with your environment's credentials. Read-only first; it asks before any change.
 - **Business**: does business work for you, such as documents, data and automation, and shows results, not code.
 
-The owner can switch it, like model and effort, any time. It applies once the agent's turns have ended.
+The owner can switch it, like model and effort, any time. It applies once the agent's turns have ended. The first message that runs on another model or effort has a note under it, such as `high → xhigh`.
 
 ## Environments
 

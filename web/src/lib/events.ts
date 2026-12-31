@@ -27,14 +27,15 @@ export type Tool = { kind: 'tool'; call: ToolCall; result?: ToolResult; children
 export type Step = Tool | { kind: 'thinking'; text: string };
 
 // Events that are a line of their own in the chat, kept as they came. Not here: a pull request that changed without
-// anything notable, a second time that origin can't be pushed to, and bare model/effort switches (only profile changes show).
+// anything notable, a second time that origin can't be pushed to, and bare model/effort switches: those show under the message
+// that first runs on them (its `modelSwitch`). Of the agent settings only profile changes are a line.
 const lines = [
 	'agentSettings', 'autoPush', 'forkNote', 'lineageUpdate', 'modeChanged', 'notice', 'overlap', 'permissionModeChanged', 'permissionRevoked', 'portOpened',
 	'pullRequestChanged', 'repoAdded', 'threadRenamed'
 ] as const;
 type Line = { [C in (typeof lines)[number]]: { kind: C; value: Extract<Event['kind'], { case: C }>['value'] } }[(typeof lines)[number]];
 
-type Post = Pick<Message, 'text' | 'review' | 'attachments' | 'proposal' | 'teamOnly'>;
+type Post = Pick<Message, 'text' | 'review' | 'attachments' | 'proposal' | 'teamOnly' | 'modelSwitch'>;
 type Answered<T> = T & { by: string };
 
 // `seq`, `actor` and `time` are those of the event that started the item, and `key` is that seq: stable when older
@@ -143,7 +144,7 @@ export function apply(chat: Chat, e: Event) {
 	const post = (m?: Message): Post => {
 		const { [e.actor]: _, ...typing } = chat.typing;
 		chat.typing = typing;
-		return { text: m?.text ?? '', review: m?.review ?? [], attachments: m?.attachments ?? [], proposal: !!m?.proposal, teamOnly: !!m?.teamOnly };
+		return { text: m?.text ?? '', review: m?.review ?? [], attachments: m?.attachments ?? [], proposal: !!m?.proposal, teamOnly: !!m?.teamOnly, modelSwitch: m?.modelSwitch };
 	};
 	// Joins the last item if it is a group of steps, else starts one.
 	const step = (s: Step) => {
@@ -227,7 +228,7 @@ export function apply(chat: Chat, e: Event) {
 			chat.typing = { ...chat.typing, [e.actor]: Date.now() };
 			break;
 		case 'agentSettings':
-			// Bare model or thinking-level switches don't warrant a chat line; only substantial changes (e.g. profile) do.
+			// A new model or thinking level is no line: the next message says it (`modelSwitch`). A new profile is one.
 			if (k.value.profile) add({ kind: k.case, value: k.value });
 			break;
 		case 'pullRequestChanged':

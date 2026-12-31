@@ -38,15 +38,19 @@ var ErrNotFound = connect.NewError(connect.CodeNotFound, "thread not found")
 // tag (see columns). Fields tagged store:"read" aren't written through it.
 type Thread struct {
 	thread.State
-	ID            string
-	Title         string
-	RepoURL       string
-	BaseBranch    string
-	Branch        string
-	Model         string
-	Effort        string
-	Profile       string // "engineer", "spec", "devops" or "business"
-	PendingPrompt string
+	ID         string
+	Title      string
+	RepoURL    string
+	BaseBranch string
+	Branch     string
+	Model      string
+	Effort     string
+	// RanModel and RanEffort are what the next ModelSwitch is measured from: what
+	// the last message that started a turn, or the last prompt that waited for the
+	// environment, ran on; before that, in a fork, what its source's did.
+	RanModel, RanEffort string
+	Profile             string // "engineer", "spec", "devops" or "business"
+	PendingPrompt       string
 	// TeamIdentity: the thread runs on the team's Console identity, not its
 	// owner's login; State.APIKey is true then too.
 	TeamIdentity  bool
