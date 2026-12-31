@@ -4,7 +4,7 @@ Banda on a phone: a second client of the same API as the web app, built with Exp
 
 ## Getting it
 
-Install Expo Go and open `exp://u.expo.dev/<project id>?channel-name=production` on the phone, with the id in `mobile/app.json`; whoever is signed in to the Expo account that owns the project also finds it in Expo Go. Then enter your Banda's address and sign in. The published app holds no secrets: every server signs people in itself. A new version loads at the next start.
+Install Expo Go and open `exp://u.expo.dev/<project id>?channel-name=production` on the phone, with the id in `mobile/app.json`; whoever is signed in to the Expo account that owns the project also finds it in Expo Go. Then enter your Banda's address and sign in. The published app holds no secrets: every server signs people in itself. A new version loads at the next start. If Expo Go's grey gear covers a button of the app, tap it and turn **Tools button** off.
 
 ## Goal
 
