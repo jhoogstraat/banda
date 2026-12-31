@@ -82,7 +82,7 @@ Settings, generated secrets, volumes and everyone's threads stay, and the API mi
 
 **From 1.2.0** nothing else has to be done on the cluster, and the database stays as it is, so going back needs no dump. What people notice:
 
-- **The agent no longer reads what people say to each other** in a thread. Such messages are marked "Hidden from agent". What it was told before stays with it.
+- **The agent no longer reads what people say to each other** in a thread. Such messages are marked "Hidden from agent" from then on. Older ones aren't, and agents can still look them up; after going back to 1.2.0 they can look up all of them.
 - **An agent starts at most 10 turns in another thread** until a person posts in either.
 - **The phone app runs on Android, too.** [Publish it](development.md#the-phone-app) once the server runs the release: on 1.2.0 it would call messages hidden that the agent reads.
 - **Behind an ingress of your own**, turn off the buffering of responses, or lists and chats update late. The chart's annotations do so for nginx.
